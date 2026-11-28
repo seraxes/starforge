@@ -42,8 +42,8 @@ Durable map of **feature modules** (Site Settings / allowlist toggleable) vs **i
 | --- | --- |
 | **Kind** | platform (`platform:better-auth`) |
 | **Status** | **shipped** |
-| **In tree** | Email/password, admin roles, CMS bridge; SF-17: forgot password/username, magic link, email OTP, remember-me, TOTP 2FA + recovery (`better-auth` plugins `magicLink` / `emailOTP` / `twoFactor` + Mailer). Routes: `/forgot-password`, `/reset-password`, `/forgot-username`, `/two-factor`, `/account/security`. |
-| **Recommended** | Stay on Better Auth first-party plugins + existing Mailer. Do **not** add Auth.js / Clerk / custom OTP stacks. |
+| **In tree** | Email/password, admin roles, CMS bridge; SF-17: forgot password/username, magic link, email OTP, remember-me, TOTP 2FA + recovery (`better-auth` plugins `magicLink` / `emailOTP` / `twoFactor` + Mailer). Optional social OAuth via Better Auth `socialProviders` (not a plugin): Google / Apple / Facebook when **Environment credentials and** Settings → Auth toggles are on; Account security link/unlink. Routes: `/forgot-password`, `/reset-password`, `/forgot-username`, `/two-factor`, `/account/security`. |
+| **Recommended** | Stay on Better Auth first-party plugins + built-in `socialProviders` + existing Mailer. Do **not** add Auth.js / Clerk / custom OTP stacks. |
 | **Next slice** | Login UX polish / welcome showcase (SF-110). Optional: email verification toggle later. Prod Secure cookies shipped with SF-129. |
 
 ### Forms

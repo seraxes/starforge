@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound, redirect as nextRedirect } from 'next/navigation'
 
 import { AuthWelcomePanel } from '@/components/AuthWelcomePanel'
-import { isGoogleSignInConfigured } from '@/core/auth/google-sign-in'
+import { listOfferedSocialProviders } from '@/core/auth/social-sign-in'
 import { getAppSession } from '@/core/auth/session'
 import { resolvePostLoginUrl } from '@/core/auth/success-urls'
 import { isValidLocaleCode, redirect as i18nRedirect } from '@/core/i18n'
@@ -59,7 +59,7 @@ export default async function LoginPage({ params, searchParams }: Props) {
     getTranslations('Auth'),
     resolvePostLoginUrl(query.next),
   ])
-  const googleSignInEnabled = isGoogleSignInConfigured()
+  const socialProviders = listOfferedSocialProviders(chrome)
   if (session?.user?.id) {
     const { loadAccountRetentionState } = await import(
       '@/core/auth/account-retention-store'
@@ -92,10 +92,10 @@ export default async function LoginPage({ params, searchParams }: Props) {
         next={next === defaultLogin ? undefined : next}
         resetSuccess={query.reset === '1'}
         magicError={query.error === 'magic_link'}
-        googleError={query.error === 'google'}
+        socialError={query.error}
         initialMode={parseLoginMode(query.mode)}
         showForm
-        googleSignInEnabled={googleSignInEnabled}
+        socialProviders={socialProviders}
         authOptions={{
           forgotPassword: chrome.authForgotPasswordEnabled,
           forgotUsername: chrome.authForgotUsernameEnabled,

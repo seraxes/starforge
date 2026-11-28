@@ -10,6 +10,7 @@ import {
   LoginForm,
   type LoginMode,
 } from '@/app/(frontend)/(public)/[locale]/login/login-form'
+import type { SocialProviderId } from '@/core/auth/social-providers'
 import { resolveCaptchaForSurface } from '@/core/security/captcha'
 
 export type AuthWelcomePanelProps = {
@@ -29,15 +30,18 @@ export type AuthWelcomePanelProps = {
   next?: string
   resetSuccess?: boolean
   magicError?: boolean
-  googleError?: boolean
+  /** OAuth failure from `?error=google|apple|facebook|social`. */
+  socialError?: string
   /** When false, show option links + Sign in CTA only (no full form). */
   showForm?: boolean
   /** When false, hide recovery / passwordless option list (e.g. `/admin/login`). */
   showAuthOptions?: boolean
   /** Site Settings → Auth option gates. */
   authOptions?: AuthPublicOptions
-  /** Server flag: Google OAuth env pair is set (button only; no secret). */
-  googleSignInEnabled?: boolean
+  /** Server flag: configured social providers (button ids only; no secrets). */
+  socialProviders?: SocialProviderId[]
+  /** Path used in OAuth `errorCallbackURL` (public or admin login). */
+  socialErrorPath?: string
 }
 
 const DEFAULT_GUEST_NOTE =
@@ -63,11 +67,12 @@ export async function AuthWelcomePanel({
   next,
   resetSuccess,
   magicError,
-  googleError,
+  socialError,
   showForm = true,
   showAuthOptions = true,
   authOptions,
-  googleSignInEnabled = false,
+  socialProviders = [],
+  socialErrorPath = '/login',
 }: AuthWelcomePanelProps) {
   const note =
     welcomeNote?.trim() || (signedIn ? DEFAULT_SIGNED_IN_NOTE : DEFAULT_GUEST_NOTE)
@@ -122,12 +127,13 @@ export async function AuthWelcomePanel({
           next={next}
           resetSuccess={resetSuccess}
           magicError={magicError}
-          googleError={googleError}
+          socialError={socialError}
           initialMode={initialMode}
           showHelperLinks={showAuthOptions}
           captcha={captcha}
           authOptions={authOptions}
-          googleSignInEnabled={googleSignInEnabled}
+          socialProviders={socialProviders}
+          socialErrorPath={socialErrorPath}
         />
       ) : (
         <p className="auth-welcome-actions">

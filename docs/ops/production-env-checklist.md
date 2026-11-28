@@ -39,6 +39,8 @@ Placeholder detection (`isPlaceholderSecret`): exact match of `.env.example` sec
 | `STARFORGE_DEVELOPER_ADMIN_EMAILS` | Emails allowed as developer-admins (Environment panel, script-capable Page Settings) | Production **warns** when empty — fail-closed (nobody). Locally empty = all app admins. |
 | `STARFORGE_ADMIN_EMAILS` | Emails promoted to app admin (+ `cms_access`) on signup / seed / next request | Optional bootstrap. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth; both required to show Continue with Google | Leave both unset to hide the button. |
+| `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET` | Facebook OAuth; both required to show Continue with Facebook | Leave both unset to hide the button. Callback `{BETTER_AUTH_URL}/api/auth/callback/facebook`. |
+| `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | Sign in with Apple (Services ID + JWT key material) | All four required to show Continue with Apple. Callback `{BETTER_AUTH_URL}/api/auth/callback/apple`. |
 | `STARFORGE_CONTENT_CACHE` | `redis` or unset (Next tags) | Pair with `REDIS_URL` when `redis`. |
 | `STARFORGE_REDIS_PREFIX` | Redis key prefix (default `sf:${NODE_ENV}`) | Lets staging + prod share one Redis. |
 | `STARFORGE_MEDIA_STORAGE` | unset/`local` = disk under `/media`; `s3` = Spaces/S3 | Incomplete `s3` refuses boot. |

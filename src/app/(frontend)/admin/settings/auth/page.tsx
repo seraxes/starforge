@@ -1,6 +1,7 @@
 import React from 'react'
 import Link from 'next/link'
 
+import { isSocialProviderConfigured } from '@/core/auth/social-sign-in'
 import {
   MODULE_IDS,
   getSiteSettings,
@@ -24,11 +25,11 @@ export default async function AdminSettingsAuthPage() {
     <section className="admin-section">
       <h2>Settings — Auth & registration</h2>
       <p className="lede admin-lede">
-        Public registration and auth option policy. Forgot password, magic link, email OTP, and
-        2FA use Better Auth + Mailer (outbound email under{' '}
-        <Link href="/admin/site-chrome">Chrome</Link>). The same registration gate appears
-        as <code>product:registration</code> under{' '}
-        <Link href="/admin/settings">Modules</Link>.
+        Public registration and auth option policy. Forgot password, magic link, email OTP, 2FA,
+        and social sign-in (Google / Apple / Facebook) use Better Auth. Social secrets live under{' '}
+        <Link href="/admin/site-chrome/environment">Environment</Link>; Mailer under{' '}
+        <Link href="/admin/site-chrome">Chrome</Link>. Registration also appears as{' '}
+        <code>product:registration</code> under <Link href="/admin/settings">Modules</Link>.
       </p>
       <AuthSettingsForm
         registrationEnabled={registrationEnabled}
@@ -39,7 +40,15 @@ export default async function AdminSettingsAuthPage() {
           emailOtpEnabled: chrome.authEmailOtpEnabled,
           rememberMeEnabled: chrome.authRememberMeEnabled,
           twoFactorEnabled: chrome.authTwoFactorEnabled,
+          googleSignInEnabled: chrome.authGoogleSignInEnabled,
+          appleSignInEnabled: chrome.authAppleSignInEnabled,
+          facebookSignInEnabled: chrome.authFacebookSignInEnabled,
           requireEmailVerification: chrome.authRequireEmailVerification,
+        }}
+        socialConfigured={{
+          google: isSocialProviderConfigured('google'),
+          apple: isSocialProviderConfigured('apple'),
+          facebook: isSocialProviderConfigured('facebook'),
         }}
         successUrls={{
           postLoginUrl: chrome.authPostLoginUrl,

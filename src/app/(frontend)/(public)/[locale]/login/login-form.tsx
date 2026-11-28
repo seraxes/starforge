@@ -14,7 +14,13 @@ import type { AuthPublicOptions } from '@/components/AuthOptionsLinks'
 import { AuthCaptchaFields } from '@/core/security/captcha/AuthCaptchaFields'
 import type { ResolvedCaptcha } from '@/core/security/captcha/types'
 
-import { GoogleSignInButton } from './google-sign-in-button'
+import {
+  parseSocialLoginError,
+  socialLoginErrorMessage,
+  type SocialProviderId,
+} from '@/core/auth/social-providers'
+
+import { SocialSignInButtons } from './social-sign-in-buttons'
 import { type LoginMode, parseLoginMode } from './login-mode'
 
 export type { LoginMode }
@@ -53,17 +59,19 @@ export function LoginForm({
   next,
   resetSuccess,
   magicError,
-  googleError,
+  socialError,
   initialMode = 'password',
   showHelperLinks = true,
   captcha = IDLE_CAPTCHA,
   authOptions,
-  googleSignInEnabled = false,
+  socialProviders = [],
+  socialErrorPath = '/login',
 }: {
   next?: string
   resetSuccess?: boolean
   magicError?: boolean
-  googleError?: boolean
+  /** OAuth failure from `?error=google|apple|facebook|social`. */
+  socialError?: string
   /** Deep-link from welcome/home CTAs (`?mode=magic|otp|password`). */
   initialMode?: LoginMode
   /** When false, omit forgot-password helpers (parent panel already lists them). */
@@ -72,9 +80,12 @@ export function LoginForm({
   captcha?: ResolvedCaptcha
   /** Site Settings → Auth option gates (default all on). */
   authOptions?: AuthPublicOptions
-  /** Server-only flag: both Google OAuth env keys are set. Never pass the secret. */
-  googleSignInEnabled?: boolean
+  /** Server-only: configured social provider ids (never secrets). */
+  socialProviders?: SocialProviderId[]
+  /** Path used in OAuth `errorCallbackURL` (public or admin login). */
+  socialErrorPath?: string
 }) {
+  const socialErrorMessage = socialLoginErrorMessage(parseSocialLoginError(socialError))
   const magicLinkOn = authOptions?.magicLink !== false
   const emailOtpOn = authOptions?.emailOtp !== false
   const rememberMeOn = authOptions?.rememberMe !== false
@@ -118,15 +129,19 @@ export function LoginForm({
           That magic link was invalid or expired. Request a new one below.
         </p>
       ) : null}
-      {googleError ? (
+      {socialErrorMessage ? (
         <p className="auth-error" role="alert">
-          Google sign-in was cancelled or failed. Try again or use email below.
+          {socialErrorMessage}
         </p>
       ) : null}
 
-      {googleSignInEnabled ? (
+      {socialProviders.length ? (
         <>
-          <GoogleSignInButton callbackURL={next || '/'} />
+          <SocialSignInButtons
+            providers={socialProviders}
+            callbackURL={next || '/'}
+            errorPath={socialErrorPath}
+          />
           <p className="auth-divider" role="separator">
             or
           </p>

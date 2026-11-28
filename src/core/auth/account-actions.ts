@@ -41,6 +41,11 @@ export type LegalHoldActionState = {
   legalHold?: boolean
 }
 
+export type UnlinkSocialAccountActionState = {
+  error?: string
+  ok?: boolean
+}
+
 function toErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof APIError) {
     return error.message || fallback
@@ -69,6 +74,45 @@ function refuseMessage(reason: string): string {
       return 'Account not found.'
     default:
       return 'Could not update the account.'
+  }
+}
+
+/**
+ * Unlink a social provider from the signed-in user.
+ * Better Auth refuses when this would remove the last sign-in method.
+ */
+export async function unlinkSocialAccountAction(
+  _prev: UnlinkSocialAccountActionState,
+  formData: FormData,
+): Promise<UnlinkSocialAccountActionState> {
+  const accountId = String(formData.get('accountId') ?? '').trim()
+  if (!accountId) {
+    return { error: 'Missing linked account.' }
+  }
+
+  const session = await auth.api.getSession({ headers: await headers() })
+  if (!session?.user) {
+    return { error: 'Sign in to manage connected sign-in.' }
+  }
+
+  try {
+    await auth.api.unlinkAccount({
+      body: { accountId },
+      headers: await headers(),
+    })
+    revalidatePath('/account/security')
+    return { ok: true }
+  } catch (error) {
+    const message = toErrorMessage(
+      error,
+      'Could not unlink that sign-in method. Keep at least one way to sign in.',
+    )
+    if (/not fresh|SESSION_NOT_FRESH/i.test(message)) {
+      return {
+        error: 'Sign in again, then unlink. Your session is too old for this change.',
+      }
+    }
+    return { error: message }
   }
 }
 

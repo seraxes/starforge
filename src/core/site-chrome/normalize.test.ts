@@ -24,6 +24,9 @@ describe('normalizeSiteChrome offline + auth success URLs', () => {
     assert.equal(chrome.authPostRegisterUrl, DEFAULT_AUTH_POST_REGISTER_URL)
     assert.equal(chrome.authPostLogoutUrl, DEFAULT_AUTH_POST_LOGOUT_URL)
     assert.equal(chrome.authRequireEmailVerification, false)
+    assert.equal(chrome.authGoogleSignInEnabled, true)
+    assert.equal(chrome.authAppleSignInEnabled, true)
+    assert.equal(chrome.authFacebookSignInEnabled, true)
   })
 
   it('keeps authRequireEmailVerification when set', () => {
@@ -32,6 +35,18 @@ describe('normalizeSiteChrome offline + auth success URLs', () => {
       authRequireEmailVerification: true,
     })
     assert.equal(chrome.authRequireEmailVerification, true)
+  })
+
+  it('keeps social sign-in toggles when set off', () => {
+    const chrome = normalizeSiteChrome({
+      siteName: 'Test',
+      authGoogleSignInEnabled: false,
+      authAppleSignInEnabled: false,
+      authFacebookSignInEnabled: false,
+    })
+    assert.equal(chrome.authGoogleSignInEnabled, false)
+    assert.equal(chrome.authAppleSignInEnabled, false)
+    assert.equal(chrome.authFacebookSignInEnabled, false)
   })
 
   it('rejects open-redirect style auth success URLs', () => {

@@ -2,23 +2,46 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import {
+  buildConnectedSignInViews,
+  listLinkableSocialProviders,
+  listLinkedAccountsForUser,
+} from '@/core/auth/linked-accounts'
 import { getAppSession } from '@/core/auth/session'
+import { listOfferedSocialProviders } from '@/core/auth/social-sign-in'
+import { socialLinkErrorMessage } from '@/core/auth/social-providers'
 import { getSiteSettings } from '@/core/settings'
+import { getSiteChrome } from '@/core/site-chrome'
 import { AccountSecurityPanel } from './account-security-panel'
+import { ConnectedSignInSection } from './connected-sign-in'
 
 export const metadata = {
   title: 'Account security — Starforge',
   description:
-    'Manage two-factor authentication, download your data, or delete your Starforge account.',
+    'Manage connected sign-in, two-factor authentication, download your data, or delete your Starforge account.',
 }
 
-export default async function AccountSecurityPage() {
-  const [session, settings] = await Promise.all([getAppSession(), getSiteSettings()])
+type Props = {
+  searchParams: Promise<{ error?: string }>
+}
+
+export default async function AccountSecurityPage({ searchParams }: Props) {
+  const query = await searchParams
+  const [session, settings, chrome] = await Promise.all([
+    getAppSession(),
+    getSiteSettings(),
+    getSiteChrome(),
+  ])
   if (!session?.user) {
     redirect('/login?next=/account/security')
   }
 
   const user = session.user as { email: string; name: string; twoFactorEnabled?: boolean | null }
+  const offered = listOfferedSocialProviders(chrome)
+  const linked = await listLinkedAccountsForUser(session.user.id)
+  const { rows, canUnlinkAny } = buildConnectedSignInViews(linked)
+  const linkableProviders = listLinkableSocialProviders(offered, linked)
+  const linkError = socialLinkErrorMessage(query.error)
 
   return (
     <div className="auth-page">
@@ -30,6 +53,12 @@ export default async function AccountSecurityPage() {
           {user.name ? <> ({user.name})</> : null}. Enable authenticator 2FA and keep recovery
           codes offline. You can also download your account data or delete your account below.
         </p>
+        <ConnectedSignInSection
+          rows={rows}
+          canUnlinkAny={canUnlinkAny}
+          linkableProviders={linkableProviders}
+          linkError={linkError}
+        />
         <AccountSecurityPanel twoFactorEnabled={Boolean(user.twoFactorEnabled)} />
         <p className="auth-switch">
           <Link href="/">Home</Link>

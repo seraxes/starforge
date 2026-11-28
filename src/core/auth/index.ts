@@ -23,7 +23,10 @@ import { appTrustedOrigins } from '@/core/security/trusted-origins'
 import { siteChromeCookieAttributes } from '@/core/site-chrome/cookie-attrs'
 import { emailIsBootstrapAdmin } from './bootstrap-admins'
 import { emailAndPasswordOptions } from './email-verification-policy'
-import { readGoogleOAuthCredentials } from './google-sign-in'
+import {
+  authSocialTrustedOrigins,
+  buildSocialProvidersConfig,
+} from './social-sign-in'
 import {
   sendEmailOtpMail,
   sendEmailVerificationMail,
@@ -36,7 +39,8 @@ import { ac, appRoles, DEFAULT_APP_ROLE } from './permissions'
 const appUrl =
   process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
-const googleOAuth = readGoogleOAuthCredentials()
+const socialProviders = buildSocialProvidersConfig()
+const hasSocialProviders = Object.keys(socialProviders).length > 0
 
 function redisUrlConfigured(): boolean {
   // Inline env read so the no-Redis path stays free of ioredis / server-only.
@@ -85,7 +89,8 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   // Env-driven: BETTER_AUTH_URL / NEXT_PUBLIC_APP_URL / STARFORGE_TRUSTED_ORIGINS
   // (Environment catalog). Loopback twins only when the app URL is loopback.
-  trustedOrigins: appTrustedOrigins(),
+  // Apple Sign In also needs appleid.apple.com when Apple env keys are set.
+  trustedOrigins: authSocialTrustedOrigins(appTrustedOrigins()),
   database: drizzleAdapter(db, {
     provider: 'pg',
     schema: {
@@ -136,17 +141,16 @@ export const auth = betterAuth({
     },
   },
   ...redisAuthOptions(),
-  // Optional Google OAuth — only when both GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set.
-  ...(googleOAuth
-    ? {
-        socialProviders: {
-          google: {
-            clientId: googleOAuth.clientId,
-            clientSecret: googleOAuth.clientSecret,
-          },
-        },
-      }
-    : {}),
+  // Optional social OAuth — only providers with full env credentials.
+  ...(hasSocialProviders ? { socialProviders } : {}),
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ['google', 'apple', 'facebook'],
+      allowDifferentEmails: false,
+      allowUnlinkingAll: false,
+    },
+  },
 
   databaseHooks: {
     user: {
