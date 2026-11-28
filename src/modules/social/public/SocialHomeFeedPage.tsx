@@ -13,12 +13,15 @@ import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listAcceptedFriendIds, listHomeFeedPosts } from '../feed-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { listOwnedGroups } from '../groups-store'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { listStoryTray, type StoryTrayItem } from '../stories-store'
 import { FeedComposer } from './FeedComposer'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
 import { StoryTray, storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
 
@@ -119,23 +122,32 @@ export default async function SocialHomeFeedPage({ params }: Args) {
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    withLocalePrefix('/feed', locale),
-  )}`
 
   const pack = await loadSocialModuleSettings()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
+  const nextPath = withLocalePrefix('/feed', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
 
   if (!userId) {
     return (
       <div className="sf-social-feed-page">
         <FeedTabs locale={locale} active="feed" {...tabFlags} />
-        <SocialGuestGate loginHref={loginHref} copyKey="guestSignInFeed" />
+        <SocialGuestGate
+          loginHref={loginHref}
+          registerHref={registerHref}
+          copyKey="guestSignInFeed"
+        />
       </div>
     )
   }

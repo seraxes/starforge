@@ -427,8 +427,9 @@ export async function canViewerSeePost(
   if (guestCanReadPublic === undefined && !viewer) {
     try {
       const { loadSocialModuleSettings } = await import('./settings')
+      const { effectiveGuestCanReadPublic } = await import('./pack-settings')
       const pack = await loadSocialModuleSettings()
-      guestCanReadPublic = pack.settings.guestCanReadPublic
+      guestCanReadPublic = effectiveGuestCanReadPublic(pack.settings)
     } catch {
       guestCanReadPublic = true
     }
@@ -506,6 +507,18 @@ export async function getPostPermalink(
     extras?.canManagePosts ??
     (viewer ? await viewerMayModerateSocialContent(viewer) : false)
 
+  let guestCanReadPublic = extras?.guestCanReadPublic
+  if (guestCanReadPublic === undefined && !viewer) {
+    try {
+      const { loadSocialModuleSettings } = await import('./settings')
+      const { effectiveGuestCanReadPublic } = await import('./pack-settings')
+      const pack = await loadSocialModuleSettings()
+      guestCanReadPublic = effectiveGuestCanReadPublic(pack.settings)
+    } catch {
+      guestCanReadPublic = true
+    }
+  }
+
   return resolvePostPermalink(post, {
     viewerUserId: viewer,
     areFriends: friends,
@@ -515,6 +528,7 @@ export async function getPostPermalink(
     isPageLiker,
     isPageAdmin,
     canManagePosts,
+    guestCanReadPublic: guestCanReadPublic ?? true,
   })
 }
 

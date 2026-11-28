@@ -1,4 +1,4 @@
-{
+﻿{
   "joinRequestPending": "Csatlakozási kérelem folyamatban.",
   "pendingJoinRequests": "Függő csatlakozási kérelmek",
   "noPendingJoinRequests": "Nincs függő kérelem.",
@@ -25,6 +25,7 @@
   "tabCalendar": "Naptár",
 
   "signIn": "Bejelentkezés",
+  "register": "Regisztráció",
   "cancel": "Mégse",
   "close": "Bezárás",
   "remove": "Eltávolítás",

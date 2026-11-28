@@ -88,6 +88,7 @@ Owner README lists slices **1–22** as done. Summary:
 
 - `/admin/social` composer/feed, `/people`, `/groups`, `/pages`, `/media`, `/reports`.
 - One `sf_module_settings` document (`product:social`); panel saves merge fields.
+- Status **Site lockdown** (`lockdownEnabled`, `allowRegistrationDuringLockdown`, guest public read when lockdown is off) — Social-only; guests redirect to login; bound media uses `effectiveGuestCanReadPublic`.
 
 ### Activity door
 

@@ -22,7 +22,9 @@ import {
   findPageLike,
   listPageWallPosts,
 } from '../pages-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { loadSocialModuleSettings } from '../settings'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
@@ -86,9 +88,6 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
   const pagePath = withLocalePrefix(`/feed/p/${page.slug}`, locale)
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    pagePath,
-  )}`
   const eventsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.events)
 
   const [admin, like, likeCount, pack] = await Promise.all([
@@ -97,6 +96,18 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     countPageLikes(page.id),
     loadSocialModuleSettings(),
   ])
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath: pagePath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath: pagePath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
   const isAdmin = isPageAdminRow(admin)
   const isLiker = Boolean(like)
   const canSeeWall = isAdmin || isLiker
@@ -135,7 +146,15 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     <p className="sf-social-entity-join-copy">
       <Link className="sf-social-cta" href={loginHref}>
         Sign in
-      </Link>{' '}
+      </Link>
+      {registerHref ? (
+        <>
+          {' · '}
+          <Link className="sf-social-cta" href={registerHref}>
+            Register
+          </Link>
+        </>
+      ) : null}{' '}
       to like this page or see the wall.
     </p>
   ) : (

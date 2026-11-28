@@ -36,8 +36,10 @@ import {
   listGroupWallPosts,
   listRequestedGroupMembers,
 } from '../groups-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { memberFeedHref } from '../posts'
 import { loadSocialModuleSettings } from '../settings'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
 import { FeedPostList } from './FeedPostList'
@@ -173,9 +175,6 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
   const groupPath = withLocalePrefix(`/feed/g/${group.slug}`, locale)
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    groupPath,
-  )}`
   const eventsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.events)
 
   const [membership, category, memberCount, staffCanManage, pack, t] = await Promise.all([
@@ -186,6 +185,18 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     loadSocialModuleSettings(),
     getTranslations('product:social'),
   ])
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath: groupPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath: groupPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
   const isMember = isActiveGroupMember(membership)
   const activeTab = resolveEntityTab(
     query.tab,
@@ -255,7 +266,15 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     <p className="sf-social-entity-join-copy">
       <Link className="sf-social-cta" href={loginHref}>
         Sign in
-      </Link>{' '}
+      </Link>
+      {registerHref ? (
+        <>
+          {' · '}
+          <Link className="sf-social-cta" href={registerHref}>
+            Register
+          </Link>
+        </>
+      ) : null}{' '}
       to join this group.
     </p>
   ) : !isMember ? (

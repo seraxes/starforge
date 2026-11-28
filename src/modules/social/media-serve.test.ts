@@ -99,4 +99,25 @@ describe('canViewBoundMedia (serve)', () => {
       false,
     )
   })
+
+  it('denies a public bind for guests when lockdown forces guestCanReadPublic false (failure path)', () => {
+    const owning: BoundMediaOwner = {
+      authorUserId: 'alice',
+      audience: 'public',
+    }
+    assert.equal(
+      canViewBoundMedia(
+        owning,
+        baseCtx({ viewerUserId: null, guestCanReadPublic: false }),
+      ),
+      false,
+    )
+    assert.equal(
+      canViewBoundMedia(
+        owning,
+        baseCtx({ viewerUserId: 'carol', guestCanReadPublic: false }),
+      ),
+      true,
+    )
+  })
 })

@@ -42,7 +42,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 
 ## Social (Active — polish and complete)
 
-**`product:social`** — slices **1–22** documented in `src/modules/social/manifest.ts` and the pack README; `defaultEnabled: false` until site cutover turns it on. Enablement blockers that were open on this map are **Done** (media attach/serve audience checks, staff private-read, member write rate limits). Remaining Active work is polish / complete (Open work leftovers + UX) before cutover turns Social on. Brief: [social-module-standing](./social-module-standing.md). Hard `requires`: profiles, media, rich-editor, forms, email-manager. `optionalRequires`: `form` (particle pack `src/modules/form`), `product:subscriptions`, `product:events`. Not Payments / not Maps ([2026-11-22-social-dependency-floor](./decisions/2026-11-22-social-dependency-floor.md)). Posture: [2026-11-22-social-built-parked](./decisions/2026-11-22-social-built-parked.md). Comments, likes, and reports stay in Social — no `product:comments` / `product:reports` ([2026-11-22-comments-reports-ownership](./decisions/2026-11-22-comments-reports-ownership.md)). Ads stays parked (slice 2 in tree); do not resume Ads slices ahead of Marketplace. Live video stays in Social; do not add `product:stream` ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)). Chat and Shop start after Marketplace.
+**`product:social`** — slices **1–22** documented in `src/modules/social/manifest.ts` and the pack README; `defaultEnabled: false` until site cutover turns it on. Enablement blockers that were open on this map are **Done** (media attach/serve audience checks, staff private-read, member write rate limits). Pack Status **Site lockdown** (`lockdownEnabled`, `allowRegistrationDuringLockdown`, guest public read when lockdown is off) is in tree — Social-only; not a Core site lockdown. Remaining Active work is polish / complete (Open work leftovers + UX; home feed following-only / friends reacted-or-shared modes later) before cutover turns Social on. Brief: [social-module-standing](./social-module-standing.md). Hard `requires`: profiles, media, rich-editor, forms, email-manager. `optionalRequires`: `form` (particle pack `src/modules/form`), `product:subscriptions`, `product:events`. Not Payments / not Maps ([2026-11-22-social-dependency-floor](./decisions/2026-11-22-social-dependency-floor.md)). Posture: [2026-11-22-social-built-parked](./decisions/2026-11-22-social-built-parked.md). Comments, likes, and reports stay in Social — no `product:comments` / `product:reports` ([2026-11-22-comments-reports-ownership](./decisions/2026-11-22-comments-reports-ownership.md)). Ads stays parked (slice 2 in tree); do not resume Ads slices ahead of Marketplace. Live video stays in Social; do not add `product:stream` ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)). Chat and Shop start after Marketplace.
 
 ## Open work
 
@@ -85,7 +85,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 
 | Kind | Home |
 | --- | --- |
-| Site-wide (`PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, platform gateway, SMTP, Turnstile, `REDIS_URL`, API keys) | Process env / gitignored Environment overlay. Never `site_settings`, never a Chrome field. |
+| Site-wide (`PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, optional Google/Apple/Facebook OAuth, platform gateway, SMTP, Turnstile, `REDIS_URL`, API keys) | Process env / gitignored Environment overlay. Never `site_settings`, never a Chrome field. |
 | Per-merchant gateway and Billingo / Számlázz keys | Encrypted `sf_pay_merchant_credentials`. Not Site Chrome env. Never plaintext. Never logs. |
 
 The second row is the exception to “secrets never in the database.”
@@ -98,7 +98,7 @@ The second row is the exception to “secrets never in the database.”
 
 Installing Starforge means choosing which modules come with that site ([module-install-packages](./module-install-packages.md)): `modules:wizard` → allowlist, `modules:sync` → `@starforge/module-*` deps, `modules:generate` → registry. Site Settings → Modules only hides an installed pack; it does not remove code. Hard `requires` auto-enable via `src/core/modules/requires-graph.ts`.
 
-**Always present:** auth, users/groups, admin shell, module installer, layout/nav/chrome, Page Settings, Skin, i18n host, Mailer and cache interfaces.
+**Always present:** auth (Better Auth; optional Google / Apple / Facebook via `socialProviders` when env credentials are set), users/groups, admin shell, module installer, layout/nav/chrome, Page Settings, Skin, i18n host, Mailer and cache interfaces.
 
 **Not a separate download today unless packaged:** most engines still live in this monorepo (see Open work). Notice-bar and consent are real `@starforge/module-*` packages.
 

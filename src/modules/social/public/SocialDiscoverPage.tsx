@@ -13,9 +13,12 @@ import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { listDiscoverFeedPosts } from '../discover-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
 
 type Args = { params: Promise<{ locale: string }> }
@@ -54,23 +57,32 @@ export default async function SocialDiscoverPage({ params }: Args) {
 
   const pack = await loadSocialModuleSettings()
   if (!pack.settings.allowDiscover) notFound()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    withLocalePrefix('/feed/discover', locale),
-  )}`
+  const nextPath = withLocalePrefix('/feed/discover', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
 
   if (!userId) {
     return (
       <div className="sf-social-feed-page">
         <FeedTabs locale={locale} active="discover" {...tabFlags} />
-        <SocialGuestGate loginHref={loginHref} copyKey="guestSignInDiscover" />
+        <SocialGuestGate
+          loginHref={loginHref}
+          registerHref={registerHref}
+          copyKey="guestSignInDiscover"
+        />
       </div>
     )
   }

@@ -18,9 +18,11 @@ import {
   listGroupCategories,
   listGroupsDirectory,
 } from '../groups-store'
-import { actorMayCreateSocialEntity } from '../pack-settings'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { actorMayCreateSocialEntity, socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedTabs } from './FeedTabs'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { CreateGroupForm } from './GroupActions'
 
 type Args = {
@@ -61,16 +63,28 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    withLocalePrefix('/feed/groups', locale),
-  )}`
   const categoryId = query.category?.trim() || null
 
+  const pack = await loadSocialModuleSettings()
+  if (!pack.settings.allowGroups) notFound()
+  const nextPath = withLocalePrefix('/feed/groups', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
+
   await ensureDefaultGroupCategories()
-  const [categories, directory, pack, staff, t] = await Promise.all([
+  const [categories, directory, staff, t] = await Promise.all([
     listGroupCategories(),
     listGroupsDirectory({ categoryId }),
-    loadSocialModuleSettings(),
     userId ? requireAdminArea('admin.social', 'manage') : Promise.resolve(null),
     getTranslations('product:social'),
   ])
@@ -80,12 +94,7 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
       pack.settings.groupWhoCanCreate,
       Boolean(staff?.user?.id),
     )
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
   const groupsHref = withLocalePrefix('/feed/groups', locale)
 
   return (
@@ -134,6 +143,14 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
               <Link className="sf-social-cta" href={loginHref}>
                 {t('signIn')}
               </Link>
+              {registerHref ? (
+                <>
+                  {' · '}
+                  <Link className="sf-social-cta" href={registerHref}>
+                    {t('register')}
+                  </Link>
+                </>
+              ) : null}
               <span className="layout-muted">{t('guestSignInGroupsSuffix')}</span>
             </p>
           )}

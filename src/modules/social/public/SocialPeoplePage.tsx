@@ -21,8 +21,11 @@ import {
   listPeopleDirectory,
   listPeopleSuggestions,
 } from '../people-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedTabs } from './FeedTabs'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { IncomingRequestActions, RequestFriendButton } from './PeopleActions'
 import { SocialGuestGate } from './SocialGuestGate'
 
@@ -61,23 +64,33 @@ export default async function SocialPeoplePage({ params }: Args) {
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    withLocalePrefix('/feed/people', locale),
-  )}`
 
   const pack = await loadSocialModuleSettings()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  if (!pack.settings.allowPeople) notFound()
+  const tabFlags = socialPublicNavFlags(pack.settings)
+  const nextPath = withLocalePrefix('/feed/people', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
 
   if (!userId) {
     return (
       <div className="sf-social-feed-page sf-social-people-page">
         <FeedTabs locale={locale} active="people" {...tabFlags} />
-        <SocialGuestGate loginHref={loginHref} copyKey="guestSignInPeople" />
+        <SocialGuestGate
+          loginHref={loginHref}
+          registerHref={registerHref}
+          copyKey="guestSignInPeople"
+        />
       </div>
     )
   }

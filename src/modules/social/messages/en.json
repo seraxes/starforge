@@ -1,4 +1,4 @@
-{
+﻿{
   "joinRequestPending": "Join request pending.",
   "pendingJoinRequests": "Pending join requests",
   "noPendingJoinRequests": "No pending requests.",
@@ -25,6 +25,7 @@
   "tabCalendar": "Calendar",
 
   "signIn": "Sign in",
+  "register": "Register",
   "cancel": "Cancel",
   "close": "Close",
   "remove": "Remove",

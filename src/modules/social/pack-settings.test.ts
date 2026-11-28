@@ -5,8 +5,12 @@ import {
   DEFAULT_SOCIAL_MODULE_SETTINGS,
   SOCIAL_PACK_DISABLED_NOTICE,
   decideSocialPackSettings,
+  effectiveGuestCanReadPublic,
   isActivityCardEnabled,
   normalizeSocialModuleSettings,
+  socialComposerSettingsFromForm,
+  socialGuestMayShowRegister,
+  socialLockdownBlocksGuest,
   socialPackAdminPage,
   storyLifetimeMs,
 } from './pack-settings'
@@ -101,5 +105,107 @@ describe('social pack settings', () => {
     assert.equal(off.notice, SOCIAL_PACK_DISABLED_NOTICE)
     assert.match(off.notice, /disabled/i)
     assert.equal('settings' in off, false)
+  })
+
+  it('round-trips Site lockdown flags through form + normalize (success path)', () => {
+    assert.equal(DEFAULT_SOCIAL_MODULE_SETTINGS.lockdownEnabled, false)
+    assert.equal(DEFAULT_SOCIAL_MODULE_SETTINGS.allowRegistrationDuringLockdown, true)
+
+    const form = new FormData()
+    form.set('defaultPostAudience', 'friends')
+    form.set('lockdownEnabled', '1')
+    form.set('allowRegistrationDuringLockdown', '1')
+    form.set('guestCanReadPublic', '1')
+    form.set('feedPageSize', '50')
+    form.set('commentLengthLimit', '5000')
+    form.set('writeRateLimitMax', '60')
+    form.set('writeRateLimitWindowSec', '60')
+    const fromForm = socialComposerSettingsFromForm(form)
+    assert.equal(fromForm.lockdownEnabled, true)
+    assert.equal(fromForm.allowRegistrationDuringLockdown, true)
+    assert.equal(fromForm.guestCanReadPublic, true)
+
+    const saved = decideSocialPackSettings(fromForm)
+    assert.equal(saved.ok, true)
+    if (!saved.ok) return
+    assert.equal(saved.settings.lockdownEnabled, true)
+    assert.equal(saved.settings.allowRegistrationDuringLockdown, true)
+    assert.equal(saved.settings.guestCanReadPublic, true)
+
+    const offForm = new FormData()
+    offForm.set('defaultPostAudience', 'friends')
+    offForm.set('feedPageSize', '50')
+    offForm.set('commentLengthLimit', '5000')
+    offForm.set('writeRateLimitMax', '60')
+    offForm.set('writeRateLimitWindowSec', '60')
+    const cleared = socialComposerSettingsFromForm(offForm)
+    assert.equal(cleared.lockdownEnabled, false)
+    assert.equal(cleared.allowRegistrationDuringLockdown, false)
+    assert.equal(cleared.guestCanReadPublic, false)
+
+    const loaded = normalizeSocialModuleSettings({
+      lockdownEnabled: true,
+      allowRegistrationDuringLockdown: false,
+      guestCanReadPublic: true,
+    })
+    assert.equal(loaded.lockdownEnabled, true)
+    assert.equal(loaded.allowRegistrationDuringLockdown, false)
+    assert.equal(loaded.guestCanReadPublic, true)
+  })
+
+  it('effectiveGuestCanReadPublic denies guests under lockdown (failure path)', () => {
+    assert.equal(
+      effectiveGuestCanReadPublic({
+        lockdownEnabled: false,
+        guestCanReadPublic: true,
+      }),
+      true,
+    )
+    assert.equal(
+      effectiveGuestCanReadPublic({
+        lockdownEnabled: false,
+        guestCanReadPublic: false,
+      }),
+      false,
+    )
+    assert.equal(
+      effectiveGuestCanReadPublic({
+        lockdownEnabled: true,
+        guestCanReadPublic: true,
+      }),
+      false,
+    )
+    assert.equal(
+      socialLockdownBlocksGuest({ lockdownEnabled: true }),
+      true,
+    )
+    assert.equal(
+      socialGuestMayShowRegister(
+        { lockdownEnabled: true, allowRegistrationDuringLockdown: true },
+        true,
+      ),
+      true,
+    )
+    assert.equal(
+      socialGuestMayShowRegister(
+        { lockdownEnabled: true, allowRegistrationDuringLockdown: false },
+        true,
+      ),
+      false,
+    )
+    assert.equal(
+      socialGuestMayShowRegister(
+        { lockdownEnabled: false, allowRegistrationDuringLockdown: false },
+        true,
+      ),
+      true,
+    )
+    assert.equal(
+      socialGuestMayShowRegister(
+        { lockdownEnabled: false, allowRegistrationDuringLockdown: true },
+        false,
+      ),
+      false,
+    )
   })
 })

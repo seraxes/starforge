@@ -12,9 +12,12 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { listShortVideoLayoutPosts } from '../short-video-store'
 import { FeedTabs } from './FeedTabs'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { ShortVideoLayout } from './ShortVideoLayout'
 import { SocialGuestGate } from './SocialGuestGate'
 
@@ -54,23 +57,32 @@ export default async function SocialShortVideoPage({ params }: Args) {
 
   const pack = await loadSocialModuleSettings()
   if (!pack.settings.allowShortVideoLayout) notFound()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    withLocalePrefix('/feed/watch', locale),
-  )}`
+  const nextPath = withLocalePrefix('/feed/watch', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
 
   if (!userId) {
     return (
       <div className="sf-social-feed-page sf-social-short-video-page">
         <FeedTabs locale={locale} active="watch" {...tabFlags} />
-        <SocialGuestGate loginHref={loginHref} copyKey="guestSignInWatch" />
+        <SocialGuestGate
+          loginHref={loginHref}
+          registerHref={registerHref}
+          copyKey="guestSignInWatch"
+        />
       </div>
     )
   }
