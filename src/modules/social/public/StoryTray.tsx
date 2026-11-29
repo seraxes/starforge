@@ -3,6 +3,8 @@ import React from 'react'
 
 import { withLocalePrefix } from '@/core/i18n/path'
 
+import type { StoryTrayStyle } from '../pack-settings'
+
 export type StoryTrayBubble = {
   /** Stable key — author id when grouped, else story id. */
   key: string
@@ -13,17 +15,19 @@ export type StoryTrayBubble = {
 }
 
 /**
- * Horizontal story covers — round thumbs in one scroll row.
- * Used on the home feed tray and the Stories page.
+ * Horizontal story covers. `panels` (default) are tall cards; `circles` are
+ * round thumbs. Used on the home feed tray and the Stories page.
  */
 export function StoryTray({
   items,
   emptyMessage,
   ariaLabel = 'Stories',
+  style = 'panels',
 }: {
   items: StoryTrayBubble[]
   emptyMessage?: string
   ariaLabel?: string
+  style?: StoryTrayStyle
 }) {
   if (items.length === 0) {
     return emptyMessage ? (
@@ -31,8 +35,11 @@ export function StoryTray({
     ) : null
   }
 
+  const trayClass =
+    style === 'circles' ? 'sf-social-story-tray is-circles' : 'sf-social-story-tray is-panels'
+
   return (
-    <ul className="sf-social-story-tray" aria-label={ariaLabel}>
+    <ul className={trayClass} aria-label={ariaLabel}>
       {items.map((item) => (
         <li key={item.key} className="sf-social-story-tray-item">
           <Link

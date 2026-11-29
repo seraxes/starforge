@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState, useEffect } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
@@ -181,6 +182,11 @@ export function SocialGroupsSettingsForm({ settings, categories, groups }: Props
                 />
                 <span>Groups on</span>
               </label>
+              <p className="settings-hint">
+                Same switch as Social menu → Groups on{' '}
+                <Link href="/admin/social">Social settings</Link>. Off hides the tab and
+                returns not found.
+              </p>
               <label className="settings-field">
                 <span>Who can create one</span>
                 <select

@@ -140,6 +140,7 @@ export default async function SocialStoriesPage({ params }: Args) {
             items={friendBubbles}
             emptyMessage={t('emptyNoStories')}
             ariaLabel="Friends’ stories"
+            style={pack.settings.storyTrayStyle}
           />
           {friendsStories.length > 0 ? (
             <ul className="sf-social-stories-detail-list">

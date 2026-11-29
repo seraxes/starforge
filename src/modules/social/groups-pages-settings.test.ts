@@ -251,10 +251,14 @@ describe('social public nav flags', () => {
   it('maps pack switches onto FeedTabs primary flags (success path)', () => {
     const flags = socialPublicNavFlags({
       ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      showSocialMenu: true,
       allowPeople: true,
       allowGroups: true,
       allowPages: false,
     })
+    assert.equal(flags.showMenu, true)
+    assert.equal(flags.showPrimary, true)
+    assert.equal(flags.showSecondary, true)
     assert.equal(flags.showPeople, true)
     assert.equal(flags.showGroups, true)
     assert.equal(flags.showPages, false)
@@ -270,5 +274,42 @@ describe('social public nav flags', () => {
     assert.equal(flags.showPeople, false)
     assert.equal(flags.showGroups, false)
     assert.equal(flags.showPages, false)
+  })
+
+  it('turns the whole Social menu off when showSocialMenu is false (failure path)', () => {
+    const flags = socialPublicNavFlags({
+      ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      showSocialMenu: false,
+      showSocialMenuPrimary: true,
+      showSocialMenuSecondary: true,
+      allowPeople: true,
+      allowGroups: true,
+      allowPages: true,
+    })
+    assert.equal(flags.showMenu, false)
+    assert.equal(flags.showPrimary, false)
+    assert.equal(flags.showSecondary, false)
+    assert.equal(flags.showPeople, true)
+  })
+
+  it('omits one Social menu row when that row switch is off (failure path)', () => {
+    const primaryOff = socialPublicNavFlags({
+      ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      showSocialMenu: true,
+      showSocialMenuPrimary: false,
+      showSocialMenuSecondary: true,
+    })
+    assert.equal(primaryOff.showMenu, true)
+    assert.equal(primaryOff.showPrimary, false)
+    assert.equal(primaryOff.showSecondary, true)
+
+    const secondaryOff = socialPublicNavFlags({
+      ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      showSocialMenu: true,
+      showSocialMenuPrimary: true,
+      showSocialMenuSecondary: false,
+    })
+    assert.equal(secondaryOff.showPrimary, true)
+    assert.equal(secondaryOff.showSecondary, false)
   })
 })

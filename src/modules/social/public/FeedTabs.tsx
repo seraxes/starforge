@@ -22,12 +22,17 @@ function linkClass(active: boolean, secondary = false): string {
 }
 
 /**
- * Public Social shell nav — Feed always; People / Groups / Pages when pack-on;
- * Stories / Following / Discover / Watch / Saved secondary when enabled.
+ * Public Social shell nav — Feed always on the primary row; People / Groups /
+ * Pages when pack-on. Secondary row: Stories / Following / Discover / Watch /
+ * Saved when enabled. `showMenu` off omits the shell. `showPrimary` /
+ * `showSecondary` omit that row while the other can stay.
  */
 export async function FeedTabs({
   locale,
   active,
+  showMenu = true,
+  showPrimary = true,
+  showSecondary = true,
   showPeople = true,
   showGroups = true,
   showPages = true,
@@ -38,6 +43,9 @@ export async function FeedTabs({
 }: {
   locale: string
   active: SocialPublicNavActive
+  showMenu?: boolean
+  showPrimary?: boolean
+  showSecondary?: boolean
   showPeople?: boolean
   showGroups?: boolean
   showPages?: boolean
@@ -46,6 +54,8 @@ export async function FeedTabs({
   showWatch?: boolean
   showStories?: boolean
 }) {
+  if (!showMenu || (!showPrimary && !showSecondary)) return null
+
   const t = await getTranslations('product:social')
   const feedActive = active === 'feed' || active === 'friends'
   const feedHref = withLocalePrefix('/feed', locale)
@@ -60,7 +70,8 @@ export async function FeedTabs({
 
   return (
     <nav className="sf-social-nav" aria-label={t('navAriaLabel')}>
-      <div className="sf-social-nav-primary">
+      {showPrimary ? (
+        <div className="sf-social-nav-primary">
         <Link
           className={linkClass(feedActive)}
           href={feedHref}
@@ -95,8 +106,10 @@ export async function FeedTabs({
             {t('navPages')}
           </Link>
         ) : null}
-      </div>
-      <div className="sf-social-nav-secondary">
+        </div>
+      ) : null}
+      {showSecondary ? (
+        <div className="sf-social-nav-secondary">
         {showStories ? (
           <Link
             className={linkClass(active === 'stories', true)}
@@ -141,6 +154,7 @@ export async function FeedTabs({
           {t('navSaved')}
         </Link>
       </div>
+      ) : null}
     </nav>
   )
 }
