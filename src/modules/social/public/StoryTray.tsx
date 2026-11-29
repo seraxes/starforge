@@ -29,7 +29,7 @@ export type StoryTrayCreate = {
   href?: string
 }
 
-function StoryCover({
+export function StoryMedia({
   mediaId,
   mimeType,
   className,
@@ -177,7 +177,7 @@ export function StoryTray({
                 }
                 onClick={() => onOpenStory(item)}
               >
-                <StoryCover
+                <StoryMedia
                   mediaId={item.mediaId}
                   mimeType={item.mimeType}
                   className="sf-social-story-bubble-img"
@@ -193,7 +193,7 @@ export function StoryTray({
                     : 'sf-social-story-bubble is-unseen'
                 }
               >
-                <StoryCover
+                <StoryMedia
                   mediaId={item.mediaId}
                   mimeType={item.mimeType}
                   className="sf-social-story-bubble-img"

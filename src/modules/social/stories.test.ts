@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { canInteract, type CanInteractContext } from './interact'
+import { STORY_FRAME_MS, storyAfterFrame } from './story-frame'
 import { arrangeStoryTray, storyFeedReturnPath } from './story-tray'
 import {
   STORY_TTL_MS,
@@ -185,6 +186,8 @@ describe('stories visibility + viewers', () => {
       listed.map((row) => row.storyId),
       ['own-new', 'friend-new', 'friend-old'],
     )
+    assert.equal(STORY_FRAME_MS, 8_000)
+    assert.equal(storyAfterFrame(['own-new', 'own-old', 'friend-new'], 'own-new'), 'own-old')
     assert.equal(storyFeedReturnPath('/en/feed/stories'), '/en/feed')
     assert.equal(storyFeedReturnPath('/feed/stories/'), '/feed')
 
@@ -236,6 +239,8 @@ describe('stories visibility + viewers', () => {
       }),
       [],
     )
+    assert.equal(storyAfterFrame(['own-new', 'own-old'], 'own-old'), null)
+    assert.equal(storyAfterFrame(['own-new'], 'missing'), null)
     assert.equal(storyFeedReturnPath('/en/feed'), null)
     assert.equal(storyFeedReturnPath('/en/feed/stories/extra'), null)
 
