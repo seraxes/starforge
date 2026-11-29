@@ -36,6 +36,8 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run check:docs
+      - name: npm audit (high+)
+        run: npm audit --audit-level=high
 
   unit:
     name: unit
@@ -86,6 +88,8 @@ jobs:
       - run: npm ci
       - name: Apply migrations
         run: npm run db:migrate
+      - name: Payments DB constraints
+        run: npm run test:db
       - name: Drizzle schema drift check
         run: |
           before=$(find src/core/db/migrations -type f | sort | cksum)

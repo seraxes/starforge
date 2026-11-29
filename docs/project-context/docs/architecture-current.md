@@ -1,6 +1,6 @@
 ---
 kind: live
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 # Starforge architecture — current
 
@@ -13,7 +13,7 @@ Last verified against code: 2026-11-29 (Social + Events + Marketplace pack CSS v
 Reusable starter: auth, layout host, content manager behind PageReadsPort, toggleable packs. ASN 2.0 / Airsoft Nexus is a later Hero on those packs; InspecTra may ship earlier.
 **Core** — host + ports (including the signature port under `src/core/signatures`). **Base** — a product pack that depends only on Core. In tree: Media. **Advanced** — a product pack that `requires` another module: Forms, Rich editor, Email Manager, Payments, Profiles, Maps (in progress), Events, Subscriptions, Social (live video stays here — no `product:stream`), Marketplace (slices 1–10 local loop in tree), Onboarding (PrimeOne, slices 1–12 including Documents bridge in tree, default-off), Documents (PrimeOne, slices 1–5 bind/list/render/admin/signing in tree, default-off; Fleet stays parked), Chat and Shop (after Marketplace), Ads (catalog + admin / default-off; parked until after Marketplace — plan: [ads-pack-plan](./ads-pack-plan.md)). Support stays later. **Hero** — brand + vertical rules, not a module.
 `product:pages` is the content manager (site pack), not a base engine. Base modules are not Core. Class test: [2026-11-26-base-vs-advanced](./decisions/2026-11-26-base-vs-advanced.md).
-Placement: [platform-module-layers](./platform-module-layers.md). Rules: [sf-architecture](../../../.cursor/rules/sf-architecture.mdc), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc).
+Placement: [platform-module-layers](./platform-module-layers.md). Rules: [sf-architecture](../../../.cursor/rules/sf-architecture.mdc), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-security](../../../.cursor/rules/sf-security.mdc).
 
 ## Launch scope
 
@@ -72,6 +72,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 | Durable subscriber-list `product:campaigns` | Email Manager later | Parked. Light paste campaigns live in Email Manager today | no | `sf-email-module.mdc` |
 | Checkout coupons | Payments | Shipped under Payments (not a promotions pack) | no | `/admin/payments/coupons` |
 | `modules:sync` omits unchosen in-repo engines | Installer | Target only; sync adds/removes `@starforge/module-*` (notice-bar, consent). Other packs stay in this repo | no | [module-install-packages](./module-install-packages.md) |
+| Launch hardening after the launch-fix list | Core + owning packs | Open from S2. S1 is in tree: `.cursor/rules/sf-security.mdc` (always-on rules are at the byte budget, so authz fail-closed stays in the atomic guardrails). Next: money/seat constraints. Does not move this queue. Launch set, email verification, password minimum, staff 2FA, and Lexical stay as already decided | yes for money/seat constraints, and for the signing route before Documents is enabled | [hardening-action-plan](./hardening-action-plan.md) |
 
 ## Routes
 

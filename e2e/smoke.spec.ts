@@ -1,7 +1,19 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 import { signInAsSeedAdmin } from './helpers/auth'
 import { assertNoPageErrors, attachPageErrorCollectors } from './helpers/page-errors'
+
+function formatAxeViolations(
+  violations: { id: string; impact?: string; nodes: { html: string }[] }[],
+): string {
+  return violations
+    .map(
+      (v) =>
+        `${v.id} (${v.impact ?? 'unknown'}): ${v.nodes.map((n) => n.html).slice(0, 2).join(', ')}`,
+    )
+    .join('\n')
+}
 
 test.describe('page smoke', () => {
   test('public home /en renders a page landmark', async ({ page }) => {
@@ -9,6 +21,8 @@ test.describe('page smoke', () => {
     const res = await page.goto('/en', { waitUntil: 'domcontentloaded' })
     expect(res?.ok() ?? false).toBeTruthy()
     await expect(page.locator('article.cms-page h1').first()).toBeVisible()
+    const axe = await new AxeBuilder({ page }).analyze()
+    expect(axe.violations, formatAxeViolations(axe.violations)).toEqual([])
     assertNoPageErrors(errors)
   })
 

@@ -18,6 +18,7 @@ export {
 export type { SignatureAdapter, SignatureAdapterDescriptor } from './adapter'
 export { createNoopSignatureProvider } from './noop'
 export { createDocusignSignatureProvider } from './docusign'
+export { verifyDocusignConnectHmac, docusignConnectHmacSecret } from './docusign-webhook'
 export type {
   CreateSignatureEnvelopeInput,
   CreateSignatureEnvelopeResult,

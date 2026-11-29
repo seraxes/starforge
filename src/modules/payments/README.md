@@ -72,6 +72,16 @@ No dedicated `boot.ts`. Gateway registration via Core `register-online.ts` impor
 - Shop / ads source types appear on the overview card when those packs ship
 - `sf_pay_collect_entitlements` stays a frozen stub
 
+## DB constraints (S2a)
+
+Migration `0083_pay_check_constraints` mirrors invariants already enforced in `coupon-rules.ts` / `coupons.ts` and checkout idempotency:
+
+- `sf_pay_coupons`: non-negative `used_count`, `used_count` within `usage_limit`, positive `usage_limit` when set, `discount_mode` ∈ `amount` | `percent`
+- `sf_pay_coupon_redemptions`: non-negative `discount_minor`
+- `sf_pay_orders`: non-blank `idempotency_key` (unique index remains the one-order-per-key guard)
+
+Integration coverage: `npm run test:db` (`scripts/payments-db.test.ts`) — single-use coupon success/failure/race and idempotency key success/failure. CI runs it on the `migrate` job after `db:migrate`.
+
 ## Tests
 
-`src/modules/payments/checkout-expiry.test.ts`, `sales-by-source.test.ts`, `consumer-hooks.test.ts`, `merchant-methods.test.ts` (plus `src/core/payments/credential-schema.test.ts`, `registry.test.ts` in `test:unit`)
+`src/modules/payments/checkout-expiry.test.ts`, `sales-by-source.test.ts`, `consumer-hooks.test.ts`, `merchant-methods.test.ts`, `coupon-rules.test.ts`, `coupon-redemption.test.ts`, `order-idempotency.test.ts` (plus `src/core/payments/credential-schema.test.ts`, `registry.test.ts` in `test:unit`); Postgres races in `npm run test:db`.

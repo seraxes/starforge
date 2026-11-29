@@ -614,6 +614,15 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     group: 'signatures',
   },
   {
+    key: 'DOCUSIGN_CONNECT_HMAC_KEY',
+    label: 'DOCUSIGN_CONNECT_HMAC_KEY',
+    description:
+      'DocuSign Connect HMAC secret for product:documents webhook verification.',
+    secret: true,
+    kind: 'password',
+    group: 'signatures',
+  },
+  {
     key: 'SF_FISCAL_PROVIDER',
     label: 'SF_FISCAL_PROVIDER',
     description: 'Fiscal adapter: noop | nav_online_szamla.',

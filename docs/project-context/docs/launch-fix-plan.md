@@ -1,6 +1,6 @@
 ---
 kind: plan
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 # Launch fix list
 
@@ -143,7 +143,7 @@ Leave these on the live map or in their pack plans. They are not slices here.
 - Documents signature webhook route. The door stays fail-closed on `authorized`. Mount HMAC verification only when a site turns Documents on.
 - Ads, Chat, Shop, Fleet, Scan, Capacitor.
 - Module build-exclusion (`modules:sync` target on the live map).
-- `CHECK` constraints and jsonb `schemaVersion` across packs.
+- `CHECK` constraints, jsonb `schemaVersion`, supply chain, Documents HMAC, account registries, loading/axe, and remaining message files: [hardening-action-plan](./hardening-action-plan.md).
 - Splitting large editor files, `styles.css`, or the `verify-*.mts` scripts.
 - A second full-repo audit.
 

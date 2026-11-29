@@ -3,8 +3,10 @@
  * Included via drizzle.config schema glob under src/modules.
  */
 
+import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -213,6 +215,10 @@ export const sfPayOrders = pgTable(
     index('sf_pay_orders_merchant_id_idx').on(table.merchantId),
     index('sf_pay_orders_payment_reference_idx').on(table.paymentReference),
     index('sf_pay_orders_provider_ref_idx').on(table.providerRef),
+    check(
+      'sf_pay_orders_idempotency_key_nonempty',
+      sql`btrim(${table.idempotencyKey}) <> ''`,
+    ),
   ],
 )
 
@@ -384,6 +390,19 @@ export const sfPayCoupons = pgTable(
     uniqueIndex('sf_pay_coupons_code_uidx').on(table.code),
     index('sf_pay_coupons_active_idx').on(table.active),
     index('sf_pay_coupons_source_idx').on(table.sourceModule, table.sourceId),
+    check('sf_pay_coupons_used_count_nonneg', sql`${table.usedCount} >= 0`),
+    check(
+      'sf_pay_coupons_usage_limit_positive',
+      sql`${table.usageLimit} IS NULL OR ${table.usageLimit} >= 1`,
+    ),
+    check(
+      'sf_pay_coupons_used_within_limit',
+      sql`${table.usageLimit} IS NULL OR ${table.usedCount} <= ${table.usageLimit}`,
+    ),
+    check(
+      'sf_pay_coupons_discount_mode_valid',
+      sql`${table.discountMode} IN ('amount', 'percent')`,
+    ),
   ],
 )
 
@@ -403,6 +422,10 @@ export const sfPayCouponRedemptions = pgTable(
   (table) => [
     uniqueIndex('sf_pay_coupon_redemptions_order_uidx').on(table.orderId),
     index('sf_pay_coupon_redemptions_coupon_id_idx').on(table.couponId),
+    check(
+      'sf_pay_coupon_redemptions_discount_minor_nonneg',
+      sql`${table.discountMinor} >= 0`,
+    ),
   ],
 )
 

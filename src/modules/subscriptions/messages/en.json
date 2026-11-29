@@ -1,0 +1,17 @@
+{
+  "navPlans": "Plans",
+  "navMySubscriptions": "My subscriptions",
+  "accountTitle": "My subscriptions",
+  "accountLede": "Active plans, renewals, and seat invites.",
+  "catalogTitle": "Plans",
+  "catalogLede": "Choose a membership or organizer plan.",
+  "subscribeCta": "Subscribe",
+  "renewCta": "Renew",
+  "cancelCta": "Cancel at period end",
+  "clearChangeCta": "Clear scheduled change",
+  "seatsTitle": "Seats",
+  "statusActive": "Active",
+  "statusExpired": "Expired",
+  "statusRefunded": "Refunded",
+  "loading": "Loading…"
+}

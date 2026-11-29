@@ -697,6 +697,19 @@ export const moduleMessageLoaders: ModuleMessageLoader[] = [
     },
   },
   {
+    moduleId: "product:subscriptions",
+    namespaces: ["product:subscriptions"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/subscriptions/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/subscriptions/messages/en.json")).default
+      }
+    },
+  },
+  {
     moduleId: "social",
     namespaces: ["social"] as const,
     load: async (locale: string): Promise<Record<string, unknown>> => {
@@ -758,6 +771,19 @@ export const moduleMessageLoaders: ModuleMessageLoader[] = [
       case 'en':
       default:
         return (await import("@/modules/social/messages/en.json")).default
+      }
+    },
+  },
+  {
+    moduleId: "subscription-plans",
+    namespaces: ["subscription-plans"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/subscriptions/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/subscriptions/messages/en.json")).default
       }
     },
   }
