@@ -10,7 +10,7 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { getPersonas } from '@/modules/profiles/api.server'
+import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listAcceptedFriendIds } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
@@ -20,8 +20,8 @@ import { listStoryTray, listStoryViewersForAuthor } from '../stories-store'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
-import { CreateStoryForm, MarkStorySeenButton } from './StoryActions'
-import { StoryTray, storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
+import { storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
+import { StoryTraySection } from './StoryTraySection'
 
 type Args = {
   params: Promise<{ locale: string }>
@@ -100,9 +100,11 @@ export default async function SocialStoriesPage({ params }: Args) {
   const ownStories = tray.filter((row) => row.story.authorUserId === userId)
   const friendsStories = tray.filter((row) => row.story.authorUserId !== userId)
 
-  const authorIds = [...new Set(friendsStories.map((row) => row.story.authorUserId))]
+  const authorIds = [...new Set([userId, ...friendsStories.map((row) => row.story.authorUserId)])]
   const personas = await getPersonas(authorIds, viewer)
+  const self = personas.get(userId)
 
+  const newestOwn = ownStories[0]?.story ?? null
   const friendBubbles: StoryTrayBubble[] = friendsStories.map(({ story, seen }) => {
     const persona = personas.get(story.authorUserId)
     const label =
@@ -110,6 +112,7 @@ export default async function SocialStoriesPage({ params }: Args) {
       (persona?.handle?.trim() ? `@${persona.handle.trim()}` : t('audienceFriends'))
     return {
       key: story.id,
+      storyId: story.id,
       mediaId: story.mediaId,
       label,
       seen,
@@ -129,44 +132,24 @@ export default async function SocialStoriesPage({ params }: Args) {
     <div className="sf-social-feed-page sf-social-stories-page">
       <FeedTabs locale={locale} active="stories" {...tabFlags} />
       <div className="sf-social-feed-column">
-        <section className="sf-social-stories-create" aria-label="Post a story">
-          <h2 className="sf-social-section-heading">New story</h2>
-          <CreateStoryForm />
-        </section>
-
         <section className="sf-social-stories-tray" aria-label="Friends’ stories">
           <h2 className="sf-social-section-heading">Tray</h2>
-          <StoryTray
+          <StoryTraySection
             items={friendBubbles}
             emptyMessage={t('emptyNoStories')}
             ariaLabel="Friends’ stories"
             style={pack.settings.storyTrayStyle}
+            closeLabel={t('closeStoryPanel')}
+            newStoryHeading={t('newStoryHeading')}
+            create={{
+              label: newestOwn ? t('yourStory') : t('createStory'),
+              mode: pack.settings.storyCreateCard,
+              avatarSrc: personaMediaSrc(self?.avatarMediaId) || null,
+              ownStory: newestOwn
+                ? { storyId: newestOwn.id, mediaId: newestOwn.mediaId }
+                : null,
+            }}
           />
-          {friendsStories.length > 0 ? (
-            <ul className="sf-social-stories-detail-list">
-              {friendsStories.map(({ story, seen }) => (
-                <li
-                  key={story.id}
-                  id={`story-${story.id}`}
-                  className="sf-social-stories-detail-item"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-                  <img
-                    src={`/api/media/${encodeURIComponent(story.mediaId)}`}
-                    alt=""
-                    className="sf-social-stories-detail-media"
-                  />
-                  <div className="sf-social-stories-detail-meta">
-                    <span className="layout-muted">
-                      {seen ? 'Seen' : 'Unseen'} · expires{' '}
-                      {story.expiresAt.toISOString().slice(0, 16).replace('T', ' ')} UTC
-                    </span>
-                    {!seen ? <MarkStorySeenButton storyId={story.id} /> : null}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </section>
 
         <section className="sf-social-stories-mine" aria-label="Your stories">

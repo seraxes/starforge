@@ -23,7 +23,8 @@ import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
-import { StoryTray, storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
+import { storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
+import { StoryTraySection } from './StoryTraySection'
 
 type Args = { params: Promise<{ locale: string }> }
 
@@ -59,7 +60,7 @@ function authorBubbleLabel(
   return storyLabel
 }
 
-/** One round cover per author — newest media, unseen ring if any story is unseen. */
+/** One cover per author — newest media, unseen ring if any story is unseen. Own story stays on the create card. */
 function groupStoryBubbles(
   tray: StoryTrayItem[],
   viewerUserId: string,
@@ -67,44 +68,47 @@ function groupStoryBubbles(
   personas: Map<string, { displayName?: string | null; handle?: string | null }>,
   yourStory: string,
   storyLabel: string,
-): StoryTrayBubble[] {
+): { bubbles: StoryTrayBubble[]; ownStory: { storyId: string; mediaId: string } | null } {
   const href = storiesSurfaceHref(locale)
   const byAuthor = new Map<
     string,
-    { mediaId: string; seen: boolean; isOwn: boolean }
+    { storyId: string; mediaId: string; seen: boolean }
   >()
   for (const row of tray) {
     const authorId = row.story.authorUserId
     const existing = byAuthor.get(authorId)
     if (!existing) {
       byAuthor.set(authorId, {
+        storyId: row.story.id,
         mediaId: row.story.mediaId,
         seen: row.seen,
-        isOwn: authorId === viewerUserId,
       })
       continue
     }
     if (!row.seen) existing.seen = false
   }
 
+  const own = byAuthor.get(viewerUserId) ?? null
   const bubbles: StoryTrayBubble[] = []
   for (const [authorId, row] of byAuthor) {
+    if (authorId === viewerUserId) continue
     bubbles.push({
       key: authorId,
+      storyId: row.storyId,
       mediaId: row.mediaId,
       label: authorBubbleLabel(authorId, viewerUserId, personas, yourStory, storyLabel),
       seen: row.seen,
-      href,
+      href: `${href}#story-${encodeURIComponent(row.storyId)}`,
     })
   }
   bubbles.sort((a, b) => {
-    const aOwn = a.key === viewerUserId ? 0 : 1
-    const bOwn = b.key === viewerUserId ? 0 : 1
-    if (aOwn !== bOwn) return aOwn - bOwn
     if (a.seen !== b.seen) return a.seen ? 1 : -1
     return 0
   })
-  return bubbles
+  return {
+    bubbles,
+    ownStory: own ? { storyId: own.storyId, mediaId: own.mediaId } : null,
+  }
 }
 
 /** Home friends feed + text composer — `/[locale]/feed`. */
@@ -179,7 +183,7 @@ export default async function SocialHomeFeedPage({ params }: Args) {
     post,
     author: personas.get(post.authorUserId) ?? null,
   }))
-  const storyBubbles =
+  const grouped =
     pack.settings.allowStories && tray.length > 0
       ? groupStoryBubbles(
           tray,
@@ -189,16 +193,28 @@ export default async function SocialHomeFeedPage({ params }: Args) {
           t('yourStory'),
           t('storyLabel'),
         )
-      : []
+      : { bubbles: [] as StoryTrayBubble[], ownStory: null }
 
   return (
     <div className="sf-social-feed-page">
       <FeedTabs locale={locale} active="feed" {...tabFlags} />
       <div className="sf-social-feed-column">
-        {pack.settings.allowStories && storyBubbles.length > 0 ? (
-          <section className="sf-social-home-story-tray" aria-label={t('storiesAriaLabel')}>
-            <StoryTray items={storyBubbles} style={pack.settings.storyTrayStyle} />
-          </section>
+        {pack.settings.allowStories ? (
+          <div className="sf-social-home-story-tray">
+            <StoryTraySection
+              items={grouped.bubbles}
+              style={pack.settings.storyTrayStyle}
+              ariaLabel={t('storiesAriaLabel')}
+              closeLabel={t('closeStoryPanel')}
+              newStoryHeading={t('newStoryHeading')}
+              create={{
+                label: grouped.ownStory ? t('yourStory') : t('createStory'),
+                mode: pack.settings.storyCreateCard,
+                avatarSrc: personaMediaSrc(self?.avatarMediaId) || null,
+                ownStory: grouped.ownStory,
+              }}
+            />
+          </div>
         ) : null}
         {showComposer ? (
           <FeedComposer

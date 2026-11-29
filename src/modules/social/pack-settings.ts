@@ -102,6 +102,10 @@ export const SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_MAX = 100
 export const STORY_TRAY_STYLES = ['panels', 'circles'] as const
 export type StoryTrayStyle = (typeof STORY_TRAY_STYLES)[number]
 
+/** Create-story card on the tray. `avatar` is the Facebook card (photo behind a plus). */
+export const STORY_CREATE_CARDS = ['plus', 'avatar'] as const
+export type StoryCreateCard = (typeof STORY_CREATE_CARDS)[number]
+
 /** Who may create a group or page from the member surface. */
 export const SOCIAL_CREATOR_ROLES = ['members', 'staff'] as const
 export type SocialCreatorRole = (typeof SOCIAL_CREATOR_ROLES)[number]
@@ -240,6 +244,8 @@ export type SocialModuleSettings = {
   allowStories: boolean
   /** Home and Stories trays: tall panels or round thumbs. */
   storyTrayStyle: StoryTrayStyle
+  /** Create card: plus only, or the member avatar behind a plus. */
+  storyCreateCard: StoryCreateCard
   allowAlbums: boolean
   maxAlbumItems: number
   maxImagesPerPost: number
@@ -322,6 +328,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowPageLikes: true,
   allowStories: true,
   storyTrayStyle: 'panels',
+  storyCreateCard: 'avatar',
   allowAlbums: true,
   maxAlbumItems: SOCIAL_MAX_ALBUM_ITEMS_DEFAULT,
   maxImagesPerPost: SOCIAL_MAX_IMAGES_PER_POST_DEFAULT,
@@ -753,6 +760,17 @@ function readSettings(
         ? DEFAULT_SOCIAL_MODULE_SETTINGS.storyTrayStyle
         : style
     })(),
+    storyCreateCard: (() => {
+      const card = readChoice(
+        obj.storyCreateCard,
+        STORY_CREATE_CARDS,
+        DEFAULT_SOCIAL_MODULE_SETTINGS.storyCreateCard,
+        'coerce',
+      )
+      return card === 'invalid'
+        ? DEFAULT_SOCIAL_MODULE_SETTINGS.storyCreateCard
+        : card
+    })(),
     allowAlbums: readFlag(obj.allowAlbums, DEFAULT_SOCIAL_MODULE_SETTINGS.allowAlbums),
     maxAlbumItems,
     maxImagesPerPost,
@@ -1048,6 +1066,7 @@ export function socialMediaSettingsFromForm(formData: FormData): Record<string, 
     allowStories: formData.get('allowStories') === '1',
     storyLifetimeHours: formData.get('storyLifetimeHours'),
     storyTrayStyle: formData.get('storyTrayStyle'),
+    storyCreateCard: formData.get('storyCreateCard'),
     allowAlbums: formData.get('allowAlbums') === '1',
     maxAlbumItems: formData.get('maxAlbumItems'),
     maxImagesPerPost: formData.get('maxImagesPerPost'),
