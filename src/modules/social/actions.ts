@@ -48,6 +48,7 @@ import {
   joinGroup,
   listOwnedGroups,
   removeGroupMember,
+  setGroupCover,
   setGroupFormDefinition,
   setGroupMemberRole,
   setGroupVerified,
@@ -61,6 +62,7 @@ import {
   createPageWallPostInDb,
   isUserPageAdmin,
   likePage,
+  setPageCover,
   setPageVerified,
   unlikePage,
 } from './pages-store'
@@ -536,6 +538,46 @@ export async function createGroupAction(
 
   revalidatePath('/feed/groups')
   return { ok: true, groupId: result.group.id, slug: result.group.slug }
+}
+
+/** Owner / admin / Social staff set or clear the group cover (+ pan/zoom frame). */
+export async function setGroupCoverAction(
+  _prev: SocialFeedActionState,
+  formData: FormData,
+): Promise<SocialFeedActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+  const coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+  const { normalizeImageFrame, parseImageFrameJson } = await import(
+    '@/modules/media/api.server'
+  )
+  const coverFrame = coverMediaId
+    ? parseImageFrameJson(formData.get('coverFrameJson'))
+    : null
+  if (coverMediaId && !(await memberOwnsMedia(gate.userId, coverMediaId))) {
+    return { error: 'Choose a photo you uploaded.' }
+  }
+
+  const staff = await viewerMayModerateSocialContent(gate.userId)
+  const result = await setGroupCover({
+    groupId,
+    actorUserId: gate.userId,
+    coverMediaId,
+    coverFrame: coverMediaId ? normalizeImageFrame(coverFrame) : null,
+    staffOverride: staff,
+  })
+  if (!result.ok) {
+    if (result.reason === 'not_admin') return { error: 'Only group managers can edit the cover.' }
+    if (result.reason === 'not_found') return { error: 'Group not found.' }
+    return { error: 'Could not update the cover.' }
+  }
+
+  revalidatePath('/feed/groups')
+  revalidatePath(`/feed/g/${result.group.slug}`)
+  return { ok: true }
 }
 
 /** Join or request join from `/feed/g/[slug]`. */
@@ -1040,6 +1082,46 @@ export async function createPageAction(
 
   revalidatePath('/feed/pages')
   return { ok: true, pageId: result.page.id, slug: result.page.slug }
+}
+
+/** Page admin / Social staff set or clear the page cover (+ pan/zoom frame). */
+export async function setPageCoverAction(
+  _prev: SocialFeedActionState,
+  formData: FormData,
+): Promise<SocialFeedActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+  const coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+  const { normalizeImageFrame, parseImageFrameJson } = await import(
+    '@/modules/media/api.server'
+  )
+  const coverFrame = coverMediaId
+    ? parseImageFrameJson(formData.get('coverFrameJson'))
+    : null
+  if (coverMediaId && !(await memberOwnsMedia(gate.userId, coverMediaId))) {
+    return { error: 'Choose a photo you uploaded.' }
+  }
+
+  const staff = await viewerMayModerateSocialContent(gate.userId)
+  const result = await setPageCover({
+    pageId,
+    actorUserId: gate.userId,
+    coverMediaId,
+    coverFrame: coverMediaId ? normalizeImageFrame(coverFrame) : null,
+    staffOverride: staff,
+  })
+  if (!result.ok) {
+    if (result.reason === 'not_admin') return { error: 'Only page admins can edit the cover.' }
+    if (result.reason === 'not_found') return { error: 'Page not found.' }
+    return { error: 'Could not update the cover.' }
+  }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true }
 }
 
 /** Like a page from `/feed/p/[slug]`. */

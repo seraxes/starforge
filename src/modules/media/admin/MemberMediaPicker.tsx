@@ -65,7 +65,7 @@ function btnClass(chrome: 'public' | 'admin', variant: 'primary' | 'ghost'): str
       ? 'gantry-toolbar-btn gantry-toolbar-btn-save'
       : 'gantry-toolbar-btn gantry-toolbar-btn-muted'
   }
-  return variant === 'primary' ? 'primary' : 'ghost'
+  return variant === 'primary' ? 'sf-public-btn sf-public-btn-primary' : 'sf-public-btn sf-public-btn-ghost'
 }
 
 /**

@@ -21,6 +21,7 @@ import {
 } from '../posts'
 import { resolveReactionIconImageUrls } from '../reaction-icons-resolve'
 import { listFeedReactions } from '../reactions-store'
+import { listShareEngagementByTargetIds } from '../share-links-store'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedPostMedia } from './FeedPostMedia'
 import { QuietPostShell } from './QuietPostShell'
@@ -35,6 +36,7 @@ import {
   PostConversation,
   type ConversationComment,
   type ConversationReaction,
+  type ConversationSharer,
 } from './PostConversation'
 import { SavePostActions } from './SavePostActions'
 import { SocialAvatar } from './SocialAvatar'
@@ -148,11 +150,27 @@ export async function FeedPostList({
   const mutedAuthorIds = viewerId
     ? await listMutedAuthorIdsForViewer(viewerId)
     : new Set<string>()
+  const engagementShareTargetIds = [
+    ...new Set(
+      items.map((item) =>
+        item.post.kind === 'share' && item.post.sharedPostId?.trim()
+          ? item.post.sharedPostId.trim()
+          : item.post.id,
+      ),
+    ),
+  ]
+  const shareEngagementRows = await listShareEngagementByTargetIds(engagementShareTargetIds)
+  const shareCountByTarget = new Map<string, number>()
+  const sharersByTarget = new Map<string, ConversationSharer[]>()
+  for (const row of shareEngagementRows) {
+    shareCountByTarget.set(row.targetPostId, (shareCountByTarget.get(row.targetPostId) ?? 0) + 1)
+  }
   const commentAuthors = await getPersonas(
     [
       ...new Set([
         ...visibleComments.map((comment) => comment.authorUserId),
         ...reactionRows.map((row) => row.actorUserId),
+        ...shareEngagementRows.map((row) => row.authorUserId),
       ]),
     ],
     viewer,
@@ -162,6 +180,21 @@ export async function FeedPostList({
     if (reactorNames[row.actorUserId]) continue
     const persona = commentAuthors.get(row.actorUserId) ?? null
     reactorNames[row.actorUserId] = authorLabel(persona, row.actorUserId)
+  }
+  for (const row of shareEngagementRows) {
+    const list = sharersByTarget.get(row.targetPostId) ?? []
+    if (list.length >= 40) {
+      sharersByTarget.set(row.targetPostId, list)
+      continue
+    }
+    const persona = commentAuthors.get(row.authorUserId) ?? null
+    list.push({
+      sharePostId: row.sharePostId,
+      authorUserId: row.authorUserId,
+      authorName: authorLabel(persona, row.authorUserId),
+      createdAt: row.createdAt.toISOString(),
+    })
+    sharersByTarget.set(row.targetPostId, list)
   }
   const shareTargetIds = [
     ...new Set(
@@ -223,6 +256,12 @@ export async function FeedPostList({
         const isAuthor = viewerId === post.authorUserId
         const avatarSrc = personaMediaSrc(author?.avatarMediaId) || null
         const showOptions = Boolean(viewerId)
+        const shareTargetId =
+          post.kind === 'share' && post.sharedPostId?.trim()
+            ? post.sharedPostId.trim()
+            : post.id
+        const cardShareCount = shareCountByTarget.get(shareTargetId) ?? 0
+        const cardSharers = sharersByTarget.get(shareTargetId) ?? []
         const card = (
           <>
             <header className="sf-social-feed-item-head">
@@ -345,6 +384,8 @@ export async function FeedPostList({
                   postGroupId={post.groupId}
                   postAuthorUserId={post.authorUserId}
                   reactorNames={reactorNames}
+                  sharers={cardSharers}
+                  shareCount={cardShareCount}
                   comments={commentsByPost.get(post.id) ?? []}
                   reactions={reactions.filter(
                     (row) =>
@@ -379,6 +420,8 @@ export async function FeedPostList({
                 postGroupId={post.groupId}
                 postAuthorUserId={post.authorUserId}
                 reactorNames={reactorNames}
+                sharers={cardSharers}
+                shareCount={cardShareCount}
                 comments={commentsByPost.get(post.id) ?? []}
                 reactions={reactions.filter(
                   (row) =>

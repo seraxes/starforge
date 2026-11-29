@@ -109,9 +109,23 @@ export async function PublicProfile({
         <div className="sf-profile-actions">
           {headerExtra}
           {persona.isSelf ? (
-            <Link href={withLocalePrefix('/account/profile', locale)} className="sf-profile-btn">
-              {t('editProfile')}
-            </Link>
+            <>
+              <Link
+                href={`${withLocalePrefix('/account/profile', locale)}#pf-cover`}
+                className="sf-profile-btn sf-profile-btn--ghost"
+              >
+                {t('editCover')}
+              </Link>
+              <Link
+                href={`${withLocalePrefix('/account/profile', locale)}#pf-avatar`}
+                className="sf-profile-btn sf-profile-btn--ghost"
+              >
+                {t('editAvatar')}
+              </Link>
+              <Link href={withLocalePrefix('/account/profile', locale)} className="sf-profile-btn">
+                {t('editProfile')}
+              </Link>
+            </>
           ) : null}
           {adminEditHref ? (
             <Link href={adminEditHref} className="sf-profile-btn sf-profile-btn--ghost">

@@ -11,6 +11,7 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
+import { FramedImage } from '@/modules/media/api'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
@@ -38,10 +39,12 @@ import {
 } from '../groups-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { memberFeedHref } from '../posts'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
+import { EntityCoverEditor } from './EntityCoverEditor'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import {
@@ -170,21 +173,14 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
   ])
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
 
+  const pack = await loadSocialModuleSettings()
+  if (!pack.settings.allowGroups) notFound()
+
   const group = await findGroupBySlug(slug)
   if (!group) notFound()
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
   const groupPath = withLocalePrefix(`/feed/g/${group.slug}`, locale)
-  const eventsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.events)
-
-  const [membership, category, memberCount, staffCanManage, pack, t] = await Promise.all([
-    userId ? findGroupMembership(group.id, userId) : Promise.resolve(null),
-    findGroupCategory(group.categoryId),
-    countActiveGroupMembers(group.id),
-    userId ? viewerMayModerateSocialContent(userId) : Promise.resolve(false),
-    loadSocialModuleSettings(),
-    getTranslations('product:social'),
-  ])
   redirectGuestIfSocialLockdown({
     locale,
     nextPath: groupPath,
@@ -197,6 +193,15 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     siteSettings: settings,
     packSettings: pack.settings,
   })
+  const eventsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.events)
+
+  const [membership, category, memberCount, staffCanManage, t] = await Promise.all([
+    userId ? findGroupMembership(group.id, userId) : Promise.resolve(null),
+    findGroupCategory(group.categoryId),
+    countActiveGroupMembers(group.id),
+    userId ? viewerMayModerateSocialContent(userId) : Promise.resolve(false),
+    getTranslations('product:social'),
+  ])
   const isMember = isActiveGroupMember(membership)
   const activeTab = resolveEntityTab(
     query.tab,
@@ -206,8 +211,10 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
   const shell = buildGroupPageShell({
     coverMediaId: group.coverMediaId,
     membership,
+    extensions: group.extensions,
   })
   const canInvite = canManageGroupMembers(membership)
+  const canEditCover = canInvite || staffCanManage
   const teamTools = categorySupportsTeamTools(category?.kind)
   const actorRank =
     membership?.rankId && teamTools ? await findGroupRank(membership.rankId) : null
@@ -218,12 +225,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     activeTab === 'members' &&
     (perms.isOwner || perms.isAdmin || perms.canManageMembers)
   const loadRoster = (shell.showMembersList && activeTab === 'members') || needsManageRoster
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   const [posts, ranks, documents, members, pendingRequests, albums] = await Promise.all([
     shell.showWall && activeTab === 'wall' ? listGroupWallPosts(group.id) : Promise.resolve([]),
@@ -303,10 +305,28 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
       <FeedTabs locale={locale} active="groups" {...tabFlags} />
       <div className="sf-social-feed-column">
         <header className="sf-social-entity-header">
-          {shell.coverSrc ? (
+          {canEditCover ? (
+            <EntityCoverEditor
+              kind="group"
+              entityId={group.id}
+              coverMediaId={group.coverMediaId}
+              coverFrame={shell.coverFrame}
+              coverSrc={shell.coverSrc}
+            />
+          ) : shell.coverSrc ? (
             <div className="sf-social-entity-cover">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shell.coverSrc} alt="" className="sf-social-entity-cover-img" />
+              {shell.coverFrame ? (
+                <FramedImage
+                  src={shell.coverSrc}
+                  frame={shell.coverFrame}
+                  shape="wide"
+                  alt=""
+                  className="sf-social-entity-cover-frame"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={shell.coverSrc} alt="" className="sf-social-entity-cover-img" />
+              )}
             </div>
           ) : (
             <div

@@ -1,4 +1,4 @@
-﻿{
+{
   "joinRequestPending": "Csatlakozási kérelem folyamatban.",
   "pendingJoinRequests": "Függő csatlakozási kérelmek",
   "noPendingJoinRequests": "Nincs függő kérelem.",
@@ -53,6 +53,9 @@
   "composerLink": "Link",
   "composerVote": "Szavazás",
   "composerPlace": "Helyszín",
+  "composerFeeling": "Hangulat",
+  "composerAddToPost": "Hozzáadás a bejegyzéshez",
+  "composerCollapse": "Szerkesztő bezárása",
   "composerAddLink": "Link hozzáadása",
   "composerAddPhoto": "Fotó hozzáadása",
   "composerAddAnotherPhoto": "Újabb fotó hozzáadása",
@@ -66,6 +69,13 @@
   "composerLinkAriaLabel": "Link",
   "composerPlaceAriaLabel": "Helyszín",
   "composerGroupAriaLabel": "Csoport",
+
+  "addCover": "Borítókép hozzáadása",
+  "editCover": "Borítókép szerkesztése",
+  "saveCover": "Borítókép mentése",
+  "removeCover": "Borítókép eltávolítása",
+  "coverImage": "Borítókép",
+  "coverImageHint": "Tölts fel egy fotót, majd az Igazítás gombbal válaszd ki a látható részt.",
 
   "emptyNoPostsYet": "Még nincsenek bejegyzések.",
   "emptyNoPostsInFeed": "Még nincsenek bejegyzések a hírfolyamodban.",

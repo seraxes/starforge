@@ -22,12 +22,15 @@ function linkClass(active: boolean, secondary = false): string {
 }
 
 /**
- * Public Social shell nav — Feed / People / Groups / Pages primary;
+ * Public Social shell nav — Feed always; People / Groups / Pages when pack-on;
  * Stories / Following / Discover / Watch / Saved secondary when enabled.
  */
 export async function FeedTabs({
   locale,
   active,
+  showPeople = true,
+  showGroups = true,
+  showPages = true,
   showFollowing = true,
   showDiscover = true,
   showWatch = true,
@@ -35,6 +38,9 @@ export async function FeedTabs({
 }: {
   locale: string
   active: SocialPublicNavActive
+  showPeople?: boolean
+  showGroups?: boolean
+  showPages?: boolean
   showFollowing?: boolean
   showDiscover?: boolean
   showWatch?: boolean
@@ -62,27 +68,33 @@ export async function FeedTabs({
         >
           {t('navFeed')}
         </Link>
-        <Link
-          className={linkClass(active === 'people')}
-          href={peopleHref}
-          aria-current={active === 'people' ? 'page' : undefined}
-        >
-          {t('navPeople')}
-        </Link>
-        <Link
-          className={linkClass(active === 'groups')}
-          href={groupsHref}
-          aria-current={active === 'groups' ? 'page' : undefined}
-        >
-          {t('navGroups')}
-        </Link>
-        <Link
-          className={linkClass(active === 'pages')}
-          href={pagesHref}
-          aria-current={active === 'pages' ? 'page' : undefined}
-        >
-          {t('navPages')}
-        </Link>
+        {showPeople ? (
+          <Link
+            className={linkClass(active === 'people')}
+            href={peopleHref}
+            aria-current={active === 'people' ? 'page' : undefined}
+          >
+            {t('navPeople')}
+          </Link>
+        ) : null}
+        {showGroups ? (
+          <Link
+            className={linkClass(active === 'groups')}
+            href={groupsHref}
+            aria-current={active === 'groups' ? 'page' : undefined}
+          >
+            {t('navGroups')}
+          </Link>
+        ) : null}
+        {showPages ? (
+          <Link
+            className={linkClass(active === 'pages')}
+            href={pagesHref}
+            aria-current={active === 'pages' ? 'page' : undefined}
+          >
+            {t('navPages')}
+          </Link>
+        ) : null}
       </div>
       <div className="sf-social-nav-secondary">
         {showStories ? (

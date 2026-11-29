@@ -70,7 +70,7 @@ export function QuietPostShell({
         <span>Post hidden.</span>
         <button
           type="button"
-          className="ghost"
+          className="sf-social-btn sf-social-btn-ghost"
           disabled={pending}
           onClick={undo}
         >

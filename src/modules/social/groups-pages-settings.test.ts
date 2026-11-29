@@ -7,6 +7,7 @@ import {
   actorMayCreateSocialEntity,
   decideSocialPackSettings,
   isGroupAtMemberCap,
+  socialPublicNavFlags,
 } from './pack-settings'
 import {
   createGroupMemory,
@@ -243,5 +244,31 @@ describe('social groups / pages settings (slice 15d)', () => {
       ),
       { ok: false, reason: 'blocked' },
     )
+  })
+})
+
+describe('social public nav flags', () => {
+  it('maps pack switches onto FeedTabs primary flags (success path)', () => {
+    const flags = socialPublicNavFlags({
+      ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      allowPeople: true,
+      allowGroups: true,
+      allowPages: false,
+    })
+    assert.equal(flags.showPeople, true)
+    assert.equal(flags.showGroups, true)
+    assert.equal(flags.showPages, false)
+  })
+
+  it('hides People / Groups / Pages when their switches are off (failure path)', () => {
+    const flags = socialPublicNavFlags({
+      ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      allowPeople: false,
+      allowGroups: false,
+      allowPages: false,
+    })
+    assert.equal(flags.showPeople, false)
+    assert.equal(flags.showGroups, false)
+    assert.equal(flags.showPages, false)
   })
 })

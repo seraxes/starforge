@@ -61,6 +61,14 @@ export type ConversationReaction = {
   kind: ReactionKind
 }
 
+/** Someone who reshared this post (or its original). */
+export type ConversationSharer = {
+  sharePostId: string
+  authorUserId: string
+  authorName: string
+  createdAt: string
+}
+
 function compactTime(iso: string): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return iso.slice(0, 16).replace('T', ' ')
@@ -80,23 +88,6 @@ function rowsFor(
   targetId: string,
 ): ConversationReaction[] {
   return reactions.filter((row) => row.targetType === targetType && row.targetId === targetId)
-}
-
-function peopleLabel(
-  rows: ConversationReaction[],
-  names: Readonly<Record<string, string>>,
-): string {
-  const seen = new Set<string>()
-  const people: string[] = []
-  for (const row of rows) {
-    if (seen.has(row.actorUserId)) continue
-    seen.add(row.actorUserId)
-    people.push(names[row.actorUserId] || 'Someone')
-  }
-  if (people.length === 0) return ''
-  if (people.length === 1) return people[0] ?? ''
-  if (people.length === 2) return `${people[0]} and ${people[1]}`
-  return `${people[0]} and ${people.length - 1} others`
 }
 
 function hasReactionVisual(
@@ -326,6 +317,18 @@ function ReactionControl({
   }, [])
 
   if (!viewerUserId) {
+    if (layout === 'bar') {
+      return (
+        <span className="sf-social-action sf-social-action-icon" aria-hidden="true">
+          <ReactionGlyph
+            kind="like"
+            icons={reactionIcons}
+            colors={reactionIconColors}
+            imageUrls={reactionIconImageUrls}
+          />
+        </span>
+      )
+    }
     if (total === 0) return null
     return (
       <span className="sf-social-reaction-count">
@@ -342,7 +345,8 @@ function ReactionControl({
   const mainKind = mine?.kind ?? 'like'
   const mainWord = mine?.kind === 'like' ? 'Liked' : label
   const hasIcon = hasReactionVisual(mainKind, reactionIcons, reactionIconImageUrls)
-  const showMainLabel = showReactionLabels || !hasIcon
+  /** Bar: icon-only (count lives beside the control). Inline: label when no glyph. */
+  const showMainLabel = layout === 'inline' && (showReactionLabels || !hasIcon)
 
   return (
     <div
@@ -363,7 +367,13 @@ function ReactionControl({
         kind={mainKind}
         remove={Boolean(mine)}
         pressed={Boolean(mine)}
-        className={mine ? 'is-selected' : undefined}
+        className={
+          layout === 'bar'
+            ? `sf-social-action sf-social-action-icon${mine ? ' is-selected' : ''}`
+            : mine
+              ? 'is-selected'
+              : undefined
+        }
         pendingLabel={mine ? 'Removing…' : 'Liking…'}
         onSuccess={() => setOpen(false)}
         onPointerDown={(event) => {
@@ -487,7 +497,7 @@ function CommentForm({
         aria-label={placeholder}
       />
       <SocialEmojiInsertButton disabled={pending} targetRef={inputRef} />
-      <button type="submit" className="secondary" disabled={pending}>
+      <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={pending}>
         {pending ? 'Posting…' : submitLabel}
       </button>
       {state.error ? (
@@ -533,12 +543,12 @@ function CommentEditForm({
         aria-label="Edit comment"
       />
       <SocialEmojiInsertButton disabled={editPending} targetRef={bodyRef} />
-      <button type="submit" className="secondary" disabled={editPending}>
+      <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={editPending}>
         {editPending ? 'Saving…' : 'Save'}
       </button>
       <button
         type="button"
-        className="ghost"
+        className="sf-social-btn sf-social-btn-ghost"
         disabled={editPending}
         onClick={onCancel}
       >
@@ -654,7 +664,7 @@ function CommentRow({
             />
           ) : null}
           {canReply ? (
-            <button type="button" className="ghost" onClick={onReply}>
+            <button type="button" className="sf-social-btn sf-social-btn-ghost" onClick={onReply}>
               Reply
             </button>
           ) : null}
@@ -849,6 +859,8 @@ export function PostConversation({
   postGroupId = null,
   postAuthorUserId,
   reactorNames = {},
+  sharers = [],
+  shareCount = 0,
   comments,
   reactions,
   viewerUserId,
@@ -876,6 +888,10 @@ export function PostConversation({
   postGroupId?: string | null
   postAuthorUserId: string
   reactorNames?: Readonly<Record<string, string>>
+  /** People who reshared this post’s share target. */
+  sharers?: ConversationSharer[]
+  /** Total share count for the share target (may exceed `sharers.length`). */
+  shareCount?: number
   comments: ConversationComment[]
   reactions: ConversationReaction[]
   viewerUserId: string | null
@@ -906,9 +922,16 @@ export function PostConversation({
 }) {
   const [threadOpen, setThreadOpen] = useState(commentsExpanded)
   const [shareOpen, setShareOpen] = useState(false)
-  const [whoOpen, setWhoOpen] = useState(false)
-  const whoRef = useDismissible<HTMLDivElement>(whoOpen, () => setWhoOpen(false))
-  const shareRef = useDismissible<HTMLDivElement>(shareOpen, () => setShareOpen(false))
+  const [whoLikedOpen, setWhoLikedOpen] = useState(false)
+  const [whoSharedOpen, setWhoSharedOpen] = useState(false)
+  const engagementRef = useDismissible<HTMLDivElement>(
+    whoLikedOpen || whoSharedOpen || shareOpen,
+    () => {
+      setWhoLikedOpen(false)
+      setWhoSharedOpen(false)
+      setShareOpen(false)
+    },
+  )
   const [composerFocusKey, setComposerFocusKey] = useState(0)
   const mutedAuthors = mutedAuthorIds ?? EMPTY_MUTED_AUTHORS
   const byId = new Map(comments.map((comment) => [comment.id, comment]))
@@ -932,6 +955,7 @@ export function PostConversation({
     threadOpen || tops.length <= COMMENT_PREVIEW ? tops : tops.slice(-COMMENT_PREVIEW)
   const earlierCount = tops.length - visibleTops.length
   const postReactions = rowsFor(reactions, 'post', postId)
+  const likeCount = postReactions.length
   const commentCount = comments.length
   const friendsShareWidens = shareAudienceIsWider(postAudience, 'friends', {
     originalGroupId: postGroupId,
@@ -941,43 +965,167 @@ export function PostConversation({
   const shareTargetId =
     postKind === 'share' && sharedPostId?.trim() ? sharedPostId.trim() : postId
   const canShare = showShare && postKind !== 'challenge' && !friendsShareWidens
-  const who = peopleLabel(postReactions, reactorNames)
-  const actionCount = (reactionKinds.length > 0 ? 1 : 0) + (allowComments ? 1 : 0) + (canShare ? 1 : 0)
+  const showShareCell = canShare || shareCount > 0
+  const actionCount =
+    (reactionKinds.length > 0 || likeCount > 0 ? 1 : 0) +
+    (allowComments || commentCount > 0 ? 1 : 0) +
+    (showShareCell ? 1 : 0)
+  const showBar = actionCount > 0 && (Boolean(viewerUserId) || likeCount > 0 || commentCount > 0 || shareCount > 0)
 
-  function openThreadAndFocus() {
-    setThreadOpen(true)
-    setComposerFocusKey((key) => key + 1)
+  function toggleWhoLiked() {
+    setWhoSharedOpen(false)
+    setShareOpen(false)
+    setWhoLikedOpen((open) => !open)
+  }
+
+  function toggleWhoShared() {
+    setWhoLikedOpen(false)
+    setShareOpen(false)
+    setWhoSharedOpen((open) => !open)
+  }
+
+  function toggleShareComposer() {
+    if (!viewerUserId || !canShare) return
+    setWhoLikedOpen(false)
+    setWhoSharedOpen(false)
+    setShareOpen((open) => !open)
   }
 
   return (
     <section className="sf-social-conversation" aria-label="Comments">
-      {postReactions.length > 0 || commentCount > 0 ? (
-        <div className="sf-social-engagement-summary" ref={whoRef}>
-          {postReactions.length > 0 ? (
-            <button
-              type="button"
-              className="ghost sf-social-reaction-count"
-              aria-expanded={whoOpen}
-              onClick={() => setWhoOpen((open) => !open)}
-            >
-              <SummaryKinds
-                rows={postReactions}
-                icons={reactionIcons}
-                colors={reactionIconColors}
-                imageUrls={reactionIconImageUrls}
-              />
-              {who ? <span> · {who}</span> : null}
-            </button>
-          ) : (
-            <span />
-          )}
-          {commentCount > 0 ? (
-            <button type="button" className="ghost" onClick={() => setThreadOpen(true)}>
-              {commentCount === 1 ? '1 comment' : `${commentCount} comments`}
-            </button>
-          ) : null}
-          {whoOpen && postReactions.length > 0 ? (
-            <ul className="sf-social-reactors">
+      {showBar ? (
+        <div ref={engagementRef}>
+          <div
+            className="sf-social-action-bar"
+            style={{ gridTemplateColumns: `repeat(${actionCount}, minmax(0, 1fr))` }}
+          >
+            {reactionKinds.length > 0 || likeCount > 0 ? (
+              <div className="sf-social-action-cell">
+                {reactionKinds.length > 0 ? (
+                  <ReactionControl
+                    targetType="post"
+                    targetId={postId}
+                    kinds={reactionKinds}
+                    reactions={reactions}
+                    reactionIcons={reactionIcons}
+                    reactionIconColors={reactionIconColors}
+                    reactionIconImageUrls={reactionIconImageUrls}
+                    showReactionLabels={showReactionLabels}
+                    reactionIconSizePx={reactionIconSizePx}
+                    reactionTrayHoverSizePx={reactionTrayHoverSizePx}
+                    reactionTrayHoverEasing={reactionTrayHoverEasing}
+                    viewerUserId={viewerUserId}
+                    layout="bar"
+                  />
+                ) : (
+                  <span className="sf-social-action sf-social-action-icon" aria-hidden="true">
+                    <ReactionGlyph
+                      kind="like"
+                      icons={reactionIcons}
+                      colors={reactionIconColors}
+                      imageUrls={reactionIconImageUrls}
+                    />
+                  </span>
+                )}
+                {likeCount > 0 ? (
+                  <button
+                    type="button"
+                    className="sf-social-action-count"
+                    aria-expanded={whoLikedOpen}
+                    aria-label={`${likeCount} ${likeCount === 1 ? 'reaction' : 'reactions'}`}
+                    title="Who reacted"
+                    onClick={toggleWhoLiked}
+                  >
+                    {likeCount}
+                  </button>
+                ) : (
+                  <span className="sf-social-action-count is-zero" aria-hidden="true">
+                    0
+                  </span>
+                )}
+              </div>
+            ) : null}
+            {allowComments || commentCount > 0 ? (
+              <div className="sf-social-action-cell">
+                <button
+                  type="button"
+                  className="sf-social-action sf-social-action-icon"
+                  onClick={() => {
+                    setThreadOpen(true)
+                    if (viewerUserId && allowComments) {
+                      setComposerFocusKey((key) => key + 1)
+                    }
+                  }}
+                  title="Comment"
+                  aria-label="Comment"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path
+                      d="M4.5 5.75h15a1.75 1.75 0 0 1 1.75 1.75v7.5A1.75 1.75 0 0 1 19.5 16.75H12l-4.25 3.1v-3.1H4.5A1.75 1.75 0 0 1 2.75 15V7.5A1.75 1.75 0 0 1 4.5 5.75Z"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                <span
+                  className={`sf-social-action-count${commentCount === 0 ? ' is-zero' : ''}`}
+                  aria-label={`${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`}
+                >
+                  {commentCount}
+                </span>
+              </div>
+            ) : null}
+            {showShareCell ? (
+              <div className="sf-social-action-cell">
+                <button
+                  type="button"
+                  className={
+                    shareOpen
+                      ? 'sf-social-action sf-social-action-icon is-selected'
+                      : 'sf-social-action sf-social-action-icon'
+                  }
+                  aria-expanded={shareOpen}
+                  title="Share"
+                  aria-label="Share"
+                  disabled={!canShare || !viewerUserId}
+                  onClick={toggleShareComposer}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="18" cy="5" r="2.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
+                    <circle cx="6" cy="12" r="2.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
+                    <circle cx="18" cy="19" r="2.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
+                    <path
+                      d="M8.1 10.9 15.9 6.1M8.1 13.1 15.9 17.9"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                {shareCount > 0 ? (
+                  <button
+                    type="button"
+                    className="sf-social-action-count"
+                    aria-expanded={whoSharedOpen}
+                    aria-label={`${shareCount} ${shareCount === 1 ? 'share' : 'shares'}`}
+                    title="Who shared"
+                    onClick={toggleWhoShared}
+                  >
+                    {shareCount}
+                  </button>
+                ) : (
+                  <span className="sf-social-action-count is-zero" aria-hidden="true">
+                    0
+                  </span>
+                )}
+              </div>
+            ) : null}
+          </div>
+          {whoLikedOpen && likeCount > 0 ? (
+            <ul className="sf-social-reactors" aria-label="Who reacted">
               {postReactions.map((row) => (
                 <li key={row.actorUserId}>
                   {reactorNames[row.actorUserId] || 'Someone'}
@@ -996,48 +1144,20 @@ export function PostConversation({
               ))}
             </ul>
           ) : null}
-        </div>
-      ) : null}
-      {viewerUserId && actionCount > 0 ? (
-        <div ref={shareRef}>
-          <div
-            className="sf-social-action-bar"
-            style={{ gridTemplateColumns: `repeat(${actionCount}, minmax(0, 1fr))` }}
-          >
-            {reactionKinds.length > 0 ? (
-              <ReactionControl
-                targetType="post"
-                targetId={postId}
-                kinds={reactionKinds}
-                reactions={reactions}
-                reactionIcons={reactionIcons}
-                reactionIconColors={reactionIconColors}
-                reactionIconImageUrls={reactionIconImageUrls}
-                showReactionLabels={showReactionLabels}
-                reactionIconSizePx={reactionIconSizePx}
-                reactionTrayHoverSizePx={reactionTrayHoverSizePx}
-                reactionTrayHoverEasing={reactionTrayHoverEasing}
-                viewerUserId={viewerUserId}
-                layout="bar"
-              />
-            ) : null}
-            {allowComments ? (
-              <button type="button" className="sf-social-action" onClick={openThreadAndFocus}>
-                Comment
-              </button>
-            ) : null}
-            {canShare ? (
-              <button
-                type="button"
-                className={shareOpen ? 'sf-social-action is-selected' : 'sf-social-action'}
-                aria-expanded={shareOpen}
-                onClick={() => setShareOpen((open) => !open)}
-              >
-                Share
-              </button>
-            ) : null}
-          </div>
-          {shareOpen && canShare ? (
+          {whoSharedOpen && shareCount > 0 ? (
+            <ul className="sf-social-reactors" aria-label="Who shared">
+              {sharers.length > 0 ? (
+                sharers.map((row) => (
+                  <li key={row.sharePostId}>{row.authorName || 'Someone'}</li>
+                ))
+              ) : (
+                <li className="layout-muted">
+                  {shareCount === 1 ? '1 share' : `${shareCount} shares`}
+                </li>
+              )}
+            </ul>
+          ) : null}
+          {shareOpen && canShare && viewerUserId ? (
             <SharePostActions postId={shareTargetId} noteOnly />
           ) : null}
         </div>

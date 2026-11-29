@@ -36,7 +36,11 @@ Before writing a new admin settings/list screen:
 | --- | --- | --- |
 | **Admin** (`/admin`) | `src/core/admin-theme/themes/starforge-gantry/core-chrome.css` (`--sf-admin-*`, `--sf-*`) | `gantry-btn`, `gantry-btn-primary`, `gantry-toolbar-btn`, `gantry-toolbar-btn-save`, `settings-field`, `admin-control-row`, `page-settings-panel`, `admin-settings-mosaic`, `outlines-create`, `admin-inline-actions` |
 | **Admin** is `/admin` only | `/cms` redirects to `/admin`. Do not mount a second CMS skin. | Same classes as the Admin row |
-| **Public / member account** | `src/app/(frontend)/styles.css` (`:root` `--sf-*`) | Account editors still use `settings-field` + `gantry-btn*` / panel shell when editing |
+| **Pack public views** | Owning pack stylesheet via `manifest.styles` → `@/generated/module-styles` (e.g. Social `social.css`, Rich Editor `rich-editor-chrome.css`) | Pack classes (`.sf-social-*`, …). Ship markup + CSS in the same change. |
+| **Platform public primitives** | `src/app/(frontend)/styles.css` (`:root` `--sf-*`, shared `.sf-public-btn*`) | Cross-pack primitives only — not pack feed/layout chrome |
+| **Skin (last)** | Pastel / active skin tokens (+ optional pack `skin.css`); outline Layout Styles = section bg/width/breakpoints | Brand color/shape overlay — not module view layout |
+
+CSS layers (Decision: [CSS ownership layers](../../docs/project-context/docs/decisions/2026-11-29-css-ownership-layers.md)). Admin themes later = color/shape tokens only. Do not park Social (or other pack) view layout in Skin or only in `styles.css`.
 
 Prefs (admin): blue-dominated Gantry chrome; orange only on primary Save / rare CTAs; shared button tokens (`--sf-admin-btn-*`) with **compact action clusters** (no sprawling header chrome); no thin full-width action bars. Save Draft stays muted toolbar blue — match Layouts.
 
@@ -79,7 +83,8 @@ Prefs (admin): blue-dominated Gantry chrome; orange only on primary Save / rare 
 - Tall stacked action chrome (switch + button + hint column) in headers or next to field labels.
 - A select and Save (or any same-line pair) that sit at different heights, or a `settings-field` margin that lifts one control off the shared line.
 - A second micro button/input scale beside normal `settings-field` / `gantry-btn` wells — compact via layout density, not a new size token.
-- Module-scoped CSS that re-sizes inputs/buttons (fix theme instead).
+- Module CSS that re-sizes **admin** inputs/buttons (fix `core-chrome.css` instead). Pack **public view** chrome belongs on that pack’s `manifest.styles` sheet — not a second admin control scale.
+- Pack view layout CSS in Skin / outline Layout Styles, or only in `styles.css` when the pack already has (or should have) a stylesheet.
 - New UI-kit skins for admin until the project’s polish wave (prefs).
 - Per-module media libraries, field builders, or SMTP UIs.
 

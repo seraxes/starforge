@@ -85,14 +85,14 @@ export function SocialConfirmDialog({
           <button
             ref={cancelRef}
             type="button"
-            className="secondary"
+            className="sf-social-btn sf-social-btn-ghost"
             onClick={onCancel}
           >
             {cancelLabel}
           </button>
           <button
             type="button"
-            className={danger ? 'danger' : 'primary'}
+            className={danger ? 'sf-social-btn sf-social-btn-danger' : 'sf-social-btn sf-social-btn-primary'}
             onClick={onConfirm}
           >
             {confirmLabel}

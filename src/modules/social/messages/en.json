@@ -1,4 +1,4 @@
-﻿{
+{
   "joinRequestPending": "Join request pending.",
   "pendingJoinRequests": "Pending join requests",
   "noPendingJoinRequests": "No pending requests.",
@@ -53,6 +53,9 @@
   "composerLink": "Link",
   "composerVote": "Vote",
   "composerPlace": "Place",
+  "composerFeeling": "Feeling",
+  "composerAddToPost": "Add to your post",
+  "composerCollapse": "Close composer",
   "composerAddLink": "Add link",
   "composerAddPhoto": "Add photo",
   "composerAddAnotherPhoto": "Add another photo",
@@ -66,6 +69,13 @@
   "composerLinkAriaLabel": "Link",
   "composerPlaceAriaLabel": "Place",
   "composerGroupAriaLabel": "Group",
+
+  "addCover": "Add cover",
+  "editCover": "Edit cover",
+  "saveCover": "Save cover",
+  "removeCover": "Remove cover",
+  "coverImage": "Cover image",
+  "coverImageHint": "Upload a photo, then Adjust to choose the visible area.",
 
   "emptyNoPostsYet": "No posts yet.",
   "emptyNoPostsInFeed": "No posts in your feed yet.",

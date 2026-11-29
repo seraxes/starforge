@@ -4,4 +4,5 @@
  * instead of a pack stylesheet path.
  */
 import "@/modules/rich-editor/rich-editor-chrome.css"
+import "@/modules/social/social.css"
 

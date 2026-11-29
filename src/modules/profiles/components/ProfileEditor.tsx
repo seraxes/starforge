@@ -62,7 +62,7 @@ function btn(chrome: 'public' | 'admin', kind: 'save' | 'muted'): string {
       ? 'gantry-toolbar-btn gantry-toolbar-btn-save'
       : 'gantry-toolbar-btn gantry-toolbar-btn-muted'
   }
-  return kind === 'save' ? 'primary' : 'ghost'
+  return kind === 'save' ? 'sf-public-btn sf-public-btn-primary' : 'sf-public-btn sf-public-btn-ghost'
 }
 
 function FieldHead({
@@ -325,13 +325,13 @@ export function ProfileEditor({
         )
       case 'avatar':
         return (
-          <div key={key} className="settings-field">
+          <div key={key} id="pf-avatar" className="settings-field">
             {renderImage('avatar')}
           </div>
         )
       case 'cover':
         return (
-          <div key={key} className="settings-field">
+          <div key={key} id="pf-cover" className="settings-field">
             {withVisibility(key, 'corner', renderImage('cover'))}
           </div>
         )
