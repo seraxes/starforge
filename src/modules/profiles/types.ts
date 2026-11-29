@@ -94,7 +94,7 @@ export type ProfileInput = {
 
 /**
  * Privacy-projected identity — **the contract the whole ecosystem consumes**
- * (Events registrants, Marketplace sellers, Social authors, Chat, search…).
+ * (Events registrants, Marketplace sellers, Social authors, search…).
  * Anything the viewer may not see is `null` / empty — callers never re-check privacy.
  * Store `userId` in your own tables; resolve a Persona at render time.
  */

@@ -1,15 +1,18 @@
 /**
  * product:profiles — server contract for the rest of the ecosystem.
  *
- * Events, Marketplace, Social, Chat, Search … store a `userId` and resolve
- * identity here at render time. Never copy names / avatars into your own tables
- * and never re-check privacy — `Persona` is already projected for the viewer.
+ * Events, Marketplace, Social, Search … store a `userId` and resolve identity
+ * here at render time. Never copy names / avatars into your own tables and never
+ * re-check privacy — `Persona` is already projected for the viewer.
  *
  *   import { getPersonas } from '@/modules/profiles/api.server'
  *   const personas = await getPersonas(registrations.map((r) => r.userId), viewer)
  *
  * Works when the Profiles module is **off** or a user has no profile yet: you get
  * a minimal fallback Persona (account name, no handle) instead of an error.
+ *
+ * Account doors (Core retention via `loadModuleDoor('profiles-api-server')`):
+ *   exportOwnProfilesRecord / hideOwnedProfilesContent / purgeOwnProfilesRecord
  */
 
 import 'server-only'
@@ -21,6 +24,16 @@ import { db, sfUsers } from '@/core/db'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { DEFAULT_IMAGE_FRAME } from '@/modules/media/api.server'
 
+import {
+  exportOwnProfilesRecordFromDb,
+  hideOwnedProfilesContentInDb,
+  purgeOwnProfilesRecordFromDb,
+} from './account-store'
+import type {
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+} from './account'
 import { ageYears } from './fields'
 import { fallbackPersona, projectPersona } from './privacy'
 import {
@@ -39,6 +52,28 @@ export { ensureProfileFormSeeded } from './profile-form'
 export { buildEditorModel } from './form'
 export { loadProfilesModuleSettings }
 export { saveProfileAdminAction, setProfileStatusAction } from './actions'
+
+export type {
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+  AccountDoorRefuseReason,
+  ProfilesAccountTableName,
+} from './account'
+export {
+  PROFILES_ACCOUNT_TABLE_NAMES,
+  PROFILES_ACCOUNT_REGISTRY,
+  listRegisteredProfilesAccountTables,
+  listSfProfilesTablesFromSchemaSource,
+  exportOwnProfilesRecord as exportOwnProfilesRecordPure,
+  hideOwnedProfilesContent as hideOwnedProfilesContentPure,
+  purgeOwnProfilesRecord as purgeOwnProfilesRecordPure,
+} from './account'
+export {
+  exportOwnProfilesRecordFromDb,
+  hideOwnedProfilesContentInDb,
+  purgeOwnProfilesRecordFromDb,
+} from './account-store'
 
 export type {
   Persona,
@@ -295,3 +330,31 @@ export async function exportOwnProfileRecord(userId: string): Promise<{
 
 /** Events / Forms: write phone / displayName only when the profile field is still empty. */
 export { fillMissingProfileContact }
+
+/** Through `loadModuleDoor('profiles-api-server')`. Tables bag for pack registry export. */
+export async function exportOwnProfilesRecord(
+  userId: string,
+): Promise<AccountExportPayload | null> {
+  return exportOwnProfilesRecordFromDb(userId)
+}
+
+/**
+ * Through `loadModuleDoor('profiles-api-server')`. Staff accounts refused.
+ * Keeps every Profiles row. Never calls purge.
+ */
+export async function hideOwnedProfilesContent(input: {
+  userId: string
+  isStaff?: boolean
+}): Promise<AccountHideResult> {
+  return hideOwnedProfilesContentInDb(input)
+}
+
+/**
+ * Through `loadModuleDoor('profiles-api-server')`.
+ * Core retention final-delete only — not the member hide path.
+ */
+export async function purgeOwnProfilesRecord(input: {
+  userId: string
+}): Promise<AccountPurgeResult> {
+  return purgeOwnProfilesRecordFromDb(input)
+}

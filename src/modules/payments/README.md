@@ -39,7 +39,9 @@ Cart / orders / intents / invoices / **coupons** / settings admin. Tables includ
 
 ## Public door
 
-`@/modules/payments/api` (server-oriented door; **no** separate `api.server.ts`). Representative exports: `createCart`, `addCartLine`, `startCheckout`, `getOrderGrossByIds`, `registerPaymentConsumerHook`, `runPaymentConsumerHook`, `PAYMENT_SOURCE_TYPES`, `CONSUMER_SOURCE_DOCS`, money helpers (`majorToMinor`, `formatMoneyMinor`, …), coupon CRUD/apply, merchant helpers, `requestOrderRefund`, `expireAbandonedOnlineCheckouts`, `markOrderPaid`, `verifyAndCaptureOrder`, `registerCollectCapabilityResolver`, `hasCollectCapability`, invoice/fiscal helpers, settings load/save.
+`@/modules/payments/api` — cart, checkout, orders, coupons, merchants, consumer hooks. Door id: `payments-api`.
+
+`@/modules/payments/api.server` — account export / hide / purge for Core retention (`loadModuleDoor('payments-api-server')`). Hide keeps every `sf_pay_*` row; purge deletes that member’s rows only when Core asks. Staff accounts are refused on the member hide path. Merchant credential ciphertext is redacted on export. Site tables (`sf_pay_settings`, `sf_pay_coupons`, `sf_pay_invoice_sequences`) stay.
 
 ```ts
 import {
@@ -51,6 +53,12 @@ import {
   majorToMinor,
   formatMoneyMinor,
 } from '@/modules/payments/api'
+
+import {
+  exportOwnPaymentsRecord,
+  hideOwnedPaymentsContent,
+  purgeOwnPaymentsRecord,
+} from '@/modules/payments/api.server'
 ```
 
 A second `registerPaymentConsumerHook` on the same key appends. Payments writes the order status before the list runs. The first handler’s throw still fails the request; later listeners are logged and isolated.

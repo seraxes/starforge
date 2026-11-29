@@ -28,10 +28,14 @@ import {
 /** Pack doors Core calls on hide / final purge via `loadModuleDoor`. */
 export const ACCOUNT_HIDE_DOORS = [
   { doorId: 'social-api-server', method: 'hideOwnedSocialContent' },
+  { doorId: 'payments-api-server', method: 'hideOwnedPaymentsContent' },
+  { doorId: 'profiles-api-server', method: 'hideOwnedProfilesContent' },
 ] as const
 
 export const ACCOUNT_PURGE_DOORS = [
   { doorId: 'social-api-server', method: 'purgeOwnSocialRecord' },
+  { doorId: 'payments-api-server', method: 'purgeOwnPaymentsRecord' },
+  { doorId: 'profiles-api-server', method: 'purgeOwnProfilesRecord' },
 ] as const
 
 export const ACCOUNT_RESTORE_DOORS = [

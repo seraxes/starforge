@@ -4,9 +4,12 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * product:profiles — member persona / identity layer.
  *
  * One `sf_profiles` row per account (handle, display name, avatar, cover, bio,
- * location, privacy per field). Every other pack (Events, Marketplace, Social,
- * Chat …) stores `userId` and resolves identity through
+ * location, privacy per field). Every other pack (Events, Marketplace, Social…)
+ * stores `userId` and resolves identity through
  * `@/modules/profiles/api.server` (`getPersonas`) — never copies names/avatars.
+ *
+ * Account doors: exportOwnProfilesRecord / hideOwnedProfilesContent /
+ * purgeOwnProfilesRecord on `profiles-api-server` (`loadModuleDoor`).
  */
 export default defineStarforgeModule({
   id: 'product:profiles',

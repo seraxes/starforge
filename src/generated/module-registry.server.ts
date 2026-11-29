@@ -824,6 +824,16 @@ export const moduleDoorLoaders: ModuleDoorLoader[] = [
     load: async () => import("@/modules/email-manager/api.server"),
   },
   {
+    id: "payments-api",
+    moduleId: "product:payments",
+    load: async () => import("@/modules/payments/api"),
+  },
+  {
+    id: "payments-api-server",
+    moduleId: "product:payments",
+    load: async () => import("@/modules/payments/api.server"),
+  },
+  {
     id: "subscriptions-api",
     moduleId: "product:subscriptions",
     load: async () => import("@/modules/subscriptions/api"),

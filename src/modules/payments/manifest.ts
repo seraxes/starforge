@@ -4,6 +4,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * product:payments — shared cart, checkout, orders, VAT invoices, gateway orchestration.
  * Consumers (Events, Shop, Subscriptions, Ads) call `@/modules/payments/api` only.
  * Email via Email Manager; gateways via Core `src/core/payments` port.
+ * Account doors: exportOwnPaymentsRecord / hideOwnedPaymentsContent / purgeOwnPaymentsRecord
+ * on `payments-api-server`.
  */
 export default defineStarforgeModule({
   id: 'product:payments',
@@ -166,6 +168,10 @@ export default defineStarforgeModule({
       handlers: ['GET', 'POST'],
       runtime: 'nodejs',
     },
+  ],
+  doors: [
+    { id: 'payments-api', importPath: '@/modules/payments/api' },
+    { id: 'payments-api-server', importPath: '@/modules/payments/api.server' },
   ],
   db: { schema: 'src/modules/payments/schema.ts' },
 })
