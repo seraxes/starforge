@@ -455,9 +455,11 @@ export function MenuParticleEditor({
   }, [slot.id])
 
   const selected = (draft.menuId ?? '').trim() || 'primary'
+  const orientation = draft.orientation === 'vertical' ? 'vertical' : 'horizontal'
   const configJson = JSON.stringify({
     menuId: selected === 'primary' ? '' : selected,
     ariaLabel: draft.ariaLabel ?? 'Primary',
+    orientation,
   })
 
   return (
@@ -497,6 +499,22 @@ export function MenuParticleEditor({
           Menus come from <code>/admin/nav</code>. Site primary is assigned under Settings →
           Modules.
         </p>
+        <label>
+          <span>Orientation</span>
+          <select
+            value={orientation}
+            onChange={(e) => {
+              setDraft((prev) => ({
+                ...prev,
+                orientation: e.target.value === 'vertical' ? 'vertical' : 'horizontal',
+              }))
+              queueMicrotask(saveNow)
+            }}
+          >
+            <option value="horizontal">Horizontal</option>
+            <option value="vertical">Vertical</option>
+          </select>
+        </label>
         <label>
           <span>Aria label</span>
           <input

@@ -47,6 +47,24 @@ describe('particle config schemas (M1)', () => {
     if (!parsed.success) return
     assert.equal(parsed.data.menuId, '')
     assert.equal(parsed.data.ariaLabel, 'Main')
+    assert.equal(parsed.data.orientation, 'horizontal')
+  })
+
+  it('normalizes menu orientation', () => {
+    const vertical = menuParticleConfigSchema.safeParse({
+      menuId: 'footer',
+      orientation: 'vertical',
+    })
+    assert.equal(vertical.success, true)
+    if (!vertical.success) return
+    assert.equal(vertical.data.orientation, 'vertical')
+
+    const fallback = menuParticleConfigSchema.safeParse({
+      orientation: 'diagonal',
+    })
+    assert.equal(fallback.success, true)
+    if (!fallback.success) return
+    assert.equal(fallback.data.orientation, 'horizontal')
   })
 
   it('normalizes copyright yearMode', () => {

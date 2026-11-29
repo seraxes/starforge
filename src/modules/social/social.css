@@ -2,47 +2,9 @@
  * product:social — public member view chrome.
  * Owned by Social. Loaded via manifest.styles → @/generated/module-styles.
  * Do not put Social view layout here in Skin or styles.css.
+ * Core footer Social particle (bare `.sf-social` / `.sf-social-list`) lives in
+ * Core `particles.css` — do not reclaim those selectors here.
  */
-.sf-social {
-  margin: 0.5rem 1.5rem;
-}
-
-.sf-social-empty {
-  color: var(--sf-muted);
-  font-size: 0.9rem;
-}
-
-.sf-social-empty p {
-  margin: 0;
-}
-
-.sf-social-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem 0.85rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sf-social-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--sf-primary-ink);
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 0.92rem;
-}
-
-.sf-social-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.12em;
-}
-
-.sf-social-icon {
-  line-height: 1;
-}
 
 /* product:social — pages / groups entity cards (cover + avatar + title) */
 .sf-social-entity-list {
