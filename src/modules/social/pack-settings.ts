@@ -98,6 +98,10 @@ export const SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_DEFAULT = 0
 export const SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_MIN = 0
 export const SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_MAX = 100
 
+/** Public story tray chrome. `panels` is the Facebook-style default. */
+export const STORY_TRAY_STYLES = ['panels', 'circles'] as const
+export type StoryTrayStyle = (typeof STORY_TRAY_STYLES)[number]
+
 /** Who may create a group or page from the member surface. */
 export const SOCIAL_CREATOR_ROLES = ['members', 'staff'] as const
 export type SocialCreatorRole = (typeof SOCIAL_CREATOR_ROLES)[number]
@@ -192,6 +196,15 @@ export type SocialModuleSettings = {
   allowDiscover: boolean
   allowFollowingTab: boolean
   allowShortVideoLayout: boolean
+  /**
+   * When off, the whole public Social shell nav (`FeedTabs`) is omitted.
+   * Per-tab allow* flags still gate routes; direct URLs keep working.
+   */
+  showSocialMenu: boolean
+  /** When off (and the master menu is on), omit the primary row. */
+  showSocialMenuPrimary: boolean
+  /** When off (and the master menu is on), omit the secondary row. */
+  showSocialMenuSecondary: boolean
   /** Primary nav: People directory (`/feed/people`). */
   allowPeople: boolean
   commentLengthLimit: number
@@ -225,6 +238,8 @@ export type SocialModuleSettings = {
   allowPageLikes: boolean
   /** Slice 15e — stories / albums / media / challenge. */
   allowStories: boolean
+  /** Home and Stories trays: tall panels or round thumbs. */
+  storyTrayStyle: StoryTrayStyle
   allowAlbums: boolean
   maxAlbumItems: number
   maxImagesPerPost: number
@@ -277,6 +292,9 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowDiscover: true,
   allowFollowingTab: true,
   allowShortVideoLayout: true,
+  showSocialMenu: true,
+  showSocialMenuPrimary: true,
+  showSocialMenuSecondary: true,
   allowPeople: true,
   commentLengthLimit: SOCIAL_COMMENT_LENGTH_LIMIT_DEFAULT,
   writeRateLimitMax: SOCIAL_WRITE_RATE_LIMIT_MAX_DEFAULT,
@@ -303,6 +321,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   pagesNeedApproval: false,
   allowPageLikes: true,
   allowStories: true,
+  storyTrayStyle: 'panels',
   allowAlbums: true,
   maxAlbumItems: SOCIAL_MAX_ALBUM_ITEMS_DEFAULT,
   maxImagesPerPost: SOCIAL_MAX_IMAGES_PER_POST_DEFAULT,
@@ -655,6 +674,18 @@ function readSettings(
       obj.allowShortVideoLayout,
       DEFAULT_SOCIAL_MODULE_SETTINGS.allowShortVideoLayout,
     ),
+    showSocialMenu: readFlag(
+      obj.showSocialMenu,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.showSocialMenu,
+    ),
+    showSocialMenuPrimary: readFlag(
+      obj.showSocialMenuPrimary,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.showSocialMenuPrimary,
+    ),
+    showSocialMenuSecondary: readFlag(
+      obj.showSocialMenuSecondary,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.showSocialMenuSecondary,
+    ),
     allowPeople: readFlag(obj.allowPeople, DEFAULT_SOCIAL_MODULE_SETTINGS.allowPeople),
     commentLengthLimit,
     writeRateLimitMax,
@@ -711,6 +742,17 @@ function readSettings(
       DEFAULT_SOCIAL_MODULE_SETTINGS.allowPageLikes,
     ),
     allowStories: readFlag(obj.allowStories, DEFAULT_SOCIAL_MODULE_SETTINGS.allowStories),
+    storyTrayStyle: (() => {
+      const style = readChoice(
+        obj.storyTrayStyle,
+        STORY_TRAY_STYLES,
+        DEFAULT_SOCIAL_MODULE_SETTINGS.storyTrayStyle,
+        'coerce',
+      )
+      return style === 'invalid'
+        ? DEFAULT_SOCIAL_MODULE_SETTINGS.storyTrayStyle
+        : style
+    })(),
     allowAlbums: readFlag(obj.allowAlbums, DEFAULT_SOCIAL_MODULE_SETTINGS.allowAlbums),
     maxAlbumItems,
     maxImagesPerPost,
@@ -905,8 +947,9 @@ export function socialGuestMayShowRegister(
 }
 
 /**
- * Composer / feed form fields only (slice 15b).
+ * Composer / feed / Social menu form fields (slice 15b + menu panel).
  * Stories / albums / media / challenge windows save from `/admin/social/media`.
+ * Groups / Pages feature pages still own the same allowGroups / allowPages keys.
  */
 export function socialComposerSettingsFromForm(formData: FormData): Record<string, unknown> {
   return {
@@ -931,7 +974,12 @@ export function socialComposerSettingsFromForm(formData: FormData): Record<strin
     allowDiscover: formData.get('allowDiscover') === '1',
     allowFollowingTab: formData.get('allowFollowingTab') === '1',
     allowShortVideoLayout: formData.get('allowShortVideoLayout') === '1',
+    showSocialMenu: formData.get('showSocialMenu') === '1',
+    showSocialMenuPrimary: formData.get('showSocialMenuPrimary') === '1',
+    showSocialMenuSecondary: formData.get('showSocialMenuSecondary') === '1',
     allowPeople: formData.get('allowPeople') === '1',
+    allowGroups: formData.get('allowGroups') === '1',
+    allowPages: formData.get('allowPages') === '1',
     commentLengthLimit: formData.get('commentLengthLimit'),
     writeRateLimitMax: formData.get('writeRateLimitMax'),
     writeRateLimitWindowSec: formData.get('writeRateLimitWindowSec'),
@@ -999,6 +1047,7 @@ export function socialMediaSettingsFromForm(formData: FormData): Record<string, 
   return {
     allowStories: formData.get('allowStories') === '1',
     storyLifetimeHours: formData.get('storyLifetimeHours'),
+    storyTrayStyle: formData.get('storyTrayStyle'),
     allowAlbums: formData.get('allowAlbums') === '1',
     maxAlbumItems: formData.get('maxAlbumItems'),
     maxImagesPerPost: formData.get('maxImagesPerPost'),
@@ -1111,6 +1160,12 @@ export function isComposerPostKindEnabled(
 
 /** Flags for {@link FeedTabs} — primary + secondary public Social nav. */
 export type SocialPublicNavFlags = {
+  /** When false, omit the whole shell nav. */
+  showMenu: boolean
+  /** When false, omit the primary row. Already false when the master menu is off. */
+  showPrimary: boolean
+  /** When false, omit the secondary row. Already false when the master menu is off. */
+  showSecondary: boolean
   showPeople: boolean
   showGroups: boolean
   showPages: boolean
@@ -1123,6 +1178,9 @@ export type SocialPublicNavFlags = {
 export function socialPublicNavFlags(
   settings: Pick<
     SocialModuleSettings,
+    | 'showSocialMenu'
+    | 'showSocialMenuPrimary'
+    | 'showSocialMenuSecondary'
     | 'allowPeople'
     | 'allowGroups'
     | 'allowPages'
@@ -1132,7 +1190,11 @@ export function socialPublicNavFlags(
     | 'allowStories'
   >,
 ): SocialPublicNavFlags {
+  const showMenu = settings.showSocialMenu
   return {
+    showMenu,
+    showPrimary: showMenu && settings.showSocialMenuPrimary,
+    showSecondary: showMenu && settings.showSocialMenuSecondary,
     showPeople: settings.allowPeople,
     showGroups: settings.allowGroups,
     showPages: settings.allowPages,

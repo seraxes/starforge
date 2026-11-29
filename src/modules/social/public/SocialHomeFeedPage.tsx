@@ -197,7 +197,7 @@ export default async function SocialHomeFeedPage({ params }: Args) {
       <div className="sf-social-feed-column">
         {pack.settings.allowStories && storyBubbles.length > 0 ? (
           <section className="sf-social-home-story-tray" aria-label={t('storiesAriaLabel')}>
-            <StoryTray items={storyBubbles} />
+            <StoryTray items={storyBubbles} style={pack.settings.storyTrayStyle} />
           </section>
         ) : null}
         {showComposer ? (

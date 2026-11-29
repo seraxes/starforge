@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect } from 'react'
+import React, { useActionState, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
@@ -26,11 +26,18 @@ import {
   SOCIAL_MULTI_CHALLENGE_CAP_MIN,
   SOCIAL_STORY_LIFETIME_HOURS_MAX,
   SOCIAL_STORY_LIFETIME_HOURS_MIN,
+  STORY_TRAY_STYLES,
   type SocialModuleSettings,
+  type StoryTrayStyle,
 } from '../pack-settings'
 
 type Props = {
   settings: SocialModuleSettings
+}
+
+const TRAY_STYLE_LABEL: Record<StoryTrayStyle, string> = {
+  panels: 'Panels (Facebook)',
+  circles: 'Circles (Instagram)',
 }
 
 const initial: SocialSettingsActionState = {}
@@ -55,6 +62,13 @@ export function SocialMediaSettingsForm({ settings }: Props) {
   )
 
   useNotifySavedOnOk(state)
+
+  const [storyTrayStyle, setStoryTrayStyle] = useState(settings.storyTrayStyle)
+  const [savedStoryTrayStyle, setSavedStoryTrayStyle] = useState(settings.storyTrayStyle)
+  if (settings.storyTrayStyle !== savedStoryTrayStyle) {
+    setSavedStoryTrayStyle(settings.storyTrayStyle)
+    setStoryTrayStyle(settings.storyTrayStyle)
+  }
 
   useEffect(() => {
     if (state.ok) router.refresh()
@@ -95,6 +109,29 @@ export function SocialMediaSettingsForm({ settings }: Props) {
               />
               <span className="settings-hint">
                 How long a new story stays visible. Default 24. Range 1–48.
+              </span>
+            </label>
+            <label className="settings-field">
+              <span>Tray style</span>
+              <select
+                name="storyTrayStyle"
+                value={storyTrayStyle}
+                disabled={pending}
+                onChange={(event) => {
+                  const next = event.target.value
+                  if ((STORY_TRAY_STYLES as readonly string[]).includes(next)) {
+                    setStoryTrayStyle(next as StoryTrayStyle)
+                  }
+                }}
+              >
+                {STORY_TRAY_STYLES.map((style) => (
+                  <option key={style} value={style}>
+                    {TRAY_STYLE_LABEL[style]}
+                  </option>
+                ))}
+              </select>
+              <span className="settings-hint">
+                Panels are tall cards. Circles are round thumbs. Default panels.
               </span>
             </label>
           </div>

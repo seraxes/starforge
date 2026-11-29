@@ -8,6 +8,8 @@ import {
   isAlbumAtItemCap,
   isChallengeAcceptWindowAllowed,
   isChallengeLengthDaysAllowed,
+  normalizeSocialModuleSettings,
+  socialMediaSettingsFromForm,
   SOCIAL_STORY_LIFETIME_HOURS_MAX,
   SOCIAL_STORY_LIFETIME_HOURS_MIN,
 } from './pack-settings'
@@ -34,6 +36,7 @@ describe('social stories / albums / media / challenge settings (slice 15e)', () 
     if (!saved.ok) return
     assert.equal(saved.settings.allowStories, true)
     assert.equal(saved.settings.storyLifetimeHours, 36)
+    assert.equal(saved.settings.storyTrayStyle, 'panels')
     assert.equal(saved.settings.allowAlbums, true)
     assert.equal(saved.settings.maxAlbumItems, 20)
     assert.equal(saved.settings.maxImagesPerPost, 5)
@@ -168,5 +171,38 @@ describe('social stories / albums / media / challenge settings (slice 15e)', () 
       ),
       { ok: false, reason: 'invalid_timing' },
     )
+  })
+
+  it('keeps panels as the story tray default and coerces an unknown style (failure path)', () => {
+    assert.equal(DEFAULT_SOCIAL_MODULE_SETTINGS.storyTrayStyle, 'panels')
+
+    const form = new FormData()
+    form.set('allowStories', '1')
+    form.set('storyLifetimeHours', '24')
+    form.set('storyTrayStyle', 'circles')
+    form.set('maxAlbumItems', '50')
+    form.set('maxImagesPerPost', '10')
+    form.set('feedImageMaxWidthPx', '720')
+    form.set('feedImageMaxHeightPx', '540')
+    form.set('challengeMinLengthDays', '1')
+    form.set('challengeMaxLengthDays', '7')
+    form.set('multiChallengeCap', '10')
+    const fromForm = decideSocialPackSettings({
+      ...DEFAULT_SOCIAL_MODULE_SETTINGS,
+      ...socialMediaSettingsFromForm(form),
+    })
+    assert.equal(fromForm.ok, true)
+    if (!fromForm.ok) return
+    assert.equal(fromForm.settings.storyTrayStyle, 'circles')
+
+    const unknown = decideSocialPackSettings({
+      storyTrayStyle: 'slideshow',
+    })
+    assert.equal(unknown.ok, true)
+    if (!unknown.ok) return
+    assert.equal(unknown.settings.storyTrayStyle, 'panels')
+
+    const loaded = normalizeSocialModuleSettings({ storyTrayStyle: 'nope' })
+    assert.equal(loaded.storyTrayStyle, 'panels')
   })
 })

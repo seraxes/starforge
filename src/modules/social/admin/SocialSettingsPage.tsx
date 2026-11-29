@@ -53,8 +53,8 @@ export default async function SocialSettingsPage() {
       <SocialAdminNav active="settings" />
       <h2>Social settings</h2>
       <p className="lede admin-lede">
-        Composer and feed switches, defaults for posts, stories, challenges, and activity
-        cards. People, reactions, and reports live under People. Module on/off:{' '}
+        Social menu tabs, composer switches, defaults, and activity cards. People,
+        reactions, and reports live under People. Module on/off:{' '}
         <Link href="/admin/settings">Settings → Modules</Link>.
       </p>
       {loaded.isFallback ? (

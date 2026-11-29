@@ -233,27 +233,77 @@ export function SocialSettingsForm({ settings }: Props) {
 
           <section className="page-settings-panel">
             <header className="page-settings-panel-head">
-              <h3>Composer and feed</h3>
+              <h3>Social menu</h3>
             </header>
             <div className="page-settings-panel-body">
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="showSocialMenu"
+                  value="1"
+                  defaultChecked={settings.showSocialMenu}
+                  disabled={pending}
+                />
+                <span>Show Social menu</span>
+              </label>
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="showSocialMenuPrimary"
+                  value="1"
+                  defaultChecked={settings.showSocialMenuPrimary}
+                  disabled={pending}
+                />
+                <span>Show primary row</span>
+              </label>
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="showSocialMenuSecondary"
+                  value="1"
+                  defaultChecked={settings.showSocialMenuSecondary}
+                  disabled={pending}
+                />
+                <span>Show secondary row</span>
+              </label>
+              <p className="settings-hint">
+                Public shell under <code>/feed</code>. Off on the master removes both rows.
+                Primary is Feed, People, Groups, and Pages. Secondary is Stories, Following,
+                Discover, Watch, and Saved. Pages stay reachable by URL. Per-tab switches below
+                still gate those routes. Groups and Pages also keep matching switches on their
+                admin pages.
+              </p>
+              <p>
+                <strong>Primary</strong>
+              </p>
               {(
                 [
-                  ['allowText', 'Text posts', settings.allowText],
-                  ['allowMedia', 'Media posts', settings.allowMedia],
-                  ['allowLink', 'Link posts', settings.allowLink],
-                  ['allowShare', 'Share posts', settings.allowShare],
-                  ['allowPoll', 'Poll posts', settings.allowPoll],
-                  ['allowCheckin', 'Check-in posts', settings.allowCheckin],
-                  ['allowChallenge', 'Challenges', settings.allowChallenge],
-                  ['allowMentions', 'Mentions', settings.allowMentions],
-                  ['allowHashtags', 'Hashtags', settings.allowHashtags],
-                  ['allowComments', 'Comments', settings.allowComments],
-                  ['allowPeople', 'People tab', settings.allowPeople],
-                  ['allowDiscover', 'Discover tab', settings.allowDiscover],
-                  ['allowFollowingTab', 'Following tab', settings.allowFollowingTab],
+                  ['allowPeople', 'People', settings.allowPeople],
+                  ['allowGroups', 'Groups', settings.allowGroups],
+                  ['allowPages', 'Pages', settings.allowPages],
+                ] as const
+              ).map(([name, label, checked]) => (
+                <label key={name} className="settings-field settings-flag">
+                  <input
+                    type="checkbox"
+                    name={name}
+                    value="1"
+                    defaultChecked={checked}
+                    disabled={pending}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+              <p>
+                <strong>Secondary</strong>
+              </p>
+              {(
+                [
+                  ['allowDiscover', 'Discover', settings.allowDiscover],
+                  ['allowFollowingTab', 'Following', settings.allowFollowingTab],
                   [
                     'allowShortVideoLayout',
-                    'Short-video layout (Watch)',
+                    'Watch (short-video layout)',
                     settings.allowShortVideoLayout,
                   ],
                 ] as const
@@ -269,11 +319,42 @@ export function SocialSettingsForm({ settings }: Props) {
                   <span>{label}</span>
                 </label>
               ))}
+              <p className="settings-hint">Saved is always shown. It has no pack switch.</p>
+            </div>
+          </section>
+
+          <section className="page-settings-panel">
+            <header className="page-settings-panel-head">
+              <h3>Composer and feed</h3>
+            </header>
+            <div className="page-settings-panel-body">
+              {(
+                [
+                  ['allowText', 'Text posts', settings.allowText],
+                  ['allowMedia', 'Media posts', settings.allowMedia],
+                  ['allowLink', 'Link posts', settings.allowLink],
+                  ['allowShare', 'Share posts', settings.allowShare],
+                  ['allowPoll', 'Poll posts', settings.allowPoll],
+                  ['allowCheckin', 'Check-in posts', settings.allowCheckin],
+                  ['allowChallenge', 'Challenges', settings.allowChallenge],
+                  ['allowMentions', 'Mentions', settings.allowMentions],
+                  ['allowHashtags', 'Hashtags', settings.allowHashtags],
+                  ['allowComments', 'Comments', settings.allowComments],
+                ] as const
+              ).map(([name, label, checked]) => (
+                <label key={name} className="settings-field settings-flag">
+                  <input
+                    type="checkbox"
+                    name={name}
+                    value="1"
+                    defaultChecked={checked}
+                    disabled={pending}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
               <p className="settings-hint">
-                A disabled post kind cannot be created. Tabs that are off are hidden and return
-                not found. Groups and Pages tabs use the switches under{' '}
-                <Link href="/admin/social/groups">Groups</Link> and{' '}
-                <Link href="/admin/social/pages">Pages</Link>.
+                A disabled post kind cannot be created. Public menu tabs live under Social menu.
               </p>
             </div>
           </section>
