@@ -26,6 +26,8 @@ function sampleListing(
     title: 'Bike',
     description: 'Nice bike',
     priceMinor: 10000,
+    currency: 'HUF',
+    quantity: 1,
     condition: 'used' as const,
     status: 'active' as const,
     areaLabel: '',

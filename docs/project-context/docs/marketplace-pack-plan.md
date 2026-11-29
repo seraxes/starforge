@@ -22,7 +22,8 @@ Starforge copies the local loop. Shipping, labels, AI, and boosts stay out of th
 | Facebook surface | Starforge home | When |
 | --- | --- | --- |
 | Create one item: photos, title, price or free, category, condition (new / used / refurbished), description, public area | **Marketplace** listing | First commerce schema |
-| Multiple-quantity listing | **Marketplace** | Later. v1 is one item. |
+| Multiple-quantity listing | **Marketplace** | In tree — stock `quantity` (≥ 1) on the listing; not cart qty. |
+| Listing display currency | **Marketplace** settings `availableCurrencies` + listing `currency` | In tree. Item price stays display-only. Listing fee uses Payments site currency. |
 | Vehicle, home for sale/rent, jobs, services | **Marketplace** listing types + **Forms** for the extra fields | Later. v1 has no vertical attribute sheets. |
 | Camera / library photos and video | **Media** (`mediaId`, MediaPicker). Video waits on Media’s ffmpeg path. | Photos in v1 |
 | Seller name, avatar, member since | **Profiles** (`getPersonas`). Do not copy persona columns. | v1 |
@@ -50,7 +51,7 @@ Starforge copies the local loop. Shipping, labels, AI, and boosts stay out of th
 
 | Owns | Consumes |
 | --- | --- |
-| Listing, category tree, save, inquiry thread, offer, rating, listing status, optional listing-fee quote | **payments** — only the optional publish fee (and later a boost that this pack does not own). Item price is a displayed number for a private deal. |
+| Listing (incl. stock quantity + display currency), category tree, save, inquiry thread, offer, rating, listing status, `availableCurrencies` setting, optional listing-fee quote | **payments** — only the optional publish fee (and later a boost that this pack does not own). Item price is a displayed number for a private deal. Listing fee uses Payments site currency. |
 | | **profiles** — seller label and avatar |
 | | **media** — listing photos |
 | | **email-manager** — `emitEmailTrigger` for new inquiry, offer received, offer accepted. Never `getMailer()`. |
@@ -77,7 +78,7 @@ Exact `sf_marketplace_*` columns land in the schema slice. Concepts:
 | Concept | Role |
 | --- | --- |
 | **Category** | Admin tree. A disabled category hides its listings from the public query. |
-| **Listing** | Seller, category, title, description, price in minor units or free, condition, status (`draft`, `active`, `pending`, `sold`, `hidden`, `removed`, `expired`), area label, coordinates, `expiresAt`, optional `soldToUserId`, ordered `mediaId`s. |
+| **Listing** | Seller, category, title, description, price in minor units or free, display `currency` (from Marketplace `availableCurrencies`), stock `quantity` (≥ 1), condition, status (`draft`, `active`, `pending`, `sold`, `hidden`, `removed`, `expired`), area label, coordinates, `expiresAt`, optional `soldToUserId`, ordered `mediaId`s. |
 | **Save** | Buyer + listing. |
 | **Inquiry** | Listing + buyer. Unique pair. |
 | **Message** | Inquiry + author + body. System rows cover “ask if available”. |
@@ -104,7 +105,7 @@ Callers outside the pack use this door only.
 | Listing | `/marketplace/[id]` (slice 4) |
 | Create / edit | `/marketplace/new`, `/marketplace/[id]/edit` (slice 4) |
 | Your listings + saves | `/marketplace/you` (slice 5). Inquiries/offers on listing detail (slice 6). |
-| Pack admin | `/admin/marketplace` — categories, listings moderation + `/admin/marketplace/listings/[id]` staff editor (stays in admin), settings (expiry days, photo cap, offers default, listing fee on/off with a deep link to Payments) |
+| Pack admin | `/admin/marketplace` — categories, listings moderation + `/admin/marketplace/listings/[id]` staff editor (stays in admin), settings (expiry days, photo cap, offers default, available price currencies, listing fee on/off with a deep link to Payments) |
 | ACL | `marketplace` → `admin.marketplace` view / edit / manage. App admin bypasses. |
 | Dashboard | Existing `marketplace.listings` card. Replace the unavailable stub with active, new-7d, and pending counts (slice 8). |
 

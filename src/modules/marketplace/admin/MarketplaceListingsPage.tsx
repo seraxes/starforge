@@ -28,6 +28,8 @@ export default async function MarketplaceListingsPage() {
     title: listing.title,
     description: listing.description,
     priceMinor: listing.priceMinor,
+    currency: listing.currency,
+    quantity: listing.quantity,
     condition: listing.condition,
     status: listing.status,
     areaLabel: listing.areaLabel,

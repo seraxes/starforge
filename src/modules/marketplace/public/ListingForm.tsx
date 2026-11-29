@@ -9,7 +9,7 @@ import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
 import { withLocalePrefix } from '@/core/i18n/path'
 import type { AppLocale } from '@/core/i18n'
 import { majorToMinor, minorToMajor } from '@/core/payments/money'
-import { LISTING_CONDITIONS } from '../listing-rules'
+import { LISTING_CONDITIONS, LISTING_QUANTITY_MAX } from '../listing-rules'
 import {
   createMarketplaceListingAction,
   updateMarketplaceListingAction,
@@ -29,6 +29,8 @@ export type ListingFormValues = {
   description: string
   condition: string
   priceMinor: number | null
+  currency: string
+  quantity: number
   categoryId: string
   areaLabel: string
   latitude: number | null
@@ -42,7 +44,8 @@ type Props = {
   categories: ListingFormCategory[]
   photoCap: number
   initial: ListingFormValues
-  currency?: string
+  /** ISO codes from Marketplace settings `availableCurrencies`. */
+  availableCurrencies: string[]
   /**
    * Where to go after a successful save (no checkout).
    * Admin editors pass an `/admin/…` path so staff stay in admin.
@@ -66,7 +69,7 @@ export function ListingForm({
   categories,
   photoCap,
   initial,
-  currency = 'HUF',
+  availableCurrencies,
   successHref,
   cancelHref,
   photosPicker = 'member',
@@ -78,8 +81,16 @@ export function ListingForm({
   const [condition, setCondition] = useState(initial.condition || 'used')
   const [categoryId, setCategoryId] = useState(initial.categoryId || '')
   const [free, setFree] = useState(initial.priceMinor == null)
+  const currencyOptions =
+    availableCurrencies.length > 0 ? availableCurrencies : ['HUF']
+  const initialCurrency =
+    currencyOptions.includes(initial.currency) ? initial.currency : currencyOptions[0]!
+  const [currency, setCurrency] = useState(initialCurrency)
+  const [quantity, setQuantity] = useState(
+    initial.quantity >= 1 ? Math.trunc(initial.quantity) : 1,
+  )
   const [priceMajor, setPriceMajor] = useState(
-    initial.priceMinor == null ? '' : String(minorToMajor(initial.priceMinor, currency)),
+    initial.priceMinor == null ? '' : String(minorToMajor(initial.priceMinor, initialCurrency)),
   )
 
   useNotifySavedOnOk(state)
@@ -171,6 +182,30 @@ export function ListingForm({
           </label>
         </div>
 
+        <div className="sf-marketplace-listing-form-row">
+          <label className="settings-field">
+            <span>{t('fieldQuantity')}</span>
+            <input
+              type="number"
+              name="quantity"
+              min={1}
+              max={LISTING_QUANTITY_MAX}
+              step={1}
+              value={quantity}
+              onChange={(e) => {
+                const next = Number(e.target.value)
+                if (!Number.isFinite(next) || next < 1) {
+                  setQuantity(1)
+                  return
+                }
+                setQuantity(Math.min(LISTING_QUANTITY_MAX, Math.trunc(next)))
+              }}
+              disabled={pending}
+              inputMode="numeric"
+            />
+          </label>
+        </div>
+
         <div className="sf-marketplace-listing-form-row sf-marketplace-listing-price-row">
           <label className="settings-field settings-flag">
             <span>
@@ -187,21 +222,41 @@ export function ListingForm({
           </label>
 
           {!free ? (
-            <label className="settings-field">
-              <span>{t('fieldPrice')}</span>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                value={priceMajor}
-                onChange={(e) => setPriceMajor(e.target.value)}
-                disabled={pending}
-                inputMode="decimal"
-              />
-              <input type="hidden" name="priceMinor" value={priceMinorValue} />
-            </label>
+            <>
+              <label className="settings-field">
+                <span>{t('fieldPrice')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={priceMajor}
+                  onChange={(e) => setPriceMajor(e.target.value)}
+                  disabled={pending}
+                  inputMode="decimal"
+                />
+                <input type="hidden" name="priceMinor" value={priceMinorValue} />
+              </label>
+              <label className="settings-field">
+                <span>{t('fieldCurrency')}</span>
+                <select
+                  name="currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  disabled={pending}
+                >
+                  {currencyOptions.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
           ) : (
-            <input type="hidden" name="priceMinor" value="" />
+            <>
+              <input type="hidden" name="priceMinor" value="" />
+              <input type="hidden" name="currency" value={currency} />
+            </>
           )}
         </div>
 

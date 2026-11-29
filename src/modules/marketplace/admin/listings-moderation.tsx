@@ -31,9 +31,16 @@ function listingEditHref(id: string): string {
 
 const initial: MarketplaceAdminActionState = {}
 
-function formatPrice(priceMinor: number | null): string {
-  if (priceMinor == null) return 'Free'
-  return String(priceMinor)
+function formatPrice(
+  priceMinor: number | null,
+  currency: string,
+  quantity: number,
+): string {
+  if (priceMinor == null) {
+    return quantity > 1 ? `Free · qty ${quantity}` : 'Free'
+  }
+  const base = `${priceMinor} ${currency || 'HUF'}`
+  return quantity > 1 ? `${base} · qty ${quantity}` : base
 }
 
 function ModerationActions({
@@ -173,7 +180,13 @@ export function ListingsModeration({ listings, loadError }: Props) {
                         <code>{listing.sellerUserId}</code>
                       </td>
                       <td>{listing.status}</td>
-                      <td>{formatPrice(listing.priceMinor)}</td>
+                      <td>
+                        {formatPrice(
+                          listing.priceMinor,
+                          listing.currency,
+                          listing.quantity,
+                        )}
+                      </td>
                       <td>
                         {listing.expiresAt
                           ? new Date(listing.expiresAt).toLocaleString()

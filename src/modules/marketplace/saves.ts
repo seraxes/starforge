@@ -61,6 +61,11 @@ function mapListingRow(
       row.priceMinor == null || !Number.isFinite(row.priceMinor)
         ? null
         : Math.trunc(row.priceMinor),
+    currency: (row.currency || '').trim().toUpperCase() || 'HUF',
+    quantity:
+      row.quantity == null || !Number.isFinite(row.quantity) || row.quantity < 1
+        ? 1
+        : Math.trunc(row.quantity),
     condition,
     status,
     areaLabel: (row.areaLabel || '').trim(),

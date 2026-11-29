@@ -28,11 +28,15 @@ export type ListingAuthzTarget = {
   status: ListingStatus
 }
 
+export const LISTING_QUANTITY_MAX = 9999
+
 export type ListingCreateInput = {
   title?: unknown
   description?: unknown
   condition?: unknown
   priceMinor?: unknown
+  currency?: unknown
+  quantity?: unknown
   mediaIds?: unknown
   categoryId?: unknown
   areaLabel?: unknown
@@ -45,6 +49,8 @@ export type ListingCreateValues = {
   description: string
   condition: ListingCondition
   priceMinor: number | null
+  currency: string
+  quantity: number
   mediaIds: string[]
   categoryId: string
   areaLabel: string
@@ -93,6 +99,48 @@ function parseOptionalCoord(
   return { ok: true, value: n }
 }
 
+function parseQuantity(
+  raw: unknown,
+): { ok: true; value: number } | { ok: false; error: string } {
+  if (raw == null || raw === '') return { ok: true, value: 1 }
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim())
+  if (!Number.isFinite(n) || !Number.isInteger(n)) {
+    return { ok: false, error: 'Quantity must be a whole number ≥ 1.' }
+  }
+  if (n < 1 || n > LISTING_QUANTITY_MAX) {
+    return {
+      ok: false,
+      error: `Quantity must be an integer from 1 to ${LISTING_QUANTITY_MAX}.`,
+    }
+  }
+  return { ok: true, value: n }
+}
+
+/**
+ * Currency must be a 3-letter ISO code on the Marketplace allowlist.
+ * Empty → first allowlist entry (or HUF).
+ */
+export function parseListingCurrency(
+  raw: unknown,
+  availableCurrencies: readonly string[],
+): { ok: true; value: string } | { ok: false; error: string } {
+  const allowlist = availableCurrencies
+    .map((c) => String(c ?? '').trim().toUpperCase())
+    .filter((c) => /^[A-Z]{3}$/.test(c))
+  const fallback = allowlist[0] || 'HUF'
+  const code = String(raw ?? '')
+    .trim()
+    .toUpperCase()
+  if (!code) return { ok: true, value: fallback }
+  if (!/^[A-Z]{3}$/.test(code)) {
+    return { ok: false, error: 'Currency must be a 3-letter ISO code.' }
+  }
+  if (allowlist.length > 0 && !allowlist.includes(code)) {
+    return { ok: false, error: 'That currency is not available for Marketplace prices.' }
+  }
+  return { ok: true, value: code }
+}
+
 /** Normalize ordered media ids; refuses when length exceeds photoCap. */
 export function validateListingMediaIds(
   raw: unknown,
@@ -120,10 +168,13 @@ export function validateListingMediaIds(
 /**
  * Create requires a non-empty title, a known condition, and a price that is
  * null (free) or an integer ≥ 0. Media count must not exceed photoCap.
+ * Currency must be on the Marketplace availableCurrencies allowlist.
+ * Quantity defaults to 1.
  */
 export function validateListingCreateFields(
   input: ListingCreateInput,
   photoCap: number,
+  availableCurrencies: readonly string[] = ['HUF'],
 ): { ok: true; values: ListingCreateValues } | { ok: false; error: string } {
   const title = asTrimmed(input.title).slice(0, 200)
   if (!title) return { ok: false, error: 'Title is required.' }
@@ -135,6 +186,12 @@ export function validateListingCreateFields(
 
   const price = parsePriceMinor(input.priceMinor)
   if (!price.ok) return price
+
+  const currency = parseListingCurrency(input.currency, availableCurrencies)
+  if (!currency.ok) return currency
+
+  const quantity = parseQuantity(input.quantity)
+  if (!quantity.ok) return quantity
 
   const media = validateListingMediaIds(input.mediaIds, photoCap)
   if (!media.ok) return media
@@ -151,6 +208,8 @@ export function validateListingCreateFields(
       description: asTrimmed(input.description).slice(0, 8000),
       condition: conditionRaw,
       priceMinor: price.value,
+      currency: currency.value,
+      quantity: quantity.value,
       mediaIds: media.mediaIds,
       categoryId: asTrimmed(input.categoryId).slice(0, 120),
       areaLabel: asTrimmed(input.areaLabel).slice(0, 200),

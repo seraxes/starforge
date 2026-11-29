@@ -61,6 +61,13 @@ export const sfMarketplaceListings = pgTable(
     description: text('description').notNull().default(''),
     /** Minor units. Null = free. */
     priceMinor: integer('price_minor'),
+    /**
+     * ISO 4217 for the displayed item price (not a Payments line).
+     * Must be in Marketplace settings `availableCurrencies`.
+     */
+    currency: text('currency').notNull().default('HUF'),
+    /** Stock count (Facebook-style “N available”). Default 1. */
+    quantity: integer('quantity').notNull().default(1),
     /** new | used | refurbished */
     condition: text('condition').notNull().default('used'),
     /**
