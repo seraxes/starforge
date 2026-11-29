@@ -1,9 +1,11 @@
 import React from 'react'
 
 import './styles.css'
+/* Core builtin particle chrome — once per type family, not per placement. */
+import '@/core/modules/particles/particles.css'
 /* Public Skin port — brand extras (tokens injected per-request via SkinRootStyles). */
 import '@/core/skin/active.css'
-/* Pack stylesheets (Rich Editor portals) — present only when that pack is allowlisted. */
+/* Pack stylesheets — present only when that pack is allowlisted. */
 import '@/generated/module-styles'
 
 export const metadata = {

@@ -36,11 +36,12 @@ Before writing a new admin settings/list screen:
 | --- | --- | --- |
 | **Admin** (`/admin`) | `src/core/admin-theme/themes/starforge-gantry/core-chrome.css` (`--sf-admin-*`, `--sf-*`) | `gantry-btn`, `gantry-btn-primary`, `gantry-toolbar-btn`, `gantry-toolbar-btn-save`, `settings-field`, `admin-control-row`, `page-settings-panel`, `admin-settings-mosaic`, `outlines-create`, `admin-inline-actions` |
 | **Admin** is `/admin` only | `/cms` redirects to `/admin`. Do not mount a second CMS skin. | Same classes as the Admin row |
+| **Core particles** | `src/core/modules/particles/particles.css` (imported once from frontend layout) | Builtin particle classes (`.sf-menu*`, `.site-nav*`, `.sf-logo*`, …). Once per type family — not per placement. |
 | **Pack public views** | Owning pack stylesheet via `manifest.styles` → `@/generated/module-styles` (e.g. Social `social.css`, Events `events.css`, Marketplace `marketplace.css`, Rich Editor `rich-editor-chrome.css`) | Pack classes (`.sf-social-*`, `.sf-event*`, `.sf-marketplace*`, …). Ship markup + CSS in the same change. |
-| **Platform public primitives** | `src/app/(frontend)/styles.css` (`:root` `--sf-*`, shared `.sf-public-btn*`) | Cross-pack primitives only — not pack feed/layout chrome |
+| **Platform public primitives** | `src/app/(frontend)/styles.css` (`:root` `--sf-*`, shared `.sf-public-btn*`, layout grid presets) | Cross-pack primitives + layout canvas only — not Core particle or pack feed chrome |
 | **Skin (last)** | Pastel / active skin tokens (+ optional pack `skin.css`); outline Layout Styles = section bg/width/breakpoints | Brand color/shape overlay — not module view layout |
 
-CSS layers (Decision: [CSS ownership layers](../../docs/project-context/docs/decisions/2026-11-29-css-ownership-layers.md)). Admin themes later = color/shape tokens only. Do not park Social (or other pack) view layout in Skin or only in `styles.css`.
+CSS layers (Decision: [CSS ownership layers](../../docs/project-context/docs/decisions/2026-11-29-css-ownership-layers.md)). Admin themes later = color/shape tokens only. Do not park Social (or other pack) view layout in Skin or only in `styles.css`. Do not park Core Menu/Logo/Account menu chrome only in `styles.css`.
 
 Prefs (admin): blue-dominated Gantry chrome; orange only on primary Save / rare CTAs; shared button tokens (`--sf-admin-btn-*`) with **compact action clusters** (no sprawling header chrome); no thin full-width action bars. Save Draft stays muted toolbar blue — match Layouts.
 

@@ -28,6 +28,9 @@ export type LogoParticleConfig = {
   color?: string
 }
 
+/** Menu particle link layout. Default `horizontal`. */
+export type MenuParticleOrientation = 'horizontal' | 'vertical'
+
 /** Menu particle — binds to a Nav manager menu set. */
 export type MenuParticleConfig = {
   /**
@@ -37,6 +40,12 @@ export type MenuParticleConfig = {
   menuId?: string
   /** Optional aria-label for the nav landmark. */
   ariaLabel?: string
+  /** Link stack direction. Default `horizontal`. */
+  orientation?: MenuParticleOrientation
+}
+
+export function normalizeMenuOrientation(raw: unknown): MenuParticleOrientation {
+  return raw === 'vertical' ? 'vertical' : 'horizontal'
 }
 
 /** Copyright particle settings. */
@@ -155,6 +164,7 @@ export function defaultMenuConfig(): MenuParticleConfig {
   return {
     menuId: '',
     ariaLabel: 'Primary',
+    orientation: 'horizontal',
   }
 }
 
@@ -295,6 +305,7 @@ export function readMenuConfig(config: LayoutSlotConfig | undefined): MenuPartic
     menuId: menuId === 'primary' ? '' : menuId,
     ariaLabel:
       typeof c.ariaLabel === 'string' && c.ariaLabel.trim() ? c.ariaLabel.trim() : 'Primary',
+    orientation: normalizeMenuOrientation(c.orientation),
   }
 }
 

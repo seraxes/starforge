@@ -27,6 +27,7 @@ export const menuModule: StarforgeModule = {
     if (!navOn) return null
 
     const cfg = readMenuConfig(slot.config)
+    const orientation = cfg.orientation === 'vertical' ? 'vertical' : 'horizontal'
     const menuId =
       (cfg.menuId ?? '').trim() ||
       (settings.primaryNavMenuId ?? '').trim() ||
@@ -38,13 +39,20 @@ export const menuModule: StarforgeModule = {
     // Particle CSS class also lands on `.sf-grid-col` (SlotRenderer); mirror on the
     // menu root so selectors like `.right .site-nav` / `.sf-menu.right` both work.
     const extraClass = typeof slot.cssClass === 'string' ? slot.cssClass.trim() : ''
-    const rootClass = ['sf-menu', extraClass].filter(Boolean).join(' ')
+    const rootClass = [
+      'sf-menu',
+      orientation === 'vertical' ? 'sf-menu-vertical' : '',
+      extraClass,
+    ]
+      .filter(Boolean)
+      .join(' ')
     if (items.length === 0) {
       return (
         <div
           className={`${rootClass} sf-menu-empty`}
           data-sf-particle="menu"
           data-sf-slot={slot.id}
+          data-sf-menu-orientation={orientation}
         >
           <p className="layout-muted">No visible links in this menu.</p>
         </div>
@@ -57,8 +65,13 @@ export const menuModule: StarforgeModule = {
         data-sf-particle="menu"
         data-sf-slot={slot.id}
         data-sf-menu-id={menuId}
+        data-sf-menu-orientation={orientation}
       >
-        <SiteNav items={items} ariaLabel={cfg.ariaLabel || 'Primary'} />
+        <SiteNav
+          items={items}
+          ariaLabel={cfg.ariaLabel || 'Primary'}
+          orientation={orientation}
+        />
       </div>
     )
   },

@@ -12,6 +12,8 @@ type Props = {
   items: NavItem[]
   /** Accessible name for the nav landmark (default: Primary). */
   ariaLabel?: string
+  /** Link stack direction from the Menu particle. Default horizontal. */
+  orientation?: 'horizontal' | 'vertical'
 }
 
 function linkClassName(item: NavItem, active: boolean): string | undefined {
@@ -131,14 +133,17 @@ function SiteNavNode({
  * Nav manager stores bare paths; next-intl `Link` keeps the current locale prefix (P2).
  * Imports navigation/nav directly — not the i18n barrel (avoids server-only `enabled`).
  */
-export function SiteNav({ items, ariaLabel = 'Primary' }: Props) {
+export function SiteNav({ items, ariaLabel = 'Primary', orientation = 'horizontal' }: Props) {
   const pathname = usePathname() || '/'
   const locale = coerceAppLocale(useLocale())
 
   if (items.length === 0) return null
 
+  const navClass =
+    orientation === 'vertical' ? 'site-nav site-nav-vertical' : 'site-nav'
+
   return (
-    <nav className="site-nav" aria-label={ariaLabel || 'Primary'}>
+    <nav className={navClass} aria-label={ariaLabel || 'Primary'}>
       {items.map((item, index) => (
         <SiteNavNode
           key={itemKey(item, index)}

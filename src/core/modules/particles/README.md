@@ -1,0 +1,14 @@
+# Core particles
+
+Builtin layout particles (Menu, Logo, Site Header, Account menu, Locale Switcher, Copyright, Spacer, Social footer links, Custom, Login, page-content).
+
+## Owns
+
+### Public view CSS
+
+- **`particles.css`** — Core builtin particle chrome (`.sf-menu*`, `.site-nav*`, `.sf-logo*`, `.sf-account-menu*`, `.sf-locale-switcher*`, `.sf-copyright*`, `.sf-spacer`, `.sf-login-particle`, Custom empty/js-stub, Core footer `.sf-social` / `.sf-social-list` / `.sf-social-link`).
+- Loaded **once** from the frontend layout (`import '@/core/modules/particles/particles.css'`). Not per placement; not via pack `manifest.styles`.
+- Multiple instances of the same particle share the same rules; instance differences use config → classes / `data-*` (e.g. `sf-menu-vertical`).
+- Pack particles (Events list, Social friends, Form, …) stay on that pack’s stylesheet.
+
+Decision: [CSS ownership layers](../../../../docs/project-context/docs/decisions/2026-11-29-css-ownership-layers.md).
