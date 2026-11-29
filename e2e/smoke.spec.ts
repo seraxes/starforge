@@ -1,17 +1,16 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import type { Result } from 'axe-core'
 
 import { signInAsSeedAdmin } from './helpers/auth'
 import { assertNoPageErrors, attachPageErrorCollectors } from './helpers/page-errors'
 
-function formatAxeViolations(
-  violations: { id: string; impact?: string; nodes: { html: string }[] }[],
-): string {
+function formatAxeViolations(violations: Result[]): string {
   return violations
-    .map(
-      (v) =>
-        `${v.id} (${v.impact ?? 'unknown'}): ${v.nodes.map((n) => n.html).slice(0, 2).join(', ')}`,
-    )
+    .map((v) => {
+      const impact = v.impact == null ? 'unknown' : String(v.impact)
+      return `${v.id} (${impact}): ${v.nodes.map((n) => n.html).slice(0, 2).join(', ')}`
+    })
     .join('\n')
 }
 

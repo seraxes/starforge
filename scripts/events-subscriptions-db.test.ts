@@ -133,8 +133,8 @@ describe('events db — last seat race', () => {
         }),
       ])
 
-      assert.ok(!('error' in first), first)
-      assert.ok(!('error' in second), second)
+      assert.ok(!('error' in first), 'error' in first ? first.error : 'first registration failed')
+      assert.ok(!('error' in second), 'error' in second ? second.error : 'second registration failed')
       if ('error' in first || 'error' in second) return
 
       const rows = await db
