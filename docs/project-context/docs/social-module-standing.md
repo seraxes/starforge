@@ -161,7 +161,7 @@ Social is one of the largest packs. Hard `requires` are Profiles, Media, Rich ed
 
 ### 6. What Social deliberately does not own
 
-Per plan / README: points/badges, support tickets, chat (its own pack after Marketplace), notification bell, Profiles field schema, Email templates, Payments cart, Maps rooms, Hero airsoft columns. Keep those out. Live video stays in Social; there is no `product:stream`.
+Per plan / README: points/badges, support tickets, chat (its own pack after Marketplace — [chat-pack-plan](./chat-pack-plan.md), [chat-build-spec](./chat-build-spec.md); do not scaffold), notification bell, Profiles field schema, Email templates, Payments cart, Maps rooms, Hero airsoft columns. Keep those out. Live video stays in Social; there is no `product:stream`.
 
 ---
 
