@@ -16,11 +16,14 @@ import { listAcceptedFriendIds } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { viewerMayModerateSocialContent } from '../staff-grant'
+import { arrangeStoryTray } from '../story-tray'
 import { listStoryTray, listStoryViewersForAuthor } from '../stories-store'
+import { DeleteStoryButton } from './StoryActions'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
-import { storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
+import { storiesSurfaceHref } from './StoryTray'
 import { StoryTraySection } from './StoryTraySection'
 
 type Args = {
@@ -92,8 +95,9 @@ export default async function SocialStoriesPage({ params }: Args) {
     )
   }
 
-  const [friendIds, t] = await Promise.all([
+  const [friendIds, canModerate, t] = await Promise.all([
     listAcceptedFriendIds(userId),
+    viewerMayModerateSocialContent(userId),
     getTranslations('product:social'),
   ])
   const tray = await listStoryTray(userId, friendIds)
@@ -104,20 +108,26 @@ export default async function SocialStoriesPage({ params }: Args) {
   const personas = await getPersonas(authorIds, viewer)
   const self = personas.get(userId)
 
-  const newestOwn = ownStories[0]?.story ?? null
-  const friendBubbles: StoryTrayBubble[] = friendsStories.map(({ story, seen }) => {
-    const persona = personas.get(story.authorUserId)
-    const label =
-      persona?.displayName?.trim() ||
-      (persona?.handle?.trim() ? `@${persona.handle.trim()}` : t('audienceFriends'))
-    return {
-      key: story.id,
-      storyId: story.id,
-      mediaId: story.mediaId,
-      label,
-      seen,
-      href: `${surfaceHref}#story-${encodeURIComponent(story.id)}`,
-    }
+  const trayBubbles = arrangeStoryTray({
+    rows: tray.map((row) => ({
+      storyId: row.story.id,
+      authorUserId: row.story.authorUserId,
+      mediaId: row.story.mediaId,
+      seen: row.seen,
+      mimeType: row.story.mimeType,
+    })),
+    viewerUserId: userId,
+    surfaceHref,
+    yourStoryLabel: t('yourStory'),
+    labelForAuthor: (authorId) => {
+      const persona = personas.get(authorId)
+      return (
+        persona?.displayName?.trim() ||
+        (persona?.handle?.trim() ? `@${persona.handle.trim()}` : t('audienceFriends'))
+      )
+    },
+    canModerate,
+    groupOthers: false,
   })
 
   const ownViewerLists = await Promise.all(
@@ -135,19 +145,18 @@ export default async function SocialStoriesPage({ params }: Args) {
         <section className="sf-social-stories-tray" aria-label="Friends’ stories">
           <h2 className="sf-social-section-heading">Tray</h2>
           <StoryTraySection
-            items={friendBubbles}
+            items={trayBubbles}
             emptyMessage={t('emptyNoStories')}
-            ariaLabel="Friends’ stories"
+            ariaLabel={t('storiesAriaLabel')}
             style={pack.settings.storyTrayStyle}
             closeLabel={t('closeStoryPanel')}
             newStoryHeading={t('newStoryHeading')}
+            deleteStoryLabel={t('deleteStory')}
+            deleteStoryMessage={t('deleteStoryConfirm')}
             create={{
-              label: newestOwn ? t('yourStory') : t('createStory'),
+              label: t('createStory'),
               mode: pack.settings.storyCreateCard,
               avatarSrc: personaMediaSrc(self?.avatarMediaId) || null,
-              ownStory: newestOwn
-                ? { storyId: newestOwn.id, mediaId: newestOwn.mediaId }
-                : null,
             }}
           />
         </section>
@@ -173,6 +182,11 @@ export default async function SocialStoriesPage({ params }: Args) {
                         {viewers.length} viewer{viewers.length === 1 ? '' : 's'}
                         {viewers.length > 0 ? ` · ${viewers.join(', ')}` : ''}
                       </span>
+                      <DeleteStoryButton
+                        storyId={story.id}
+                        label={t('deleteStory')}
+                        confirmMessage={t('deleteStoryConfirm')}
+                      />
                     </div>
                   </li>
                 )

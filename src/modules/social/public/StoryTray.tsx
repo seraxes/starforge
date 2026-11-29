@@ -14,17 +14,46 @@ export type StoryTrayBubble = {
   seen: boolean
   /** Fallback href when the tray is not interactive. */
   href: string
+  /** Author or Social staff may remove this story from the row. */
+  deletable?: boolean
+  /** `image/*` or `video/*` from the story row. Video cannot use an img tag. */
+  mimeType?: string | null
 }
 
 export type StoryTrayCreate = {
   label: string
   mode: StoryCreateCard
-  /** Member avatar or own-story media. Used when `mode` is `avatar`. */
+  /** Member profile image. Used when `mode` is `avatar`. Never a story still. */
   avatarSrc?: string | null
-  /** When set with `onOpenOwnStory`, the photo block opens that story. */
-  ownStoryId?: string | null
   /** Fallback href when the tray is not interactive. */
   href?: string
+}
+
+function StoryCover({
+  mediaId,
+  mimeType,
+  className,
+}: {
+  mediaId: string
+  mimeType?: string | null
+  className: string
+}) {
+  const src = `/api/media/${encodeURIComponent(mediaId)}`
+  if (mimeType?.startsWith('video/')) {
+    return (
+      <video
+        src={src}
+        className={className}
+        muted
+        playsInline
+        preload="metadata"
+      />
+    )
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+    <img src={src} alt="" className={className} />
+  )
 }
 
 function StoryCreatePlus() {
@@ -46,11 +75,9 @@ function StoryCreatePlus() {
 function StoryCreateCardControl({
   create,
   onCreate,
-  onOpenOwnStory,
 }: {
   create: StoryTrayCreate
   onCreate?: () => void
-  onOpenOwnStory?: () => void
 }) {
   const avatar = create.mode === 'avatar'
   const className = avatar ? 'sf-social-story-create is-avatar' : 'sf-social-story-create is-plus'
@@ -61,7 +88,6 @@ function StoryCreateCardControl({
   const label = <span className="sf-social-story-create-label">{create.label}</span>
 
   if (onCreate) {
-    const openBlock = onOpenOwnStory ?? onCreate
     return (
       <li className="sf-social-story-tray-item">
         <div className={className}>
@@ -69,7 +95,7 @@ function StoryCreateCardControl({
             <button
               type="button"
               className="sf-social-story-create-block"
-              onClick={openBlock}
+              onClick={onCreate}
               aria-label={create.label}
             >
               {media}
@@ -115,7 +141,6 @@ export function StoryTray({
   create,
   onCreate,
   onOpenStory,
-  onOpenOwnStory,
 }: {
   items: StoryTrayBubble[]
   emptyMessage?: string
@@ -124,7 +149,6 @@ export function StoryTray({
   create?: StoryTrayCreate | null
   onCreate?: () => void
   onOpenStory?: (item: StoryTrayBubble) => void
-  onOpenOwnStory?: () => void
 }) {
   if (items.length === 0 && !create) {
     return emptyMessage ? (
@@ -139,11 +163,7 @@ export function StoryTray({
     <>
       <ul className={trayClass} aria-label={ariaLabel}>
         {create ? (
-          <StoryCreateCardControl
-            create={create}
-            onCreate={onCreate}
-            onOpenOwnStory={onOpenOwnStory}
-          />
+          <StoryCreateCardControl create={create} onCreate={onCreate} />
         ) : null}
         {items.map((item) => (
           <li key={item.key} className="sf-social-story-tray-item">
@@ -157,10 +177,9 @@ export function StoryTray({
                 }
                 onClick={() => onOpenStory(item)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-                <img
-                  src={`/api/media/${encodeURIComponent(item.mediaId)}`}
-                  alt=""
+                <StoryCover
+                  mediaId={item.mediaId}
+                  mimeType={item.mimeType}
                   className="sf-social-story-bubble-img"
                 />
                 <span className="sf-social-story-bubble-label">{item.label}</span>
@@ -174,10 +193,9 @@ export function StoryTray({
                     : 'sf-social-story-bubble is-unseen'
                 }
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-                <img
-                  src={`/api/media/${encodeURIComponent(item.mediaId)}`}
-                  alt=""
+                <StoryCover
+                  mediaId={item.mediaId}
+                  mimeType={item.mimeType}
                   className="sf-social-story-bubble-img"
                 />
                 <span className="sf-social-story-bubble-label">{item.label}</span>

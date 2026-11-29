@@ -1,63 +1,58 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import React, { useCallback, useEffect, useState } from 'react'
 
-import { CreateStoryForm, MarkStorySeenButton } from './StoryActions'
+import { storyFeedReturnPath } from '../story-tray'
+import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
+import { CreateStoryForm, DeleteStoryButton, MarkStorySeenButton } from './StoryActions'
 import {
   StoryTray,
   type StoryTrayBubble,
   type StoryTrayCreate,
 } from './StoryTray'
-import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
 
 export type StoryTraySectionCreate = {
   label: string
   mode: StoryCreateCard
+  /** Profile image. The plus never shows a posted story. */
   avatarSrc?: string | null
-  /** When set, the photo block opens this story; plus still opens create. */
-  ownStory?: { storyId: string; mediaId: string } | null
 }
 
 type Panel =
   | { kind: 'tray' }
   | { kind: 'create' }
-  | { kind: 'view'; storyId: string; mediaId: string; label: string; seen: boolean }
+  | {
+      kind: 'view'
+      storyId: string
+      mediaId: string
+      label: string
+      seen: boolean
+      deletable: boolean
+      mimeType: string | null
+    }
 
-function panelFromHash(
-  hashRaw: string,
-  items: StoryTrayBubble[],
-  create: StoryTraySectionCreate | null | undefined,
-): Panel {
+function panelFromHash(hashRaw: string, items: StoryTrayBubble[]): Panel {
   const hash = hashRaw.replace(/^#/, '')
   if (hash === 'new-story') return { kind: 'create' }
   if (!hash.startsWith('story-')) return { kind: 'tray' }
   const storyId = decodeURIComponent(hash.slice('story-'.length))
   const item = items.find((row) => row.storyId === storyId)
-  if (item) {
-    return {
-      kind: 'view',
-      storyId: item.storyId,
-      mediaId: item.mediaId,
-      label: item.label,
-      seen: item.seen,
-    }
+  if (!item) return { kind: 'tray' }
+  return {
+    kind: 'view',
+    storyId: item.storyId,
+    mediaId: item.mediaId,
+    label: item.label,
+    seen: item.seen,
+    deletable: Boolean(item.deletable),
+    mimeType: item.mimeType ?? null,
   }
-  const own = create?.ownStory
-  if (own && own.storyId === storyId) {
-    return {
-      kind: 'view',
-      storyId: own.storyId,
-      mediaId: own.mediaId,
-      label: create?.label ?? 'Story',
-      seen: true,
-    }
-  }
-  return { kind: 'tray' }
 }
 
 /**
  * Story tray that expands in place: plus → create form, story card → full-width
- * viewer inside the same section.
+ * viewer inside the same section. Posting closes the form and returns to the feed.
  */
 export function StoryTraySection({
   items,
@@ -67,6 +62,8 @@ export function StoryTraySection({
   create,
   closeLabel = 'Close',
   newStoryHeading = 'New story',
+  deleteStoryLabel = 'Delete story',
+  deleteStoryMessage = 'Delete this story? It leaves your story row.',
 }: {
   items: StoryTrayBubble[]
   emptyMessage?: string
@@ -75,20 +72,23 @@ export function StoryTraySection({
   create?: StoryTraySectionCreate | null
   closeLabel?: string
   newStoryHeading?: string
+  deleteStoryLabel?: string
+  deleteStoryMessage?: string
 }) {
+  const router = useRouter()
   const [panel, setPanel] = useState<Panel>(() =>
     typeof window === 'undefined'
       ? { kind: 'tray' }
-      : panelFromHash(window.location.hash, items, create),
+      : panelFromHash(window.location.hash, items),
   )
 
   useEffect(() => {
     function onHashChange() {
-      setPanel(panelFromHash(window.location.hash, items, create))
+      setPanel(panelFromHash(window.location.hash, items))
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [items, create])
+  }, [items])
 
   function openCreate() {
     setPanel({ kind: 'create' })
@@ -97,18 +97,15 @@ export function StoryTraySection({
     }
   }
 
-  function openStory(item: {
-    storyId: string
-    mediaId: string
-    label: string
-    seen: boolean
-  }) {
+  function openStory(item: StoryTrayBubble) {
     setPanel({
       kind: 'view',
       storyId: item.storyId,
       mediaId: item.mediaId,
       label: item.label,
       seen: item.seen,
+      deletable: Boolean(item.deletable),
+      mimeType: item.mimeType ?? null,
     })
     if (typeof window !== 'undefined') {
       window.history.replaceState(
@@ -127,15 +124,33 @@ export function StoryTraySection({
     }
   }
 
+  const returnToFeed = useCallback(() => {
+    setPanel({ kind: 'tray' })
+    if (typeof window === 'undefined') return
+    const feed = storyFeedReturnPath(window.location.pathname)
+    if (feed) {
+      router.push(feed)
+      return
+    }
+    const url = window.location.pathname + window.location.search
+    window.history.replaceState(null, '', url)
+    router.refresh()
+  }, [router])
+
+  const afterDelete = useCallback(() => {
+    setPanel({ kind: 'tray' })
+    if (typeof window !== 'undefined') {
+      const url = window.location.pathname + window.location.search
+      window.history.replaceState(null, '', url)
+    }
+    router.refresh()
+  }, [router])
+
   const createProps: StoryTrayCreate | null = create
     ? {
         label: create.label,
         mode: create.mode,
-        avatarSrc:
-          create.ownStory != null
-            ? `/api/media/${encodeURIComponent(create.ownStory.mediaId)}`
-            : create.avatarSrc,
-        ownStoryId: create.ownStory?.storyId ?? null,
+        avatarSrc: create.avatarSrc,
       }
     : null
 
@@ -150,17 +165,6 @@ export function StoryTraySection({
           create={createProps}
           onCreate={create ? openCreate : undefined}
           onOpenStory={openStory}
-          onOpenOwnStory={
-            create?.ownStory
-              ? () =>
-                  openStory({
-                    storyId: create.ownStory!.storyId,
-                    mediaId: create.ownStory!.mediaId,
-                    label: create.label,
-                    seen: true,
-                  })
-              : undefined
-          }
         />
       ) : null}
 
@@ -176,7 +180,7 @@ export function StoryTraySection({
               {closeLabel}
             </button>
           </div>
-          <CreateStoryForm />
+          <CreateStoryForm onPosted={returnToFeed} />
         </div>
       ) : null}
 
@@ -195,15 +199,32 @@ export function StoryTraySection({
               {closeLabel}
             </button>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-          <img
-            src={`/api/media/${encodeURIComponent(panel.mediaId)}`}
-            alt=""
-            className="sf-social-story-tray-panel-media"
-          />
-          {!panel.seen ? (
+          {panel.mimeType?.startsWith('video/') ? (
+            <video
+              src={`/api/media/${encodeURIComponent(panel.mediaId)}`}
+              className="sf-social-story-tray-panel-media"
+              controls
+              playsInline
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+            <img
+              src={`/api/media/${encodeURIComponent(panel.mediaId)}`}
+              alt=""
+              className="sf-social-story-tray-panel-media"
+            />
+          )}
+          {!panel.seen || panel.deletable ? (
             <div className="sf-social-story-tray-panel-actions">
-              <MarkStorySeenButton storyId={panel.storyId} />
+              {!panel.seen ? <MarkStorySeenButton storyId={panel.storyId} /> : null}
+              {panel.deletable ? (
+                <DeleteStoryButton
+                  storyId={panel.storyId}
+                  label={deleteStoryLabel}
+                  confirmMessage={deleteStoryMessage}
+                  onDeleted={afterDelete}
+                />
+              ) : null}
             </div>
           ) : null}
         </div>

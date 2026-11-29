@@ -1,20 +1,30 @@
 'use client'
 
-import React, { useActionState, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import React, { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 
 import { MemberMediaPicker } from '@/modules/media/api'
 
 import {
   createStoryAction,
+  deleteStoryAction,
   recordStoryViewAction,
   type SocialStoryActionState,
 } from '../actions'
+import { SocialConfirmDialog } from './SocialConfirmDialog'
 
 const initial: SocialStoryActionState = {}
 
-export function CreateStoryForm() {
+export function CreateStoryForm({ onPosted }: { onPosted?: () => void }) {
   const [state, action, pending] = useActionState(createStoryAction, initial)
   const [mediaId, setMediaId] = useState('')
+  const posted = useRef(false)
+
+  useEffect(() => {
+    if (!state.ok || posted.current) return
+    posted.current = true
+    onPosted?.()
+  }, [state.ok, onPosted])
 
   return (
     <form action={action} className="sf-social-create-story">
@@ -68,8 +78,66 @@ export function CreateStoryForm() {
           {state.error}
         </p>
       ) : null}
-      {state.ok ? <p className="sf-social-inline-ok">Story posted. It expires in 24 hours.</p> : null}
     </form>
+  )
+}
+
+export function DeleteStoryButton({
+  storyId,
+  label = 'Delete story',
+  confirmMessage = 'Delete this story? It leaves your story row.',
+  onDeleted,
+}: {
+  storyId: string
+  label?: string
+  confirmMessage?: string
+  onDeleted?: () => void
+}) {
+  const router = useRouter()
+  const [state, action, pending] = useActionState(deleteStoryAction, initial)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const deleted = useRef(false)
+
+  useEffect(() => {
+    if (!state.ok || deleted.current) return
+    deleted.current = true
+    onDeleted?.()
+    router.refresh()
+  }, [state.ok, onDeleted, router])
+
+  return (
+    <>
+      <button
+        type="button"
+        className="sf-social-btn"
+        disabled={pending}
+        onClick={() => setConfirmOpen(true)}
+      >
+        {pending ? 'Deleting…' : label}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+      <SocialConfirmDialog
+        open={confirmOpen}
+        title={label}
+        message={confirmMessage}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        danger
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false)
+          const fd = new FormData()
+          fd.set('storyId', storyId)
+          startTransition(() => {
+            void action(fd)
+          })
+        }}
+      />
+    </>
   )
 }
 
