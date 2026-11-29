@@ -2487,6 +2487,7 @@ button.sf-social-reaction-count {
   height: 100%;
   object-fit: cover;
   border-radius: 0;
+  background: #0b1220;
 }
 
 .sf-social-story-tray.is-panels .sf-social-story-bubble.is-unseen {

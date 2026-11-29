@@ -18,13 +18,16 @@ import { loadSocialModuleSettings } from './settings'
 import {
   STORY_TTL_MS,
   decideCreateStory,
+  decideDeleteStory,
   decideRecordStoryView,
   decideStorySweep,
   isStoryExpired,
   listStoryViewerIds,
   selectActiveStories,
   type CreateStoryInput,
+  type DeleteStoryInput,
   type RecordStoryViewInput,
+  type StoryDeleteResult,
   type StoryMutationResult,
   type StoryRecord,
   type StoryRefuseReason,
@@ -243,6 +246,38 @@ export async function recordStoryView(
   }
 
   return decision
+}
+
+/**
+ * Delete a story. Author, or Social staff with canManagePosts.
+ * View rows go in the same transaction. The Media file stays.
+ */
+export async function deleteStory(
+  input: DeleteStoryInput,
+  gates?: { canManagePosts?: boolean },
+): Promise<StoryDeleteResult> {
+  const current = await findStory(input.storyId)
+  const result = decideDeleteStory(current, input, {
+    canManagePosts: gates?.canManagePosts,
+  })
+  if (!result.ok) return result
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(sfSocialStoryViews)
+        .where(eq(sfSocialStoryViews.storyId, result.storyId))
+      await tx.delete(sfSocialStories).where(eq(sfSocialStories.id, result.storyId))
+    })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_stor|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  return result
 }
 
 /** Active stories for the tray / directory (not expired). */

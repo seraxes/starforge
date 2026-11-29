@@ -113,6 +113,8 @@
   "createStory": "Create story",
   "newStoryHeading": "New story",
   "closeStoryPanel": "Close",
+  "deleteStory": "Delete story",
+  "deleteStoryConfirm": "Delete this story? It leaves your story row.",
   "storyLabel": "Story",
 
   "follow": "Follow",

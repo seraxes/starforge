@@ -87,7 +87,7 @@ import {
 } from './polls-checkin-store'
 import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
 import { splitPollOptionInput } from './stage'
-import { createStory, recordStoryView } from './stories-store'
+import { createStory, deleteStory, recordStoryView } from './stories-store'
 import { resolveReport } from './reports-store'
 import {
   normalizeMediaIds,
@@ -1283,6 +1283,33 @@ export async function createStoryAction(
   revalidateComposerPath('/feed/stories')
   revalidateComposerPath('/feed')
   return { ok: true, storyId: result.story.id }
+}
+
+/** Author or Social staff (admin / dev) deletes a story. Media file stays. */
+export async function deleteStoryAction(
+  _prev: SocialStoryActionState,
+  formData: FormData,
+): Promise<SocialStoryActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const storyId = String(formData.get('storyId') ?? '').trim()
+  if (!storyId) return { error: 'Choose a story.' }
+
+  const canManagePosts = await viewerMayModerateSocialContent(gate.userId)
+  const result = await deleteStory(
+    { actorUserId: gate.userId, storyId },
+    { canManagePosts },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_author') return { error: 'You can only delete your own stories.' }
+    if (result.reason === 'not_found') return { error: 'That story is no longer there.' }
+    return { error: 'Could not delete the story.' }
+  }
+
+  revalidateComposerPath('/feed/stories')
+  revalidateComposerPath('/feed')
+  return { ok: true, storyId }
 }
 
 /** Mark a story seen. Calls canInteract with the author. */

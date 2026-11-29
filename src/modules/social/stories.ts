@@ -36,6 +36,7 @@ export type StoryViewRecord = {
 export type StoryRefuseReason =
   | 'invalid'
   | 'not_found'
+  | 'not_author'
   | 'banned'
   | 'blocked'
   | 'cannot_interact'
@@ -52,6 +53,15 @@ export type StoryMutationResult =
 export type StoryViewMutationResult =
   | { ok: true; view: StoryViewRecord; write: 'insert' | 'update' }
   | { ok: false; reason: StoryRefuseReason }
+
+export type StoryDeleteResult =
+  | { ok: true; storyId: string }
+  | { ok: false; reason: StoryRefuseReason }
+
+export type DeleteStoryInput = {
+  actorUserId: string
+  storyId: string
+}
 
 export type CreateStoryInput = {
   authorUserId: string
@@ -308,6 +318,42 @@ export function applyRecordStoryView(
   return decision
 }
 
+/**
+ * Delete gate. The Media file stays in product:media.
+ * Author always may. Social staff with canManagePosts may delete any story.
+ */
+export function decideDeleteStory(
+  current: StoryRecord | null,
+  input: DeleteStoryInput,
+  opts?: { canManagePosts?: boolean },
+): StoryDeleteResult {
+  if (!current) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  const storyId = input.storyId.trim()
+  if (!actor || !storyId || current.id.trim() !== storyId) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (current.authorUserId !== actor && !opts?.canManagePosts) {
+    return { ok: false, reason: 'not_author' }
+  }
+  return { ok: true, storyId: current.id }
+}
+
+export function applyDeleteStory(
+  bag: StoryBag,
+  input: DeleteStoryInput,
+  opts?: { canManagePosts?: boolean },
+): StoryDeleteResult {
+  const story = bag.stories.get(input.storyId.trim()) ?? null
+  const decision = decideDeleteStory(story, input, opts)
+  if (!decision.ok) return decision
+  bag.stories.delete(decision.storyId)
+  for (const [key, view] of bag.views) {
+    if (view.storyId === decision.storyId) bag.views.delete(key)
+  }
+  return decision
+}
+
 export function applyStorySweep(bag: StoryBag, now: Date): StorySweepDecision {
   const decision = decideStorySweep([...bag.stories.values()], now)
   for (const id of decision.expireIds) {
@@ -332,6 +378,10 @@ export function createStoryMemory(opts?: {
   create: (input: CreateStoryInput) => StoryMutationResult
   recordView: (input: RecordStoryViewInput) => StoryViewMutationResult
   sweep: (now?: Date) => StorySweepDecision
+  remove: (
+    input: DeleteStoryInput,
+    opts?: { canManagePosts?: boolean },
+  ) => StoryDeleteResult
   getStory: (storyId: string) => StoryRecord | null
   getView: (storyId: string, userId: string) => StoryViewRecord | null
   listActive: (now?: Date) => StoryRecord[]
@@ -366,6 +416,7 @@ export function createStoryMemory(opts?: {
     recordView: (input) =>
       applyRecordStoryView(bag, input, { now: now(), newId }),
     sweep: (at) => applyStorySweep(bag, at ?? now()),
+    remove: (input, removeOpts) => applyDeleteStory(bag, input, removeOpts),
     getStory: (storyId) => bag.stories.get(storyId.trim()) ?? null,
     getView: (storyId, userId) =>
       bag.views.get(viewKey(storyId.trim(), userId.trim())) ?? null,

@@ -17,13 +17,15 @@ import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { listOwnedGroups } from '../groups-store'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
-import { listStoryTray, type StoryTrayItem } from '../stories-store'
+import { viewerMayModerateSocialContent } from '../staff-grant'
+import { arrangeStoryTray } from '../story-tray'
+import { listStoryTray } from '../stories-store'
 import { FeedComposer } from './FeedComposer'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
-import { storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
+import { storiesSurfaceHref } from './StoryTray'
 import { StoryTraySection } from './StoryTraySection'
 
 type Args = { params: Promise<{ locale: string }> }
@@ -60,56 +62,6 @@ function authorBubbleLabel(
   return storyLabel
 }
 
-/** One cover per author — newest media, unseen ring if any story is unseen. Own story stays on the create card. */
-function groupStoryBubbles(
-  tray: StoryTrayItem[],
-  viewerUserId: string,
-  locale: string,
-  personas: Map<string, { displayName?: string | null; handle?: string | null }>,
-  yourStory: string,
-  storyLabel: string,
-): { bubbles: StoryTrayBubble[]; ownStory: { storyId: string; mediaId: string } | null } {
-  const href = storiesSurfaceHref(locale)
-  const byAuthor = new Map<
-    string,
-    { storyId: string; mediaId: string; seen: boolean }
-  >()
-  for (const row of tray) {
-    const authorId = row.story.authorUserId
-    const existing = byAuthor.get(authorId)
-    if (!existing) {
-      byAuthor.set(authorId, {
-        storyId: row.story.id,
-        mediaId: row.story.mediaId,
-        seen: row.seen,
-      })
-      continue
-    }
-    if (!row.seen) existing.seen = false
-  }
-
-  const own = byAuthor.get(viewerUserId) ?? null
-  const bubbles: StoryTrayBubble[] = []
-  for (const [authorId, row] of byAuthor) {
-    if (authorId === viewerUserId) continue
-    bubbles.push({
-      key: authorId,
-      storyId: row.storyId,
-      mediaId: row.mediaId,
-      label: authorBubbleLabel(authorId, viewerUserId, personas, yourStory, storyLabel),
-      seen: row.seen,
-      href: `${href}#story-${encodeURIComponent(row.storyId)}`,
-    })
-  }
-  bubbles.sort((a, b) => {
-    if (a.seen !== b.seen) return a.seen ? 1 : -1
-    return 0
-  })
-  return {
-    bubbles,
-    ownStory: own ? { storyId: own.storyId, mediaId: own.mediaId } : null,
-  }
-}
 
 /** Home friends feed + text composer — `/[locale]/feed`. */
 export default async function SocialHomeFeedPage({ params }: Args) {
@@ -156,10 +108,13 @@ export default async function SocialHomeFeedPage({ params }: Args) {
     )
   }
 
-  const [posts, ownedGroups, friendIds, t] = await Promise.all([
+  const [posts, ownedGroups, friendIds, canModerate, t] = await Promise.all([
     listHomeFeedPosts(userId, { limit: pack.settings.feedPageSize }),
     listOwnedGroups(userId),
     pack.settings.allowStories ? listAcceptedFriendIds(userId) : Promise.resolve([] as string[]),
+    pack.settings.allowStories
+      ? viewerMayModerateSocialContent(userId)
+      : Promise.resolve(false),
     getTranslations('product:social'),
   ])
   const tray =
@@ -183,17 +138,23 @@ export default async function SocialHomeFeedPage({ params }: Args) {
     post,
     author: personas.get(post.authorUserId) ?? null,
   }))
-  const grouped =
-    pack.settings.allowStories && tray.length > 0
-      ? groupStoryBubbles(
-          tray,
-          userId,
-          locale,
-          personas,
-          t('yourStory'),
-          t('storyLabel'),
-        )
-      : { bubbles: [] as StoryTrayBubble[], ownStory: null }
+  const storyBubbles = pack.settings.allowStories
+    ? arrangeStoryTray({
+        rows: tray.map((row) => ({
+          storyId: row.story.id,
+          authorUserId: row.story.authorUserId,
+          mediaId: row.story.mediaId,
+          seen: row.seen,
+          mimeType: row.story.mimeType,
+        })),
+        viewerUserId: userId,
+        surfaceHref: storiesSurfaceHref(locale),
+        yourStoryLabel: t('yourStory'),
+        labelForAuthor: (authorId) =>
+          authorBubbleLabel(authorId, userId, personas, t('yourStory'), t('storyLabel')),
+        canModerate,
+      })
+    : []
 
   return (
     <div className="sf-social-feed-page">
@@ -202,16 +163,17 @@ export default async function SocialHomeFeedPage({ params }: Args) {
         {pack.settings.allowStories ? (
           <div className="sf-social-home-story-tray">
             <StoryTraySection
-              items={grouped.bubbles}
+              items={storyBubbles}
               style={pack.settings.storyTrayStyle}
               ariaLabel={t('storiesAriaLabel')}
               closeLabel={t('closeStoryPanel')}
               newStoryHeading={t('newStoryHeading')}
+              deleteStoryLabel={t('deleteStory')}
+              deleteStoryMessage={t('deleteStoryConfirm')}
               create={{
-                label: grouped.ownStory ? t('yourStory') : t('createStory'),
+                label: t('createStory'),
                 mode: pack.settings.storyCreateCard,
                 avatarSrc: personaMediaSrc(self?.avatarMediaId) || null,
-                ownStory: grouped.ownStory,
               }}
             />
           </div>

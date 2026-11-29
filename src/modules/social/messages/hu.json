@@ -113,6 +113,8 @@
   "createStory": "Történet létrehozása",
   "newStoryHeading": "Új történet",
   "closeStoryPanel": "Bezárás",
+  "deleteStory": "Történet törlése",
+  "deleteStoryConfirm": "Törlöd ezt a történetet? Eltűnik a sorból.",
   "storyLabel": "Történet",
 
   "follow": "Követés",

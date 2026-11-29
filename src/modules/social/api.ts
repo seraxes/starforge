@@ -158,12 +158,14 @@ export type {
 export {
   STORY_TTL_MS,
   applyCreateStory,
+  applyDeleteStory,
   applyRecordStoryView,
   applyStorySweep,
   canViewStory,
   computeStoryExpiresAt,
   createStoryMemory,
   decideCreateStory,
+  decideDeleteStory,
   decideRecordStoryView,
   decideStorySweep,
   hasSeenStory,
@@ -173,8 +175,10 @@ export {
 } from './stories'
 export type {
   CreateStoryInput,
+  DeleteStoryInput,
   RecordStoryViewInput,
   StoryBag,
+  StoryDeleteResult,
   StoryMutationResult,
   StoryRecord,
   StoryRefuseReason,
