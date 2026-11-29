@@ -27,7 +27,9 @@ import {
   SOCIAL_STORY_LIFETIME_HOURS_MAX,
   SOCIAL_STORY_LIFETIME_HOURS_MIN,
   STORY_TRAY_STYLES,
+  STORY_CREATE_CARDS,
   type SocialModuleSettings,
+  type StoryCreateCard,
   type StoryTrayStyle,
 } from '../pack-settings'
 
@@ -38,6 +40,11 @@ type Props = {
 const TRAY_STYLE_LABEL: Record<StoryTrayStyle, string> = {
   panels: 'Panels (Facebook)',
   circles: 'Circles (Instagram)',
+}
+
+const CREATE_CARD_LABEL: Record<StoryCreateCard, string> = {
+  plus: 'Plus icon',
+  avatar: 'Avatar behind plus (Facebook)',
 }
 
 const initial: SocialSettingsActionState = {}
@@ -68,6 +75,13 @@ export function SocialMediaSettingsForm({ settings }: Props) {
   if (settings.storyTrayStyle !== savedStoryTrayStyle) {
     setSavedStoryTrayStyle(settings.storyTrayStyle)
     setStoryTrayStyle(settings.storyTrayStyle)
+  }
+
+  const [storyCreateCard, setStoryCreateCard] = useState(settings.storyCreateCard)
+  const [savedStoryCreateCard, setSavedStoryCreateCard] = useState(settings.storyCreateCard)
+  if (settings.storyCreateCard !== savedStoryCreateCard) {
+    setSavedStoryCreateCard(settings.storyCreateCard)
+    setStoryCreateCard(settings.storyCreateCard)
   }
 
   useEffect(() => {
@@ -132,6 +146,31 @@ export function SocialMediaSettingsForm({ settings }: Props) {
               </select>
               <span className="settings-hint">
                 Panels are tall cards. Circles are round thumbs. Default panels.
+              </span>
+            </label>
+            <label className="settings-field">
+              <span>Create story card</span>
+              <select
+                name="storyCreateCard"
+                value={storyCreateCard}
+                disabled={pending}
+                onChange={(event) => {
+                  const next = event.target.value
+                  if ((STORY_CREATE_CARDS as readonly string[]).includes(next)) {
+                    setStoryCreateCard(next as StoryCreateCard)
+                  }
+                }}
+              >
+                {STORY_CREATE_CARDS.map((card) => (
+                  <option key={card} value={card}>
+                    {CREATE_CARD_LABEL[card]}
+                  </option>
+                ))}
+              </select>
+              <span className="settings-hint">
+                Plus icon is the mark alone. Avatar puts the signed-in member’s photo behind
+                that plus. Default avatar. Plus opens create; the photo opens your
+                story when you have one. Friend cards open the story in the section.
               </span>
             </label>
           </div>

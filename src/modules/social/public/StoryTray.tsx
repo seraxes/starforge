@@ -3,33 +3,130 @@ import React from 'react'
 
 import { withLocalePrefix } from '@/core/i18n/path'
 
-import type { StoryTrayStyle } from '../pack-settings'
+import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
 
 export type StoryTrayBubble = {
   /** Stable key — author id when grouped, else story id. */
   key: string
+  storyId: string
   mediaId: string
   label: string
   seen: boolean
+  /** Fallback href when the tray is not interactive. */
   href: string
+}
+
+export type StoryTrayCreate = {
+  label: string
+  mode: StoryCreateCard
+  /** Member avatar or own-story media. Used when `mode` is `avatar`. */
+  avatarSrc?: string | null
+  /** When set with `onOpenOwnStory`, the photo block opens that story. */
+  ownStoryId?: string | null
+  /** Fallback href when the tray is not interactive. */
+  href?: string
+}
+
+function StoryCreatePlus() {
+  return (
+    <span className="sf-social-story-create-plus" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" focusable="false">
+        <path
+          d="M12 5v14M5 12h14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    </span>
+  )
+}
+
+function StoryCreateCardControl({
+  create,
+  onCreate,
+  onOpenOwnStory,
+}: {
+  create: StoryTrayCreate
+  onCreate?: () => void
+  onOpenOwnStory?: () => void
+}) {
+  const avatar = create.mode === 'avatar'
+  const className = avatar ? 'sf-social-story-create is-avatar' : 'sf-social-story-create is-plus'
+  const media = avatar && create.avatarSrc ? (
+    // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+    <img src={create.avatarSrc} alt="" className="sf-social-story-create-avatar" />
+  ) : null
+  const label = <span className="sf-social-story-create-label">{create.label}</span>
+
+  if (onCreate) {
+    const openBlock = onOpenOwnStory ?? onCreate
+    return (
+      <li className="sf-social-story-tray-item">
+        <div className={className}>
+          {media ? (
+            <button
+              type="button"
+              className="sf-social-story-create-block"
+              onClick={openBlock}
+              aria-label={create.label}
+            >
+              {media}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="sf-social-story-create-plus-hit"
+            onClick={onCreate}
+            aria-label={create.label}
+          >
+            <StoryCreatePlus />
+          </button>
+          <span className="sf-social-story-create-label" aria-hidden="true">
+            {create.label}
+          </span>
+        </div>
+      </li>
+    )
+  }
+
+  const href = create.href || '#new-story'
+  return (
+    <li className="sf-social-story-tray-item">
+      <Link href={href} className={className}>
+        {media}
+        <StoryCreatePlus />
+        {label}
+      </Link>
+    </li>
+  )
 }
 
 /**
  * Horizontal story covers. `panels` (default) are tall cards; `circles` are
- * round thumbs. Used on the home feed tray and the Stories page.
+ * round thumbs. An optional create card leads the row.
  */
 export function StoryTray({
   items,
   emptyMessage,
   ariaLabel = 'Stories',
   style = 'panels',
+  create,
+  onCreate,
+  onOpenStory,
+  onOpenOwnStory,
 }: {
   items: StoryTrayBubble[]
   emptyMessage?: string
   ariaLabel?: string
   style?: StoryTrayStyle
+  create?: StoryTrayCreate | null
+  onCreate?: () => void
+  onOpenStory?: (item: StoryTrayBubble) => void
+  onOpenOwnStory?: () => void
 }) {
-  if (items.length === 0) {
+  if (items.length === 0 && !create) {
     return emptyMessage ? (
       <p className="sf-social-story-tray-empty layout-muted">{emptyMessage}</p>
     ) : null
@@ -39,28 +136,60 @@ export function StoryTray({
     style === 'circles' ? 'sf-social-story-tray is-circles' : 'sf-social-story-tray is-panels'
 
   return (
-    <ul className={trayClass} aria-label={ariaLabel}>
-      {items.map((item) => (
-        <li key={item.key} className="sf-social-story-tray-item">
-          <Link
-            href={item.href}
-            className={
-              item.seen
-                ? 'sf-social-story-bubble is-seen'
-                : 'sf-social-story-bubble is-unseen'
-            }
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-            <img
-              src={`/api/media/${encodeURIComponent(item.mediaId)}`}
-              alt=""
-              className="sf-social-story-bubble-img"
-            />
-            <span className="sf-social-story-bubble-label">{item.label}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className={trayClass} aria-label={ariaLabel}>
+        {create ? (
+          <StoryCreateCardControl
+            create={create}
+            onCreate={onCreate}
+            onOpenOwnStory={onOpenOwnStory}
+          />
+        ) : null}
+        {items.map((item) => (
+          <li key={item.key} className="sf-social-story-tray-item">
+            {onOpenStory ? (
+              <button
+                type="button"
+                className={
+                  item.seen
+                    ? 'sf-social-story-bubble is-seen'
+                    : 'sf-social-story-bubble is-unseen'
+                }
+                onClick={() => onOpenStory(item)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
+                <img
+                  src={`/api/media/${encodeURIComponent(item.mediaId)}`}
+                  alt=""
+                  className="sf-social-story-bubble-img"
+                />
+                <span className="sf-social-story-bubble-label">{item.label}</span>
+              </button>
+            ) : (
+              <Link
+                href={item.href}
+                className={
+                  item.seen
+                    ? 'sf-social-story-bubble is-seen'
+                    : 'sf-social-story-bubble is-unseen'
+                }
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
+                <img
+                  src={`/api/media/${encodeURIComponent(item.mediaId)}`}
+                  alt=""
+                  className="sf-social-story-bubble-img"
+                />
+                <span className="sf-social-story-bubble-label">{item.label}</span>
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {items.length === 0 && emptyMessage ? (
+        <p className="sf-social-story-tray-empty layout-muted">{emptyMessage}</p>
+      ) : null}
+    </>
   )
 }
 

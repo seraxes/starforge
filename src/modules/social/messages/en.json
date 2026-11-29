@@ -110,6 +110,9 @@
   "pageDirectoryAriaLabel": "Page directory",
   "storiesAriaLabel": "Stories",
   "yourStory": "Your story",
+  "createStory": "Create story",
+  "newStoryHeading": "New story",
+  "closeStoryPanel": "Close",
   "storyLabel": "Story",
 
   "follow": "Follow",

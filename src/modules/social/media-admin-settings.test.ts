@@ -175,11 +175,13 @@ describe('social stories / albums / media / challenge settings (slice 15e)', () 
 
   it('keeps panels as the story tray default and coerces an unknown style (failure path)', () => {
     assert.equal(DEFAULT_SOCIAL_MODULE_SETTINGS.storyTrayStyle, 'panels')
+    assert.equal(DEFAULT_SOCIAL_MODULE_SETTINGS.storyCreateCard, 'avatar')
 
     const form = new FormData()
     form.set('allowStories', '1')
     form.set('storyLifetimeHours', '24')
     form.set('storyTrayStyle', 'circles')
+    form.set('storyCreateCard', 'plus')
     form.set('maxAlbumItems', '50')
     form.set('maxImagesPerPost', '10')
     form.set('feedImageMaxWidthPx', '720')
@@ -194,6 +196,7 @@ describe('social stories / albums / media / challenge settings (slice 15e)', () 
     assert.equal(fromForm.ok, true)
     if (!fromForm.ok) return
     assert.equal(fromForm.settings.storyTrayStyle, 'circles')
+    assert.equal(fromForm.settings.storyCreateCard, 'plus')
 
     const unknown = decideSocialPackSettings({
       storyTrayStyle: 'slideshow',
@@ -202,7 +205,11 @@ describe('social stories / albums / media / challenge settings (slice 15e)', () 
     if (!unknown.ok) return
     assert.equal(unknown.settings.storyTrayStyle, 'panels')
 
-    const loaded = normalizeSocialModuleSettings({ storyTrayStyle: 'nope' })
+    const loaded = normalizeSocialModuleSettings({
+      storyTrayStyle: 'nope',
+      storyCreateCard: 'banner',
+    })
     assert.equal(loaded.storyTrayStyle, 'panels')
+    assert.equal(loaded.storyCreateCard, 'avatar')
   })
 })

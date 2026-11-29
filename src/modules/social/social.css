@@ -2407,6 +2407,13 @@ button.sf-social-reaction-count {
   align-items: center;
   gap: 0.35rem;
   width: 4.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: inherit;
   text-decoration: none;
   color: inherit;
 }
@@ -2460,8 +2467,14 @@ button.sf-social-reaction-count {
   display: block;
   width: 7.25rem;
   height: 11.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
   overflow: hidden;
-  border-radius: 0.85rem;
+  border-radius: var(--radius-sf);
+  cursor: pointer;
+  font: inherit;
+  text-align: inherit;
   text-decoration: none;
   color: #fff;
   background: var(--sf-paper);
@@ -2505,6 +2518,273 @@ button.sf-social-reaction-count {
   line-height: 1.2;
   color: #fff;
   background: linear-gradient(transparent, rgb(0 0 0 / 68%));
+}
+
+.sf-social-story-tray-section {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.sf-social-story-tray-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf);
+  background: color-mix(in srgb, #fff 88%, var(--sf-paper));
+}
+
+.sf-social-story-tray-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sf-social-story-tray-panel-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--sf-ink);
+}
+
+.sf-social-story-tray-panel-media {
+  display: block;
+  width: 100%;
+  max-height: min(70vh, 36rem);
+  object-fit: contain;
+  border-radius: var(--radius-sf);
+  background: #0b1220;
+}
+
+.sf-social-story-tray-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sf-social-story-create {
+  position: relative;
+  display: flex;
+  text-decoration: none;
+  color: var(--sf-ink);
+  background: var(--sf-paper);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.sf-social-story-create-block {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sf-social-story-create-plus-hit {
+  z-index: 2;
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create-block {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(100% - var(--sf-social-story-create-foot-h, 3.75rem));
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create-block .sf-social-story-create-avatar {
+  position: static;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-sf) var(--radius-sf) 0 0;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create-block {
+  position: relative;
+  width: 3.75rem;
+  height: 3.75rem;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-avatar .sf-social-story-create-plus-hit {
+  position: absolute;
+  right: 0;
+  bottom: 1.15rem;
+  left: auto;
+  transform: none;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-plus .sf-social-story-create-plus-hit {
+  position: static;
+}
+
+.sf-social-story-create-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--sf-accent-ink);
+  background: var(--sf-accent);
+  /* Thick ring matches the create-card footer, Facebook-style cutout. */
+  box-shadow: 0 0 0 0.28rem var(--sf-social-story-create-footer, var(--sf-paper));
+}
+
+.sf-social-story-create-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create {
+  --sf-social-story-create-footer: color-mix(in srgb, var(--sf-accent) 18%, var(--sf-paper));
+  /* Image ends here; footer is shorter than Facebook’s strip but not a thin sliver. */
+  --sf-social-story-create-foot-h: calc(3.75rem - 16px);
+  width: 7.25rem;
+  height: 11.5rem;
+  border-radius: var(--radius-sf);
+  border: 1px solid var(--sf-line);
+  background: var(--sf-social-story-create-footer);
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-plus {
+  align-items: center;
+  justify-content: center;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-plus .sf-social-story-create-plus-hit {
+  position: static;
+  left: auto;
+  transform: none;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-plus .sf-social-story-create-plus {
+  width: 2.35rem;
+  height: 2.35rem;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-plus .sf-social-story-create-label {
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  bottom: 0.55rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--sf-ink);
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-avatar {
+  align-items: stretch;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create-avatar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* Stop at the footer seam (red-line mark) — do not let height:auto spill over. */
+  height: calc(100% - var(--sf-social-story-create-foot-h));
+  object-fit: cover;
+  border-radius: var(--radius-sf) var(--radius-sf) 0 0;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-avatar .sf-social-story-create-plus-hit,
+.sf-social-story-tray.is-panels .sf-social-story-create.is-avatar > .sf-social-story-create-plus {
+  position: absolute;
+  left: 50%;
+  /* Sit on the seam: half over the photo, half over the footer. */
+  bottom: calc(var(--sf-social-story-create-foot-h) - 1.1rem);
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-avatar .sf-social-story-create-plus {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: 2.15rem;
+  height: 2.15rem;
+  transform: none;
+  z-index: 1;
+}
+
+.sf-social-story-tray.is-panels .sf-social-story-create.is-avatar .sf-social-story-create-label {
+  position: absolute;
+  left: 0.35rem;
+  right: 0.35rem;
+  bottom: 0.55rem;
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--sf-ink);
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create {
+  --sf-social-story-create-footer: var(--sf-paper);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 4.5rem;
+  background: transparent;
+  overflow: visible;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-plus .sf-social-story-create-plus {
+  width: 3.75rem;
+  height: 3.75rem;
+  box-shadow: 0 0 0 0.2rem var(--sf-paper);
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-avatar .sf-social-story-create-plus-hit .sf-social-story-create-plus {
+  position: static;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-avatar {
+  position: relative;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create-avatar {
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 999px;
+  object-fit: cover;
+  box-sizing: border-box;
+  border: 2px solid var(--sf-line);
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-avatar .sf-social-story-create-plus {
+  position: absolute;
+  right: 0;
+  bottom: 1.15rem;
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create.is-avatar .sf-social-story-create-plus svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sf-social-story-tray.is-circles .sf-social-story-create-label {
+  width: 100%;
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--sf-muted);
 }
 
 .sf-social-stories-page .sf-social-section-heading {

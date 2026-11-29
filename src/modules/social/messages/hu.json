@@ -110,6 +110,9 @@
   "pageDirectoryAriaLabel": "Oldalnévjegyzék",
   "storiesAriaLabel": "Történetek",
   "yourStory": "A te történeted",
+  "createStory": "Történet létrehozása",
+  "newStoryHeading": "Új történet",
+  "closeStoryPanel": "Bezárás",
   "storyLabel": "Történet",
 
   "follow": "Követés",
