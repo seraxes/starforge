@@ -21,6 +21,8 @@ export default defineStarforgeModule({
     'product:maps',
   ],
   optionalRequires: ['product:email-manager', 'form', 'product:social'],
+  /** Public view chrome — pack-owned (not Skin, not styles.css). */
+  styles: ['@/modules/events/events.css'],
   boot: {
     importPath: '@/modules/events/boot',
     exportName: 'bootEvents',
