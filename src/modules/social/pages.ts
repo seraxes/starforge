@@ -205,6 +205,40 @@ export function decideSetPageVerified(
 }
 
 /**
+ * Page owner / admin (or Social staff) set or clear the page cover.
+ * Pan/zoom lives in `extensions.coverFrame`.
+ */
+export function decideSetPageCover(
+  page: PageRecord | null,
+  actorIsAdmin: boolean,
+  input: {
+    coverMediaId: string | null
+    coverFrame?: { x: number; y: number; zoom: number } | null
+  },
+  opts?: { now?: Date; staffOverride?: boolean },
+): PageMutationResult {
+  if (!page) return { ok: false, reason: 'not_found' }
+  if (!opts?.staffOverride && !actorIsAdmin) return { ok: false, reason: 'not_admin' }
+  const now = opts?.now ?? new Date()
+  const coverMediaId = input.coverMediaId?.trim() || null
+  const extensions = { ...(page.extensions ?? {}) }
+  if (coverMediaId && input.coverFrame) {
+    extensions.coverFrame = input.coverFrame
+  } else if (!coverMediaId) {
+    delete extensions.coverFrame
+  }
+  return {
+    ok: true,
+    page: {
+      ...page,
+      coverMediaId,
+      extensions,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
  * Owner / admin adds another admin. Calls canInteract — blocked / hidden / banned refuse.
  * Unique (pageId, userId): existing admin → already_admin (or updates updatedAt via upsert path).
  */

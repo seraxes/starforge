@@ -13,7 +13,9 @@ import { MODULE_IDS, isCatalogModuleEnabled } from '@/core/settings'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listAlbumsForParticle } from '../albums-store'
+import { socialLockdownBlocksGuest } from '../pack-settings'
 import { sfSocialAlbums } from '../schema'
+import { loadSocialModuleSettings } from '../settings'
 import { SocialAlbumImages } from './SocialAlbumImages'
 import { readSocialAlbumsConfig } from './social-albums-config'
 
@@ -69,9 +71,14 @@ export const socialAlbumsModule: StarforgeModule = {
     const locale = isAppLocale(localeRaw) ? localeRaw : 'en'
     const session = await getAppSession()
     const userId = session?.user?.id ? String(session.user.id).trim() : ''
+    const pack = await loadSocialModuleSettings()
     const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
       withLocalePrefix('/feed', locale),
     )}`
+
+    if (!userId && socialLockdownBlocksGuest(pack.settings)) {
+      return null
+    }
 
     if (!userId) {
       return React.createElement(

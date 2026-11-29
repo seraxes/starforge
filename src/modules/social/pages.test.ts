@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 import { canInteract, type CanInteractContext } from './interact'
 import {
   createPageMemory,
+  decideSetPageCover,
   isPageAdminForPost,
   isPageLikerForPost,
   type AddPageAdminInput,
@@ -156,5 +157,39 @@ describe('pages likes + canViewPost', () => {
     const refused = mem.addAdmin(input)
     assert.deepEqual(refused, { ok: false, reason: 'blocked' })
     assert.equal(mem.getAdmin(created.page.id, 'bob'), null)
+  })
+
+  it('lets a page admin set cover and refuses non-admins (success + failure)', () => {
+    const mem = createPageMemory({
+      now: () => new Date('2026-11-20T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const created = mem.createPage({
+      name: 'Cover Page',
+      ownerUserId: 'alice',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const frame = { x: 10, y: 90, zoom: 2 }
+    const ok = decideSetPageCover(created.page, true, {
+      coverMediaId: 'page-cover',
+      coverFrame: frame,
+    })
+    assert.equal(ok.ok, true)
+    if (!ok.ok) return
+    assert.equal(ok.page.coverMediaId, 'page-cover')
+    assert.deepEqual(ok.page.extensions.coverFrame, frame)
+
+    const refused = decideSetPageCover(created.page, false, {
+      coverMediaId: 'page-cover',
+      coverFrame: frame,
+    })
+    assert.equal(refused.ok, false)
+    if (refused.ok) return
+    assert.equal(refused.reason, 'not_admin')
   })
 })

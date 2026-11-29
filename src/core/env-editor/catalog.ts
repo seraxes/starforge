@@ -140,6 +140,60 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     group: 'auth',
   },
   {
+    key: 'FACEBOOK_CLIENT_ID',
+    label: 'FACEBOOK_CLIENT_ID',
+    description:
+      'Facebook App ID. Continue with Facebook on /login only when this and FACEBOOK_CLIENT_SECRET are both set. Redirect URI: {BETTER_AUTH_URL}/api/auth/callback/facebook',
+    secret: true,
+    kind: 'password',
+    group: 'auth',
+  },
+  {
+    key: 'FACEBOOK_CLIENT_SECRET',
+    label: 'FACEBOOK_CLIENT_SECRET',
+    description:
+      'Facebook App Secret. Pair with FACEBOOK_CLIENT_ID; leave both empty to hide Facebook sign-in.',
+    secret: true,
+    kind: 'password',
+    warning: 'Never expose this to the browser. Restart after changing.',
+    group: 'auth',
+  },
+  {
+    key: 'APPLE_CLIENT_ID',
+    label: 'APPLE_CLIENT_ID',
+    description:
+      'Apple Services ID (Sign in with Apple). Needs TEAM_ID, KEY_ID, and PRIVATE_KEY too. Redirect URI: {BETTER_AUTH_URL}/api/auth/callback/apple',
+    secret: true,
+    kind: 'password',
+    group: 'auth',
+  },
+  {
+    key: 'APPLE_TEAM_ID',
+    label: 'APPLE_TEAM_ID',
+    description: 'Apple Developer Team ID for Sign in with Apple client-secret JWT.',
+    secret: true,
+    kind: 'password',
+    group: 'auth',
+  },
+  {
+    key: 'APPLE_KEY_ID',
+    label: 'APPLE_KEY_ID',
+    description: 'Apple Sign in with Apple key id (kid) for the client-secret JWT header.',
+    secret: true,
+    kind: 'password',
+    group: 'auth',
+  },
+  {
+    key: 'APPLE_PRIVATE_KEY',
+    label: 'APPLE_PRIVATE_KEY',
+    description:
+      'Apple Sign in with Apple PKCS8 private key (PEM). Literal \\n escapes are expanded. Pair with APPLE_CLIENT_ID, TEAM_ID, and KEY_ID.',
+    secret: true,
+    kind: 'password',
+    warning: 'Never expose this to the browser. Restart after changing.',
+    group: 'auth',
+  },
+  {
     key: 'BETTER_AUTH_URL',
     label: 'BETTER_AUTH_URL',
     description: 'Canonical Better Auth base URL.',
@@ -557,6 +611,15 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     description: 'DocuSign eSign REST base (default https://demo.docusign.net/restapi).',
     secret: false,
     kind: 'url',
+    group: 'signatures',
+  },
+  {
+    key: 'DOCUSIGN_CONNECT_HMAC_KEY',
+    label: 'DOCUSIGN_CONNECT_HMAC_KEY',
+    description:
+      'DocuSign Connect HMAC secret for product:documents webhook verification.',
+    secret: true,
+    kind: 'password',
     group: 'signatures',
   },
   {

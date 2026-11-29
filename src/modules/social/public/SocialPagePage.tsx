@@ -11,9 +11,11 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
+import { FramedImage } from '@/modules/media/api'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
+import { readEntityCoverFrame } from '../groups'
 import { isPageAdminRow } from '../pages'
 import {
   countPageLikes,
@@ -22,8 +24,13 @@ import {
   findPageLike,
   listPageWallPosts,
 } from '../pages-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
+import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
+import { EntityCoverEditor } from './EntityCoverEditor'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { HostedEventsPanel } from './HostedEventsPanel'
@@ -81,37 +88,46 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
   ])
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
 
+  const pack = await loadSocialModuleSettings()
+  if (!pack.settings.allowPages) notFound()
+
   const page = await findPageBySlug(slug)
   if (!page) notFound()
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
   const pagePath = withLocalePrefix(`/feed/p/${page.slug}`, locale)
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    pagePath,
-  )}`
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath: pagePath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath: pagePath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
   const eventsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.events)
 
-  const [admin, like, likeCount, pack] = await Promise.all([
+  const [admin, like, likeCount, staffCanManage] = await Promise.all([
     userId ? findPageAdmin(page.id, userId) : Promise.resolve(null),
     userId ? findPageLike(page.id, userId) : Promise.resolve(null),
     countPageLikes(page.id),
-    loadSocialModuleSettings(),
+    userId ? viewerMayModerateSocialContent(userId) : Promise.resolve(false),
   ])
   const isAdmin = isPageAdminRow(admin)
   const isLiker = Boolean(like)
   const canSeeWall = isAdmin || isLiker
+  const canEditCover = isAdmin || staffCanManage
   const activeTab = resolveEntityTab(
     query.tab,
     eventsEnabled,
     canSeeWall ? 'wall' : 'about',
   )
   const coverSrc = pageCoverMediaSrc(page.coverMediaId)
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const coverFrame = coverSrc ? readEntityCoverFrame(page.extensions) : null
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   const posts =
     canSeeWall && activeTab === 'wall' ? await listPageWallPosts(page.id) : []
@@ -135,7 +151,15 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     <p className="sf-social-entity-join-copy">
       <Link className="sf-social-cta" href={loginHref}>
         Sign in
-      </Link>{' '}
+      </Link>
+      {registerHref ? (
+        <>
+          {' · '}
+          <Link className="sf-social-cta" href={registerHref}>
+            Register
+          </Link>
+        </>
+      ) : null}{' '}
       to like this page or see the wall.
     </p>
   ) : (
@@ -153,10 +177,28 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
       <FeedTabs locale={locale} active="pages" {...tabFlags} />
       <div className="sf-social-feed-column">
         <header className="sf-social-entity-header">
-          {coverSrc ? (
+          {canEditCover ? (
+            <EntityCoverEditor
+              kind="page"
+              entityId={page.id}
+              coverMediaId={page.coverMediaId}
+              coverFrame={coverFrame}
+              coverSrc={coverSrc || null}
+            />
+          ) : coverSrc ? (
             <div className="sf-social-entity-cover">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={coverSrc} alt="" className="sf-social-entity-cover-img" />
+              {coverFrame ? (
+                <FramedImage
+                  src={coverSrc}
+                  frame={coverFrame}
+                  shape="wide"
+                  alt=""
+                  className="sf-social-entity-cover-frame"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={coverSrc} alt="" className="sf-social-entity-cover-img" />
+              )}
             </div>
           ) : (
             <div

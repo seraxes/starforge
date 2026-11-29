@@ -169,8 +169,15 @@ export type SocialModuleSettings = {
   reactionTrayHoverSizePx: number
   /** CSS easing for the tray hover grow. */
   reactionTrayHoverEasing: SocialReactionTrayHoverEasing
-  /** Guests (no viewer) may read audience=public posts. */
+  /** Guests (no viewer) may read audience=public posts when lockdown is off. */
   guestCanReadPublic: boolean
+  /** When on, guests cannot browse Social or read public posts / bound media. */
+  lockdownEnabled: boolean
+  /**
+   * When lockdown is on, Social guest CTAs may deep-link Register if Core
+   * `product:registration` is enabled. Social never writes Core registration.
+   */
+  allowRegistrationDuringLockdown: boolean
   feedPageSize: number
   allowText: boolean
   allowMedia: boolean
@@ -185,6 +192,8 @@ export type SocialModuleSettings = {
   allowDiscover: boolean
   allowFollowingTab: boolean
   allowShortVideoLayout: boolean
+  /** Primary nav: People directory (`/feed/people`). */
+  allowPeople: boolean
   commentLengthLimit: number
   /** Max Social member writes per window (shared bucket). */
   writeRateLimitMax: number
@@ -252,6 +261,8 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   reactionTrayHoverSizePx: SOCIAL_REACTION_TRAY_HOVER_SIZE_PX_DEFAULT,
   reactionTrayHoverEasing: SOCIAL_REACTION_TRAY_HOVER_EASING_DEFAULT,
   guestCanReadPublic: true,
+  lockdownEnabled: false,
+  allowRegistrationDuringLockdown: true,
   feedPageSize: SOCIAL_FEED_PAGE_SIZE_DEFAULT,
   allowText: true,
   allowMedia: true,
@@ -266,6 +277,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowDiscover: true,
   allowFollowingTab: true,
   allowShortVideoLayout: true,
+  allowPeople: true,
   commentLengthLimit: SOCIAL_COMMENT_LENGTH_LIMIT_DEFAULT,
   writeRateLimitMax: SOCIAL_WRITE_RATE_LIMIT_MAX_DEFAULT,
   writeRateLimitWindowSec: SOCIAL_WRITE_RATE_LIMIT_WINDOW_SEC_DEFAULT,
@@ -615,6 +627,14 @@ function readSettings(
       obj.guestCanReadPublic,
       DEFAULT_SOCIAL_MODULE_SETTINGS.guestCanReadPublic,
     ),
+    lockdownEnabled: readFlag(
+      obj.lockdownEnabled,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.lockdownEnabled,
+    ),
+    allowRegistrationDuringLockdown: readFlag(
+      obj.allowRegistrationDuringLockdown,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.allowRegistrationDuringLockdown,
+    ),
     feedPageSize,
     allowText: readFlag(obj.allowText, DEFAULT_SOCIAL_MODULE_SETTINGS.allowText),
     allowMedia: readFlag(obj.allowMedia, DEFAULT_SOCIAL_MODULE_SETTINGS.allowMedia),
@@ -635,6 +655,7 @@ function readSettings(
       obj.allowShortVideoLayout,
       DEFAULT_SOCIAL_MODULE_SETTINGS.allowShortVideoLayout,
     ),
+    allowPeople: readFlag(obj.allowPeople, DEFAULT_SOCIAL_MODULE_SETTINGS.allowPeople),
     commentLengthLimit,
     writeRateLimitMax,
     writeRateLimitWindowSec,
@@ -846,6 +867,43 @@ export function isReportReasonEnabled(
   return (enabledReasons as readonly string[]).includes(reason)
 }
 
+/** True when Site lockdown blocks guest browse / guest public read. */
+export function socialLockdownBlocksGuest(
+  settings: Pick<SocialModuleSettings, 'lockdownEnabled'>,
+): boolean {
+  return settings.lockdownEnabled === true
+}
+
+/**
+ * Guest read of audience=public posts / Social-bound media.
+ * Lockdown forces false; otherwise {@link SocialModuleSettings.guestCanReadPublic}.
+ */
+export function effectiveGuestCanReadPublic(
+  settings: Pick<SocialModuleSettings, 'lockdownEnabled' | 'guestCanReadPublic'>,
+): boolean {
+  if (socialLockdownBlocksGuest(settings)) return false
+  return settings.guestCanReadPublic !== false
+}
+
+/**
+ * Whether Social guest CTAs may show Register.
+ * Needs Core `product:registration` on; during lockdown also needs
+ * {@link SocialModuleSettings.allowRegistrationDuringLockdown}.
+ */
+export function socialGuestMayShowRegister(
+  settings: Pick<
+    SocialModuleSettings,
+    'lockdownEnabled' | 'allowRegistrationDuringLockdown'
+  >,
+  registrationModuleEnabled: boolean,
+): boolean {
+  if (!registrationModuleEnabled) return false
+  if (socialLockdownBlocksGuest(settings) && !settings.allowRegistrationDuringLockdown) {
+    return false
+  }
+  return true
+}
+
 /**
  * Composer / feed form fields only (slice 15b).
  * Stories / albums / media / challenge windows save from `/admin/social/media`.
@@ -856,6 +914,9 @@ export function socialComposerSettingsFromForm(formData: FormData): Record<strin
     activityEventPublished: formData.get('activityEventPublished') === '1',
     activityPagePublished: formData.get('activityPagePublished') === '1',
     guestCanReadPublic: formData.get('guestCanReadPublic') === '1',
+    lockdownEnabled: formData.get('lockdownEnabled') === '1',
+    allowRegistrationDuringLockdown:
+      formData.get('allowRegistrationDuringLockdown') === '1',
     feedPageSize: formData.get('feedPageSize'),
     allowText: formData.get('allowText') === '1',
     allowMedia: formData.get('allowMedia') === '1',
@@ -870,6 +931,7 @@ export function socialComposerSettingsFromForm(formData: FormData): Record<strin
     allowDiscover: formData.get('allowDiscover') === '1',
     allowFollowingTab: formData.get('allowFollowingTab') === '1',
     allowShortVideoLayout: formData.get('allowShortVideoLayout') === '1',
+    allowPeople: formData.get('allowPeople') === '1',
     commentLengthLimit: formData.get('commentLengthLimit'),
     writeRateLimitMax: formData.get('writeRateLimitMax'),
     writeRateLimitWindowSec: formData.get('writeRateLimitWindowSec'),
@@ -1044,6 +1106,40 @@ export function isComposerPostKindEnabled(
       return settings.allowChallenge
     default:
       return true
+  }
+}
+
+/** Flags for {@link FeedTabs} — primary + secondary public Social nav. */
+export type SocialPublicNavFlags = {
+  showPeople: boolean
+  showGroups: boolean
+  showPages: boolean
+  showFollowing: boolean
+  showDiscover: boolean
+  showWatch: boolean
+  showStories: boolean
+}
+
+export function socialPublicNavFlags(
+  settings: Pick<
+    SocialModuleSettings,
+    | 'allowPeople'
+    | 'allowGroups'
+    | 'allowPages'
+    | 'allowFollowingTab'
+    | 'allowDiscover'
+    | 'allowShortVideoLayout'
+    | 'allowStories'
+  >,
+): SocialPublicNavFlags {
+  return {
+    showPeople: settings.allowPeople,
+    showGroups: settings.allowGroups,
+    showPages: settings.allowPages,
+    showFollowing: settings.allowFollowingTab,
+    showDiscover: settings.allowDiscover,
+    showWatch: settings.allowShortVideoLayout,
+    showStories: settings.allowStories,
   }
 }
 

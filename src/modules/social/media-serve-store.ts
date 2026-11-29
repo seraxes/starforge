@@ -214,8 +214,9 @@ async function resolveServeViewContext(
   if (!viewer) {
     try {
       const { loadSocialModuleSettings } = await import('./settings')
+      const { effectiveGuestCanReadPublic } = await import('./pack-settings')
       const pack = await loadSocialModuleSettings()
-      guestCanReadPublic = pack.settings.guestCanReadPublic
+      guestCanReadPublic = effectiveGuestCanReadPublic(pack.settings)
     } catch {
       guestCanReadPublic = true
     }

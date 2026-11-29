@@ -17,6 +17,7 @@ import {
   PostConversation,
   type ConversationComment,
   type ConversationReaction,
+  type ConversationSharer,
 } from './PostConversation'
 import { SocialAvatar } from './SocialAvatar'
 
@@ -54,6 +55,8 @@ type TheaterProps = {
   postGroupId: string | null
   postAuthorUserId: string
   reactorNames: Readonly<Record<string, string>>
+  sharers?: ConversationSharer[]
+  shareCount?: number
   comments: ConversationComment[]
   reactions: ConversationReaction[]
   viewerUserId: string | null
@@ -96,6 +99,8 @@ function SocialMediaTheater({
   postGroupId,
   postAuthorUserId,
   reactorNames,
+  sharers = [],
+  shareCount = 0,
   comments,
   reactions,
   viewerUserId,
@@ -266,6 +271,8 @@ function SocialMediaTheater({
             postGroupId={postGroupId}
             postAuthorUserId={postAuthorUserId}
             reactorNames={reactorNames}
+            sharers={sharers}
+            shareCount={shareCount}
             comments={comments}
             reactions={reactions}
             viewerUserId={viewerUserId}
@@ -314,6 +321,8 @@ export function FeedPostMedia({
   postGroupId = null,
   postAuthorUserId,
   reactorNames,
+  sharers = [],
+  shareCount = 0,
   comments,
   reactions,
   viewerUserId,
@@ -347,6 +356,8 @@ export function FeedPostMedia({
   postGroupId?: string | null
   postAuthorUserId: string
   reactorNames: Readonly<Record<string, string>>
+  sharers?: ConversationSharer[]
+  shareCount?: number
   comments: ConversationComment[]
   reactions: ConversationReaction[]
   viewerUserId: string | null
@@ -420,6 +431,8 @@ export function FeedPostMedia({
           postGroupId={postGroupId}
           postAuthorUserId={postAuthorUserId}
           reactorNames={reactorNames}
+          sharers={sharers}
+          shareCount={shareCount}
           comments={comments}
           reactions={reactions}
           viewerUserId={viewerUserId}

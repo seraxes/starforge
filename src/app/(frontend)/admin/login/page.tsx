@@ -9,7 +9,7 @@ import {
   userIsAppAdmin,
 } from '@/core/auth/admin'
 import { getAdminSession } from '@/core/auth/admin-session'
-import { isGoogleSignInConfigured } from '@/core/auth/google-sign-in'
+import { listOfferedSocialProviders } from '@/core/auth/social-sign-in'
 import { listGroupIdsForUser, viewerMayEnterAdminShell } from '@/core/acl'
 import type { AccessViewer } from '@/core/acl'
 import { getAppSession } from '@/core/auth/session'
@@ -48,7 +48,7 @@ export default async function AdminLoginPage({ searchParams }: Props) {
     getSiteSettings(),
     getSiteChrome(),
   ])
-  const googleSignInEnabled = isGoogleSignInConfigured()
+  const socialProviders = listOfferedSocialProviders(chrome)
   const theme = getActiveAdminTheme()
 
   // Already in the admin shell cookie → go straight in.
@@ -83,11 +83,12 @@ export default async function AdminLoginPage({ searchParams }: Props) {
           next={next}
           resetSuccess={query.reset === '1'}
           magicError={query.error === 'magic_link'}
-          googleError={query.error === 'google'}
+          socialError={query.error}
           initialMode={parseLoginMode(query.mode)}
           showForm
           showAuthOptions={false}
-          googleSignInEnabled={googleSignInEnabled}
+          socialProviders={socialProviders}
+          socialErrorPath="/admin/login"
           authOptions={{
             forgotPassword: chrome.authForgotPasswordEnabled,
             forgotUsername: chrome.authForgotUsernameEnabled,

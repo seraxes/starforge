@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 
 import {
   buildGroupPageShell,
+  decideSetGroupCover,
   createGroupMemory,
   groupCoverMediaSrc,
   inviteToGroupWithMail,
@@ -357,6 +358,7 @@ describe('group page shell', () => {
     assert.equal(shell.showMembersList, true)
     assert.equal(shell.showWall, true)
     assert.equal(shell.coverSrc, '/api/media/cover-1')
+    assert.equal(shell.coverFrame, null)
     assert.equal(groupCoverMediaSrc(created.group.coverMediaId), '/api/media/cover-1')
 
     const wall = mem.wallPost({
@@ -407,6 +409,7 @@ describe('group page shell', () => {
     assert.equal(shell.showMembersList, false)
     assert.equal(shell.showWall, false)
     assert.equal(shell.coverSrc, null)
+    assert.equal(shell.coverFrame, null)
     assert.equal(groupCoverMediaSrc(null), '')
     assert.equal(groupCoverMediaSrc(''), '')
 
@@ -427,5 +430,54 @@ describe('group page shell', () => {
       ),
       false,
     )
+  })
+
+  it('lets owner set cover frame and refuses members (success + failure)', () => {
+    const mem = createGroupMemory({
+      now: () => new Date('2026-11-20T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const category = mem.createCategory({ name: 'General', kind: 'general', slug: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) return
+    const created = mem.createGroup({
+      name: 'Cover Club',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(mem.join(created.group.id, 'bob').ok, true)
+
+    const owner = mem.getMembership(created.group.id, 'alice')
+    const member = mem.getMembership(created.group.id, 'bob')
+    const frame = { x: 20, y: 40, zoom: 1.5 }
+    const ok = decideSetGroupCover(created.group, owner, {
+      coverMediaId: 'media-cover',
+      coverFrame: frame,
+    })
+    assert.equal(ok.ok, true)
+    if (!ok.ok) return
+    assert.equal(ok.group.coverMediaId, 'media-cover')
+    assert.deepEqual(ok.group.extensions.coverFrame, frame)
+
+    const shell = buildGroupPageShell({
+      coverMediaId: ok.group.coverMediaId,
+      membership: owner,
+      extensions: ok.group.extensions,
+    })
+    assert.deepEqual(shell.coverFrame, frame)
+
+    const refused = decideSetGroupCover(created.group, member, {
+      coverMediaId: 'media-cover',
+      coverFrame: frame,
+    })
+    assert.equal(refused.ok, false)
+    if (refused.ok) return
+    assert.equal(refused.reason, 'not_admin')
   })
 })

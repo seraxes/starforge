@@ -6,11 +6,14 @@ import React from 'react'
 import { getAccessViewer } from '@/core/acl/access'
 import { requireContentLocale } from '@/core/content/pages'
 import { isValidLocaleCode } from '@/core/i18n'
+import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { getPostPermalink } from '../posts-store'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
@@ -49,18 +52,22 @@ export default async function SocialPostPermalinkPage({ params }: Args) {
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
 
   const pack = await loadSocialModuleSettings()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   const viewer = await getAccessViewer()
-  const result = await getPostPermalink(
-    viewer.userId?.trim() || null,
-    decodeURIComponent(id),
+  const viewerUserId = viewer.userId?.trim() || null
+  const postId = decodeURIComponent(id)
+  const nextPath = withLocalePrefix(
+    `/feed/post/${encodeURIComponent(postId)}`,
+    locale,
   )
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId,
+    settings: pack.settings,
+  })
+  const result = await getPostPermalink(viewerUserId, postId)
   if (!result.ok) notFound()
 
   const personas = await getPersonas([result.post.authorUserId], viewer)

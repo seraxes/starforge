@@ -16,6 +16,7 @@ import {
   decideAddPageAdmin,
   decideCreatePage,
   decideLikePage,
+  decideSetPageCover,
   decideSetPageVerified,
   decideUnlikePage,
   isPageAdminRow,
@@ -446,6 +447,46 @@ export async function setPageVerified(
       .update(sfSocialPages)
       .set({
         verifiedAt: decision.page.verifiedAt,
+        updatedAt: decision.page.updatedAt,
+      })
+      .where(eq(sfSocialPages.id, decision.page.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_pages|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+export async function setPageCover(input: {
+  pageId: string
+  actorUserId: string
+  coverMediaId: string | null
+  coverFrame?: { x: number; y: number; zoom: number } | null
+  staffOverride?: boolean
+}): Promise<PageMutationResult> {
+  const [page, actorIsAdmin] = await Promise.all([
+    findPage(input.pageId),
+    isUserPageAdmin(input.pageId, input.actorUserId),
+  ])
+  const decision = decideSetPageCover(
+    page,
+    actorIsAdmin,
+    {
+      coverMediaId: input.coverMediaId,
+      coverFrame: input.coverFrame,
+    },
+    { staffOverride: input.staffOverride },
+  )
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialPages)
+      .set({
+        coverMediaId: decision.page.coverMediaId,
+        extensions: decision.page.extensions,
         updatedAt: decision.page.updatedAt,
       })
       .where(eq(sfSocialPages.id, decision.page.id))

@@ -1,0 +1,13 @@
+---
+description: Media audience, seed refusal, distinct secrets, proxy hops, member-write rate limits.
+alwaysApply: true
+---
+
+# Starforge — security
+
+1. Social attach refuses a wider post audience than the file. `/api/media/[id]` skips private form files and 404s when Social denies.
+2. Seed throws in production unless `STARFORGE_ALLOW_PRODUCTION_SEED=1`.
+3. Production payments use `SF_PAY_CREDENTIALS_KEY` only. Dev may fall back.
+4. `PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, and `SF_PAY_CREDENTIALS_KEY` stay distinct.
+5. `clientIp` trusts proxy headers only for a positive `STARFORGE_TRUSTED_PROXY_HOPS`.
+6. New member writes call Core `RateLimiter` (Social writes, Forms submits).

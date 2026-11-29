@@ -35,7 +35,7 @@ function btn(chrome: 'public' | 'admin', kind: 'save' | 'muted'): string {
       ? 'gantry-toolbar-btn gantry-toolbar-btn-save'
       : 'gantry-toolbar-btn gantry-toolbar-btn-muted'
   }
-  return kind === 'save' ? 'primary' : 'ghost'
+  return kind === 'save' ? 'sf-public-btn sf-public-btn-primary' : 'sf-public-btn sf-public-btn-ghost'
 }
 
 function readNaturalSize(img: HTMLImageElement | null): { w: number; h: number } | null {

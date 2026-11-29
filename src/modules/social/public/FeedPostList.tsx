@@ -1,5 +1,6 @@
 import React from 'react'
 import Link from 'next/link'
+import { getTranslations } from 'next-intl/server'
 
 import { getAccessViewer, viewerMayAccessAdminResource } from '@/core/acl/access'
 import { getAppSession } from '@/core/auth/session'
@@ -20,6 +21,7 @@ import {
 } from '../posts'
 import { resolveReactionIconImageUrls } from '../reaction-icons-resolve'
 import { listFeedReactions } from '../reactions-store'
+import { listShareEngagementByTargetIds } from '../share-links-store'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedPostMedia } from './FeedPostMedia'
 import { QuietPostShell } from './QuietPostShell'
@@ -34,6 +36,7 @@ import {
   PostConversation,
   type ConversationComment,
   type ConversationReaction,
+  type ConversationSharer,
 } from './PostConversation'
 import { SavePostActions } from './SavePostActions'
 import { SocialAvatar } from './SocialAvatar'
@@ -57,16 +60,9 @@ function authorHref(author: Persona | null, locale: string): string | null {
   return withLocalePrefix(memberFeedHref(handle), locale)
 }
 
-const AUDIENCE_LABEL: Record<PostRecord['audience'], string> = {
-  only_me: 'Only me',
-  friends: 'Friends',
-  group: 'Group',
-  public: 'Public',
-}
-
-function compactTime(date: Date): string {
+function compactTime(date: Date, justNow: string): string {
   const minutes = Math.floor((Date.now() - date.getTime()) / 60000)
-  if (minutes < 1) return 'Just now'
+  if (minutes < 1) return justNow
   if (minutes < 60) return `${minutes}m`
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours}h`
@@ -79,7 +75,7 @@ function compactTime(date: Date): string {
 export async function FeedPostList({
   items,
   locale,
-  emptyMessage = 'No posts yet.',
+  emptyMessage,
   showShare = false,
   showSave = false,
   savedPostIds,
@@ -109,9 +105,19 @@ export async function FeedPostList({
   /** Rich-editor pack switch; omit to load `isEmojiInsertEnabled()`. */
   emojiInsertEnabled?: boolean
 }) {
+  const t = await getTranslations('product:social')
+  const resolvedEmpty = emptyMessage ?? t('emptyNoPostsYet')
   if (items.length === 0) {
-    return <p className="layout-muted sf-social-feed-empty">{emptyMessage}</p>
+    return <p className="layout-muted sf-social-feed-empty">{resolvedEmpty}</p>
   }
+
+  const audienceLabel: Record<PostRecord['audience'], string> = {
+    only_me: t('audienceOnlyMe'),
+    friends: t('audienceFriends'),
+    group: t('audienceGroup'),
+    public: t('audiencePublic'),
+  }
+  const justNow = t('justNow')
 
   const pack = await loadSocialModuleSettings()
   const site = await getSiteSettings()
@@ -144,11 +150,27 @@ export async function FeedPostList({
   const mutedAuthorIds = viewerId
     ? await listMutedAuthorIdsForViewer(viewerId)
     : new Set<string>()
+  const engagementShareTargetIds = [
+    ...new Set(
+      items.map((item) =>
+        item.post.kind === 'share' && item.post.sharedPostId?.trim()
+          ? item.post.sharedPostId.trim()
+          : item.post.id,
+      ),
+    ),
+  ]
+  const shareEngagementRows = await listShareEngagementByTargetIds(engagementShareTargetIds)
+  const shareCountByTarget = new Map<string, number>()
+  const sharersByTarget = new Map<string, ConversationSharer[]>()
+  for (const row of shareEngagementRows) {
+    shareCountByTarget.set(row.targetPostId, (shareCountByTarget.get(row.targetPostId) ?? 0) + 1)
+  }
   const commentAuthors = await getPersonas(
     [
       ...new Set([
         ...visibleComments.map((comment) => comment.authorUserId),
         ...reactionRows.map((row) => row.actorUserId),
+        ...shareEngagementRows.map((row) => row.authorUserId),
       ]),
     ],
     viewer,
@@ -158,6 +180,21 @@ export async function FeedPostList({
     if (reactorNames[row.actorUserId]) continue
     const persona = commentAuthors.get(row.actorUserId) ?? null
     reactorNames[row.actorUserId] = authorLabel(persona, row.actorUserId)
+  }
+  for (const row of shareEngagementRows) {
+    const list = sharersByTarget.get(row.targetPostId) ?? []
+    if (list.length >= 40) {
+      sharersByTarget.set(row.targetPostId, list)
+      continue
+    }
+    const persona = commentAuthors.get(row.authorUserId) ?? null
+    list.push({
+      sharePostId: row.sharePostId,
+      authorUserId: row.authorUserId,
+      authorName: authorLabel(persona, row.authorUserId),
+      createdAt: row.createdAt.toISOString(),
+    })
+    sharersByTarget.set(row.targetPostId, list)
   }
   const shareTargetIds = [
     ...new Set(
@@ -219,6 +256,12 @@ export async function FeedPostList({
         const isAuthor = viewerId === post.authorUserId
         const avatarSrc = personaMediaSrc(author?.avatarMediaId) || null
         const showOptions = Boolean(viewerId)
+        const shareTargetId =
+          post.kind === 'share' && post.sharedPostId?.trim()
+            ? post.sharedPostId.trim()
+            : post.id
+        const cardShareCount = shareCountByTarget.get(shareTargetId) ?? 0
+        const cardSharers = sharersByTarget.get(shareTargetId) ?? []
         const card = (
           <>
             <header className="sf-social-feed-item-head">
@@ -235,7 +278,7 @@ export async function FeedPostList({
                       dateTime={post.createdAt.toISOString()}
                       title={post.createdAt.toISOString().slice(0, 16).replace('T', ' ')}
                     >
-                      {compactTime(post.createdAt)}
+                      {compactTime(post.createdAt, justNow)}
                     </time>
                   </Link>
                 </span>
@@ -256,7 +299,7 @@ export async function FeedPostList({
                   />
                 ) : (
                   <span className="layout-muted sf-social-feed-audience">
-                    {AUDIENCE_LABEL[post.audience]}
+                    {audienceLabel[post.audience]}
                   </span>
                 )}
                 {showOptions ? <PostManageTools /> : null}
@@ -330,7 +373,7 @@ export async function FeedPostList({
                   authorName={name}
                   authorHref={profileHref}
                   authorAvatarSrc={avatarSrc}
-                  createdAtLabel={compactTime(post.createdAt)}
+                  createdAtLabel={compactTime(post.createdAt, justNow)}
                   createdAtIso={post.createdAt.toISOString()}
                   postHref={postHref}
                   bodyHtml={post.body}
@@ -341,6 +384,8 @@ export async function FeedPostList({
                   postGroupId={post.groupId}
                   postAuthorUserId={post.authorUserId}
                   reactorNames={reactorNames}
+                  sharers={cardSharers}
+                  shareCount={cardShareCount}
                   comments={commentsByPost.get(post.id) ?? []}
                   reactions={reactions.filter(
                     (row) =>
@@ -375,6 +420,8 @@ export async function FeedPostList({
                 postGroupId={post.groupId}
                 postAuthorUserId={post.authorUserId}
                 reactorNames={reactorNames}
+                sharers={cardSharers}
+                shareCount={cardShareCount}
                 comments={commentsByPost.get(post.id) ?? []}
                 reactions={reactions.filter(
                   (row) =>

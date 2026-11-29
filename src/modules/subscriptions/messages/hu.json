@@ -1,0 +1,17 @@
+{
+  "navPlans": "Csomagok",
+  "navMySubscriptions": "Előfizetéseim",
+  "accountTitle": "Előfizetéseim",
+  "accountLede": "Aktív csomagok, megújítások és ülésmeghívók.",
+  "catalogTitle": "Csomagok",
+  "catalogLede": "Válassz tagsági vagy szervezői csomagot.",
+  "subscribeCta": "Előfizetés",
+  "renewCta": "Megújítás",
+  "cancelCta": "Lemondás időszak végén",
+  "clearChangeCta": "Ütemezett váltás törlése",
+  "seatsTitle": "Ülések",
+  "statusActive": "Aktív",
+  "statusExpired": "Lejárt",
+  "statusRefunded": "Visszatérítve",
+  "loading": "Betöltés…"
+}

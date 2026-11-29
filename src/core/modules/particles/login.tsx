@@ -1,8 +1,9 @@
 import React from 'react'
 
 import { AuthWelcomePanel } from '@/components/AuthWelcomePanel'
-import { isGoogleSignInConfigured } from '@/core/auth/google-sign-in'
+import { listOfferedSocialProviders } from '@/core/auth/social-sign-in'
 import { getAppSession } from '@/core/auth/session'
+import type { SocialProviderId } from '@/core/auth/social-providers'
 
 import type { StarforgeModule } from '../types'
 import { readLoginConfig } from './config'
@@ -54,6 +55,7 @@ export const loginModule: StarforgeModule = {
           requireEmailVerification: boolean
         }
       | undefined
+    let socialProviders: SocialProviderId[] = []
     try {
       const { getSiteChromeForProxy } = await import('@/core/site-chrome')
       const chrome = await getSiteChromeForProxy()
@@ -67,6 +69,7 @@ export const loginModule: StarforgeModule = {
         twoFactor: chrome.authTwoFactorEnabled,
         requireEmailVerification: chrome.authRequireEmailVerification,
       }
+      socialProviders = listOfferedSocialProviders(chrome)
     } catch {
       // Site Chrome table may be missing before db:core:push.
     }
@@ -82,7 +85,7 @@ export const loginModule: StarforgeModule = {
           userName={user?.name}
           showForm={cfg.showForm && !session?.user}
           authOptions={authOptions}
-          googleSignInEnabled={isGoogleSignInConfigured()}
+          socialProviders={socialProviders}
         />
       </div>
     )

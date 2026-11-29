@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState, useEffect, useRef, useState } from 'react'
+import { useTranslations } from 'next-intl'
 
 import { MemberMediaPicker } from '@/modules/media/api'
 import { insertTextIntoValue } from '@/modules/rich-editor/api'
@@ -33,15 +34,67 @@ type PendingReplace =
   | { source: 'instrument'; kind: StageBlockKind }
   | { source: 'paste'; url: string; body: string }
 
-const AUDIENCE_LABEL: Record<string, string> = {
-  friends: 'Friends',
-  public: 'Public',
-  only_me: 'Only me',
-  group: 'Group',
+function InstrumentIcon({ kind }: { kind: StageBlockKind | 'emoji' }) {
+  if (kind === 'media') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.75" />
+        <circle cx="9" cy="10" r="1.75" fill="currentColor" />
+        <path d="M3 16.5 8.5 12l3.5 3 3-2.5L21 16.5" fill="none" stroke="currentColor" strokeWidth="1.75" />
+      </svg>
+    )
+  }
+  if (kind === 'link') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path
+          d="M9.5 14.5 14.5 9.5M8 12H6.5a3.5 3.5 0 0 1 0-7H10a3.5 3.5 0 0 1 3.3 2.3M16 12h1.5a3.5 3.5 0 0 0 0-7H14a3.5 3.5 0 0 0-3.3 2.3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+        />
+      </svg>
+    )
+  }
+  if (kind === 'poll') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M7 19V11M12 19V5M17 19v-6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (kind === 'place') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path
+          d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+        />
+        <circle cx="12" cy="11" r="2" fill="currentColor" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
+      <path
+        d="M8.5 13.5c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+      <circle cx="9.25" cy="10" r="1" fill="currentColor" />
+      <circle cx="14.75" cy="10" r="1" fill="currentColor" />
+    </svg>
+  )
 }
 
 /**
- * Home-feed stage. The card the member builds is the card the feed will show.
+ * Home-feed stage. Quiet prompt grows in place into the editor card.
  * One exclusive block: photos, link, vote, or place. Words ride along.
  */
 export function FeedComposer({
@@ -72,6 +125,7 @@ export function FeedComposer({
   imageMaxWidth?: number
   imageMaxHeight?: number
 }) {
+  const t = useTranslations('product:social')
   const [state, formAction, pending] = useActionState(createTextPostAction, initial)
   const [open, setOpen] = useState(false)
   const [body, setBody] = useState('')
@@ -107,6 +161,7 @@ export function FeedComposer({
   const atMax = mediaIds.length >= imageCap
   const fields = stageSubmitFields(block)
   const canPost = stageCanPost({ body, block, allowText })
+  const canCollapse = expanded && !pending && body.trim().length === 0 && block === null && !tool
 
   useEffect(() => {
     if (!state.ok) return
@@ -192,10 +247,17 @@ export function FeedComposer({
   function commitLinkDraft() {
     const url = firstHttpUrl(linkDraft.trim())
     if (!url || url !== linkDraft.trim()) {
-      setLinkError('Enter a valid http(s) link.')
+      setLinkError(t('composerLinkInvalid'))
       return
     }
     applyLink(url, bodyWithoutUrl(body, url))
+  }
+
+  const audienceLabel: Record<string, string> = {
+    friends: t('audienceFriends'),
+    public: t('audiencePublic'),
+    only_me: t('audienceOnlyMe'),
+    group: t('audienceGroup'),
   }
 
   function onPaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
@@ -236,12 +298,94 @@ export function FeedComposer({
     })
   }
 
+  function collapse() {
+    setOpen(false)
+    setAudienceOpen(false)
+    setTool(null)
+    setPendingReplace(null)
+    setLinkDraft('')
+    setLinkError('')
+  }
+
   const audiences = [
-    { id: 'friends', label: 'Friends' },
-    { id: 'public', label: 'Public' },
-    { id: 'only_me', label: 'Only me' },
-    ...(groupAllowed ? [{ id: 'group', label: 'Group' }] : []),
+    { id: 'friends', label: t('audienceFriends') },
+    { id: 'public', label: t('audiencePublic') },
+    { id: 'only_me', label: t('audienceOnlyMe') },
+    ...(groupAllowed ? [{ id: 'group', label: t('audienceGroup') }] : []),
   ]
+
+  const instruments: Array<{ kind: StageBlockKind; label: string; enabled: boolean; disabled: boolean }> = [
+    {
+      kind: 'media',
+      label: t('composerPhoto'),
+      enabled: allowMedia,
+      disabled: pending || (block?.kind === 'media' && atMax),
+    },
+    {
+      kind: 'link',
+      label: t('composerLink'),
+      enabled: allowLink,
+      disabled: pending,
+    },
+    {
+      kind: 'poll',
+      label: t('composerVote'),
+      enabled: allowPoll,
+      disabled: pending,
+    },
+    {
+      kind: 'place',
+      label: t('composerPlace'),
+      enabled: allowCheckin,
+      disabled: pending,
+    },
+  ]
+
+  function renderInstruments(opts: { showEmoji: boolean }) {
+    return (
+      <div className="sf-social-stage-instruments" role="toolbar" aria-label={t('composerAddToPost')}>
+        {opts.showEmoji ? (
+          <SocialEmojiInsertButton
+            disabled={pending}
+            targetRef={bodyRef}
+            buttonClassName="sf-social-stage-instrument sf-social-stage-instrument--emoji"
+            className="sf-social-stage-emoji"
+            aria-label={t('composerFeeling')}
+            onInsert={(emoji) => {
+              setOpen(true)
+              const el = bodyRef.current
+              const start = el?.selectionStart ?? body.length
+              const end = el?.selectionEnd ?? start
+              const { value, caret } = insertTextIntoValue(body, emoji, start, end)
+              setBody(value)
+              requestAnimationFrame(() => {
+                const field = bodyRef.current
+                if (!field) return
+                field.focus()
+                field.setSelectionRange(caret, caret)
+              })
+            }}
+          />
+        ) : null}
+        {instruments
+          .filter((item) => item.enabled)
+          .map((item) => (
+            <button
+              key={item.kind}
+              type="button"
+              className={`sf-social-stage-instrument sf-social-stage-instrument--${item.kind}${tool === item.kind || block?.kind === item.kind ? ' is-active' : ''}`}
+              disabled={item.disabled}
+              title={item.label}
+              aria-label={item.label}
+              aria-pressed={tool === item.kind || block?.kind === item.kind}
+              onClick={() => chooseInstrument(item.kind)}
+            >
+              <InstrumentIcon kind={item.kind} />
+            </button>
+          ))}
+      </div>
+    )
+  }
 
   return (
     <form
@@ -257,70 +401,101 @@ export function FeedComposer({
         if (!canPost || pending) event.preventDefault()
       }}
     >
-      <header className="sf-social-feed-item-head">
-        <SocialAvatar src={authorAvatarSrc} size={40} label={authorName} />
-        <div className="sf-social-feed-author">
-          {expanded ? <span>{authorName}</span> : <span className="layout-muted">Who can see this</span>}
-        </div>
-        <span className="sf-social-stage-audience-wrap" ref={audienceRef}>
+      {expanded ? (
+        <header className="sf-social-feed-item-head sf-social-stage-head">
+          <SocialAvatar src={authorAvatarSrc} size={40} label={authorName} />
+          <div className="sf-social-feed-author">
+            <span>{authorName}</span>
+            <span className="sf-social-stage-audience-wrap" ref={audienceRef}>
+              <button
+                type="button"
+                className="sf-social-stage-audience"
+                aria-expanded={audienceOpen}
+                aria-haspopup="listbox"
+                disabled={pending}
+                onClick={() => setAudienceOpen((value) => !value)}
+              >
+                {`${audienceLabel[audience] ?? t('audienceFriends')} ▾`}
+              </button>
+              {audienceOpen ? (
+                <ul className="sf-social-stage-audience-menu" role="listbox">
+                  {audiences.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={audience === item.id}
+                        onClick={() => {
+                          setAudience(item.id)
+                          setAudienceOpen(false)
+                        }}
+                      >
+                        {item.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {audience === 'group' && groupAllowed ? (
+                <select
+                  name="groupId"
+                  className="sf-social-stage-group"
+                  required
+                  disabled={pending}
+                  defaultValue={ownedGroups[0]?.id}
+                  aria-label={t('composerGroupAriaLabel')}
+                >
+                  {ownedGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </span>
+          </div>
+          {canCollapse ? (
             <button
               type="button"
-              className="sf-social-stage-audience"
-              aria-expanded={audienceOpen}
-              aria-haspopup="listbox"
+              className="sf-social-btn sf-social-btn-ghost sf-social-stage-collapse"
               disabled={pending}
-              onClick={() => setAudienceOpen((value) => !value)}
+              aria-label={t('composerCollapse')}
+              onClick={collapse}
             >
-              {`${AUDIENCE_LABEL[audience] ?? 'Friends'} ▾`}
+              ×
             </button>
-            {audienceOpen ? (
-              <ul className="sf-social-stage-audience-menu" role="listbox">
-                {audiences.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={audience === item.id}
-                      onClick={() => {
-                        setAudience(item.id)
-                        setAudienceOpen(false)
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {audience === 'group' && groupAllowed ? (
-              <select
-                name="groupId"
-                className="sf-social-stage-group"
-                required
-                disabled={pending}
-                defaultValue={ownedGroups[0]?.id}
-                aria-label="Group"
-              >
-                {ownedGroups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-        </span>
-      </header>
+          ) : null}
+        </header>
+      ) : (
+        <div className="sf-social-stage-prompt">
+          <SocialAvatar src={authorAvatarSrc} size={40} label={authorName} />
+          <button
+            type="button"
+            className="sf-social-stage-prompt-hit"
+            disabled={pending}
+            onClick={() => {
+              setOpen(true)
+              requestAnimationFrame(() => bodyRef.current?.focus())
+            }}
+          >
+            {t('composerPlaceholder')}
+          </button>
+          {renderInstruments({ showEmoji: true })}
+        </div>
+      )}
 
-      <div className="sf-social-feed-body">
+      <div className={`sf-social-feed-body${expanded ? '' : ' is-collapsed'}`}>
         <textarea
           ref={bodyRef}
           name="body"
           className="sf-social-stage-caption"
           rows={expanded ? 3 : 1}
           maxLength={8000}
-          placeholder="What’s happening?"
+          placeholder={t('composerPlaceholder')}
           value={body}
           disabled={pending}
+          tabIndex={expanded ? 0 : -1}
+          aria-hidden={!expanded}
           onFocus={() => setOpen(true)}
           onChange={(event) => {
             setBody(event.target.value)
@@ -334,8 +509,13 @@ export function FeedComposer({
             <a href={block.url} rel="noopener noreferrer" target="_blank">
               {block.url}
             </a>
-            <button type="button" className="ghost" disabled={pending} onClick={removeBlock}>
-              Remove
+            <button
+              type="button"
+              className="sf-social-btn sf-social-btn-ghost"
+              disabled={pending}
+              onClick={removeBlock}
+            >
+              {t('remove')}
             </button>
           </p>
         ) : null}
@@ -349,9 +529,9 @@ export function FeedComposer({
                     type="text"
                     value={option}
                     maxLength={120}
-                    placeholder={`Option ${index + 1}`}
+                    placeholder={t('composerOptionN', { n: index + 1 })}
                     disabled={pending}
-                    aria-label={`Option ${index + 1}`}
+                    aria-label={t('composerOptionN', { n: index + 1 })}
                     onChange={(event) => {
                       const value = event.target.value
                       setBlock((current) => {
@@ -369,7 +549,7 @@ export function FeedComposer({
               {block.options.length < 10 ? (
                 <button
                   type="button"
-                  className="ghost"
+                  className="sf-social-btn sf-social-btn-ghost"
                   disabled={pending}
                   onClick={() =>
                     setBlock((current) =>
@@ -379,11 +559,16 @@ export function FeedComposer({
                     )
                   }
                 >
-                  Add option
+                  {t('composerAddOption')}
                 </button>
               ) : null}
-              <button type="button" className="ghost" disabled={pending} onClick={removeBlock}>
-                Remove vote
+              <button
+                type="button"
+                className="sf-social-btn sf-social-btn-ghost"
+                disabled={pending}
+                onClick={removeBlock}
+              >
+                {t('composerRemoveVote')}
               </button>
             </div>
           </div>
@@ -391,18 +576,23 @@ export function FeedComposer({
 
         {block?.kind === 'place' ? (
           <p className="sf-social-feed-checkin">
-            <span className="layout-muted">Checked in at </span>
+            <span className="layout-muted">{t('composerCheckedInAt')}</span>
             <input
               type="text"
               value={block.label}
               maxLength={200}
-              placeholder="Place name"
+              placeholder={t('composerPlaceName')}
               disabled={pending}
-              aria-label="Place"
+              aria-label={t('composerPlaceAriaLabel')}
               onChange={(event) => setBlock({ kind: 'place', label: event.target.value })}
             />
-            <button type="button" className="ghost" disabled={pending} onClick={removeBlock}>
-              Remove
+            <button
+              type="button"
+              className="sf-social-btn sf-social-btn-ghost"
+              disabled={pending}
+              onClick={removeBlock}
+            >
+              {t('remove')}
             </button>
           </p>
         ) : null}
@@ -415,11 +605,11 @@ export function FeedComposer({
                 <img src={`/api/media/${encodeURIComponent(id)}`} alt="" />
                 <button
                   type="button"
-                  className="ghost sf-social-stage-media-remove"
+                  className="sf-social-btn sf-social-btn-ghost sf-social-stage-media-remove"
                   disabled={pending}
                   onClick={() => removeMedia(id)}
                 >
-                  Remove
+                  {t('remove')}
                 </button>
               </li>
             ))}
@@ -427,71 +617,19 @@ export function FeedComposer({
         ) : null}
       </div>
 
-      <div className="sf-social-stage-bar">
-        <SocialEmojiInsertButton
-          disabled={pending}
-          targetRef={bodyRef}
-          onInsert={(emoji) => {
-            setOpen(true)
-            const el = bodyRef.current
-            const start = el?.selectionStart ?? body.length
-            const end = el?.selectionEnd ?? start
-            const { value, caret } = insertTextIntoValue(body, emoji, start, end)
-            setBody(value)
-            requestAnimationFrame(() => {
-              const field = bodyRef.current
-              if (!field) return
-              field.focus()
-              field.setSelectionRange(caret, caret)
-            })
-          }}
-        />
-        {allowMedia ? (
+      {expanded ? (
+        <div className="sf-social-stage-bar">
+          <span className="sf-social-stage-add-label">{t('composerAddToPost')}</span>
+          {renderInstruments({ showEmoji: true })}
           <button
-            type="button"
-            className="secondary"
-            disabled={pending || (block?.kind === 'media' && atMax)}
-            onClick={() => chooseInstrument('media')}
+            type="submit"
+            className="sf-social-btn sf-social-btn-primary sf-social-stage-post"
+            disabled={pending || !canPost}
           >
-            Photo
+            {pending ? t('posting') : t('post')}
           </button>
-        ) : null}
-        {allowLink ? (
-          <button
-            type="button"
-            className="secondary"
-            disabled={pending}
-            onClick={() => chooseInstrument('link')}
-          >
-            Link
-          </button>
-        ) : null}
-        {allowPoll ? (
-          <button
-            type="button"
-            className="secondary"
-            disabled={pending}
-            onClick={() => chooseInstrument('poll')}
-          >
-            Vote
-          </button>
-        ) : null}
-        {allowCheckin ? (
-          <button
-            type="button"
-            className="secondary"
-            disabled={pending}
-            onClick={() => chooseInstrument('place')}
-          >
-            Place
-          </button>
-        ) : null}
-        {expanded ? (
-          <button type="submit" className="primary" disabled={pending || !canPost}>
-            {pending ? 'Posting…' : 'Post'}
-          </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {tool === 'link' && block?.kind !== 'link' ? (
         <div className="sf-social-stage-tool">
@@ -502,7 +640,7 @@ export function FeedComposer({
             value={linkDraft}
             disabled={pending}
             autoComplete="off"
-            aria-label="Link"
+            aria-label={t('composerLinkAriaLabel')}
             onChange={(event) => {
               setLinkDraft(event.target.value)
               setLinkError('')
@@ -513,8 +651,13 @@ export function FeedComposer({
               commitLinkDraft()
             }}
           />
-          <button type="button" className="secondary" disabled={pending} onClick={commitLinkDraft}>
-            Add link
+          <button
+            type="button"
+            className="sf-social-btn"
+            disabled={pending}
+            onClick={commitLinkDraft}
+          >
+            {t('composerAddLink')}
           </button>
         </div>
       ) : null}
@@ -523,14 +666,14 @@ export function FeedComposer({
         <div className="sf-social-stage-tool">
           <MemberMediaPicker
             key={mediaIds.join(',') || 'empty-media'}
-            label={mediaIds.length === 0 ? 'Add photo' : 'Add another photo'}
+            label={mediaIds.length === 0 ? t('composerAddPhoto') : t('composerAddAnotherPhoto')}
             value={draftMediaId}
             onChange={addMedia}
             context="social-post"
             chrome="public"
             shape="wide"
             disabled={pending}
-            hint={`Up to ${imageCap} images. Files stay in Media.`}
+            hint={t('composerMediaHint', { max: imageCap })}
           />
         </div>
       ) : null}
@@ -540,16 +683,21 @@ export function FeedComposer({
           {pendingReplace.source === 'paste'
             ? stageReplacePrompt(block?.kind ?? 'media', 'link')
             : stageReplacePrompt(block?.kind ?? 'media', pendingReplace.kind)}
-          <button type="button" className="secondary" disabled={pending} onClick={confirmReplace}>
-            Replace
+          <button
+            type="button"
+            className="sf-social-btn"
+            disabled={pending}
+            onClick={confirmReplace}
+          >
+            {t('replace')}
           </button>
           <button
             type="button"
-            className="ghost"
+            className="sf-social-btn sf-social-btn-ghost"
             disabled={pending}
             onClick={() => setPendingReplace(null)}
           >
-            Cancel
+            {t('cancel')}
           </button>
         </p>
       ) : null}
@@ -572,7 +720,7 @@ export function FeedComposer({
       ) : null}
       {state.ok && !expanded ? (
         <p className="sf-social-inline-ok" role="status">
-          Posted.
+          {t('posted')}
         </p>
       ) : null}
     </form>

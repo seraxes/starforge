@@ -16,6 +16,8 @@ import {
   listGroupsForParticle,
   listMyGroups,
 } from '../groups-store'
+import { socialLockdownBlocksGuest } from '../pack-settings'
+import { loadSocialModuleSettings } from '../settings'
 import { SocialEntityCards, type SocialEntityCard } from './SocialEntityCards'
 import { readSocialGroupsConfig } from './social-groups-config'
 
@@ -42,10 +44,15 @@ export const socialGroupsModule: StarforgeModule = {
     const locale = isAppLocale(localeRaw) ? localeRaw : 'en'
     const session = await getAppSession()
     const userId = session?.user?.id ? String(session.user.id).trim() : ''
+    const pack = await loadSocialModuleSettings()
     const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
       withLocalePrefix('/feed/groups', locale),
     )}`
     const directoryHref = withLocalePrefix('/feed/groups', locale)
+
+    if (!userId && socialLockdownBlocksGuest(pack.settings)) {
+      return null
+    }
 
     const needsViewer = cfg.source === 'viewer'
     if (needsViewer && !userId) {

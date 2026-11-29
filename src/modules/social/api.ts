@@ -628,6 +628,7 @@ export {
   actorMayCreateSocialEntity,
   bodyContainsBlockedWord,
   decideSocialPackSettings,
+  effectiveGuestCanReadPublic,
   isActivityCardEnabled,
   isAlbumAtItemCap,
   isChallengeAcceptWindowAllowed,
@@ -640,12 +641,15 @@ export {
   normalizeSocialModuleSettings,
   shouldAutoHideFromOpenReports,
   socialComposerSettingsFromForm,
+  socialGuestMayShowRegister,
   socialGroupsSettingsFromForm,
+  socialLockdownBlocksGuest,
   socialMediaSettingsFromForm,
   socialPackAdminPage,
   socialPackSettingsError,
   socialPagesSettingsFromForm,
   socialPeopleSettingsFromForm,
+  socialPublicNavFlags,
   storyLifetimeMs,
 } from './pack-settings'
 export type {
@@ -658,4 +662,5 @@ export type {
   SocialPackAdminPage,
   SocialPackSettingsDecision,
   SocialPackSettingsRefuseReason,
+  SocialPublicNavFlags,
 } from './pack-settings'

@@ -514,10 +514,15 @@ export function PostEditForm({
       />
       <div className="sf-social-post-edit-actions">
         <SocialEmojiInsertButton disabled={editPending} targetRef={bodyRef} />
-        <button type="submit" className="secondary" disabled={editPending}>
+        <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={editPending}>
           {editPending ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" className="ghost" disabled={editPending} onClick={onCancel}>
+        <button
+          type="button"
+          className="sf-social-btn sf-social-btn-ghost"
+          disabled={editPending}
+          onClick={onCancel}
+        >
           Cancel
         </button>
       </div>

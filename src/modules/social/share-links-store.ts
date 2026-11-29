@@ -6,6 +6,8 @@
 
 import 'server-only'
 
+import { and, desc, eq, inArray } from 'drizzle-orm'
+
 import { db } from '@/core/db'
 
 import { areBlocked } from './friends-store'
@@ -311,6 +313,56 @@ export async function createSharePost(input: {
     throw error
   }
   return decided
+}
+
+export type ShareEngagementRow = {
+  sharePostId: string
+  targetPostId: string
+  authorUserId: string
+  createdAt: Date
+}
+
+/**
+ * Bulk share engagement for feed cards. Counts + recent sharer rows per
+ * original post id (`shared_post_id`). Staff-hidden / pending shares omitted.
+ * Does not apply per-viewer canViewPost (display-only totals).
+ */
+export async function listShareEngagementByTargetIds(
+  targetPostIds: string[],
+): Promise<ShareEngagementRow[]> {
+  const ids = [...new Set(targetPostIds.map((id) => id.trim()).filter(Boolean))]
+  if (ids.length === 0) return []
+  try {
+    const rows = await db
+      .select({
+        sharePostId: sfSocialPosts.id,
+        targetPostId: sfSocialPosts.sharedPostId,
+        authorUserId: sfSocialPosts.authorUserId,
+        createdAt: sfSocialPosts.createdAt,
+      })
+      .from(sfSocialPosts)
+      .where(
+        and(
+          eq(sfSocialPosts.kind, 'share'),
+          inArray(sfSocialPosts.sharedPostId, ids),
+          eq(sfSocialPosts.staffHidden, false),
+          eq(sfSocialPosts.pendingReview, false),
+        ),
+      )
+      .orderBy(desc(sfSocialPosts.createdAt))
+    return rows
+      .filter((row): row is ShareEngagementRow => Boolean(row.targetPostId?.trim()))
+      .map((row) => ({
+        sharePostId: row.sharePostId,
+        targetPostId: String(row.targetPostId).trim(),
+        authorUserId: row.authorUserId,
+        createdAt: row.createdAt,
+      }))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_posts|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
 }
 
 /** Resolve a share card for a viewer (omits target when canViewPost denies). */

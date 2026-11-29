@@ -843,6 +843,7 @@ export {
   SOCIAL_STORY_LIFETIME_HOURS_MIN,
   bodyContainsBlockedWord,
   decideSocialPackSettings,
+  effectiveGuestCanReadPublic,
   isActivityCardEnabled,
   isAlbumAtItemCap,
   isChallengeAcceptWindowAllowed,
@@ -854,12 +855,15 @@ export {
   normalizeSocialModuleSettings,
   shouldAutoHideFromOpenReports,
   socialComposerSettingsFromForm,
+  socialGuestMayShowRegister,
+  socialLockdownBlocksGuest,
   socialMediaSettingsFromForm,
   socialPackAdminPage,
   socialPackSettingsError,
   socialPeopleSettingsFromForm,
   storyLifetimeMs,
 } from './pack-settings'
+export { redirectGuestIfSocialLockdown } from './guest-lockdown'
 export type {
   ComposerPostKindSwitch,
   FriendListVisibility,

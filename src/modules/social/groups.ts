@@ -233,8 +233,10 @@ export function groupCoverMediaSrc(
 export function buildGroupPageShell(input: {
   coverMediaId: string | null | undefined
   membership: GroupMemberRecord | null | undefined
+  extensions?: Record<string, unknown> | null
 }): {
   coverSrc: string | null
+  coverFrame: { x: number; y: number; zoom: number } | null
   showMembersList: boolean
   showWall: boolean
 } {
@@ -242,6 +244,7 @@ export function buildGroupPageShell(input: {
   const isMember = isActiveGroupMember(input.membership)
   return {
     coverSrc,
+    coverFrame: coverSrc ? readEntityCoverFrame(input.extensions) : null,
     showMembersList: isMember,
     showWall: isMember,
   }
@@ -385,6 +388,62 @@ export function decideSetGroupVerified(
       verifiedAt: verified ? now : null,
       updatedAt: now,
     },
+  }
+}
+
+/**
+ * Owner / admin (or Social staff) set or clear the group cover.
+ * Pan/zoom lives in `extensions.coverFrame` (Media ImageFrame shape).
+ */
+export function decideSetGroupCover(
+  group: GroupRecord | null,
+  actorMembership: GroupMemberRecord | null,
+  input: {
+    coverMediaId: string | null
+    coverFrame?: { x: number; y: number; zoom: number } | null
+  },
+  opts?: { now?: Date; staffOverride?: boolean },
+): GroupMutationResult {
+  if (!group) return { ok: false, reason: 'not_found' }
+  const canEdit =
+    Boolean(opts?.staffOverride) ||
+    (isActiveGroupMember(actorMembership) &&
+      (actorMembership!.role === 'owner' || actorMembership!.role === 'admin'))
+  if (!canEdit) return { ok: false, reason: 'not_admin' }
+  const now = opts?.now ?? new Date()
+  const coverMediaId = input.coverMediaId?.trim() || null
+  const extensions = { ...(group.extensions ?? {}) }
+  if (coverMediaId && input.coverFrame) {
+    extensions.coverFrame = input.coverFrame
+  } else if (!coverMediaId) {
+    delete extensions.coverFrame
+  }
+  return {
+    ok: true,
+    group: {
+      ...group,
+      coverMediaId,
+      extensions,
+      updatedAt: now,
+    },
+  }
+}
+
+/** Read Media-style cover frame from group/page extensions. */
+export function readEntityCoverFrame(
+  extensions: Record<string, unknown> | null | undefined,
+): { x: number; y: number; zoom: number } | null {
+  const raw = extensions?.coverFrame
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const row = raw as Record<string, unknown>
+  const x = Number(row.x)
+  const y = Number(row.y)
+  const zoom = Number(row.zoom)
+  if (![x, y, zoom].every(Number.isFinite)) return null
+  return {
+    x: Math.min(100, Math.max(0, x)),
+    y: Math.min(100, Math.max(0, y)),
+    zoom: Math.min(3, Math.max(1, zoom)),
   }
 }
 

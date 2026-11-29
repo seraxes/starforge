@@ -18,7 +18,16 @@ export type AuthOptionToggles = {
   emailOtpEnabled: boolean
   rememberMeEnabled: boolean
   twoFactorEnabled: boolean
+  googleSignInEnabled: boolean
+  appleSignInEnabled: boolean
+  facebookSignInEnabled: boolean
   requireEmailVerification: boolean
+}
+
+export type AuthSocialConfigured = {
+  google: boolean
+  apple: boolean
+  facebook: boolean
 }
 
 export type AuthSuccessUrls = {
@@ -30,12 +39,18 @@ export type AuthSuccessUrls = {
 type Props = {
   registrationEnabled: boolean
   authOptions: AuthOptionToggles
+  socialConfigured: AuthSocialConfigured
   successUrls: AuthSuccessUrls
 }
 
 const initialState: SettingsActionState = {}
 
-export function AuthSettingsForm({ registrationEnabled, authOptions, successUrls }: Props) {
+export function AuthSettingsForm({
+  registrationEnabled,
+  authOptions,
+  socialConfigured,
+  successUrls,
+}: Props) {
   const [state, formAction, pending] = useActionState(updateAuthSettingsAction, initialState)
   useNotifySavedOnOk(state, { toastErrors: true })
   const { formRef, textAutosaveProps, discreteAutosaveProps } = useAutosaveForm()
@@ -188,6 +203,88 @@ export function AuthSettingsForm({ registrationEnabled, authOptions, successUrls
               <strong>2FA setup links</strong>
               <span className="settings-flag-desc">
                 Account security / authenticator CTAs on login and welcome.
+              </span>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset className="settings-fieldset">
+          <legend>Social sign-in</legend>
+          <p className="settings-hint">
+            Continue-with buttons on <code>/login</code> and Connect on Account security. Secrets
+            stay under{' '}
+            <Link href="/admin/site-chrome/environment">Site Chrome → Environment</Link>. Offer
+            needs both the toggle and the matching env keys.
+          </p>
+          {!socialConfigured.google ? (
+            <input
+              type="hidden"
+              name="authGoogleSignInEnabled"
+              value={authOptions.googleSignInEnabled ? 'on' : ''}
+            />
+          ) : null}
+          <label className="settings-flag">
+            <input
+              type="checkbox"
+              name="authGoogleSignInEnabled"
+              defaultChecked={authOptions.googleSignInEnabled}
+              disabled={pending || !socialConfigured.google}
+              {...(socialConfigured.google ? discreteAutosaveProps : {})}
+            />
+            <span>
+              <strong>Continue with Google</strong>
+              <span className="settings-flag-desc">
+                {socialConfigured.google
+                  ? 'GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET are set.'
+                  : 'Set keys in Environment first.'}
+              </span>
+            </span>
+          </label>
+          {!socialConfigured.apple ? (
+            <input
+              type="hidden"
+              name="authAppleSignInEnabled"
+              value={authOptions.appleSignInEnabled ? 'on' : ''}
+            />
+          ) : null}
+          <label className="settings-flag">
+            <input
+              type="checkbox"
+              name="authAppleSignInEnabled"
+              defaultChecked={authOptions.appleSignInEnabled}
+              disabled={pending || !socialConfigured.apple}
+              {...(socialConfigured.apple ? discreteAutosaveProps : {})}
+            />
+            <span>
+              <strong>Continue with Apple</strong>
+              <span className="settings-flag-desc">
+                {socialConfigured.apple
+                  ? 'Apple Services ID + team + key material are set.'
+                  : 'Set keys in Environment first.'}
+              </span>
+            </span>
+          </label>
+          {!socialConfigured.facebook ? (
+            <input
+              type="hidden"
+              name="authFacebookSignInEnabled"
+              value={authOptions.facebookSignInEnabled ? 'on' : ''}
+            />
+          ) : null}
+          <label className="settings-flag">
+            <input
+              type="checkbox"
+              name="authFacebookSignInEnabled"
+              defaultChecked={authOptions.facebookSignInEnabled}
+              disabled={pending || !socialConfigured.facebook}
+              {...(socialConfigured.facebook ? discreteAutosaveProps : {})}
+            />
+            <span>
+              <strong>Continue with Facebook</strong>
+              <span className="settings-flag-desc">
+                {socialConfigured.facebook
+                  ? 'FACEBOOK_CLIENT_ID + FACEBOOK_CLIENT_SECRET are set.'
+                  : 'Set keys in Environment first.'}
               </span>
             </span>
           </label>

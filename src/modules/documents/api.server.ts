@@ -152,3 +152,13 @@ export async function applyDocumentSignatureWebhook(
     () => applyDocumentSignatureWebhookInStore(input),
   )
 }
+
+/**
+ * Webhook route door — HMAC verification replaces caller-supplied `authorized`.
+ * In-process callers must still pass `authorized` on `applyDocumentSignatureWebhook`.
+ */
+export async function applyDocumentSignatureWebhookVerified(
+  input: ApplyDocumentSignatureWebhookInput,
+): Promise<DocumentsDoorResult<ApplyDocumentSignatureWebhookResult>> {
+  return runDocumentsDoor(documentsEnabled, () => applyDocumentSignatureWebhookInStore(input))
+}

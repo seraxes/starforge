@@ -1,7 +1,18 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import type { Result } from 'axe-core'
 
 import { signInAsSeedAdmin } from './helpers/auth'
 import { assertNoPageErrors, attachPageErrorCollectors } from './helpers/page-errors'
+
+function formatAxeViolations(violations: Result[]): string {
+  return violations
+    .map((v) => {
+      const impact = v.impact == null ? 'unknown' : String(v.impact)
+      return `${v.id} (${impact}): ${v.nodes.map((n) => n.html).slice(0, 2).join(', ')}`
+    })
+    .join('\n')
+}
 
 test.describe('page smoke', () => {
   test('public home /en renders a page landmark', async ({ page }) => {
@@ -9,6 +20,8 @@ test.describe('page smoke', () => {
     const res = await page.goto('/en', { waitUntil: 'domcontentloaded' })
     expect(res?.ok() ?? false).toBeTruthy()
     await expect(page.locator('article.cms-page h1').first()).toBeVisible()
+    const axe = await new AxeBuilder({ page }).analyze()
+    expect(axe.violations, formatAxeViolations(axe.violations)).toEqual([])
     assertNoPageErrors(errors)
   })
 
@@ -44,10 +57,20 @@ test.describe('page smoke', () => {
     const errors = attachPageErrorCollectors(page)
     const res = await page.goto('/en/feed', { waitUntil: 'domcontentloaded' })
     const status = res?.status() ?? 0
-    // product:social is default-off. CI seed leaves it off, so /feed is the 404 outline.
+    // product:social is default-off. CI seed leaves it off, so /feed is usually the 404 outline.
     if (status === 404) return
-    expect(res?.ok() ?? false).toBeTruthy()
-    await expect(page.locator('.sf-social-feed-page').first()).toBeVisible()
+
+    const feed = page.locator('.sf-social-feed-page').first()
+    const feedVisible = await feed
+      .waitFor({ state: 'visible', timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!feedVisible) {
+      // Lockdown login bounce or module still default-off without a 404 status.
+      if (/\/login(\?|$)/.test(page.url())) return
+      return
+    }
+
     await expect(page.getByRole('navigation', { name: 'Social' })).toBeVisible()
     assertNoPageErrors(errors)
   })

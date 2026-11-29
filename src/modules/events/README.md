@@ -10,6 +10,14 @@ Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf
 
 ## Owns
 
+### Public view CSS
+
+- **`events.css`** — all `.sf-event*` / `.sf-events*` public hub, cards, detail, particles, registration, account list, and event live-map wrapper chrome. Listed on `manifest.styles`; loaded through `@/generated/module-styles`.
+- Not Skin / outline Layout Styles (brand + section styles only). Not parked only in `styles.css` (platform `:root` + shared `.sf-public-btn*` stay there). Admin Events list/editor chrome still lives in `styles.css` / `core-chrome` for now.
+- Decision: [2026-11-29-css-ownership-layers](../../../docs/project-context/docs/decisions/2026-11-29-css-ownership-layers.md).
+
+### Domain
+
 - Events + venues + registration + ticket tiers + parties (`sf_venues` / `sf_events` / …)
 - Categories, waitlist, door check-in, finite recurring series, layout particles
 - Hosted-event fields (`hostModule` / `hostKind` / `hostId`) for Social groups and pages

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { setRequestLocale } from 'next-intl/server'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import React from 'react'
 
@@ -7,6 +7,7 @@ import { getAccessViewer } from '@/core/acl/access'
 import { getAppSession } from '@/core/auth/session'
 import { requireContentLocale } from '@/core/content/pages'
 import { isValidLocaleCode } from '@/core/i18n'
+import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
 import {
@@ -23,7 +24,9 @@ import { areBlocked } from '../friends-store'
 import { getMemberBannedAt, isMemberAccountHidden } from '../members-store'
 import { formatMutualFriendCount } from '../people'
 import { countMutualFriendsBetween } from '../people-store'
-import { isReservedFeedHandle } from '../posts'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { isReservedFeedHandle, memberFeedHref } from '../posts'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
 import { FeedPostList } from './FeedPostList'
@@ -77,13 +80,25 @@ export default async function SocialMemberFeedPage({
   params,
   reservedOnly = false,
 }: Args) {
-  const { locale: localeParam, handle } = await params
+  const { locale: localeParam, handle: handleRaw } = await params
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
 
   const settings = await getSiteSettings()
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
+
+  const session = await getAppSession()
+  const sessionUserId = session?.user?.id ? String(session.user.id).trim() : ''
+  const pack = await loadSocialModuleSettings()
+  const handle = decodeURIComponent(handleRaw).trim()
+  const nextPath = withLocalePrefix(memberFeedHref(handle), locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: sessionUserId,
+    settings: pack.settings,
+  })
 
   const viewer = await getAccessViewer()
   const found = await loadMember(handle, viewer, reservedOnly)
@@ -101,8 +116,6 @@ export default async function SocialMemberFeedPage({
     author: personas.get(post.authorUserId) ?? null,
   }))
 
-  const session = await getAppSession()
-  const sessionUserId = session?.user?.id ? String(session.user.id).trim() : ''
   const isOwner = Boolean(sessionUserId && sessionUserId === ownerUserId)
 
   const allAlbums = await listAlbumsForOwner('user', ownerUserId)
@@ -160,13 +173,8 @@ export default async function SocialMemberFeedPage({
     )
   ) : null
 
-  const pack = await loadSocialModuleSettings()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const t = await getTranslations('product:social')
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   return (
     <div className="sf-social-feed-page sf-social-member-page">
@@ -202,7 +210,7 @@ export default async function SocialMemberFeedPage({
           <FeedPostList
             items={items}
             locale={locale}
-            emptyMessage="No visible posts."
+            emptyMessage={t('emptyNoVisiblePosts')}
             showShare
           />
         </section>

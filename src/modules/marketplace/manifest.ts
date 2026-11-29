@@ -13,6 +13,9 @@ export default defineStarforgeModule({
     'Classifieds / marketplace. Categories, listings, settings, staff moderation, public loop, optional listing fee, and Social feed share.',
   version: '0.1.0',
   defaultEnabled: true,
+  i18n: {
+    namespaces: ['product:marketplace'],
+  },
   requires: [
     'product:payments',
     'product:profiles',
@@ -20,6 +23,8 @@ export default defineStarforgeModule({
     'product:email-manager',
   ],
   optionalRequires: ['product:social', 'product:subscriptions'],
+  /** Public member view chrome — pack-owned (not Skin, not styles.css). */
+  styles: ['@/modules/marketplace/marketplace.css'],
   boot: {
     importPath: '@/modules/marketplace/boot',
     exportName: 'bootMarketplace',

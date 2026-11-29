@@ -568,6 +568,27 @@
       "when": 1795850684305,
       "tag": "0081_schema_snapshot_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795860000000,
+      "tag": "0082_layouts_skin_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795861000000,
+      "tag": "0083_pay_check_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1795862000000,
+      "tag": "0084_events_sub_check_constraints",
+      "breakpoints": true
     }
   ]
 }

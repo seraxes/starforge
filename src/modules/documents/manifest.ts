@@ -46,5 +46,13 @@ export default defineStarforgeModule({
     { id: 'documents-api', importPath: '@/modules/documents/api' },
     { id: 'documents-api-server', importPath: '@/modules/documents/api.server' },
   ],
+  apiRoutes: [
+    {
+      path: 'documents/signature-webhook',
+      routeImportPath: '@/modules/documents/routes/signature-webhook-route',
+      handlers: ['POST'],
+      runtime: 'nodejs',
+    },
+  ],
   db: { schema: 'src/modules/documents/schema.ts' },
 })

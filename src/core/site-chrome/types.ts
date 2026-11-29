@@ -50,6 +50,13 @@ export type SiteChromeDocument = {
   /** Show Account security / 2FA CTAs and allow enrollment links. */
   authTwoFactorEnabled: boolean
   /**
+   * Social OAuth buttons (Better Auth `socialProviders`). Secrets stay in
+   * Environment; offer also requires the matching env credentials.
+   */
+  authGoogleSignInEnabled: boolean
+  authAppleSignInEnabled: boolean
+  authFacebookSignInEnabled: boolean
+  /**
    * When true, Better Auth requires a verified email before password sign-in
    * and sends a verification link on register (Mailer via sendAuthMail).
    * Default off — existing sites keep signing in without a verify step.

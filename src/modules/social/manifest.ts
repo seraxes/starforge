@@ -56,6 +56,8 @@ export default defineStarforgeModule({
     'product:events',
     'product:pages',
   ],
+  /** Public member view chrome — pack-owned (not Skin, not styles.css). */
+  styles: ['@/modules/social/social.css'],
   boot: {
     importPath: '@/modules/social/boot',
     exportName: 'bootSocial',

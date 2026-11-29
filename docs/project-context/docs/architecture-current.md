@@ -1,10 +1,10 @@
 ---
 kind: live
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 # Starforge architecture — current
 
-Last verified against code: 2026-11-28 (Social polish Active; Marketplace slices 1–10 local loop in tree; Onboarding slices 1–12 in tree including Documents bridge (slice 6), default off; Documents slices 1–5 bind/list/render/admin/signing in tree, default off; Chat and Shop after Marketplace; live video stays in Social; Fleet stays parked; Scan plan only — not scaffolded).
+Last verified against code: 2026-11-29 (Social + Events + Marketplace pack CSS via `manifest.styles` / `social.css` + `events.css` + `marketplace.css`; Social polish Active; Marketplace slices 1–10 local loop in tree; Onboarding slices 1–12 in tree including Documents bridge (slice 6), default off; Documents slices 1–5 bind/list/render/admin/signing in tree, default off; Chat and Shop after Marketplace; live video stays in Social; Fleet stays parked; Scan plan only — not scaffolded).
 
 **This page wins** when it disagrees with an older plan, preference bullet, or status table. Plans and audits are history.
 
@@ -13,7 +13,7 @@ Last verified against code: 2026-11-28 (Social polish Active; Marketplace slices
 Reusable starter: auth, layout host, content manager behind PageReadsPort, toggleable packs. ASN 2.0 / Airsoft Nexus is a later Hero on those packs; InspecTra may ship earlier.
 **Core** — host + ports (including the signature port under `src/core/signatures`). **Base** — a product pack that depends only on Core. In tree: Media. **Advanced** — a product pack that `requires` another module: Forms, Rich editor, Email Manager, Payments, Profiles, Maps (in progress), Events, Subscriptions, Social (live video stays here — no `product:stream`), Marketplace (slices 1–10 local loop in tree), Onboarding (PrimeOne, slices 1–12 including Documents bridge in tree, default-off), Documents (PrimeOne, slices 1–5 bind/list/render/admin/signing in tree, default-off; Fleet stays parked), Chat and Shop (after Marketplace), Ads (catalog + admin / default-off; parked until after Marketplace — plan: [ads-pack-plan](./ads-pack-plan.md)). Support stays later. **Hero** — brand + vertical rules, not a module.
 `product:pages` is the content manager (site pack), not a base engine. Base modules are not Core. Class test: [2026-11-26-base-vs-advanced](./decisions/2026-11-26-base-vs-advanced.md).
-Placement: [platform-module-layers](./platform-module-layers.md). Rules: [sf-architecture](../../../.cursor/rules/sf-architecture.mdc), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc).
+Placement: [platform-module-layers](./platform-module-layers.md). Rules: [sf-architecture](../../../.cursor/rules/sf-architecture.mdc), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-security](../../../.cursor/rules/sf-security.mdc).
 
 ## Launch scope
 
@@ -31,7 +31,7 @@ Core → base → advanced → Hero still holds. Core finish (slices 1–9) and 
 
 | Lane | What |
 | --- | --- |
-| **Active** | Social polish and complete (enablement blockers Done). Close remaining Social Open work / UX leftovers before turning Social on for cutover. Brief: [social-module-standing](./social-module-standing.md). Core / launch polish in parallel where it blocks cutover. |
+| **Active** | Social polish and complete (enablement blockers Done). Close remaining Social Open work / UX leftovers before turning Social on for cutover. Brief: [social-module-standing](./social-module-standing.md). Core / launch polish in parallel where it blocks cutover: [launch-fix-plan](./launch-fix-plan.md). That plan does not move this queue. |
 | **In progress** | Maps (`product:maps`). Venue pins and live rooms are in tree. TacMap is a per-map mode (planned), not a second pack and not a rename of the id. Stations, BLE beacons, and `apps/asn-capacitor` stay parked. This does not jump ahead of Social polish or Marketplace. Plan: [maps-product-plan](./maps-product-plan.md). |
 | **Next after Social** | Marketplace local-loop slices 1–10 are in tree (Social share done) — [marketplace-build-spec](./marketplace-build-spec.md). Do not start Ads, Chat, or Shop ahead of Marketplace cutover needs unless the live map moves. |
 | **PrimeOne** | Onboarding (`product:onboarding`). Slices 1–12 are in tree. Slice 12: `driver-home` particle plus frontend views Apply (`/onboarding/apply`) and My onboarding (`/account/onboarding`). `sf_onboarding_dashboard_tiles` (title, icon, URL, order, published, status ids, staff-only) and optional status `pageId`. Slice 6: training PDF calls `renderDocumentTemplate` when Documents is on (subject `onboarding`, report id, template `training-report`); pack-local PDF while Documents is off; authz-disabled door leaves report `mediaId` unchanged. Event types are a staff catalog (`sf_onboarding_event_types`): add, deactivate, delete. Seeds ridealong, testday, trialday, and trainingday stay enabled. Delete is refused while a person card uses the key. `defaultEnabled: false`. Spec: [onboarding-build-spec](./onboarding-build-spec.md). Documents (`product:documents`) slices 1–5 are in tree (`runDocumentsDoor`, `listDocumentLinks`, `bindDocumentMedia`, `renderDocumentTemplate`, `sendDocumentForSignature`, `applyDocumentSignatureWebhook`, `sf_documents_links` status/provider/envelope/generation, `sf_documents_templates`, `sf_documents_signature_receipts`, Core `src/core/signatures` DocuSign adapter, `/admin/documents`, ACL `admin.documents`, Onboarding person-card deep link; `defaultEnabled: false`; hard `requires` Media) — [documents-build-spec](./documents-build-spec.md). Signing stays in that pack ([2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md)); no `product:signatures` / `product:contracts`. Fleet stays parked. |
@@ -42,7 +42,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 
 ## Social (Active — polish and complete)
 
-**`product:social`** — slices **1–22** documented in `src/modules/social/manifest.ts` and the pack README; `defaultEnabled: false` until site cutover turns it on. Enablement blockers that were open on this map are **Done** (media attach/serve audience checks, staff private-read, member write rate limits). Remaining Active work is polish / complete (Open work leftovers + UX) before cutover turns Social on. Brief: [social-module-standing](./social-module-standing.md). Hard `requires`: profiles, media, rich-editor, forms, email-manager. `optionalRequires`: `form` (particle pack `src/modules/form`), `product:subscriptions`, `product:events`. Not Payments / not Maps ([2026-11-22-social-dependency-floor](./decisions/2026-11-22-social-dependency-floor.md)). Posture: [2026-11-22-social-built-parked](./decisions/2026-11-22-social-built-parked.md). Comments, likes, and reports stay in Social — no `product:comments` / `product:reports` ([2026-11-22-comments-reports-ownership](./decisions/2026-11-22-comments-reports-ownership.md)). Ads stays parked (slice 2 in tree); do not resume Ads slices ahead of Marketplace. Live video stays in Social; do not add `product:stream` ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)). Chat and Shop start after Marketplace.
+**`product:social`** — slices **1–22** documented in `src/modules/social/manifest.ts` and the pack README; `defaultEnabled: false` until site cutover turns it on. Enablement blockers that were open on this map are **Done** (media attach/serve audience checks, staff private-read, member write rate limits). Pack Status **Site lockdown** (`lockdownEnabled`, `allowRegistrationDuringLockdown`, guest public read when lockdown is off) is in tree — Social-only; not a Core site lockdown. Remaining Active work is polish / complete (Open work leftovers + UX; home feed following-only / friends reacted-or-shared modes later) before cutover turns Social on. Brief: [social-module-standing](./social-module-standing.md). Hard `requires`: profiles, media, rich-editor, forms, email-manager. `optionalRequires`: `form` (particle pack `src/modules/form`), `product:subscriptions`, `product:events`. Not Payments / not Maps ([2026-11-22-social-dependency-floor](./decisions/2026-11-22-social-dependency-floor.md)). Posture: [2026-11-22-social-built-parked](./decisions/2026-11-22-social-built-parked.md). Comments, likes, and reports stay in Social — no `product:comments` / `product:reports` ([2026-11-22-comments-reports-ownership](./decisions/2026-11-22-comments-reports-ownership.md)). Ads stays parked (slice 2 in tree); do not resume Ads slices ahead of Marketplace. Live video stays in Social; do not add `product:stream` ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)). Chat and Shop start after Marketplace.
 
 ## Open work
 
@@ -72,6 +72,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 | Durable subscriber-list `product:campaigns` | Email Manager later | Parked. Light paste campaigns live in Email Manager today | no | `sf-email-module.mdc` |
 | Checkout coupons | Payments | Shipped under Payments (not a promotions pack) | no | `/admin/payments/coupons` |
 | `modules:sync` omits unchosen in-repo engines | Installer | Target only; sync adds/removes `@starforge/module-*` (notice-bar, consent). Other packs stay in this repo | no | [module-install-packages](./module-install-packages.md) |
+| Launch hardening after the launch-fix list | Core + owning packs | Open from S2. S1 is in tree: `.cursor/rules/sf-security.mdc` (always-on rules are at the byte budget, so authz fail-closed stays in the atomic guardrails). Next: money/seat constraints. Does not move this queue. Launch set, email verification, password minimum, staff 2FA, and Lexical stay as already decided | yes for money/seat constraints, and for the signing route before Documents is enabled | [hardening-action-plan](./hardening-action-plan.md) |
 
 ## Routes
 
@@ -85,7 +86,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 
 | Kind | Home |
 | --- | --- |
-| Site-wide (`PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, platform gateway, SMTP, Turnstile, `REDIS_URL`, API keys) | Process env / gitignored Environment overlay. Never `site_settings`, never a Chrome field. |
+| Site-wide (`PAYLOAD_SECRET`, `BETTER_AUTH_SECRET`, optional Google/Apple/Facebook OAuth, platform gateway, SMTP, Turnstile, `REDIS_URL`, API keys) | Process env / gitignored Environment overlay. Never `site_settings`, never a Chrome field. |
 | Per-merchant gateway and Billingo / Számlázz keys | Encrypted `sf_pay_merchant_credentials`. Not Site Chrome env. Never plaintext. Never logs. |
 
 The second row is the exception to “secrets never in the database.”
@@ -98,7 +99,7 @@ The second row is the exception to “secrets never in the database.”
 
 Installing Starforge means choosing which modules come with that site ([module-install-packages](./module-install-packages.md)): `modules:wizard` → allowlist, `modules:sync` → `@starforge/module-*` deps, `modules:generate` → registry. Site Settings → Modules only hides an installed pack; it does not remove code. Hard `requires` auto-enable via `src/core/modules/requires-graph.ts`.
 
-**Always present:** auth, users/groups, admin shell, module installer, layout/nav/chrome, Page Settings, Skin, i18n host, Mailer and cache interfaces.
+**Always present:** auth (Better Auth; optional Google / Apple / Facebook via `socialProviders` when env credentials are set), users/groups, admin shell, module installer, layout/nav/chrome, Page Settings, Skin, i18n host, Mailer and cache interfaces.
 
 **Not a separate download today unless packaged:** most engines still live in this monorepo (see Open work). Notice-bar and consent are real `@starforge/module-*` packages.
 
@@ -166,6 +167,7 @@ Do not relocate these in a drive-by:
 | Staff bypass | App admins + pack `admin.<id>` edit/manage on ownership gates; staff UI additive. Front-end private-read (`only_me` / friends / group) uses the same Social staff grant in `canViewPost` | [2026-11-21-staff-bypass](./decisions/2026-11-21-staff-bypass.md), [2026-11-22-staff-bypass-limits](./decisions/2026-11-22-staff-bypass-limits.md), `sf-staff-bypass.mdc` |
 | Admin stays in admin | Admin create/edit/moderate stays under `/admin`. Public member editors are separate. Shared form fields/actions OK; do not bounce admin → public after Edit | [2026-11-27-admin-stays-admin](./decisions/2026-11-27-admin-stays-admin.md), `sf-admin-stays-admin.mdc` |
 | Comments / likes / reports | `product:social` only — no `product:comments` / `product:reports`. Pages/events may opt into Social’s conversation engine when Social is on | [2026-11-22-comments-reports-ownership](./decisions/2026-11-22-comments-reports-ownership.md) |
+| CSS ownership layers | Admin → `core-chrome.css`; pack public views → `manifest.styles` (Social `social.css`, Events `events.css`, Marketplace `marketplace.css`); Skin/Pastel last (brand only). `styles.css` = `:root` + shared primitives (e.g. `.sf-public-btn`) | [2026-11-29-css-ownership-layers](./decisions/2026-11-29-css-ownership-layers.md), `sf-ui-design.mdc` |
 | Admin audit | Core `sf_admin_audit` + optional `product:audit` reader | No second audit table. |
 
 New packs follow Payments: port in `src/core/<port>`, product behavior in `src/modules/<id>`.
@@ -199,6 +201,7 @@ Online gateways: developer adds adapter + `register-online.ts` import ([decision
 | Payload peel | [payload-dependency-map](../../archive/payload-dependency-map.md), [2026-11-15-payload-peel](./decisions/2026-11-15-payload-peel.md) |
 | Pages pack | [pages-pack-plan](./pages-pack-plan.md) |
 | Social standing (Active polish; Marketplace next) | [social-module-standing](./social-module-standing.md) |
+| Launch fix list (parallel polish; does not move the queue) | [launch-fix-plan](./launch-fix-plan.md) |
 | Marketplace pack plan (slices 1–10 local loop in tree) | [marketplace-pack-plan](./marketplace-pack-plan.md), coding slices [marketplace-build-spec](./marketplace-build-spec.md) |
 | Ads pack plan | [ads-pack-plan](./ads-pack-plan.md) |
 | Scan pack plan (proposed, not scaffolded) | [scan-pack-plan](./scan-pack-plan.md) |

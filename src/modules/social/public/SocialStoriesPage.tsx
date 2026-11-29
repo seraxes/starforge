@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { setRequestLocale } from 'next-intl/server'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import React from 'react'
 
@@ -14,9 +13,13 @@ import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { listAcceptedFriendIds } from '../feed-store'
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { listStoryTray, listStoryViewersForAuthor } from '../stories-store'
 import { FeedTabs } from './FeedTabs'
+import { socialGuestAuthHrefs } from './social-guest-ctas'
+import { SocialGuestGate } from './SocialGuestGate'
 import { CreateStoryForm, MarkStorySeenButton } from './StoryActions'
 import { StoryTray, storiesSurfaceHref, type StoryTrayBubble } from './StoryTray'
 
@@ -58,38 +61,41 @@ export default async function SocialStoriesPage({ params }: Args) {
 
   const pack = await loadSocialModuleSettings()
   if (!pack.settings.allowStories) notFound()
-  const tabFlags = {
-    showFollowing: pack.settings.allowFollowingTab,
-    showDiscover: pack.settings.allowDiscover,
-    showWatch: pack.settings.allowShortVideoLayout,
-    showStories: pack.settings.allowStories,
-  }
+  const tabFlags = socialPublicNavFlags(pack.settings)
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
-  const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
-    withLocalePrefix('/feed/stories', locale),
-  )}`
+  const nextPath = withLocalePrefix('/feed/stories', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
+  const { loginHref, registerHref } = socialGuestAuthHrefs({
+    locale,
+    nextPath,
+    siteSettings: settings,
+    packSettings: pack.settings,
+  })
   const surfaceHref = storiesSurfaceHref(locale)
 
   if (!userId) {
     return (
       <div className="sf-social-feed-page sf-social-stories-page">
         <FeedTabs locale={locale} active="stories" {...tabFlags} />
-        <div className="sf-social-feed-column">
-          <p className="sf-social-feed-guest-copy">
-            Sign in to post or view stories.
-          </p>
-          <p className="sf-social-feed-guest-action">
-            <Link className="sf-social-cta" href={loginHref}>
-              Sign in
-            </Link>
-          </p>
-        </div>
+        <SocialGuestGate
+          loginHref={loginHref}
+          registerHref={registerHref}
+          copyKey="guestSignInStories"
+        />
       </div>
     )
   }
 
-  const friendIds = await listAcceptedFriendIds(userId)
+  const [friendIds, t] = await Promise.all([
+    listAcceptedFriendIds(userId),
+    getTranslations('product:social'),
+  ])
   const tray = await listStoryTray(userId, friendIds)
   const ownStories = tray.filter((row) => row.story.authorUserId === userId)
   const friendsStories = tray.filter((row) => row.story.authorUserId !== userId)
@@ -101,7 +107,7 @@ export default async function SocialStoriesPage({ params }: Args) {
     const persona = personas.get(story.authorUserId)
     const label =
       persona?.displayName?.trim() ||
-      (persona?.handle?.trim() ? `@${persona.handle.trim()}` : 'Friend')
+      (persona?.handle?.trim() ? `@${persona.handle.trim()}` : t('audienceFriends'))
     return {
       key: story.id,
       mediaId: story.mediaId,
@@ -132,7 +138,7 @@ export default async function SocialStoriesPage({ params }: Args) {
           <h2 className="sf-social-section-heading">Tray</h2>
           <StoryTray
             items={friendBubbles}
-            emptyMessage="No active stories from friends."
+            emptyMessage={t('emptyNoStories')}
             ariaLabel="Friends’ stories"
           />
           {friendsStories.length > 0 ? (

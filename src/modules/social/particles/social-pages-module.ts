@@ -16,6 +16,8 @@ import {
   listPagesByIds,
   listPagesForParticle,
 } from '../pages-store'
+import { socialLockdownBlocksGuest } from '../pack-settings'
+import { loadSocialModuleSettings } from '../settings'
 import { SocialEntityCards, type SocialEntityCard } from './SocialEntityCards'
 import { readSocialPagesConfig } from './social-pages-config'
 
@@ -42,10 +44,15 @@ export const socialPagesModule: StarforgeModule = {
     const locale = isAppLocale(localeRaw) ? localeRaw : 'en'
     const session = await getAppSession()
     const userId = session?.user?.id ? String(session.user.id).trim() : ''
+    const pack = await loadSocialModuleSettings()
     const loginHref = `${withLocalePrefix('/login', locale)}?next=${encodeURIComponent(
       withLocalePrefix('/feed/pages', locale),
     )}`
     const directoryHref = withLocalePrefix('/feed/pages', locale)
+
+    if (!userId && socialLockdownBlocksGuest(pack.settings)) {
+      return null
+    }
 
     if (cfg.source === 'viewer' && !userId) {
       return React.createElement(

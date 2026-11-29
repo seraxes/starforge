@@ -87,6 +87,52 @@ export function SocialSettingsForm({ settings }: Props) {
                 Read-only. Turn the module on or off under{' '}
                 <Link href="/admin/settings">Settings → Modules</Link> ({SOCIAL_MODULE_ID}).
               </p>
+              <p>
+                <strong>Site lockdown</strong>
+              </p>
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="lockdownEnabled"
+                  value="1"
+                  defaultChecked={settings.lockdownEnabled}
+                  disabled={pending}
+                />
+                <span>Enable lockdown</span>
+              </label>
+              <p className="settings-hint">
+                Guests cannot browse Social or read public posts and Social-bound media. They
+                are sent to login with a return path.
+              </p>
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="allowRegistrationDuringLockdown"
+                  value="1"
+                  defaultChecked={settings.allowRegistrationDuringLockdown}
+                  disabled={pending}
+                />
+                <span>Allow registrations during lockdown</span>
+              </label>
+              <p className="settings-hint">
+                Social guest CTAs may show Register when this is on and Core registration is
+                enabled. Social does not write registration — manage it under{' '}
+                <Link href="/admin/settings/auth">Settings → Auth &amp; registration</Link>.
+              </p>
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="guestCanReadPublic"
+                  value="1"
+                  defaultChecked={settings.guestCanReadPublic}
+                  disabled={pending}
+                />
+                <span>Guest can read public posts</span>
+              </label>
+              <p className="settings-hint">
+                Applies only when lockdown is off. When lockdown is on, guests are denied
+                regardless of this switch.
+              </p>
             </div>
           </section>
 
@@ -111,16 +157,6 @@ export function SocialSettingsForm({ settings }: Props) {
                 <span className="settings-hint">
                   Composer default. Friends, public, only me, or group.
                 </span>
-              </label>
-              <label className="settings-field settings-flag">
-                <input
-                  type="checkbox"
-                  name="guestCanReadPublic"
-                  value="1"
-                  defaultChecked={settings.guestCanReadPublic}
-                  disabled={pending}
-                />
-                <span>Guest can read public posts</span>
               </label>
               <label className="settings-field">
                 <span>Feed page size</span>
@@ -212,6 +248,7 @@ export function SocialSettingsForm({ settings }: Props) {
                   ['allowMentions', 'Mentions', settings.allowMentions],
                   ['allowHashtags', 'Hashtags', settings.allowHashtags],
                   ['allowComments', 'Comments', settings.allowComments],
+                  ['allowPeople', 'People tab', settings.allowPeople],
                   ['allowDiscover', 'Discover tab', settings.allowDiscover],
                   ['allowFollowingTab', 'Following tab', settings.allowFollowingTab],
                   [
@@ -234,7 +271,9 @@ export function SocialSettingsForm({ settings }: Props) {
               ))}
               <p className="settings-hint">
                 A disabled post kind cannot be created. Tabs that are off are hidden and return
-                not found.
+                not found. Groups and Pages tabs use the switches under{' '}
+                <Link href="/admin/social/groups">Groups</Link> and{' '}
+                <Link href="/admin/social/pages">Pages</Link>.
               </p>
             </div>
           </section>

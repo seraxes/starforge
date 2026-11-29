@@ -5,8 +5,12 @@ import { notFound, redirect } from 'next/navigation'
 import { requireContentLocale } from '@/core/content/pages'
 import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
+import { getAppSession } from '@/core/auth/session'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
+
+import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { loadSocialModuleSettings } from '../settings'
 
 type Args = { params: Promise<{ locale: string }> }
 
@@ -38,8 +42,18 @@ export default async function SocialRequestsStubPage({ params }: Args) {
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
 
-  const settings = await getSiteSettings()
+  const [settings, session] = await Promise.all([getSiteSettings(), getAppSession()])
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) notFound()
+
+  const pack = await loadSocialModuleSettings()
+  const userId = session?.user?.id ? String(session.user.id).trim() : ''
+  const nextPath = withLocalePrefix('/feed/requests', locale)
+  redirectGuestIfSocialLockdown({
+    locale,
+    nextPath,
+    viewerUserId: userId,
+    settings: pack.settings,
+  })
 
   redirect(withLocalePrefix('/feed/people', locale))
 }
