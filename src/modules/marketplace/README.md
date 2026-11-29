@@ -8,6 +8,7 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 
 ## Owns
 
+- **`marketplace.css`** — all `.sf-marketplace*` public browse, detail, you, and sell/edit chrome. Listed on `manifest.styles`; loaded through `@/generated/module-styles`.
 - Fail-closed door (`runMarketplaceDoor`)
 - Category tree (`sf_marketplace_categories`: id, slug, parent id, enabled, sort order, timestamps)
 - Category title / description via content-locale keys (`marketplace.category.{id}.title|text`) — not `titleLocales` on the row

@@ -23,6 +23,8 @@ export default defineStarforgeModule({
     'product:email-manager',
   ],
   optionalRequires: ['product:social', 'product:subscriptions'],
+  /** Public member view chrome — pack-owned (not Skin, not styles.css). */
+  styles: ['@/modules/marketplace/marketplace.css'],
   boot: {
     importPath: '@/modules/marketplace/boot',
     exportName: 'bootMarketplace',

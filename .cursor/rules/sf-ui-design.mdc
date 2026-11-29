@@ -36,7 +36,7 @@ Before writing a new admin settings/list screen:
 | --- | --- | --- |
 | **Admin** (`/admin`) | `src/core/admin-theme/themes/starforge-gantry/core-chrome.css` (`--sf-admin-*`, `--sf-*`) | `gantry-btn`, `gantry-btn-primary`, `gantry-toolbar-btn`, `gantry-toolbar-btn-save`, `settings-field`, `admin-control-row`, `page-settings-panel`, `admin-settings-mosaic`, `outlines-create`, `admin-inline-actions` |
 | **Admin** is `/admin` only | `/cms` redirects to `/admin`. Do not mount a second CMS skin. | Same classes as the Admin row |
-| **Pack public views** | Owning pack stylesheet via `manifest.styles` → `@/generated/module-styles` (e.g. Social `social.css`, Events `events.css`, Rich Editor `rich-editor-chrome.css`) | Pack classes (`.sf-social-*`, `.sf-event*`, …). Ship markup + CSS in the same change. |
+| **Pack public views** | Owning pack stylesheet via `manifest.styles` → `@/generated/module-styles` (e.g. Social `social.css`, Events `events.css`, Marketplace `marketplace.css`, Rich Editor `rich-editor-chrome.css`) | Pack classes (`.sf-social-*`, `.sf-event*`, `.sf-marketplace*`, …). Ship markup + CSS in the same change. |
 | **Platform public primitives** | `src/app/(frontend)/styles.css` (`:root` `--sf-*`, shared `.sf-public-btn*`) | Cross-pack primitives only — not pack feed/layout chrome |
 | **Skin (last)** | Pastel / active skin tokens (+ optional pack `skin.css`); outline Layout Styles = section bg/width/breakpoints | Brand color/shape overlay — not module view layout |
 

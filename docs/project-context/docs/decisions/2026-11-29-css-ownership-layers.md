@@ -22,10 +22,10 @@ last_verified: 2026-11-29
 - **`styles.css`** — platform `:root` defaults, shared public primitives (e.g. `.sf-public-btn`), and non-pack site chrome. Do not grow pack-specific view layouts here when the pack has a stylesheet.
 - Markup and styles for a pack ship together so they cannot drift.
 
-**Verification:** Social manifest `styles` includes `@/modules/social/social.css`; Events manifest `styles` includes `@/modules/events/events.css`; `npm run modules:generate` lists those imports in `src/generated/module-styles.ts`; `src/app/(frontend)/styles.css` has no `.sf-social-*` / `.sf-event*` public view rules; this decision + `sf-ui-design.mdc` + Social / Events README Owns.
+**Verification:** Social manifest `styles` includes `@/modules/social/social.css`; Events manifest `styles` includes `@/modules/events/events.css`; Marketplace manifest `styles` includes `@/modules/marketplace/marketplace.css`; `npm run modules:generate` lists those imports in `src/generated/module-styles.ts`; `src/app/(frontend)/styles.css` has no `.sf-social-*` / `.sf-event*` / `.sf-marketplace*` public view rules; this decision + `sf-ui-design.mdc` + Social / Events / Marketplace README Owns.
 
 **Files to update:**
 
 - Rule: `.cursor/rules/sf-ui-design.mdc`
 - Live map: `docs/project-context/docs/architecture-current.md`
-- Owner README: `src/modules/social/README.md`, `src/modules/events/README.md`
+- Owner README: `src/modules/social/README.md`, `src/modules/events/README.md`, `src/modules/marketplace/README.md`
