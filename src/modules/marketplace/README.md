@@ -12,7 +12,7 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 - Fail-closed door (`runMarketplaceDoor`)
 - Category tree (`sf_marketplace_categories`: id, slug, parent id, enabled, sort order, timestamps)
 - Category title / description via content-locale keys (`marketplace.category.{id}.title|text`) — not `titleLocales` on the row
-- Listings (`sf_marketplace_listings`: seller, category id, title, description, priceMinor, condition, status, area, coordinates, expiresAt, soldToUserId, ordered media ids)
+- Listings (`sf_marketplace_listings`: seller, category id, title, description, priceMinor, currency, quantity, condition, status, area, coordinates, expiresAt, soldToUserId, ordered media ids). Item price is display-only (private deal); not a Payments line.
 - Saves (`sf_marketplace_saves`: user id + listing id, unique pair). Second save of the same pair is a no-op success. Non-public listings are refused.
 - Inquiries (`sf_marketplace_inquiries`: listing id + buyer user id, unique pair). Listing-scoped thread — not a general DM.
 - Messages (`sf_marketplace_messages`: inquiry id, author, body, kind `text` | `availability`). “Ask if available” inserts one availability message.
@@ -25,7 +25,7 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 - Pure rating rules (`rating-rules.ts`) — handoff gate, score 1–5, one per direction, public average threshold, staff hide
 - Pure listing-fee rules (`listing-fee-rules.ts`) — fee off skips cart; fee on stays draft until hook; paid / expired / failed / refunded outcomes
 - Pure share rules (`share-rules.ts`) — Social off skips the write; source key `(product:marketplace, listingId, listing.shared)` is stable across shares
-- Module settings document `product:marketplace` in `sf_module_settings` (expiryDays, photoCap, offersEnabled, listingFeeEnabled, listingFeeMinor)
+- Module settings document `product:marketplace` in `sf_module_settings` (expiryDays, photoCap, offersEnabled, listingFeeEnabled, listingFeeMinor, availableCurrencies)
 - Public routes: `/marketplace`, `/marketplace/new`, `/marketplace/you`, `/marketplace/[id]`, `/marketplace/[id]/edit`
 - Email Manager starters: `product:marketplace/inquiry.created`, `offer.received`, `offer.accepted` (seed from settings; deep-link `/admin/email`)
 - Dashboard card `marketplace.listings` — active (public predicate), new7d (created in 7d, not removed), pending. Module off or query failure → unavailable (“—”, not zeros). Pure fold in `dashboard/marketplace-listings-counts.ts`.
@@ -34,7 +34,8 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 
 ## Consumes
 
-- **payments** — cart line for the optional publish fee (`sourceModule=product:marketplace`, `sourceType=listing`, stable listing id). Fee quoted server-side from `listingFeeMinor`. Coupons stay in Payments. No second cart. Item price and offer amount are not Payments lines.
+- **payments** — cart line for the optional publish fee (`sourceModule=product:marketplace`, `sourceType=listing`, stable listing id). Fee quoted server-side from `listingFeeMinor` in the Payments site currency. Coupons stay in Payments. No second cart. Item price and offer amount are not Payments lines.
+- **Core money helpers** — `majorToMinor` / `minorToMajor` / `formatMoneyMinor` for listing display currency exponents only.
 - **profiles** — seller label on detail (`getPersonas`).
 - **media** — listing photos via `MediaPicker` from `@/modules/media/api`. No marketplace library.
 - **email-manager** — `emitEmailTrigger` / `seedEmailStarter` for inquiry and offer mail. Never `getMailer()`. Send failure does not roll back the row.
@@ -50,7 +51,7 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 
 | Path | Page |
 | --- | --- |
-| `/marketplace` | Browse — text, category, price min/max, condition, distance from viewer point, sort distance \| newest \| price. Area label + distance only (no street address). Listings without coordinates are omitted from distance sort. |
+| `/marketplace` | Browse — text, category, price min/max, condition, distance from viewer point, sort distance \| newest \| price. Cards show each listing’s own currency. Price min/max compare `priceMinor` numerically (no FX conversion). Area label + distance only (no street address). Listings without coordinates are omitted from distance sort. |
 | `/marketplace/new` | Create (signed-in). MediaPicker photos. Fee off → `active` with `expiresAt`. Fee on → draft until `marketplace.listingFeePaid`, then checkout. |
 | `/marketplace/you` | Seller’s own listings beside saved listings. Unsave from the Saved section. |
 | `/marketplace/[id]` | Detail — save / unsave; ask if available; offer; seller accept/decline; rate after handoff; public seller average when ≥5; mark pending, sold, renew, hide; Share to feed (seller/staff). |
@@ -58,7 +59,7 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 
 ## Admin surfaces
 
-`/admin/marketplace` — categories. `/admin/marketplace/listings` — staff list (title / Edit → admin editor; hide / remove / restore). `/admin/marketplace/listings/[id]` — staff listing editor (reuses shared `ListingForm` fields; stays under `/admin` — [admin stays in admin](../../../docs/project-context/docs/decisions/2026-11-27-admin-stays-admin.md)). `/admin/marketplace/settings` — expiry, photo cap, offers, listing-fee switch + minor amount (Events / Page Settings chrome, bottom-right Save; selects controlled). Deep-link mail to `/admin/email`, fee checkout to `/admin/payments`. Nav group `marketplace`. ACL area `marketplace`. App admin and `admin.marketplace` edit/manage may moderate any listing. Public `/marketplace/[id]/edit` remains for sellers.
+`/admin/marketplace` — categories. `/admin/marketplace/listings` — staff list (title / Edit → admin editor; hide / remove / restore; price shows currency + quantity). `/admin/marketplace/listings/[id]` — staff listing editor (reuses shared `ListingForm` fields; stays under `/admin` — [admin stays in admin](../../../docs/project-context/docs/decisions/2026-11-27-admin-stays-admin.md)). `/admin/marketplace/settings` — expiry, photo cap, offers, available price currencies (ISO allowlist), listing-fee switch + minor amount (Events / Page Settings chrome, bottom-right Save; selects controlled). Deep-link mail to `/admin/email`, fee checkout to `/admin/payments`. Nav group `marketplace`. ACL area `marketplace`. App admin and `admin.marketplace` edit/manage may moderate any listing. Public `/marketplace/[id]/edit` remains for sellers.
 
 ## Boot and jobs
 
@@ -66,6 +67,7 @@ Status: slices 1–10 (local loop) in tree. Design: [marketplace-pack-plan](../.
 
 ## Known gaps
 
+- Browse price min/max and price sort compare `priceMinor` without FX conversion across listing currencies.
 - Ratings source-column migration map stays TODO until an export exists ([migration-users-events](../../../docs/ops/migration-users-events.md)).
 - Ads stays parked until after Marketplace.
 - Social reports still require a `postId`; listing reports wait on a Social door extension. Staff hide/remove remains the moderation tool for unshared listings.
@@ -77,7 +79,8 @@ Registered in `test:unit`:
 - `door.test.ts` — on runs `work`; off returns `disabled`
 - `category-rules.test.ts` — titled enabled accepted; empty title refused
 - `category-locale-keys.test.ts` — marketplace category key round-trips; unknown field refused
-- `listing-rules.test.ts` — create / photo cap / public predicate / seller vs staff authz (pass + refuse)
+- `listing-rules.test.ts` — create / photo cap / quantity + currency allowlist / public predicate / seller vs staff authz (pass + refuse)
+- `settings-normalize.test.ts` — `availableCurrencies` uppercase, dedupe, fallback HUF
 - `browse-rules.test.ts` — haversine self = 0; null coords excluded from distance sort; public predicate matches slice 3
 - `save-rules.test.ts` — non-public save refused; unique pair does not insert a second row
 - `offer-rules.test.ts` — second open offer refused; accept has no cart line; stranger post refused; offers refused when offersEnabled is false

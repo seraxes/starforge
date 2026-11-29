@@ -589,6 +589,13 @@
       "when": 1795862000000,
       "tag": "0084_events_sub_check_constraints",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1795863000000,
+      "tag": "0085_marketplace_listing_qty_currency",
+      "breakpoints": true
     }
   ]
 }

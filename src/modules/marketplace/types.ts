@@ -23,6 +23,10 @@ export type MarketplaceListingRecord = {
   title: string
   description: string
   priceMinor: number | null
+  /** ISO 4217 for the displayed item price. */
+  currency: string
+  /** Stock count (≥ 1). */
+  quantity: number
   condition: ListingCondition
   status: ListingStatus
   areaLabel: string
@@ -50,6 +54,29 @@ export type MarketplaceModuleSettings = {
   listingFeeEnabled: boolean
   /** Listing-fee amount in minor units when the fee is on (quoted server-side). */
   listingFeeMinor: number
+  /**
+   * ISO 4217 codes sellers may pick for the displayed item price.
+   * Listing fee / Payments checkout currency is separate.
+   */
+  availableCurrencies: string[]
+}
+
+/** Uppercase 3-letter ISO codes; dedupe; at least one (fallback HUF). */
+export function normalizeAvailableCurrencies(raw: unknown): string[] {
+  const list: string[] = []
+  const push = (value: unknown) => {
+    const code = String(value ?? '')
+      .trim()
+      .toUpperCase()
+    if (!/^[A-Z]{3}$/.test(code)) return
+    if (!list.includes(code)) list.push(code)
+  }
+  if (Array.isArray(raw)) {
+    for (const item of raw) push(item)
+  } else if (typeof raw === 'string') {
+    for (const part of raw.split(/[\s,;]+/)) push(part)
+  }
+  return list.length > 0 ? list : ['HUF']
 }
 
 export const DEFAULT_MARKETPLACE_MODULE_SETTINGS: MarketplaceModuleSettings = {
@@ -58,6 +85,7 @@ export const DEFAULT_MARKETPLACE_MODULE_SETTINGS: MarketplaceModuleSettings = {
   offersEnabled: true,
   listingFeeEnabled: false,
   listingFeeMinor: 0,
+  availableCurrencies: ['HUF'],
 }
 
 /** Common expiry-day choices for the admin select (controlled). */

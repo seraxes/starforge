@@ -9,7 +9,6 @@ import {
 import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { getLocalizationSettings } from '@/core/localization/store'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
-import { getPaymentsSettings } from '@/modules/payments/api'
 
 import { listMarketplaceCategories } from '../categories'
 import { decideListingEdit } from '../listing-rules'
@@ -57,10 +56,9 @@ export default async function MarketplaceListingEditPage({
   )
   if (!decision.ok) notFound()
 
-  const [categories, moduleSettings, pay, localization] = await Promise.all([
+  const [categories, moduleSettings, localization] = await Promise.all([
     listMarketplaceCategories(),
     loadMarketplaceModuleSettings(),
-    getPaymentsSettings(),
     getLocalizationSettings(),
   ])
 
@@ -94,7 +92,7 @@ export default async function MarketplaceListingEditPage({
               enabled: c.enabled,
             }))}
             photoCap={moduleSettings.settings.photoCap}
-            currency={pay.currency || 'HUF'}
+            availableCurrencies={moduleSettings.settings.availableCurrencies}
             successHref={`/admin/marketplace/listings/${listing.id}`}
             cancelHref="/admin/marketplace/listings"
             photosPicker="library"
@@ -104,6 +102,8 @@ export default async function MarketplaceListingEditPage({
               description: listing.description,
               condition: listing.condition,
               priceMinor: listing.priceMinor,
+              currency: listing.currency,
+              quantity: listing.quantity,
               categoryId: listing.categoryId,
               areaLabel: listing.areaLabel,
               latitude: listing.latitude,

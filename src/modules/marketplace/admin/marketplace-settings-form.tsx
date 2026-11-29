@@ -14,6 +14,7 @@ import {
 import {
   MARKETPLACE_EXPIRY_DAY_OPTIONS,
   MARKETPLACE_PHOTO_CAP_OPTIONS,
+  normalizeAvailableCurrencies,
   type MarketplaceModuleSettings,
 } from '../types'
 
@@ -38,6 +39,7 @@ function settingsRemountKey(settings: MarketplaceModuleSettings): string {
     settings.offersEnabled ? 1 : 0,
     settings.listingFeeEnabled ? 1 : 0,
     settings.listingFeeMinor,
+    settings.availableCurrencies.join(','),
   ].join(':')
 }
 
@@ -61,6 +63,9 @@ function MarketplaceSettingsFormFields({ settings }: Props) {
   const [offersEnabled, setOffersEnabled] = useState(settings.offersEnabled)
   const [listingFeeEnabled, setListingFeeEnabled] = useState(settings.listingFeeEnabled)
   const [listingFeeMinor, setListingFeeMinor] = useState(settings.listingFeeMinor)
+  const [availableCurrenciesText, setAvailableCurrenciesText] = useState(
+    settings.availableCurrencies.join(', '),
+  )
 
   const expiryOptions = Array.from(
     new Set<number>([...MARKETPLACE_EXPIRY_DAY_OPTIONS, expiryDays]),
@@ -137,6 +142,36 @@ function MarketplaceSettingsFormFields({ settings }: Props) {
                   onChange={(event) => setOffersEnabled(event.target.checked)}
                 />
                 <span>Offers enabled</span>
+              </label>
+            </div>
+          </section>
+
+          <section className="page-settings-panel">
+            <header className="page-settings-panel-head">
+              <h3>Price currencies</h3>
+            </header>
+            <div className="page-settings-panel-body">
+              <label className="settings-field">
+                <span>Available currencies (ISO)</span>
+                <input
+                  type="text"
+                  name="availableCurrencies"
+                  value={availableCurrenciesText}
+                  disabled={busy}
+                  onChange={(event) => setAvailableCurrenciesText(event.target.value)}
+                  onBlur={() => {
+                    setAvailableCurrenciesText(
+                      normalizeAvailableCurrencies(availableCurrenciesText).join(', '),
+                    )
+                  }}
+                  placeholder="HUF, EUR, USD"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <span className="settings-hint">
+                  Comma-separated ISO 4217 codes sellers may pick for the displayed
+                  item price. Listing fee checkout still uses Payments site currency.
+                </span>
               </label>
             </div>
           </section>

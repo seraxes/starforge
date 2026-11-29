@@ -42,6 +42,7 @@ import {
 import { saveMarketplaceListing, unsaveMarketplaceListing } from './saves'
 import { saveMarketplaceModuleSettings } from './settings'
 import { shareMarketplaceListingToFeed } from './share'
+import { normalizeAvailableCurrencies } from './types'
 
 export type MarketplaceAdminActionState = {
   error?: string
@@ -177,11 +178,14 @@ export async function saveMarketplaceSettingsAction(
       offersEnabled: formData.get('offersEnabled') === '1',
       listingFeeEnabled: formData.get('listingFeeEnabled') === '1',
       listingFeeMinor: Number(formData.get('listingFeeMinor') ?? 0),
+      availableCurrencies: normalizeAvailableCurrencies(
+        String(formData.get('availableCurrencies') ?? ''),
+      ),
     })
     revalidateMarketplaceAdmin()
     return {
       ok: true,
-      message: `Marketplace settings saved (expiry ${settings.expiryDays} days, photo cap ${settings.photoCap}).`,
+      message: `Marketplace settings saved (expiry ${settings.expiryDays} days, photo cap ${settings.photoCap}, currencies ${settings.availableCurrencies.join(', ')}).`,
     }
   } catch (error) {
     return {
@@ -275,11 +279,14 @@ function parseMediaIdsJson(raw: FormDataEntryValue | null): string[] {
 function listingFieldsFromForm(formData: FormData) {
   const priceRaw = String(formData.get('priceMinor') ?? '').trim()
   const free = formData.get('free') === '1' || priceRaw.toLowerCase() === 'free'
+  const quantityRaw = String(formData.get('quantity') ?? '').trim()
   return {
     title: String(formData.get('title') ?? ''),
     description: String(formData.get('description') ?? ''),
     condition: String(formData.get('condition') ?? ''),
     priceMinor: free ? null : priceRaw === '' ? null : Number(priceRaw),
+    currency: String(formData.get('currency') ?? ''),
+    quantity: quantityRaw === '' ? 1 : Number(quantityRaw),
     mediaIds: parseMediaIdsJson(formData.get('mediaIdsJson')),
     categoryId: String(formData.get('categoryId') ?? ''),
     areaLabel: String(formData.get('areaLabel') ?? ''),

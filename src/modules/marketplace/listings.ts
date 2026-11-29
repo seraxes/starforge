@@ -67,6 +67,11 @@ function mapListingRow(
       row.priceMinor == null || !Number.isFinite(row.priceMinor)
         ? null
         : Math.trunc(row.priceMinor),
+    currency: (row.currency || '').trim().toUpperCase() || 'HUF',
+    quantity:
+      row.quantity == null || !Number.isFinite(row.quantity) || row.quantity < 1
+        ? 1
+        : Math.trunc(row.quantity),
     condition,
     status,
     areaLabel: (row.areaLabel || '').trim(),
@@ -377,7 +382,11 @@ export async function createMarketplaceListing(
   if (!seller) return { error: 'Sign in required.' }
 
   const { settings } = await loadMarketplaceModuleSettings()
-  const validated = validateListingCreateFields(input, settings.photoCap)
+  const validated = validateListingCreateFields(
+    input,
+    settings.photoCap,
+    settings.availableCurrencies,
+  )
   if (!validated.ok) return { error: validated.error }
 
   const categoryId = validated.values.categoryId
@@ -412,6 +421,8 @@ export async function createMarketplaceListing(
         title: validated.values.title,
         description: validated.values.description,
         priceMinor: validated.values.priceMinor,
+        currency: validated.values.currency,
+        quantity: validated.values.quantity,
         condition: validated.values.condition,
         status,
         areaLabel: validated.values.areaLabel,
@@ -480,7 +491,11 @@ export async function updateMarketplaceListing(
   if (!edit.ok) return { error: edit.error }
 
   const { settings } = await loadMarketplaceModuleSettings()
-  const validated = validateListingCreateFields(input, settings.photoCap)
+  const validated = validateListingCreateFields(
+    input,
+    settings.photoCap,
+    settings.availableCurrencies,
+  )
   if (!validated.ok) return { error: validated.error }
 
   const categoryId = validated.values.categoryId || listing.categoryId
@@ -499,6 +514,8 @@ export async function updateMarketplaceListing(
         title: validated.values.title,
         description: validated.values.description,
         priceMinor: validated.values.priceMinor,
+        currency: validated.values.currency,
+        quantity: validated.values.quantity,
         condition: validated.values.condition,
         areaLabel: validated.values.areaLabel,
         latitude: validated.values.latitude,

@@ -9,7 +9,6 @@ import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { getPaymentsSettings } from '@/modules/payments/api'
 import { runMarketplaceDoor } from '@/modules/marketplace/api.server'
 
 import { listMarketplaceCategories } from '../categories'
@@ -18,6 +17,7 @@ import {
   queryPublicMarketplaceListings,
   syncExpiredMarketplaceListings,
 } from '../listings'
+import { loadMarketplaceModuleSettings } from '../settings'
 import {
   formatListingCondition,
   formatListingDistanceKm,
@@ -66,10 +66,10 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
       const sp = await searchParams
       const filters = browseFiltersFromSearchParams(sp)
       await syncExpiredMarketplaceListings()
-      const [browse, categories, pay, viewer] = await Promise.all([
+      const [browse, categories, moduleSettings, viewer] = await Promise.all([
         queryPublicMarketplaceListings(filters),
         listMarketplaceCategories(),
-        getPaymentsSettings(),
+        loadMarketplaceModuleSettings(),
         getAccessViewer(),
       ])
       const thumbs = await Promise.all(
@@ -83,7 +83,8 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
       return {
         browse,
         categories: categories.filter((c) => c.enabled),
-        currency: pay.currency || 'HUF',
+        /** Filter major↔minor only (no FX); cards use each listing’s currency. */
+        filterCurrency: moduleSettings.settings.availableCurrencies[0] || 'HUF',
         viewer,
         filters,
         thumbs: new Map(thumbs.map((t) => [t.id, t.src])),
@@ -93,7 +94,8 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
   )
   if (!door.ok) notFound()
 
-  const { browse, categories, currency, viewer, filters, thumbs, sp } = door.value
+  const { browse, categories, filterCurrency, viewer, filters, thumbs, sp } =
+    door.value
   const signedIn = Boolean(viewer.userId)
   const one = (v: string | string[] | undefined) =>
     Array.isArray(v) ? String(v[0] ?? '') : String(v ?? '')
@@ -115,7 +117,7 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
       <MarketplaceBrowseFilters
         categories={categories.map((c) => ({ id: c.id, title: c.title }))}
         filters={filters}
-        currency={currency}
+        currency={filterCurrency}
         defaults={{
           q: one(sp.q),
           lat: one(sp.lat),
@@ -137,6 +139,11 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
           {browse.listings.map((listing) => {
             const thumb = thumbs.get(listing.id) || ''
             const distance = formatListingDistanceKm(listing.distanceKm)
+            const qtyNote =
+              listing.quantity > 1
+                ? t('quantityAvailable', { count: listing.quantity })
+                : ''
+            const footnote = [distance, qtyNote].filter(Boolean).join(' · ') || undefined
             return (
               <ListingCard
                 key={listing.id}
@@ -147,14 +154,14 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
                 title={listing.title}
                 priceLabel={formatListingPrice(
                   listing.priceMinor,
-                  currency,
+                  listing.currency,
                   locale,
                   t('free'),
                 )}
                 conditionLabel={formatListingCondition(listing.condition, conditionLabels)}
                 areaLabel={listing.areaLabel}
                 thumbSrc={thumb}
-                footnote={distance || undefined}
+                footnote={footnote}
               />
             )
           })}

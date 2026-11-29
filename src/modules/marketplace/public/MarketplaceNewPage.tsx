@@ -9,7 +9,6 @@ import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { getPaymentsSettings } from '@/modules/payments/api'
 import { runMarketplaceDoor } from '@/modules/marketplace/api.server'
 
 import { listMarketplaceCategories } from '../categories'
@@ -57,10 +56,9 @@ export default async function MarketplaceNewPage({ params }: Args) {
           withLocalePrefix('/login?next=/marketplace/new', locale as AppLocale),
         )
       }
-      const [categories, moduleSettings, pay] = await Promise.all([
+      const [categories, moduleSettings] = await Promise.all([
         listMarketplaceCategories(),
         loadMarketplaceModuleSettings(),
-        getPaymentsSettings(),
       ])
       return {
         categories: categories.map((c) => ({
@@ -69,14 +67,15 @@ export default async function MarketplaceNewPage({ params }: Args) {
           enabled: c.enabled,
         })),
         photoCap: moduleSettings.settings.photoCap,
-        currency: pay.currency || 'HUF',
+        availableCurrencies: moduleSettings.settings.availableCurrencies,
         viewer,
       }
     },
   )
   if (!door.ok) notFound()
 
-  const { categories, photoCap, currency, viewer } = door.value
+  const { categories, photoCap, availableCurrencies, viewer } = door.value
+  const defaultCurrency = availableCurrencies[0] || 'HUF'
   const t = await getTranslations('product:marketplace')
 
   return (
@@ -91,12 +90,14 @@ export default async function MarketplaceNewPage({ params }: Args) {
         mode="create"
         categories={categories}
         photoCap={photoCap}
-        currency={currency}
+        availableCurrencies={availableCurrencies}
         initial={{
           title: '',
           description: '',
           condition: 'used',
           priceMinor: null,
+          currency: defaultCurrency,
+          quantity: 1,
           categoryId: '',
           areaLabel: '',
           latitude: null,

@@ -12,7 +12,6 @@ import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { getPaymentsSettings } from '@/modules/payments/api'
 import { runMarketplaceDoor } from '@/modules/marketplace/api.server'
 
 import { listMarketplaceCategories } from '../categories'
@@ -77,10 +76,9 @@ export default async function MarketplaceEditPage({ params }: Args) {
         listing,
       )
       if (!decision.ok) return { forbidden: true as const }
-      const [categories, moduleSettings, pay] = await Promise.all([
+      const [categories, moduleSettings] = await Promise.all([
         listMarketplaceCategories(),
         loadMarketplaceModuleSettings(),
-        getPaymentsSettings(),
       ])
       return {
         listing,
@@ -90,7 +88,7 @@ export default async function MarketplaceEditPage({ params }: Args) {
           enabled: c.enabled,
         })),
         photoCap: moduleSettings.settings.photoCap,
-        currency: pay.currency || 'HUF',
+        availableCurrencies: moduleSettings.settings.availableCurrencies,
         viewer,
       }
     },
@@ -99,7 +97,7 @@ export default async function MarketplaceEditPage({ params }: Args) {
   if (!door.value) notFound()
   if ('forbidden' in door.value) notFound()
 
-  const { listing, categories, photoCap, currency, viewer } = door.value
+  const { listing, categories, photoCap, availableCurrencies, viewer } = door.value
   const t = await getTranslations('product:marketplace')
 
   return (
@@ -118,13 +116,15 @@ export default async function MarketplaceEditPage({ params }: Args) {
         mode="edit"
         categories={categories}
         photoCap={photoCap}
-        currency={currency}
+        availableCurrencies={availableCurrencies}
         initial={{
           id: listing.id,
           title: listing.title,
           description: listing.description,
           condition: listing.condition,
           priceMinor: listing.priceMinor,
+          currency: listing.currency,
+          quantity: listing.quantity,
           categoryId: listing.categoryId,
           areaLabel: listing.areaLabel,
           latitude: listing.latitude,

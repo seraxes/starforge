@@ -12,6 +12,7 @@ import { MODULE_IDS } from '@/core/settings'
 
 import {
   DEFAULT_MARKETPLACE_MODULE_SETTINGS,
+  normalizeAvailableCurrencies,
   type MarketplaceModuleSettings,
 } from './types'
 
@@ -65,6 +66,10 @@ export function normalizeMarketplaceModuleSettings(
       obj.listingFeeMinor,
       DEFAULT_MARKETPLACE_MODULE_SETTINGS.listingFeeMinor,
       100_000_000,
+    ),
+    availableCurrencies: normalizeAvailableCurrencies(
+      obj.availableCurrencies ??
+        DEFAULT_MARKETPLACE_MODULE_SETTINGS.availableCurrencies,
     ),
   }
 }

@@ -68,6 +68,72 @@ describe('marketplace listing create validation', () => {
     if (neg.ok) return
     assert.match(neg.error, /≥ 0|>= 0|negative|integer/i)
   })
+
+  it('accepts quantity and an allowlisted currency', () => {
+    const ok = validateListingCreateFields(
+      {
+        title: 'Mag pouch',
+        condition: 'new',
+        priceMinor: 2500,
+        currency: 'eur',
+        quantity: 3,
+      },
+      10,
+      ['HUF', 'EUR'],
+    )
+    assert.equal(ok.ok, true)
+    if (!ok.ok) return
+    assert.equal(ok.values.currency, 'EUR')
+    assert.equal(ok.values.quantity, 3)
+  })
+
+  it('defaults empty currency to the first allowlist entry and quantity to 1', () => {
+    const ok = validateListingCreateFields(
+      { title: 'Gloves', condition: 'used', priceMinor: null },
+      10,
+      ['EUR', 'USD'],
+    )
+    assert.equal(ok.ok, true)
+    if (!ok.ok) return
+    assert.equal(ok.values.currency, 'EUR')
+    assert.equal(ok.values.quantity, 1)
+  })
+
+  it('refuses a currency outside the Marketplace allowlist', () => {
+    const bad = validateListingCreateFields(
+      {
+        title: 'Radio',
+        condition: 'used',
+        priceMinor: 100,
+        currency: 'GBP',
+      },
+      10,
+      ['HUF', 'EUR'],
+    )
+    assert.equal(bad.ok, false)
+    if (bad.ok) return
+    assert.match(bad.error, /currency|available/i)
+  })
+
+  it('refuses quantity below 1 or above the cap', () => {
+    const zero = validateListingCreateFields(
+      { title: 'Kit', condition: 'used', priceMinor: 0, quantity: 0 },
+      10,
+      ['HUF'],
+    )
+    assert.equal(zero.ok, false)
+    if (zero.ok) return
+    assert.match(zero.error, /quantity/i)
+
+    const huge = validateListingCreateFields(
+      { title: 'Kit', condition: 'used', priceMinor: 0, quantity: 100_000 },
+      10,
+      ['HUF'],
+    )
+    assert.equal(huge.ok, false)
+    if (huge.ok) return
+    assert.match(huge.error, /quantity/i)
+  })
 })
 
 describe('marketplace listing photo cap', () => {

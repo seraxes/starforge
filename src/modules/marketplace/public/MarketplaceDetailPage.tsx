@@ -13,7 +13,6 @@ import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { getPaymentsSettings } from '@/modules/payments/api'
 import { getPersonas } from '@/modules/profiles/api.server'
 import { runMarketplaceDoor } from '@/modules/marketplace/api.server'
 
@@ -99,7 +98,6 @@ export default async function MarketplaceDetailPage({ params, searchParams }: Ar
       const isOwner =
         Boolean(viewer.userId) && viewer.userId === found.listing.sellerUserId
       const [
-        pay,
         personas,
         photos,
         sp,
@@ -110,7 +108,6 @@ export default async function MarketplaceDetailPage({ params, searchParams }: Ar
         sellerRatingAvg,
         ratingEligibility,
       ] = await Promise.all([
-        getPaymentsSettings(),
         getPersonas([found.listing.sellerUserId], viewer),
         resolveListingMediaSrcs(found.listing.mediaIds),
         searchParams,
@@ -139,7 +136,6 @@ export default async function MarketplaceDetailPage({ params, searchParams }: Ar
       const seller = personas.get(found.listing.sellerUserId)
       return {
         found,
-        currency: pay.currency || 'HUF',
         sellerLabel: seller?.displayName || seller?.handle || '',
         photos,
         distanceKm,
@@ -161,7 +157,6 @@ export default async function MarketplaceDetailPage({ params, searchParams }: Ar
   const t = await getTranslations('product:marketplace')
   const {
     found,
-    currency,
     sellerLabel: sellerLabelRaw,
     photos,
     distanceKm,
@@ -241,8 +236,18 @@ export default async function MarketplaceDetailPage({ params, searchParams }: Ar
           <header className="sf-marketplace-detail-header">
             <h1>{listing.title}</h1>
             <p className="sf-marketplace-detail-price">
-              {formatListingPrice(listing.priceMinor, currency, locale, t('free'))}
+              {formatListingPrice(
+                listing.priceMinor,
+                listing.currency,
+                locale,
+                t('free'),
+              )}
             </p>
+            {listing.quantity > 1 ? (
+              <p className="settings-hint">
+                {t('quantityAvailable', { count: listing.quantity })}
+              </p>
+            ) : null}
           </header>
 
           {(publicVisible || saved || canManage) ? (

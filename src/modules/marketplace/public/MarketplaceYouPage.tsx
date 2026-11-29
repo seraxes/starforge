@@ -10,7 +10,6 @@ import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { getPaymentsSettings } from '@/modules/payments/api'
 import { runMarketplaceDoor } from '@/modules/marketplace/api.server'
 
 import {
@@ -69,10 +68,9 @@ export default async function MarketplaceYouPage({ params }: Args) {
         )
       }
       await syncExpiredMarketplaceListings()
-      const [listings, saves, pay] = await Promise.all([
+      const [listings, saves] = await Promise.all([
         listMarketplaceListingsForSeller(viewer.userId!),
         listMarketplaceSavesForUser(viewer.userId!),
-        getPaymentsSettings(),
       ])
       const thumbIds = [
         ...listings.map((l) => ({ id: l.id, mediaId: l.mediaIds[0] || '' })),
@@ -90,7 +88,6 @@ export default async function MarketplaceYouPage({ params }: Args) {
       return {
         listings,
         saves,
-        currency: pay.currency || 'HUF',
         viewer,
         thumbs: new Map(thumbs.map((t) => [t.id, t.src])),
       }
@@ -98,7 +95,7 @@ export default async function MarketplaceYouPage({ params }: Args) {
   )
   if (!door.ok) notFound()
 
-  const { listings, saves, currency, viewer, thumbs } = door.value
+  const { listings, saves, viewer, thumbs } = door.value
   const signedIn = Boolean(viewer.userId)
   const t = await getTranslations('product:marketplace')
   const conditionLabels = {
@@ -154,7 +151,7 @@ export default async function MarketplaceYouPage({ params }: Args) {
                   title={listing.title}
                   priceLabel={formatListingPrice(
                     listing.priceMinor,
-                    currency,
+                    listing.currency,
                     locale,
                     t('free'),
                   )}
@@ -198,7 +195,7 @@ export default async function MarketplaceYouPage({ params }: Args) {
                 title={listing.title}
                 priceLabel={formatListingPrice(
                   listing.priceMinor,
-                  currency,
+                  listing.currency,
                   locale,
                   t('free'),
                 )}
