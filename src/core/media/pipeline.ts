@@ -89,7 +89,9 @@ export function normalizeMediaEncodeGroupMap(raw: unknown): Record<string, Media
 }
 
 /**
- * Resolve whether the viewer may turn off decode / resize on upload.
+ * Resolve whether the viewer may turn off decode / resize on **admin** upload UI
+ * (Media library / MediaPicker / lightbox replace). Member / public uploads stay
+ * automated and never surface these toggles.
  * App admin → always choose. Else any listed group with `choose` wins. Else force.
  */
 export function resolveMediaEncodePolicy(

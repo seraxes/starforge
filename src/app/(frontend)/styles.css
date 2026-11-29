@@ -9853,17 +9853,6 @@ button.danger:hover,
   gap: 0.45rem;
   align-items: center;
 }
-.sf-member-media-encode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.85rem;
-  margin: 0.35rem 0 0;
-}
-.sf-member-media-encode .settings-flag {
-  margin: 0;
-  white-space: nowrap;
-}
 .sf-member-media-file {
   position: absolute;
   width: 1px;

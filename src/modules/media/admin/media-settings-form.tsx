@@ -210,8 +210,9 @@ export function MediaSettingsForm({
           <legend>Who can change this</legend>
           <p className="settings-hint">
             Default is Automated (decode to WebP and resize always on). Groups set to Can choose
-            see Decode to WebP and Resize next to the upload drop zone. App admins always can
-            choose. Members with no matching group stay automated.
+            see Decode to WebP and Resize next to the upload drop zone in the admin Media library
+            and MediaPicker. App admins always can choose there. Member / public uploads stay
+            automated — those toggles are never shown on the frontend.
           </p>
           {groups.length === 0 ? (
             <p className="layout-muted" role="status">

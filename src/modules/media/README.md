@@ -18,9 +18,9 @@ Library + Settings admin UI (`admin/`, App Router shims under `/admin/media`). S
 
 **Document store (phase 2b, done):** meta, categories, and media-tags live in `sf_media_*`. Migrated ids are the old numeric id as text, so existing `mediaId` binds and `sf_media_owners` stay valid. New rows use uuid text ids. `payload_legacy_id` is the one-shot copy key. Page tags are `sf_pages_tags`. Brochure pages are edited at `/admin/pages`.
 
-**Image engine:** Decode / resize / WebP re-encode uses **sharp** (bundled libvips). Pipeline rules (max W×H, JPEG/WebP quality, thumbnail / card / large edges, keep-PNG-for-logos, and per-group decode/resize choice) live in Media → Settings. Photos become WebP by default; logo purpose can keep PNG/JPEG. Upload UI shows **Decode to WebP** and **Resize** when the viewer’s group is set to Can choose (app admins always can).
+**Image engine:** Decode / resize / WebP re-encode uses **sharp** (bundled libvips). Pipeline rules (max W×H, JPEG/WebP quality, thumbnail / card / large edges, keep-PNG-for-logos, and per-group decode/resize choice) live in Media → Settings. Photos become WebP by default; logo purpose can keep PNG/JPEG. **Admin** upload UI (Media library / MediaPicker) shows **Decode to WebP** and **Resize** when the viewer’s group is set to Can choose (app admins always can). Member / public uploads stay automated — those toggles are never shown on the frontend.
 
-**Member uploads** (`MemberMediaPicker` + `sf_media_owners`): signed-in members upload through the same Media pipeline without admin rights; consumers call `memberOwnsMedia` before storing a member-supplied id.
+**Member uploads** (`MemberMediaPicker` + `sf_media_owners`): signed-in members upload through the same Media pipeline without admin rights (decode + resize always on); consumers call `memberOwnsMedia` before storing a member-supplied id.
 
 **Drop to upload:** `MediaPicker` and `MemberMediaPicker` (and `MediaFileField`) accept drag-and-drop on the field chrome and the library dialog — shared helpers in `admin/media-drop.ts`. Dropping an image uploads through the same pipeline as the Upload control.
 

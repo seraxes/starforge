@@ -10,8 +10,6 @@ import React, {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { getMediaEncodePolicyAction } from '@/core/media/actions'
-import type { MediaEncodePolicy } from '@/core/media/pipeline'
 import type { ResolvedMedia } from '@/core/media/resolve'
 
 import {
@@ -52,9 +50,6 @@ export type MemberMediaPickerProps = {
   chrome?: 'public' | 'admin'
   /** Max MB shown in the hint copy (server enforces the real limit). */
   maxMb?: number
-  /** Override encode policy (otherwise loaded from Media settings for the viewer). */
-  canChooseDecode?: boolean
-  canChooseResize?: boolean
   /** When false, omit the inline thumbnail (parent shows its own list / frame). */
   showPreview?: boolean
 }
@@ -73,6 +68,9 @@ function btnClass(chrome: 'public' | 'admin', variant: 'primary' | 'ghost'): str
  * the shared Media pipeline, or re-use one of your own earlier uploads via a
  * library popup. Optional social-style frame editor (pan + zoom) when
  * `onFrameChange` is provided.
+ *
+ * Decode to WebP / Resize stay automated here — those toggles are admin-only
+ * (Media library / MediaPicker / Media → Settings).
  */
 export function MemberMediaPicker({
   label,
@@ -86,13 +84,9 @@ export function MemberMediaPicker({
   shape = 'square',
   chrome = 'public',
   maxMb = 5,
-  canChooseDecode: canChooseDecodeProp,
-  canChooseResize: canChooseResizeProp,
   showPreview = true,
 }: MemberMediaPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const decodeId = useId()
-  const resizeId = useId()
   const libraryTitleId = useId()
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -101,34 +95,12 @@ export function MemberMediaPicker({
   const [loading, startLoading] = useTransition()
   const [editorOpen, setEditorOpen] = useState(false)
   const [portal, setPortal] = useState<HTMLElement | null>(null)
-  const [encodePolicy, setEncodePolicy] = useState<MediaEncodePolicy>({
-    canChooseDecode: canChooseDecodeProp ?? false,
-    canChooseResize: canChooseResizeProp ?? false,
-  })
-  const [decodeToWebp, setDecodeToWebp] = useState(true)
-  const [resize, setResize] = useState(true)
   const [dropTarget, setDropTarget] = useState<'actions' | 'library' | null>(null)
-
-  const canChooseDecode = canChooseDecodeProp ?? encodePolicy.canChooseDecode
-  const canChooseResize = canChooseResizeProp ?? encodePolicy.canChooseResize
-  const showEncodeOptions = canChooseDecode || canChooseResize
 
   // Always the original file for framing — never the square centre-cropped thumbnail.
   const src = value ? mediaFrameSrc(value) : ''
   const framing = Boolean(onFrameChange)
   const currentFrame = normalizeImageFrame(frame ?? DEFAULT_IMAGE_FRAME)
-
-  useEffect(() => {
-    if (canChooseDecodeProp != null && canChooseResizeProp != null) return
-    let cancelled = false
-    void getMediaEncodePolicyAction().then((res) => {
-      if (cancelled || 'error' in res) return
-      setEncodePolicy(res)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [canChooseDecodeProp, canChooseResizeProp])
 
   const loadOwn = useCallback(() => {
     startLoading(async () => {
@@ -188,8 +160,6 @@ export function MemberMediaPicker({
       formData.set('file', file)
       formData.set('context', context)
       formData.set('alt', label)
-      if (!canChooseDecode || decodeToWebp) formData.set('decodeToWebp', 'on')
-      if (!canChooseResize || resize) formData.set('resize', 'on')
       const res = await uploadMemberMediaAction({}, formData)
       if (res.error || !res.media) {
         setError(res.error || 'Upload failed.')
@@ -366,34 +336,6 @@ export function MemberMediaPicker({
           </button>
         ) : null}
       </div>
-      {showEncodeOptions ? (
-        <div className="sf-member-media-encode" role="group" aria-label="Encode options">
-          {canChooseDecode ? (
-            <label className="settings-flag" htmlFor={decodeId}>
-              <input
-                id={decodeId}
-                type="checkbox"
-                checked={decodeToWebp}
-                disabled={busy}
-                onChange={(e) => setDecodeToWebp(e.target.checked)}
-              />
-              <span>Decode to WebP</span>
-            </label>
-          ) : null}
-          {canChooseResize ? (
-            <label className="settings-flag" htmlFor={resizeId}>
-              <input
-                id={resizeId}
-                type="checkbox"
-                checked={resize}
-                disabled={busy}
-                onChange={(e) => setResize(e.target.checked)}
-              />
-              <span>Resize</span>
-            </label>
-          ) : null}
-        </div>
-      ) : null}
       <small className="field-hint">
         {hint ??
           `Drop a PNG, JPEG, GIF or WebP (up to ${maxMb} MB), or choose from your library.${framing ? ' Use Adjust to set the visible area.' : ''}`}
