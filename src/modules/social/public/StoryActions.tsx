@@ -86,11 +86,13 @@ export function DeleteStoryButton({
   storyId,
   label = 'Delete story',
   confirmMessage = 'Delete this story? It leaves your story row.',
+  className,
   onDeleted,
 }: {
   storyId: string
   label?: string
   confirmMessage?: string
+  className?: string
   onDeleted?: () => void
 }) {
   const router = useRouter()
@@ -109,7 +111,7 @@ export function DeleteStoryButton({
     <>
       <button
         type="button"
-        className="sf-social-btn"
+        className={className ?? 'sf-social-btn'}
         disabled={pending}
         onClick={() => setConfirmOpen(true)}
       >

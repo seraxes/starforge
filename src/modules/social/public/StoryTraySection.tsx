@@ -3,9 +3,11 @@
 import { useRouter } from 'next/navigation'
 import React, { useCallback, useEffect, useState } from 'react'
 
+import type { ReactionIconColors, ReactionIcons } from '../reactions'
 import { storyFeedReturnPath } from '../story-tray'
 import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
-import { CreateStoryForm, DeleteStoryButton, MarkStorySeenButton } from './StoryActions'
+import { CreateStoryForm } from './StoryActions'
+import { StoryScreen } from './StoryScreen'
 import {
   StoryTray,
   type StoryTrayBubble,
@@ -62,8 +64,15 @@ export function StoryTraySection({
   create,
   closeLabel = 'Close',
   newStoryHeading = 'New story',
+  yourStoryLabel = 'Your story',
+  allStoriesLabel = 'All stories',
+  createHint = 'Share a photo or video',
   deleteStoryLabel = 'Delete story',
   deleteStoryMessage = 'Delete this story? It leaves your story row.',
+  replyPlaceholder = 'Send message…',
+  reactionsLabel = 'Reactions',
+  reactionIcons,
+  reactionIconColors,
 }: {
   items: StoryTrayBubble[]
   emptyMessage?: string
@@ -72,15 +81,22 @@ export function StoryTraySection({
   create?: StoryTraySectionCreate | null
   closeLabel?: string
   newStoryHeading?: string
+  yourStoryLabel?: string
+  allStoriesLabel?: string
+  createHint?: string
   deleteStoryLabel?: string
   deleteStoryMessage?: string
+  replyPlaceholder?: string
+  reactionsLabel?: string
+  reactionIcons?: ReactionIcons | null
+  reactionIconColors?: ReactionIconColors | null
 }) {
   const router = useRouter()
-  const [panel, setPanel] = useState<Panel>(() =>
-    typeof window === 'undefined'
-      ? { kind: 'tray' }
-      : panelFromHash(window.location.hash, items),
-  )
+  const [panel, setPanel] = useState<Panel>({ kind: 'tray' })
+
+  useEffect(() => {
+    setPanel(panelFromHash(window.location.hash, items))
+  }, [items])
 
   useEffect(() => {
     function onHashChange() {
@@ -122,6 +138,7 @@ export function StoryTraySection({
       const url = window.location.pathname + window.location.search
       window.history.replaceState(null, '', url)
     }
+    router.refresh()
   }
 
   const returnToFeed = useCallback(() => {
@@ -185,49 +202,26 @@ export function StoryTraySection({
       ) : null}
 
       {panel.kind === 'view' ? (
-        <div
-          className="sf-social-story-tray-panel is-view"
-          id={`story-${panel.storyId}`}
-        >
-          <div className="sf-social-story-tray-panel-bar">
-            <h2 className="sf-social-story-tray-panel-title">{panel.label}</h2>
-            <button
-              type="button"
-              className="sf-social-btn"
-              onClick={closePanel}
-            >
-              {closeLabel}
-            </button>
-          </div>
-          {panel.mimeType?.startsWith('video/') ? (
-            <video
-              src={`/api/media/${encodeURIComponent(panel.mediaId)}`}
-              className="sf-social-story-tray-panel-media"
-              controls
-              playsInline
-            />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
-            <img
-              src={`/api/media/${encodeURIComponent(panel.mediaId)}`}
-              alt=""
-              className="sf-social-story-tray-panel-media"
-            />
-          )}
-          {!panel.seen || panel.deletable ? (
-            <div className="sf-social-story-tray-panel-actions">
-              {!panel.seen ? <MarkStorySeenButton storyId={panel.storyId} /> : null}
-              {panel.deletable ? (
-                <DeleteStoryButton
-                  storyId={panel.storyId}
-                  label={deleteStoryLabel}
-                  confirmMessage={deleteStoryMessage}
-                  onDeleted={afterDelete}
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        <StoryScreen
+          items={items}
+          storyId={panel.storyId}
+          ariaLabel={ariaLabel}
+          closeLabel={closeLabel}
+          yourStoryLabel={yourStoryLabel}
+          allStoriesLabel={allStoriesLabel}
+          createHint={createHint}
+          create={createProps}
+          onClose={closePanel}
+          onOpenStory={openStory}
+          onCreate={create ? openCreate : undefined}
+          deleteStoryLabel={deleteStoryLabel}
+          deleteStoryMessage={deleteStoryMessage}
+          onDeleted={afterDelete}
+          replyPlaceholder={replyPlaceholder}
+          reactionsLabel={reactionsLabel}
+          reactionIcons={reactionIcons}
+          reactionIconColors={reactionIconColors}
+        />
       ) : null}
     </section>
   )

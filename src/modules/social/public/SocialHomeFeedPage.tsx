@@ -168,8 +168,15 @@ export default async function SocialHomeFeedPage({ params }: Args) {
               ariaLabel={t('storiesAriaLabel')}
               closeLabel={t('closeStoryPanel')}
               newStoryHeading={t('newStoryHeading')}
+              yourStoryLabel={t('yourStory')}
+              allStoriesLabel={t('allStories')}
+              createHint={t('storyCreateHint')}
               deleteStoryLabel={t('deleteStory')}
               deleteStoryMessage={t('deleteStoryConfirm')}
+              replyPlaceholder={t('storyReplyPlaceholder')}
+              reactionsLabel={t('storyReactionsLabel')}
+              reactionIcons={pack.settings.reactionIcons}
+              reactionIconColors={pack.settings.reactionIconColors}
               create={{
                 label: t('createStory'),
                 mode: pack.settings.storyCreateCard,
