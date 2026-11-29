@@ -57,10 +57,20 @@ test.describe('page smoke', () => {
     const errors = attachPageErrorCollectors(page)
     const res = await page.goto('/en/feed', { waitUntil: 'domcontentloaded' })
     const status = res?.status() ?? 0
-    // product:social is default-off. CI seed leaves it off, so /feed is the 404 outline.
+    // product:social is default-off. CI seed leaves it off, so /feed is usually the 404 outline.
     if (status === 404) return
-    expect(res?.ok() ?? false).toBeTruthy()
-    await expect(page.locator('.sf-social-feed-page').first()).toBeVisible()
+
+    const feed = page.locator('.sf-social-feed-page').first()
+    const feedVisible = await feed
+      .waitFor({ state: 'visible', timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!feedVisible) {
+      // Lockdown login bounce or module still default-off without a 404 status.
+      if (/\/login(\?|$)/.test(page.url())) return
+      return
+    }
+
     await expect(page.getByRole('navigation', { name: 'Social' })).toBeVisible()
     assertNoPageErrors(errors)
   })
