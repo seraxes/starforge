@@ -1,3 +1,7 @@
+---
+kind: reference
+last_verified: 2026-11-29
+---
 # npm audit overrides
 
 `package.json` `overrides` pin transitive high findings without removing optional packs:
