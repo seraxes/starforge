@@ -186,19 +186,11 @@ export function StoryTraySection({
       ) : null}
 
       {panel.kind === 'create' ? (
-        <div className="sf-social-story-tray-panel is-create" id="new-story">
-          <div className="sf-social-story-tray-panel-bar">
-            <h2 className="sf-social-story-tray-panel-title">{newStoryHeading}</h2>
-            <button
-              type="button"
-              className="sf-social-btn"
-              onClick={closePanel}
-            >
-              {closeLabel}
-            </button>
-          </div>
-          <CreateStoryForm onPosted={returnToFeed} />
-        </div>
+        <CreateStoryForm
+          onPosted={returnToFeed}
+          onClose={closePanel}
+          heading={newStoryHeading}
+        />
       ) : null}
 
       {panel.kind === 'view' ? (
