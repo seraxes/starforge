@@ -18,3 +18,13 @@ export function storyAfterFrame(
   const next = ids[index + 1]
   return next ?? null
 }
+
+/**
+ * Milliseconds left before `deadlineMs`. `0` means the frame is over
+ * (or the inputs are not numbers). Pause stores this and resumes from it.
+ */
+export function storyFrameRemaining(deadlineMs: number, nowMs: number): number {
+  if (!Number.isFinite(deadlineMs) || !Number.isFinite(nowMs)) return 0
+  const left = deadlineMs - nowMs
+  return left > 0 ? left : 0
+}

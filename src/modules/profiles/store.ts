@@ -467,6 +467,52 @@ export async function listProfileDirectory(options?: {
   })
 }
 
+/** Public persona hit for member pickers — no email. */
+export type PublicPersonaSearchHit = {
+  userId: string
+  handle: string
+  displayName: string
+}
+
+/**
+ * Search public personas by handle and display name only.
+ * Omits email (unlike listProfileDirectory). Callers filter canInteract.
+ */
+export async function searchPublicPersonas(options: {
+  q: string
+  limit?: number
+}): Promise<PublicPersonaSearchHit[]> {
+  const q = (options.q ?? '').trim().slice(0, 100)
+  if (!q) return []
+  const limit = Math.min(Math.max(options.limit ?? 8, 1), 50)
+  const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`
+
+  const rows = await db
+    .select({
+      userId: sfProfiles.userId,
+      handle: sfProfiles.handle,
+      displayName: sfProfiles.displayName,
+      userName: sfUsers.name,
+    })
+    .from(sfProfiles)
+    .innerJoin(sfUsers, eq(sfUsers.id, sfProfiles.userId))
+    .where(
+      and(
+        or(ilike(sfProfiles.handle, like), ilike(sfProfiles.displayName, like)),
+        eq(sfProfiles.status, 'active'),
+        isNull(sfUsers.hiddenAt),
+      ),
+    )
+    .orderBy(desc(sfProfiles.updatedAt))
+    .limit(limit)
+
+  return rows.map((row) => ({
+    userId: row.userId,
+    handle: row.handle,
+    displayName: (row.displayName ?? '').trim() || (row.userName ?? '').trim() || row.handle,
+  }))
+}
+
 export async function countProfiles(): Promise<{ users: number; profiles: number }> {
   const [users, profiles] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(sfUsers),

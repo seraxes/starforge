@@ -1,4 +1,5 @@
 import type { StoryTrayBubble } from './public/StoryTray'
+import type { StoryEffect, StorySticker, StoryTagChip, StoryTextLayer } from './stories'
 
 export type StoryTrayRow = {
   storyId: string
@@ -6,6 +7,11 @@ export type StoryTrayRow = {
   mediaId: string
   seen: boolean
   mimeType?: string | null
+  layers?: StoryTextLayer[]
+  effect?: StoryEffect | null
+  tags?: StoryTagChip[]
+  aiLabeled?: boolean
+  stickers?: StorySticker[]
 }
 
 /**
@@ -24,9 +30,12 @@ export function arrangeStoryTray(input: {
   canModerate?: boolean
   /** Feed groups friends to one cover. The stories directory lists each. */
   groupOthers?: boolean
+  /** Person mutes. Their stories leave the tray. Your own stories stay. */
+  mutedAuthorIds?: ReadonlySet<string>
 }): StoryTrayBubble[] {
   const viewer = input.viewerUserId.trim()
   const groupOthers = input.groupOthers !== false
+  const muted = input.mutedAuthorIds
   const own: StoryTrayBubble[] = []
   const others: StoryTrayBubble[] = []
   const byAuthor = new Map<string, StoryTrayBubble>()
@@ -36,6 +45,7 @@ export function arrangeStoryTray(input: {
     const authorId = row.authorUserId.trim()
     const mediaId = row.mediaId.trim()
     if (!storyId || !authorId || !mediaId) continue
+    if (muted && authorId !== viewer && muted.has(authorId)) continue
 
     if (viewer && authorId === viewer) {
       own.push({
@@ -47,6 +57,12 @@ export function arrangeStoryTray(input: {
         href: storyHref(input.surfaceHref, storyId),
         deletable: true,
         mimeType: row.mimeType ?? null,
+        layers: row.layers ?? [],
+        effect: row.effect ?? null,
+        tags: row.tags ?? [],
+        aiLabeled: Boolean(row.aiLabeled),
+        stickers: row.stickers ?? [],
+        authorUserId: authorId,
       })
       continue
     }
@@ -61,6 +77,12 @@ export function arrangeStoryTray(input: {
         href: storyHref(input.surfaceHref, storyId),
         deletable: Boolean(input.canModerate),
         mimeType: row.mimeType ?? null,
+        layers: row.layers ?? [],
+        effect: row.effect ?? null,
+        tags: row.tags ?? [],
+        aiLabeled: Boolean(row.aiLabeled),
+        stickers: row.stickers ?? [],
+        authorUserId: authorId,
       })
       continue
     }
@@ -76,6 +98,12 @@ export function arrangeStoryTray(input: {
         href: storyHref(input.surfaceHref, storyId),
         deletable: Boolean(input.canModerate),
         mimeType: row.mimeType ?? null,
+        layers: row.layers ?? [],
+        effect: row.effect ?? null,
+        tags: row.tags ?? [],
+        aiLabeled: Boolean(row.aiLabeled),
+        stickers: row.stickers ?? [],
+        authorUserId: authorId,
       })
       continue
     }
@@ -94,6 +122,33 @@ export function arrangeStoryTray(input: {
 
 function storyHref(surfaceHref: string, storyId: string): string {
   return `${surfaceHref}#story-${encodeURIComponent(storyId)}`
+}
+
+/**
+ * Address that reopens this story (`pathname` + `search` + `#story-…`).
+ * A blank id returns null so the caller does not copy a bare hash.
+ */
+export function storyShareUrl(
+  pathname: string,
+  search: string,
+  storyId: string,
+): string | null {
+  const id = storyId.trim()
+  const path = pathname.trim()
+  if (!id || !path.startsWith('/')) return null
+  const query = search.trim()
+  const suffix = query ? (query.startsWith('?') ? query : `?${query}`) : ''
+  return `${path}${suffix}#story-${encodeURIComponent(id)}`
+}
+
+/** Fill `%name%` / `%hours%` in a story-menu label. Unknown tokens stay. */
+export function storyMenuText(
+  template: string,
+  values: Readonly<Record<string, string>>,
+): string {
+  return template.replace(/%(\w+)%/g, (token, key: string) =>
+    Object.prototype.hasOwnProperty.call(values, key) ? values[key] : token,
+  )
 }
 
 /**

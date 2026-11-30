@@ -596,6 +596,48 @@
       "when": 1795863000000,
       "tag": "0085_marketplace_listing_qty_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1795864000000,
+      "tag": "0086_social_story_layers",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1795865000000,
+      "tag": "0087_social_story_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1795866000000,
+      "tag": "0088_social_story_effect",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795867000000,
+      "tag": "0089_social_story_mentions",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795868000000,
+      "tag": "0090_social_story_ai_labeled",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795869000000,
+      "tag": "0091_social_story_stickers",
+      "breakpoints": true
     }
   ]
 }

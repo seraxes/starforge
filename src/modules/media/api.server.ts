@@ -8,6 +8,7 @@
  */
 import 'server-only'
 
+export { listPublicStickerAssets } from '@/core/media/document-store'
 export {
   findMediaById,
   listMedia,

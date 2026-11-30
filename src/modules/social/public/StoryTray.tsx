@@ -4,6 +4,7 @@ import React from 'react'
 import { withLocalePrefix } from '@/core/i18n/path'
 
 import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
+import type { StoryEffect, StorySticker, StoryTagChip, StoryTextLayer } from '../stories'
 
 export type StoryTrayBubble = {
   /** Stable key — author id when grouped, else story id. */
@@ -18,6 +19,18 @@ export type StoryTrayBubble = {
   deletable?: boolean
   /** `image/*` or `video/*` from the story row. Video cannot use an img tag. */
   mimeType?: string | null
+  /** Text overlays painted over the media in StoryScreen. */
+  layers?: StoryTextLayer[]
+  /** CSS filter preset on the media element only. */
+  effect?: StoryEffect | null
+  /** User tag chips painted beside text layers. */
+  tags?: StoryTagChip[]
+  /** Author AI disclosure chip on the viewer chrome. */
+  aiLabeled?: boolean
+  /** Lottie stickers painted over the media. */
+  stickers?: StorySticker[]
+  /** Member who posted the story. Mute in the viewer menu uses this. */
+  authorUserId?: string
 }
 
 export type StoryTrayCreate = {

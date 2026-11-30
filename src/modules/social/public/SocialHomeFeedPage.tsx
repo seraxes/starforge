@@ -16,6 +16,7 @@ import { listAcceptedFriendIds, listHomeFeedPosts } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { listOwnedGroups } from '../groups-store'
 import { socialPublicNavFlags } from '../pack-settings'
+import { listMutedAuthorIdsForViewer } from '../quiet-store'
 import { loadSocialModuleSettings } from '../settings'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { arrangeStoryTray } from '../story-tray'
@@ -108,13 +109,16 @@ export default async function SocialHomeFeedPage({ params }: Args) {
     )
   }
 
-  const [posts, ownedGroups, friendIds, canModerate, t] = await Promise.all([
+  const [posts, ownedGroups, friendIds, canModerate, mutedAuthorIds, t] = await Promise.all([
     listHomeFeedPosts(userId, { limit: pack.settings.feedPageSize }),
     listOwnedGroups(userId),
     pack.settings.allowStories ? listAcceptedFriendIds(userId) : Promise.resolve([] as string[]),
     pack.settings.allowStories
       ? viewerMayModerateSocialContent(userId)
       : Promise.resolve(false),
+    pack.settings.allowStories
+      ? listMutedAuthorIdsForViewer(userId)
+      : Promise.resolve(new Set<string>()),
     getTranslations('product:social'),
   ])
   const tray =
@@ -146,6 +150,11 @@ export default async function SocialHomeFeedPage({ params }: Args) {
           mediaId: row.story.mediaId,
           seen: row.seen,
           mimeType: row.story.mimeType,
+          layers: row.story.layers,
+          effect: row.story.effect,
+          tags: row.tags,
+          aiLabeled: row.story.aiLabeled,
+          stickers: row.story.stickers,
         })),
         viewerUserId: userId,
         surfaceHref: storiesSurfaceHref(locale),
@@ -153,6 +162,7 @@ export default async function SocialHomeFeedPage({ params }: Args) {
         labelForAuthor: (authorId) =>
           authorBubbleLabel(authorId, userId, personas, t('yourStory'), t('storyLabel')),
         canModerate,
+        mutedAuthorIds,
       })
     : []
 
@@ -175,6 +185,30 @@ export default async function SocialHomeFeedPage({ params }: Args) {
               deleteStoryMessage={t('deleteStoryConfirm')}
               replyPlaceholder={t('storyReplyPlaceholder')}
               reactionsLabel={t('storyReactionsLabel')}
+              muteLabel={t('storyMute')}
+              unmuteLabel={t('storyUnmute')}
+              pauseLabel={t('storyPause')}
+              playLabel={t('storyPlay')}
+              shareLabel={t('storyShareLink')}
+              copiedLabel={t('storyLinkCopied')}
+              menuLabel={t('storyMenu')}
+              copyLinkLabel={t('storyCopyLink')}
+              copyLinkHint={t('storyCopyLinkHint')}
+              muteAuthorLabel={t('storyMuteAuthor')}
+              mutingAuthorLabel={t('storyMutingAuthor')}
+              reportLabel={t('storyReport')}
+              reportSpamLabel={t('storyReportSpam')}
+              reportHarassmentLabel={t('storyReportHarassment')}
+              reportSentLabel={t('storyReportSent')}
+              reportBackLabel={t('storyReportBack')}
+              problemLabel={t('storyProblem')}
+              problemHint={t('storyProblemHint')}
+              problemSendLabel={t('storyProblemSend')}
+              problemPendingLabel={t('storyProblemPending')}
+              aiChipLabel={t('storyAiChip')}
+              enabledReportReasons={pack.settings.enabledReportReasons}
+              lifetimeHours={pack.settings.storyLifetimeHours}
+              viewerUserId={userId}
               reactionIcons={pack.settings.reactionIcons}
               reactionIconColors={pack.settings.reactionIconColors}
               create={{
@@ -182,6 +216,7 @@ export default async function SocialHomeFeedPage({ params }: Args) {
                 mode: pack.settings.storyCreateCard,
                 avatarSrc: personaMediaSrc(self?.avatarMediaId) || null,
               }}
+              allowMentions={pack.settings.allowMentions}
             />
           </div>
         ) : null}

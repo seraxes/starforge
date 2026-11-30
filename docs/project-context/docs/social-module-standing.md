@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-25
+last_verified: 2026-11-30
 ---
 # product:social — standing brief (for second opinion)
 
@@ -80,7 +80,7 @@ Owner README lists slices **1–22** as done. Summary:
 - Team tools: ranks, Media documents, announcements, Forms `formDefinitionId`.
 - Pages: admins, likes, wall, `verifiedAt`, optional `sitePageId`, particle.
 - Events calendar tab on group/page when Events is on (`hostModule = product:social` via Events door — no second calendar inside Social).
-- Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job.
+- Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job. Editor slices for text, effects, tags, and an AI label, plus Lottie stickers (public Media JSON, purpose sticker): [social-story-editor-action-plan](./social-story-editor-action-plan.md). Music stays frozen.
 - Albums: member / group / page; Media binds.
 - Challenges: timing rules, multi-invite entitlement `social.challenge.multi`, challenge likes table (not reactions), `social.sweep`.
 

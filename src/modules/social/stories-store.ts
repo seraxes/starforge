@@ -9,17 +9,21 @@ import { and, desc, eq, gt, inArray, isNull, lte } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 import { findMediaById, memberOwnsMedia } from '@/modules/media/api.server'
+import { getPersonas } from '@/modules/profiles/api.server'
 
 import { areBlocked } from './friends-store'
 import type { CanInteractContext } from './interact'
+import { decideMentionNotifications } from './mentions-tags-saves'
 import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
 import { storyLifetimeMs } from './pack-settings'
 import { loadSocialModuleSettings } from './settings'
 import {
   STORY_TTL_MS,
+  canViewStory,
   decideCreateStory,
   decideDeleteStory,
   decideRecordStoryView,
+  decideStoryMentions,
   decideStorySweep,
   isStoryExpired,
   listStoryViewerIds,
@@ -28,13 +32,22 @@ import {
   type DeleteStoryInput,
   type RecordStoryViewInput,
   type StoryDeleteResult,
+  type StoryMentionRecord,
   type StoryMutationResult,
   type StoryRecord,
   type StoryRefuseReason,
+  type StoryTagChip,
   type StoryViewMutationResult,
   type StoryViewRecord,
+  mapStoredStoryEffect,
+  mapStoredStoryLayers,
+  mapStoredStoryStickers,
 } from './stories'
-import { sfSocialStories, sfSocialStoryViews } from './schema'
+import {
+  sfSocialStories,
+  sfSocialStoryMentions,
+  sfSocialStoryViews,
+} from './schema'
 
 export type StorySweepDbResult = {
   expired: number
@@ -46,6 +59,10 @@ function mapStory(row: typeof sfSocialStories.$inferSelect): StoryRecord {
     authorUserId: row.authorUserId,
     mediaId: row.mediaId,
     mimeType: row.mimeType,
+    layers: mapStoredStoryLayers(row.layers),
+    effect: mapStoredStoryEffect(row.effect),
+    aiLabeled: Boolean(row.aiLabeled),
+    stickers: mapStoredStoryStickers(row.stickers),
     expiresAt: row.expiresAt,
     expiredAt: row.expiredAt,
     extensions: (row.extensions ?? {}) as Record<string, unknown>,
@@ -61,6 +78,30 @@ function mapView(row: typeof sfSocialStoryViews.$inferSelect): StoryViewRecord {
     userId: row.userId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  }
+}
+
+function mapStoryMention(
+  row: typeof sfSocialStoryMentions.$inferSelect,
+): StoryMentionRecord {
+  return {
+    id: row.id,
+    storyId: row.storyId,
+    mentionedUserId: row.mentionedUserId,
+    handle: row.handle,
+    x: row.x,
+    y: row.y,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function mentionToChip(row: StoryMentionRecord): StoryTagChip {
+  return {
+    userId: row.mentionedUserId,
+    handle: row.handle,
+    x: row.x,
+    y: row.y,
   }
 }
 
@@ -115,6 +156,18 @@ export async function findStory(storyId: string): Promise<StoryRecord | null> {
   }
 }
 
+/** Active story the viewer may see. Expired, missing, and blocked return null. */
+export async function viewerCanSeeStory(
+  viewerUserId: string,
+  storyId: string,
+): Promise<StoryRecord | null> {
+  const story = await findStory(storyId)
+  if (!story) return null
+  const interact = await interactBetween(viewerUserId, story.authorUserId)
+  if (!canViewStory(viewerUserId, story, { now: new Date(), interact })) return null
+  return story
+}
+
 export async function findStoryView(
   storyId: string,
   userId: string,
@@ -140,7 +193,11 @@ export async function findStoryView(
 }
 
 export async function createStory(
-  input: Omit<CreateStoryInput, 'authorBannedAt'> & { mediaId: string },
+  input: Omit<CreateStoryInput, 'authorBannedAt'> & {
+    mediaId: string
+    /** Tag pins `{ userId, x, y }[]`. Invalid JSON is refused by the action. */
+    tags?: unknown
+  },
 ): Promise<StoryMutationResult> {
   const authorUserId = input.authorUserId.trim()
   const mediaId = input.mediaId.trim()
@@ -158,42 +215,164 @@ export async function createStory(
   const media = await resolve(mediaId)
   let lifetimeMs = STORY_TTL_MS
   let storiesEnabled = true
+  let allowMentions = true
   try {
     const loaded = await loadSocialModuleSettings()
     lifetimeMs = storyLifetimeMs(loaded.settings.storyLifetimeHours)
     storiesEnabled = loaded.settings.allowStories
+    allowMentions = loaded.settings.allowMentions
   } catch {
     lifetimeMs = STORY_TTL_MS
     storiesEnabled = true
+    allowMentions = true
+  }
+  const stickerIds = new Set<string>()
+  if (Array.isArray(input.stickers)) {
+    for (const entry of input.stickers) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+      const stickerMediaId =
+        typeof (entry as { mediaId?: unknown }).mediaId === 'string'
+          ? (entry as { mediaId: string }).mediaId.trim()
+          : ''
+      if (stickerMediaId) stickerIds.add(stickerMediaId)
+    }
+  }
+  const publicStickers = new Set<string>()
+  for (const stickerMediaId of stickerIds) {
+    const doc = await findMediaById(stickerMediaId)
+    if (!doc || doc.private || doc.folder === 'forms') continue
+    if ((doc.mimeType || '').toLowerCase() !== 'application/json') continue
+    if (doc.purpose !== 'sticker') continue
+    publicStickers.add(doc.id)
   }
   const decision = decideCreateStory(
     { ...input, authorUserId, mediaId, authorBannedAt },
     {
       resolveMedia: () => media,
+      resolveSticker: (stickerMediaId) =>
+        publicStickers.has(stickerMediaId) ? { mediaId: stickerMediaId } : null,
       lifetimeMs,
       storiesEnabled,
     },
   )
   if (!decision.ok) return decision
 
+  // Resolve tag handles through Profiles before insert so a refuse leaves no story.
+  const tagUserIds = Array.isArray(input.tags)
+    ? [
+        ...new Set(
+          input.tags
+            .map((row) =>
+              row && typeof row === 'object' && !Array.isArray(row)
+                ? String((row as { userId?: unknown }).userId ?? '').trim()
+                : '',
+            )
+            .filter(Boolean),
+        ),
+      ]
+    : []
+  const handleByUser = new Map<string, string>()
+  if (tagUserIds.length > 0) {
+    const personas = await getPersonas(tagUserIds, {
+      userId: authorUserId,
+      isRegistered: true,
+      isAppAdmin: false,
+      groupIds: [],
+    })
+    for (const id of tagUserIds) {
+      const handle = personas.get(id)?.handle?.trim().toLowerCase() ?? ''
+      if (handle) handleByUser.set(id, handle)
+    }
+  }
+  const interactCache = new Map<string, CanInteractContext>()
+  for (const id of tagUserIds) {
+    interactCache.set(id, await interactBetween(authorUserId, id))
+  }
+
+  const mentionsDecision = decideStoryMentions(
+    {
+      authorUserId,
+      storyId: decision.story.id,
+      tags: input.tags,
+      allowMentions,
+    },
+    {
+      resolveHandle: (userId) => handleByUser.get(userId.trim()) ?? null,
+      interactFor: (mentionedUserId) =>
+        interactCache.get(mentionedUserId.trim()) ?? {
+          isBlocked: false,
+          actorHidden: false,
+          otherHidden: false,
+          actorBannedAt: null,
+          otherBannedAt: null,
+        },
+      now: decision.story.createdAt,
+    },
+  )
+  if (!mentionsDecision.ok) {
+    return { ok: false, reason: mentionsDecision.reason }
+  }
+
   try {
-    await db.insert(sfSocialStories).values({
-      id: decision.story.id,
-      authorUserId: decision.story.authorUserId,
-      mediaId: decision.story.mediaId,
-      mimeType: decision.story.mimeType,
-      expiresAt: decision.story.expiresAt,
-      expiredAt: null,
-      extensions: decision.story.extensions,
-      createdAt: decision.story.createdAt,
-      updatedAt: decision.story.updatedAt,
+    await db.transaction(async (tx) => {
+      await tx.insert(sfSocialStories).values({
+        id: decision.story.id,
+        authorUserId: decision.story.authorUserId,
+        mediaId: decision.story.mediaId,
+        mimeType: decision.story.mimeType,
+        layers: decision.story.layers,
+        effect: decision.story.effect,
+        aiLabeled: decision.story.aiLabeled,
+        stickers: decision.story.stickers,
+        expiresAt: decision.story.expiresAt,
+        expiredAt: null,
+        extensions: decision.story.extensions,
+        createdAt: decision.story.createdAt,
+        updatedAt: decision.story.updatedAt,
+      })
+      if (mentionsDecision.mentions.length > 0) {
+        await tx.insert(sfSocialStoryMentions).values(
+          mentionsDecision.mentions.map((row) => ({
+            id: row.id,
+            storyId: row.storyId,
+            mentionedUserId: row.mentionedUserId,
+            handle: row.handle,
+            x: row.x,
+            y: row.y,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+          })),
+        )
+      }
     })
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
-    if (/sf_social_stories|does not exist|relation/i.test(msg)) {
+    if (/sf_social_stor|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }
     }
     throw error
+  }
+
+  if (mentionsDecision.notifyMentions.length > 0) {
+    const notifyDecision = decideMentionNotifications(
+      authorUserId,
+      mentionsDecision.notifyMentions,
+      (mentionedUserId) =>
+        interactCache.get(mentionedUserId.trim()) ?? {
+          isBlocked: false,
+          actorHidden: false,
+          otherHidden: false,
+          actorBannedAt: null,
+          otherBannedAt: null,
+        },
+    )
+    for (const _userId of notifyDecision.notifyUserIds) {
+      try {
+        // Soft-fail — no notifications pack yet; list is decided for later wiring.
+      } catch {
+        // Notify must not roll back the story.
+      }
+    }
   }
 
   return decision
@@ -267,6 +446,9 @@ export async function deleteStory(
       await tx
         .delete(sfSocialStoryViews)
         .where(eq(sfSocialStoryViews.storyId, result.storyId))
+      await tx
+        .delete(sfSocialStoryMentions)
+        .where(eq(sfSocialStoryMentions.storyId, result.storyId))
       await tx.delete(sfSocialStories).where(eq(sfSocialStories.id, result.storyId))
     })
   } catch (error) {
@@ -327,6 +509,8 @@ export async function listMyActiveStories(
 export type StoryTrayItem = {
   story: StoryRecord
   seen: boolean
+  /** User tags for this story (one query for the tray). */
+  tags: StoryTagChip[]
 }
 
 /** Friends' + own active stories with seen flag for the viewer. */
@@ -367,10 +551,28 @@ export async function listStoryTray(
     }
   }
 
+  const tagsByStory = new Map<string, StoryTagChip[]>()
+  try {
+    const mentionRows = await db
+      .select()
+      .from(sfSocialStoryMentions)
+      .where(inArray(sfSocialStoryMentions.storyId, storyIds))
+    for (const row of mentionRows) {
+      const chip = mentionToChip(mapStoryMention(row))
+      const list = tagsByStory.get(row.storyId) ?? []
+      list.push(chip)
+      tagsByStory.set(row.storyId, list)
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (!/sf_social_story_mentions|does not exist|relation/i.test(msg)) throw error
+  }
+
   const seenIds = new Set(views.map((row) => row.storyId))
   return stories.map((story) => ({
     story,
     seen: seenIds.has(story.id),
+    tags: tagsByStory.get(story.id) ?? [],
   }))
 }
 

@@ -14,6 +14,7 @@ import { findComment, setCommentStaffHidden } from './comments-store'
 import { canViewerSeePost, findPost, setPostStaffHidden } from './posts-store'
 import {
   decideCreateReport,
+  decideCreateStoryReport,
   decideResolveReport,
   isReportReason,
   isReportStatus,
@@ -24,12 +25,15 @@ import {
   type ResolveReportInput,
 } from './reports'
 import { sfSocialReports } from './schema'
+import { findStory, viewerCanSeeStory } from './stories-store'
+import { isStoryExpired } from './stories'
 
 function mapRow(row: typeof sfSocialReports.$inferSelect): ReportRecord | null {
   if (!isReportReason(row.reason) || !isReportStatus(row.status)) return null
   return {
     id: row.id,
     postId: row.postId,
+    storyId: row.storyId,
     commentId: row.commentId,
     reporterUserId: row.reporterUserId,
     reason: row.reason,
@@ -179,6 +183,105 @@ export async function createReport(
   return stored ? { ok: true, report: stored } : { ok: true, report: next }
 }
 
+/** Open story report for this reporter, if one is still open. */
+export async function findOpenStoryReport(
+  reporterUserId: string,
+  storyId: string,
+): Promise<ReportRecord | null> {
+  const reporter = reporterUserId.trim()
+  const id = storyId.trim()
+  if (!reporter || !id) return null
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialReports)
+      .where(
+        and(
+          eq(sfSocialReports.reporterUserId, reporter),
+          eq(sfSocialReports.storyId, id),
+          eq(sfSocialReports.status, 'open'),
+        ),
+      )
+      .limit(1)
+    return rows[0] ? mapRow(rows[0]) : null
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) return null
+    throw error
+  }
+}
+
+/**
+ * Create or update an open story report.
+ * Missing or unviewable story → no_story / cannot_view.
+ * Author cannot file spam or harassment on their own story.
+ */
+export async function createStoryReport(input: {
+  reporterUserId: string
+  storyId: string
+  reason?: string
+  note?: string | null
+}): Promise<ReportMutationResult> {
+  const reporter = input.reporterUserId.trim()
+  const storyId = input.storyId.trim()
+  if (!reporter || !storyId) {
+    return { ok: false, reason: storyId ? 'invalid' : 'no_story' }
+  }
+
+  const row = await findStory(storyId)
+  if (!row || isStoryExpired(row, new Date())) {
+    return { ok: false, reason: 'no_story' }
+  }
+  const visible = await viewerCanSeeStory(reporter, storyId)
+  const { loadSocialModuleSettings } = await import('./settings')
+  const pack = await loadSocialModuleSettings()
+  const currentOpen = await findOpenStoryReport(reporter, storyId)
+  const decision = decideCreateStoryReport(
+    currentOpen,
+    input,
+    { canView: Boolean(visible), authorUserId: row.authorUserId },
+    { enabledReasons: pack.settings.enabledReportReasons },
+  )
+  if (!decision.ok) return { ok: false, reason: decision.reason }
+  if (decision.write === 'noop') return { ok: true, report: decision.report }
+
+  const next = decision.report
+  try {
+    if (decision.write === 'insert') {
+      await db.insert(sfSocialReports).values({
+        id: next.id,
+        postId: null,
+        storyId: next.storyId,
+        commentId: null,
+        reporterUserId: next.reporterUserId,
+        reason: next.reason,
+        note: next.note,
+        status: next.status,
+        createdAt: next.createdAt,
+        updatedAt: next.updatedAt,
+      })
+    } else {
+      await db
+        .update(sfSocialReports)
+        .set({
+          reason: next.reason,
+          note: next.note,
+          updatedAt: next.updatedAt,
+        })
+        .where(eq(sfSocialReports.id, next.id))
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  const stored = await findReport(next.id)
+  return stored ? { ok: true, report: stored } : { ok: true, report: next }
+}
+
 /** Open report rows for one post (auto-hide threshold). */
 export async function countOpenReportsForPost(postId: string): Promise<number> {
   const id = postId.trim()
@@ -250,7 +353,7 @@ export async function resolveReport(
   }
 
   const canManagePosts = gates.canManagePosts ?? gates.canManageReports
-  if (decision.hidePost) {
+  if (decision.hidePost && next.postId) {
     await setPostStaffHidden(
       {
         actorUserId: input.actorUserId,

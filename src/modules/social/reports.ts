@@ -1,10 +1,10 @@
 /**
- * product:social reports — abuse flags on a post (optional comment).
+ * product:social reports — abuse flags on a post (optional comment) or a story.
  *
- * Every row has postId. commentId is optional and must belong to that post.
- * One open row per (reporterUserId, postId); a second flag updates that row.
- * Create requires canViewPost (block denies via that gate). Stories, groups,
- * and pages have no Report control. Resolve sets status hidden | dismissed.
+ * A row names a post or a story. commentId is optional and must belong to that post.
+ * One open row per (reporterUserId, postId) and per (reporterUserId, storyId).
+ * Create on a post requires canViewPost. Create on a story requires canViewStory.
+ * Groups and pages have no Report control. Resolve sets status hidden | dismissed.
  * DB persistence lives in reports-store.ts.
  */
 
@@ -23,7 +23,8 @@ export type ReportStatus = (typeof REPORT_STATUSES)[number]
 
 export type ReportRecord = {
   id: string
-  postId: string
+  postId: string | null
+  storyId: string | null
   commentId: string | null
   reporterUserId: string
   reason: ReportReason
@@ -36,6 +37,8 @@ export type ReportRecord = {
 export type ReportRefuseReason =
   | 'invalid'
   | 'no_post'
+  | 'no_story'
+  | 'self'
   | 'invalid_reason'
   | 'cannot_view'
   | 'comment_not_found'
@@ -155,6 +158,7 @@ export function decideCreateReport(
         commentId,
         reason: reasonRaw,
         note: noteRaw,
+        storyId: currentOpen.storyId ?? null,
         updatedAt: now,
       },
     }
@@ -166,7 +170,97 @@ export function decideCreateReport(
     report: {
       id: newId(),
       postId,
+      storyId: null,
       commentId,
+      reporterUserId,
+      reason: reasonRaw,
+      note: noteRaw,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    },
+  }
+}
+
+export type CreateStoryReportInput = {
+  reporterUserId: string
+  storyId?: string | null
+  reason?: string
+  note?: string | null
+}
+
+/**
+ * Open report on a story. One open row per reporter and story.
+ * Abuse reasons refuse the author. `other` needs a note (something isn't working).
+ * Missing story id → no_story. canView false → cannot_view.
+ */
+export function decideCreateStoryReport(
+  currentOpen: ReportRecord | null,
+  input: CreateStoryReportInput,
+  gates: { canView: boolean; authorUserId: string },
+  opts?: {
+    now?: Date
+    newId?: () => string
+    enabledReasons?: readonly string[]
+  },
+): ReportDecision {
+  const reporterUserId = input.reporterUserId.trim()
+  const storyId = (input.storyId ?? '').trim()
+  if (!reporterUserId) return { ok: false, reason: 'invalid' }
+  if (!storyId) return { ok: false, reason: 'no_story' }
+
+  const reasonRaw = (input.reason ?? 'other').trim() || 'other'
+  if (!isReportReason(reasonRaw)) return { ok: false, reason: 'invalid_reason' }
+  if (
+    opts?.enabledReasons &&
+    !(opts.enabledReasons as readonly string[]).includes(reasonRaw)
+  ) {
+    return { ok: false, reason: 'invalid_reason' }
+  }
+
+  const author = gates.authorUserId.trim()
+  if (author && reporterUserId === author && reasonRaw !== 'other') {
+    return { ok: false, reason: 'self' }
+  }
+  if (!gates.canView) return { ok: false, reason: 'cannot_view' }
+
+  const noteRaw = input.note?.trim() || null
+  if (reasonRaw === 'other' && !noteRaw) return { ok: false, reason: 'invalid' }
+
+  const now = opts?.now ?? new Date()
+  const newId = opts?.newId ?? (() => crypto.randomUUID())
+
+  if (currentOpen) {
+    if (
+      currentOpen.reporterUserId !== reporterUserId ||
+      currentOpen.storyId !== storyId ||
+      currentOpen.status !== 'open'
+    ) {
+      return { ok: false, reason: 'invalid' }
+    }
+    if (currentOpen.reason === reasonRaw && currentOpen.note === noteRaw) {
+      return { ok: true, write: 'noop', report: currentOpen }
+    }
+    return {
+      ok: true,
+      write: 'update',
+      report: {
+        ...currentOpen,
+        reason: reasonRaw,
+        note: noteRaw,
+        updatedAt: now,
+      },
+    }
+  }
+
+  return {
+    ok: true,
+    write: 'insert',
+    report: {
+      id: newId(),
+      postId: null,
+      storyId,
+      commentId: null,
       reporterUserId,
       reason: reasonRaw,
       note: noteRaw,
@@ -248,7 +342,7 @@ export function decideResolveReport(
     updatedAt: now,
   }
 
-  if (statusRaw === 'dismissed') {
+  if (statusRaw === 'dismissed' || !current.postId) {
     return { ok: true, report, hidePost: false, hideCommentId: null }
   }
 
@@ -285,6 +379,7 @@ export function createReportMemory(opts?: {
   const now = opts?.now ?? (() => new Date())
 
   function clearOpenIndex(report: ReportRecord) {
+    if (!report.postId) return
     const key = openReportMapKey(report.reporterUserId, report.postId)
     if (openByPair.get(key) === report.id) openByPair.delete(key)
   }
@@ -322,7 +417,7 @@ export function createReportMemory(opts?: {
       if (!decision.ok) return { ok: false, reason: decision.reason }
       if (decision.write === 'insert' || decision.write === 'update') {
         byId.set(decision.report.id, decision.report)
-        if (decision.report.status === 'open') {
+        if (decision.report.status === 'open' && decision.report.postId) {
           openByPair.set(
             openReportMapKey(decision.report.reporterUserId, decision.report.postId),
             decision.report.id,

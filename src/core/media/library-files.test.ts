@@ -36,6 +36,11 @@ describe('admin library file kinds', () => {
       true,
     )
     assert.equal(
+      isAdminLibraryUploadAllowed('application/json', 'a.json', { documents: true }),
+      true,
+    )
+    assert.equal(isAdminLibraryUploadAllowed('application/json', 'a.json'), false)
+    assert.equal(
       isAdminLibraryUploadAllowed('application/x-msdownload', 'a.exe', { documents: true }),
       false,
     )

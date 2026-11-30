@@ -15,6 +15,7 @@ import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 import { listAcceptedFriendIds } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { socialPublicNavFlags } from '../pack-settings'
+import { listMutedAuthorIdsForViewer } from '../quiet-store'
 import { loadSocialModuleSettings } from '../settings'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { arrangeStoryTray } from '../story-tray'
@@ -95,9 +96,10 @@ export default async function SocialStoriesPage({ params }: Args) {
     )
   }
 
-  const [friendIds, canModerate, t] = await Promise.all([
+  const [friendIds, canModerate, mutedAuthorIds, t] = await Promise.all([
     listAcceptedFriendIds(userId),
     viewerMayModerateSocialContent(userId),
+    listMutedAuthorIdsForViewer(userId),
     getTranslations('product:social'),
   ])
   const tray = await listStoryTray(userId, friendIds)
@@ -115,6 +117,11 @@ export default async function SocialStoriesPage({ params }: Args) {
       mediaId: row.story.mediaId,
       seen: row.seen,
       mimeType: row.story.mimeType,
+      layers: row.story.layers,
+      effect: row.story.effect,
+      tags: row.tags,
+      aiLabeled: row.story.aiLabeled,
+      stickers: row.story.stickers,
     })),
     viewerUserId: userId,
     surfaceHref,
@@ -128,6 +135,7 @@ export default async function SocialStoriesPage({ params }: Args) {
     },
     canModerate,
     groupOthers: false,
+    mutedAuthorIds,
   })
 
   const ownViewerLists = await Promise.all(
@@ -158,6 +166,30 @@ export default async function SocialStoriesPage({ params }: Args) {
             deleteStoryMessage={t('deleteStoryConfirm')}
             replyPlaceholder={t('storyReplyPlaceholder')}
             reactionsLabel={t('storyReactionsLabel')}
+            muteLabel={t('storyMute')}
+            unmuteLabel={t('storyUnmute')}
+            pauseLabel={t('storyPause')}
+            playLabel={t('storyPlay')}
+            shareLabel={t('storyShareLink')}
+            copiedLabel={t('storyLinkCopied')}
+            menuLabel={t('storyMenu')}
+            copyLinkLabel={t('storyCopyLink')}
+            copyLinkHint={t('storyCopyLinkHint')}
+            muteAuthorLabel={t('storyMuteAuthor')}
+            mutingAuthorLabel={t('storyMutingAuthor')}
+            reportLabel={t('storyReport')}
+            reportSpamLabel={t('storyReportSpam')}
+            reportHarassmentLabel={t('storyReportHarassment')}
+            reportSentLabel={t('storyReportSent')}
+            reportBackLabel={t('storyReportBack')}
+            problemLabel={t('storyProblem')}
+            problemHint={t('storyProblemHint')}
+            problemSendLabel={t('storyProblemSend')}
+            problemPendingLabel={t('storyProblemPending')}
+            aiChipLabel={t('storyAiChip')}
+            enabledReportReasons={pack.settings.enabledReportReasons}
+            lifetimeHours={pack.settings.storyLifetimeHours}
+            viewerUserId={userId}
             reactionIcons={pack.settings.reactionIcons}
             reactionIconColors={pack.settings.reactionIconColors}
             create={{
@@ -165,6 +197,7 @@ export default async function SocialStoriesPage({ params }: Args) {
               mode: pack.settings.storyCreateCard,
               avatarSrc: personaMediaSrc(self?.avatarMediaId) || null,
             }}
+            allowMentions={pack.settings.allowMentions}
           />
         </section>
 

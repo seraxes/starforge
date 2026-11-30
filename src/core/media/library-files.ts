@@ -15,11 +15,12 @@ export const MEDIA_LIBRARY_PAGE_SIZE = 60
  * Document tokens match Forms (SVG is never included).
  */
 export const ADMIN_LIBRARY_ACCEPT =
-  'image/*,application/pdf,text/plain,.txt,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  'image/*,application/pdf,text/plain,.txt,.doc,.docx,.json,application/json,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 const DOC_MIME = new Set([
   'application/pdf',
   'text/plain',
+  'application/json',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ])
@@ -27,6 +28,7 @@ const DOC_MIME = new Set([
 const EXT_MIME: Record<string, string> = {
   '.pdf': 'application/pdf',
   '.txt': 'text/plain',
+  '.json': 'application/json',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.png': 'image/png',

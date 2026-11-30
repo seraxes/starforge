@@ -18,6 +18,8 @@ import { requireAdminArea } from '@/core/acl/access'
 import { getAppSession } from '@/core/auth/session'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { memberOwnsMedia } from '@/modules/media/api.server'
+import { listPublicStickerAssets } from '@/modules/media/api.server'
+import { searchPublicPersonas } from '@/modules/profiles/api.server'
 import { sanitizeRichHtml } from '@/modules/rich-editor/api.server'
 
 import {
@@ -27,6 +29,7 @@ import {
 
 import {
   acceptFriendship,
+  areBlocked,
   blockUser,
   declineFriendship,
   requestFriendshipNotifying,
@@ -54,7 +57,12 @@ import {
   setGroupVerified,
   transferGroup,
 } from './groups-store'
-import { banMember, unbanMember } from './members-store'
+import {
+  banMember,
+  getMemberBannedAt,
+  isMemberAccountHidden,
+  unbanMember,
+} from './members-store'
 import { viewerMayModerateSocialContent } from './staff-grant'
 import {
   addPageAdmin,
@@ -87,8 +95,9 @@ import {
 } from './polls-checkin-store'
 import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
 import { splitPollOptionInput } from './stage'
+import { canInteract } from './interact'
 import { createStory, deleteStory, recordStoryView } from './stories-store'
-import { resolveReport } from './reports-store'
+import { createStoryReport } from './reports-store'
 import {
   normalizeMediaIds,
   POST_MEDIA_IMAGE_MAX,
@@ -1267,9 +1276,52 @@ export async function createStoryAction(
     return { error: 'That media is not available.' }
   }
 
+  const layersField = formData.get('layers')
+  let layers: unknown = []
+  if (layersField != null && String(layersField).trim() !== '') {
+    try {
+      layers = JSON.parse(String(layersField))
+    } catch {
+      return { error: 'Those text layers are not valid.' }
+    }
+  }
+
+  const effectField = formData.get('effect')
+  const effect =
+    effectField == null ? undefined : String(effectField)
+
+  const aiLabeledField = formData.get('aiLabeled')
+  const aiLabeled =
+    aiLabeledField == null ? undefined : String(aiLabeledField)
+
+  const stickersField = formData.get('stickers')
+  let stickers: unknown = []
+  if (stickersField != null && String(stickersField).trim() !== '') {
+    try {
+      stickers = JSON.parse(String(stickersField))
+    } catch {
+      return { error: 'Those stickers are not valid.' }
+    }
+  }
+
+  const tagsField = formData.get('tags')
+  let tags: unknown = []
+  if (tagsField != null && String(tagsField).trim() !== '') {
+    try {
+      tags = JSON.parse(String(tagsField))
+    } catch {
+      return { error: 'Those story tags are not valid.' }
+    }
+  }
+
   const result = await createStory({
     authorUserId: gate.userId,
     mediaId,
+    layers,
+    effect,
+    aiLabeled,
+    stickers,
+    tags,
   })
   if (!result.ok) {
     if (result.reason === 'banned') return { error: 'You cannot post a story while banned.' }
@@ -1277,12 +1329,100 @@ export async function createStoryAction(
     if (result.reason === 'invalid_media') {
       return { error: 'Stories need one image or one video.' }
     }
+    if (result.reason === 'invalid_layer') {
+      return { error: 'Those text layers are not valid.' }
+    }
+    if (result.reason === 'invalid_effect') {
+      return { error: 'That story effect is not valid.' }
+    }
+    if (result.reason === 'invalid_sticker') {
+      return { error: 'Those stickers are not valid.' }
+    }
+    if (result.reason === 'unknown_sticker') {
+      return { error: 'That sticker is not available.' }
+    }
+    if (result.reason === 'disabled') {
+      return { error: 'Mentions are turned off.' }
+    }
+    if (result.reason === 'cannot_interact') {
+      return { error: 'You cannot tag that member.' }
+    }
     return { error: 'Could not create the story.' }
   }
 
   revalidateComposerPath('/feed/stories')
   revalidateComposerPath('/feed')
   return { ok: true, storyId: result.story.id }
+}
+
+export type StoryStickerCatalogItem = {
+  id: string
+  alt: string
+}
+
+/**
+ * Public Lottie stickers (Media purpose sticker). Empty when none are uploaded.
+ */
+export async function listStoryStickersAction(): Promise<StoryStickerCatalogItem[]> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return []
+  try {
+    return await listPublicStickerAssets()
+  } catch {
+    return []
+  }
+}
+
+export type StoryMentionSearchHit = {
+  userId: string
+  handle: string
+  displayName: string
+}
+
+/**
+ * Story tag picker. Calls Profiles `searchPublicPersonas` (handle / display name
+ * only — no email). Omits the author and anyone who fails canInteract.
+ */
+export async function searchStoryMentionAction(
+  q: string,
+): Promise<StoryMentionSearchHit[]> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return []
+  const query = String(q ?? '').trim()
+  if (query.length < 2) return []
+
+  const hits = await searchPublicPersonas({ q: query, limit: 16 })
+  const out: StoryMentionSearchHit[] = []
+  for (const hit of hits) {
+    const userId = hit.userId.trim()
+    if (!userId || userId === gate.userId) continue
+    const [blocked, actorHidden, otherHidden, actorBannedAt, otherBannedAt] =
+      await Promise.all([
+        areBlocked(gate.userId, userId),
+        isMemberAccountHidden(gate.userId),
+        isMemberAccountHidden(userId),
+        getMemberBannedAt(gate.userId),
+        getMemberBannedAt(userId),
+      ])
+    if (
+      !canInteract(gate.userId, userId, {
+        isBlocked: blocked,
+        actorHidden,
+        otherHidden,
+        actorBannedAt,
+        otherBannedAt,
+      })
+    ) {
+      continue
+    }
+    out.push({
+      userId,
+      handle: hit.handle,
+      displayName: hit.displayName,
+    })
+    if (out.length >= 8) break
+  }
+  return out
 }
 
 /** Author or Social staff (admin / dev) deletes a story. Media file stays. */
@@ -1896,6 +2036,45 @@ export async function unmuteUserAction(
   revalidatePath('/feed/discover')
   revalidatePath('/feed/people')
   revalidatePath('/feed/u')
+  return { ok: true }
+}
+
+export type SocialStoryReportActionState = {
+  error?: string
+  ok?: boolean
+}
+
+/** File a story report (abuse reason, or other + a note). */
+export async function reportStoryAction(
+  _prev: SocialStoryReportActionState,
+  formData: FormData,
+): Promise<SocialStoryReportActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const storyId = String(formData.get('storyId') ?? '').trim()
+  const reason = String(formData.get('reason') ?? '').trim()
+  const note = String(formData.get('note') ?? '')
+  if (!storyId) return { error: 'That story is not available.' }
+
+  const result = await createStoryReport({
+    reporterUserId: gate.userId,
+    storyId,
+    reason,
+    note,
+  })
+  if (!result.ok) {
+    if (result.reason === 'no_story') return { error: 'That story is not available.' }
+    if (result.reason === 'cannot_view') return { error: 'You cannot report this story.' }
+    if (result.reason === 'self') return { error: 'You cannot report your own story.' }
+    if (result.reason === 'invalid_reason') return { error: 'That report reason is off.' }
+    if (result.reason === 'invalid') return { error: 'Describe what is not working.' }
+    return { error: 'Could not report this story.' }
+  }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/stories')
+  revalidatePath('/admin/social')
   return { ok: true }
 }
 

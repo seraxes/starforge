@@ -8,16 +8,101 @@
  */
 
 import { canInteract, isSocialBanned, type CanInteractContext } from './interact'
+import type { ResolvedMention } from './mentions-tags-saves'
 import { classifyMediaMime, type MediaResolveResult } from './posts'
 
 /** Story lifetime from create. */
 export const STORY_TTL_MS = 24 * 60 * 60 * 1000
+
+/** Max text overlay layers on one story (E1). */
+export const STORY_LAYER_MAX = 5
+
+/** Max characters on one text layer after HTML strip. */
+export const STORY_LAYER_TEXT_MAX = 200
+
+/** Max user tags on one story (E3). */
+export const STORY_TAG_MAX = 10
+
+export const STORY_LAYER_COLORS = ['paper', 'ink', 'primary', 'accent'] as const
+export const STORY_LAYER_VARIANTS = ['plain', 'highlight', 'chip'] as const
+export const STORY_LAYER_FACES = ['sans', 'serif', 'heavy'] as const
+export const STORY_LAYER_SIZES = ['sm', 'md', 'lg'] as const
+/** Placed Lottie stickers on one story. Separate from the 5 text layers. */
+export const STORY_STICKER_MAX = 8
+export const STORY_STICKER_SIZES = ['sm', 'md', 'lg'] as const
+
+/** One CSS filter preset for the whole story (E2). Empty / missing → null. */
+export const STORY_EFFECTS = ['grayscale', 'warm', 'cool', 'contrast', 'fade'] as const
+
+export type StoryLayerColor = (typeof STORY_LAYER_COLORS)[number]
+export type StoryLayerVariant = (typeof STORY_LAYER_VARIANTS)[number]
+export type StoryLayerFace = (typeof STORY_LAYER_FACES)[number]
+export type StoryLayerSize = (typeof STORY_LAYER_SIZES)[number]
+export type StoryStickerSize = (typeof STORY_STICKER_SIZES)[number]
+
+/** Lottie sticker placed at a fraction of the frame. Bytes stay in Media. */
+export type StorySticker = {
+  id: string
+  mediaId: string
+  x: number
+  y: number
+  size: StoryStickerSize
+}
+export type StoryEffect = (typeof STORY_EFFECTS)[number]
+
+/** Text overlay painted at fractions of the story frame. */
+export type StoryTextLayer = {
+  id: string
+  kind: 'text'
+  text: string
+  color: StoryLayerColor
+  variant: StoryLayerVariant
+  face: StoryLayerFace
+  size: StoryLayerSize
+  x: number
+  y: number
+}
+
+/** Incoming pin before Profiles resolve (form JSON). */
+export type StoryTagPin = {
+  userId: string
+  x: number
+  y: number
+}
+
+/** Stored story mention row (E3). Not a layer. */
+export type StoryMentionRecord = {
+  id: string
+  storyId: string
+  mentionedUserId: string
+  /** Handle snapshot from Profiles at write. */
+  handle: string
+  x: number
+  y: number
+  createdAt: Date
+  updatedAt: Date
+}
+
+/** Viewer chip carried on the tray / StoryScreen. */
+export type StoryTagChip = {
+  userId: string
+  handle: string
+  x: number
+  y: number
+}
 
 export type StoryRecord = {
   id: string
   authorUserId: string
   mediaId: string
   mimeType: string | null
+  layers: StoryTextLayer[]
+  /** CSS filter preset on the media element only. Null = no effect. */
+  effect: StoryEffect | null
+  /** Author AI disclosure. False when omitted or not a boolean. */
+  aiLabeled: boolean
+  /** Lottie stickers drawn over the media. Empty when none were placed. */
+  stickers: StorySticker[]
   expiresAt: Date
   expiredAt: Date | null
   extensions: Record<string, unknown>
@@ -42,6 +127,10 @@ export type StoryRefuseReason =
   | 'cannot_interact'
   | 'unknown_media'
   | 'invalid_media'
+  | 'invalid_layer'
+  | 'invalid_effect'
+  | 'invalid_sticker'
+  | 'unknown_sticker'
   | 'expired'
   | 'cannot_view'
   | 'disabled'
@@ -67,7 +156,308 @@ export type CreateStoryInput = {
   authorUserId: string
   mediaId: string
   authorBannedAt?: Date | null
+  /** Overlay layers (E1 text). Omitted → []. Invalid payload → invalid_layer. */
+  layers?: unknown
+  /** Effect preset (E2). Omitted / empty → null. Outside allowlist → invalid_effect. */
+  effect?: unknown
+  /**
+   * AI disclosure (E4). Boolean true/false stored as-is. Form strings "1" / "true"
+   * → true. Missing, empty, or any other payload → false. Never refuses create.
+   */
+  aiLabeled?: unknown
+  /**
+   * Lottie stickers `{ id, mediaId, x, y, size }[]`. Omitted → [].
+   * Bad shape → invalid_sticker. A media id the resolver misses → unknown_sticker.
+   */
+  stickers?: unknown
   extensions?: Record<string, unknown>
+}
+
+function stripStoryLayerHtml(raw: string): string {
+  return raw
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function isStoryLayerColor(value: unknown): value is StoryLayerColor {
+  return typeof value === 'string' && (STORY_LAYER_COLORS as readonly string[]).includes(value)
+}
+
+function isStoryLayerVariant(value: unknown): value is StoryLayerVariant {
+  return typeof value === 'string' && (STORY_LAYER_VARIANTS as readonly string[]).includes(value)
+}
+
+function isStoryLayerFace(value: unknown): value is StoryLayerFace {
+  return typeof value === 'string' && (STORY_LAYER_FACES as readonly string[]).includes(value)
+}
+
+function isStoryLayerSize(value: unknown): value is StoryLayerSize {
+  return typeof value === 'string' && (STORY_LAYER_SIZES as readonly string[]).includes(value)
+}
+
+function isUnitFraction(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
+}
+
+/**
+ * Normalize create-story layers. Empty text (after HTML strip) is dropped
+ * before the 5-layer cap. Non-text kinds refuse with invalid_layer.
+ */
+export function normalizeStoryLayers(
+  raw: unknown,
+): { ok: true; layers: StoryTextLayer[] } | { ok: false; reason: 'invalid_layer' } {
+  if (raw == null) return { ok: true, layers: [] }
+  if (!Array.isArray(raw)) return { ok: false, reason: 'invalid_layer' }
+
+  const layers: StoryTextLayer[] = []
+  const seenIds = new Set<string>()
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, reason: 'invalid_layer' }
+    }
+    const row = entry as Record<string, unknown>
+    if (row.kind !== 'text') return { ok: false, reason: 'invalid_layer' }
+
+    const id = typeof row.id === 'string' ? row.id.trim() : ''
+    if (!id) return { ok: false, reason: 'invalid_layer' }
+    if (seenIds.has(id)) return { ok: false, reason: 'invalid_layer' }
+
+    const textRaw = typeof row.text === 'string' ? row.text : ''
+    const text = stripStoryLayerHtml(textRaw)
+    if (!text) continue
+    if (text.length > STORY_LAYER_TEXT_MAX) return { ok: false, reason: 'invalid_layer' }
+
+    if (!isStoryLayerColor(row.color)) return { ok: false, reason: 'invalid_layer' }
+    if (!isStoryLayerVariant(row.variant)) return { ok: false, reason: 'invalid_layer' }
+    if (!isStoryLayerFace(row.face)) return { ok: false, reason: 'invalid_layer' }
+    if (!isStoryLayerSize(row.size)) return { ok: false, reason: 'invalid_layer' }
+    if (!isUnitFraction(row.x) || !isUnitFraction(row.y)) {
+      return { ok: false, reason: 'invalid_layer' }
+    }
+
+    seenIds.add(id)
+    layers.push({
+      id,
+      kind: 'text',
+      text,
+      color: row.color,
+      variant: row.variant,
+      face: row.face,
+      size: row.size,
+      x: row.x,
+      y: row.y,
+    })
+    if (layers.length > STORY_LAYER_MAX) return { ok: false, reason: 'invalid_layer' }
+  }
+
+  return { ok: true, layers }
+}
+
+/** Coerce a stored jsonb value into text layers (read path). */
+export function mapStoredStoryLayers(raw: unknown): StoryTextLayer[] {
+  const normalized = normalizeStoryLayers(raw)
+  return normalized.ok ? normalized.layers : []
+}
+
+/**
+ * Normalize create-story effect. Empty string and missing → null.
+ * An id outside the allowlist (including blur) refuses with invalid_effect.
+ */
+export function normalizeStoryEffect(
+  raw: unknown,
+): { ok: true; effect: StoryEffect | null } | { ok: false; reason: 'invalid_effect' } {
+  if (raw == null) return { ok: true, effect: null }
+  if (typeof raw !== 'string') return { ok: false, reason: 'invalid_effect' }
+  const value = raw.trim()
+  if (!value) return { ok: true, effect: null }
+  if ((STORY_EFFECTS as readonly string[]).includes(value)) {
+    return { ok: true, effect: value as StoryEffect }
+  }
+  return { ok: false, reason: 'invalid_effect' }
+}
+
+/** Coerce a stored effect column (read path). Unknown ids → null. */
+export function mapStoredStoryEffect(raw: unknown): StoryEffect | null {
+  const normalized = normalizeStoryEffect(raw)
+  return normalized.ok ? normalized.effect : null
+}
+
+/** CSS class for the media element only — layers stay outside this class. */
+export function storyEffectMediaClass(effect: StoryEffect | null | undefined): string {
+  if (!effect) return ''
+  return `sf-social-story-effect-${effect}`
+}
+
+/**
+ * Normalize create-story AI disclosure. Never refuses.
+ * Boolean true/false kept. Form "1" / "true" → true. Everything else → false.
+ */
+export function normalizeStoryAiLabeled(raw: unknown): boolean {
+  if (raw === true) return true
+  if (raw === false) return false
+  if (typeof raw === 'string') {
+    const value = raw.trim()
+    if (value === '1' || value === 'true') return true
+  }
+  return false
+}
+
+function isStoryStickerSize(value: unknown): value is StoryStickerSize {
+  return typeof value === 'string' && (STORY_STICKER_SIZES as readonly string[]).includes(value)
+}
+
+/**
+ * Normalize placed Lottie stickers. Cap 8. Empty → [].
+ * Bad shape, a duplicate id, or a ninth sticker → invalid_sticker.
+ * Media existence is checked by the caller via resolveSticker.
+ */
+export function normalizeStoryStickers(
+  raw: unknown,
+): { ok: true; stickers: StorySticker[] } | { ok: false; reason: 'invalid_sticker' } {
+  if (raw == null) return { ok: true, stickers: [] }
+  if (!Array.isArray(raw)) return { ok: false, reason: 'invalid_sticker' }
+
+  const stickers: StorySticker[] = []
+  const seenIds = new Set<string>()
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, reason: 'invalid_sticker' }
+    }
+    const row = entry as Record<string, unknown>
+    const id = typeof row.id === 'string' ? row.id.trim() : ''
+    const mediaId = typeof row.mediaId === 'string' ? row.mediaId.trim() : ''
+    if (!id || !mediaId || seenIds.has(id)) return { ok: false, reason: 'invalid_sticker' }
+    if (!isUnitFraction(row.x) || !isUnitFraction(row.y)) {
+      return { ok: false, reason: 'invalid_sticker' }
+    }
+    if (!isStoryStickerSize(row.size)) return { ok: false, reason: 'invalid_sticker' }
+    seenIds.add(id)
+    stickers.push({ id, mediaId, x: row.x, y: row.y, size: row.size })
+    if (stickers.length > STORY_STICKER_MAX) return { ok: false, reason: 'invalid_sticker' }
+  }
+  return { ok: true, stickers }
+}
+
+/** Coerce a stored jsonb value into stickers (read path). Bad rows are dropped. */
+export function mapStoredStoryStickers(raw: unknown): StorySticker[] {
+  const normalized = normalizeStoryStickers(raw)
+  return normalized.ok ? normalized.stickers : []
+}
+
+/**
+ * Normalize create-story tag pins. Duplicate userId keeps one row (last wins).
+ * Cap 10 after dedupe. Bad shape or an 11th unique pin → invalid.
+ */
+export function normalizeStoryTags(
+  raw: unknown,
+): { ok: true; tags: StoryTagPin[] } | { ok: false; reason: 'invalid' } {
+  if (raw == null) return { ok: true, tags: [] }
+  if (!Array.isArray(raw)) return { ok: false, reason: 'invalid' }
+
+  const byUser = new Map<string, StoryTagPin>()
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    const row = entry as Record<string, unknown>
+    const userId = typeof row.userId === 'string' ? row.userId.trim() : ''
+    if (!userId) return { ok: false, reason: 'invalid' }
+    if (!isUnitFraction(row.x) || !isUnitFraction(row.y)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    byUser.set(userId, { userId, x: row.x, y: row.y })
+    if (byUser.size > STORY_TAG_MAX) return { ok: false, reason: 'invalid' }
+  }
+
+  return { ok: true, tags: [...byUser.values()] }
+}
+
+export type StoryMentionsDecision =
+  | {
+      ok: true
+      mentions: StoryMentionRecord[]
+      /** Mentions passed to decideMentionNotifications. */
+      notifyMentions: ResolvedMention[]
+    }
+  | { ok: false; reason: 'disabled' | 'cannot_interact' | 'invalid' }
+
+/**
+ * Build story mention rows after Profiles resolve. Tags are rows, not layers.
+ * allowMentions off with any pin → disabled. Self / block / hidden / ban /
+ * unresolved handle → cannot_interact (no row written for that tag — whole
+ * create refuses so the story is not left half-tagged).
+ */
+export function decideStoryMentions(
+  input: {
+    authorUserId: string
+    storyId: string
+    tags: unknown
+    allowMentions: boolean
+  },
+  opts: {
+    resolveHandle: (userId: string) => string | null
+    interactFor: (mentionedUserId: string) => CanInteractContext
+    now?: Date
+    newId?: () => string
+  },
+): StoryMentionsDecision {
+  const authorUserId = input.authorUserId.trim()
+  const storyId = input.storyId.trim()
+  if (!authorUserId || !storyId) return { ok: false, reason: 'invalid' }
+
+  const normalized = normalizeStoryTags(input.tags)
+  if (!normalized.ok) return { ok: false, reason: 'invalid' }
+  if (normalized.tags.length === 0) {
+    return { ok: true, mentions: [], notifyMentions: [] }
+  }
+  if (!input.allowMentions) return { ok: false, reason: 'disabled' }
+
+  const now = opts.now ?? new Date()
+  const newId = opts.newId ?? (() => crypto.randomUUID())
+  const mentions: StoryMentionRecord[] = []
+  const notifyMentions: ResolvedMention[] = []
+
+  for (const pin of normalized.tags) {
+    if (pin.userId === authorUserId) {
+      return { ok: false, reason: 'cannot_interact' }
+    }
+    const handleRaw = opts.resolveHandle(pin.userId)
+    const handle = typeof handleRaw === 'string' ? handleRaw.trim().toLowerCase() : ''
+    if (!handle) return { ok: false, reason: 'cannot_interact' }
+
+    const ctx = opts.interactFor(pin.userId)
+    if (
+      isSocialBanned(ctx.actorBannedAt) ||
+      isSocialBanned(ctx.otherBannedAt) ||
+      !canInteract(authorUserId, pin.userId, ctx)
+    ) {
+      return { ok: false, reason: 'cannot_interact' }
+    }
+
+    mentions.push({
+      id: newId(),
+      storyId,
+      mentionedUserId: pin.userId,
+      handle,
+      x: pin.x,
+      y: pin.y,
+      createdAt: now,
+      updatedAt: now,
+    })
+    notifyMentions.push({ userId: pin.userId, handle })
+  }
+
+  return { ok: true, mentions, notifyMentions }
 }
 
 export type RecordStoryViewInput = {
@@ -162,6 +552,8 @@ export function decideCreateStory(
     now?: Date
     newId?: () => string
     resolveMedia?: (mediaId: string) => MediaResolveResult | null
+    /** Public Lottie sticker. Null → unknown_sticker. */
+    resolveSticker?: (mediaId: string) => { mediaId: string } | null
     /** Pack story lifetime. Omitted → 24 hours. */
     lifetimeMs?: number
     /** Pack allowStories switch. false → disabled. */
@@ -185,6 +577,23 @@ export function decideCreateStory(
     return { ok: false, reason: 'invalid_media' }
   }
 
+  const layersResult = normalizeStoryLayers(input.layers)
+  if (!layersResult.ok) return { ok: false, reason: 'invalid_layer' }
+
+  const effectResult = normalizeStoryEffect(input.effect)
+  if (!effectResult.ok) return { ok: false, reason: 'invalid_effect' }
+
+  const aiLabeled = normalizeStoryAiLabeled(input.aiLabeled)
+
+  const stickersResult = normalizeStoryStickers(input.stickers)
+  if (!stickersResult.ok) return { ok: false, reason: 'invalid_sticker' }
+  const stickers: StorySticker[] = []
+  for (const sticker of stickersResult.stickers) {
+    const resolved = opts?.resolveSticker?.(sticker.mediaId) ?? null
+    if (!resolved) return { ok: false, reason: 'unknown_sticker' }
+    stickers.push({ ...sticker, mediaId: resolved.mediaId })
+  }
+
   const now = opts?.now ?? new Date()
   const newId = opts?.newId ?? (() => crypto.randomUUID())
   const story: StoryRecord = {
@@ -192,6 +601,10 @@ export function decideCreateStory(
     authorUserId,
     mediaId: media.mediaId,
     mimeType: media.mimeType,
+    layers: layersResult.layers,
+    effect: effectResult.effect,
+    aiLabeled,
+    stickers,
     expiresAt: computeStoryExpiresAt(now, opts?.lifetimeMs),
     expiredAt: null,
     extensions: input.extensions ?? {},
@@ -296,6 +709,7 @@ export function applyCreateStory(
     now?: Date
     newId?: () => string
     resolveMedia?: (mediaId: string) => MediaResolveResult | null
+    resolveSticker?: (mediaId: string) => { mediaId: string } | null
   },
 ): StoryMutationResult {
   const decision = decideCreateStory(input, opts)
@@ -373,6 +787,7 @@ export function createStoryMemory(opts?: {
   now?: () => Date
   newId?: () => string
   resolveMedia?: (mediaId: string) => MediaResolveResult | null
+  resolveSticker?: (mediaId: string) => { mediaId: string } | null
 }): {
   bag: StoryBag
   create: (input: CreateStoryInput) => StoryMutationResult
@@ -412,7 +827,12 @@ export function createStoryMemory(opts?: {
   return {
     bag,
     create: (input) =>
-      applyCreateStory(bag, input, { now: now(), newId, resolveMedia }),
+      applyCreateStory(bag, input, {
+        now: now(),
+        newId,
+        resolveMedia,
+        resolveSticker: opts?.resolveSticker,
+      }),
     recordView: (input) =>
       applyRecordStoryView(bag, input, { now: now(), newId }),
     sweep: (at) => applyStorySweep(bag, at ?? now()),

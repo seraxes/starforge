@@ -243,6 +243,18 @@ export async function replaceMediaAssetFile(
   return getMediaAsset(id)
 }
 
+/** Mark an uploaded Lottie JSON as a sticker without rewriting the rest of the row. */
+export async function setMediaAssetPurpose(id: string, purpose: string): Promise<void> {
+  const assetId = id.trim()
+  const next = purpose.trim()
+  if (!assetId || !next) return
+  await q(sql`
+    UPDATE sf_media_assets
+    SET purpose = ${next}, updated_at = now()
+    WHERE id = ${assetId}
+  `)
+}
+
 export async function updateMediaAssetDetails(input: {
   id: string
   alt: string
@@ -389,6 +401,27 @@ export async function listMediaAssets(opts: {
     sql`ORDER BY a.created_at DESC LIMIT ${opts.limit} OFFSET ${opts.offset}`,
   )
   return { docs, total }
+}
+
+/** Public Lottie stickers for the story picker. Private and form files stay out. */
+export async function listPublicStickerAssets(
+  limit = 48,
+): Promise<Array<{ id: string; alt: string }>> {
+  const capped = Math.min(Math.max(Math.floor(limit), 1), 48)
+  const rows = await q<{ id: string; alt: string | null }>(sql`
+    SELECT a.id, a.alt
+    FROM sf_media_assets a
+    WHERE a.private IS NOT TRUE
+      AND a.mime_type = 'application/json'
+      AND a.purpose = 'sticker'
+      AND (a.folder IS NULL OR a.folder <> 'forms')
+    ORDER BY a.created_at DESC
+    LIMIT ${capped}
+  `)
+  return rows.map((row) => ({
+    id: String(row.id),
+    alt: (row.alt ?? '').trim(),
+  }))
 }
 
 async function existingTagIds(ids: string[]): Promise<string[]> {

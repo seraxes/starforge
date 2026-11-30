@@ -71,8 +71,33 @@ export function StoryTraySection({
   deleteStoryMessage = 'Delete this story? It leaves your story row.',
   replyPlaceholder = 'Send message…',
   reactionsLabel = 'Reactions',
+  muteLabel = 'Mute',
+  unmuteLabel = 'Unmute',
+  pauseLabel = 'Pause',
+  playLabel = 'Play',
+  shareLabel = 'Share story',
+  copiedLabel = 'Copied',
+  menuLabel = 'Story actions',
+  copyLinkLabel = 'Copy link to share this story',
+  copyLinkHint = "Stories are visible to %name%'s audience for %hours% hours.",
+  muteAuthorLabel = 'Mute %name%',
+  mutingAuthorLabel = 'Muting…',
+  reportLabel = 'Report story',
+  reportSpamLabel = 'Spam',
+  reportHarassmentLabel = 'Harassment',
+  reportSentLabel = 'Reported',
+  reportBackLabel = 'Back',
+  problemLabel = "Something isn't working",
+  problemHint = 'Tell us what went wrong',
+  problemSendLabel = 'Send',
+  problemPendingLabel = 'Sending…',
+  aiChipLabel = 'AI',
+  enabledReportReasons = ['spam', 'harassment', 'other'],
+  lifetimeHours = 24,
+  viewerUserId = '',
   reactionIcons,
   reactionIconColors,
+  allowMentions = true,
 }: {
   items: StoryTrayBubble[]
   emptyMessage?: string
@@ -88,8 +113,34 @@ export function StoryTraySection({
   deleteStoryMessage?: string
   replyPlaceholder?: string
   reactionsLabel?: string
+  muteLabel?: string
+  unmuteLabel?: string
+  pauseLabel?: string
+  playLabel?: string
+  shareLabel?: string
+  copiedLabel?: string
+  menuLabel?: string
+  copyLinkLabel?: string
+  copyLinkHint?: string
+  muteAuthorLabel?: string
+  mutingAuthorLabel?: string
+  reportLabel?: string
+  reportSpamLabel?: string
+  reportHarassmentLabel?: string
+  reportSentLabel?: string
+  reportBackLabel?: string
+  problemLabel?: string
+  problemHint?: string
+  problemSendLabel?: string
+  problemPendingLabel?: string
+  aiChipLabel?: string
+  enabledReportReasons?: readonly string[]
+  lifetimeHours?: number
+  viewerUserId?: string
   reactionIcons?: ReactionIcons | null
   reactionIconColors?: ReactionIconColors | null
+  /** Pack allowMentions — enables the story tag tool. */
+  allowMentions?: boolean
 }) {
   const router = useRouter()
   const [panel, setPanel] = useState<Panel>({ kind: 'tray' })
@@ -190,6 +241,7 @@ export function StoryTraySection({
           onPosted={returnToFeed}
           onClose={closePanel}
           heading={newStoryHeading}
+          allowMentions={allowMentions}
         />
       ) : null}
 
@@ -211,6 +263,30 @@ export function StoryTraySection({
           onDeleted={afterDelete}
           replyPlaceholder={replyPlaceholder}
           reactionsLabel={reactionsLabel}
+          muteLabel={muteLabel}
+          unmuteLabel={unmuteLabel}
+          pauseLabel={pauseLabel}
+          playLabel={playLabel}
+          shareLabel={shareLabel}
+          copiedLabel={copiedLabel}
+          menuLabel={menuLabel}
+          copyLinkLabel={copyLinkLabel}
+          copyLinkHint={copyLinkHint}
+          muteAuthorLabel={muteAuthorLabel}
+          mutingAuthorLabel={mutingAuthorLabel}
+          reportLabel={reportLabel}
+          reportSpamLabel={reportSpamLabel}
+          reportHarassmentLabel={reportHarassmentLabel}
+          reportSentLabel={reportSentLabel}
+          reportBackLabel={reportBackLabel}
+          problemLabel={problemLabel}
+          problemHint={problemHint}
+          problemSendLabel={problemSendLabel}
+          problemPendingLabel={problemPendingLabel}
+          aiChipLabel={aiChipLabel}
+          enabledReportReasons={enabledReportReasons}
+          lifetimeHours={lifetimeHours}
+          viewerUserId={viewerUserId}
           reactionIcons={reactionIcons}
           reactionIconColors={reactionIconColors}
         />

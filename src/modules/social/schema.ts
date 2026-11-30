@@ -10,7 +10,7 @@
  * Slice 7: second blocker column (blocked_by_other) for mutual block without erase.
  * Slice 7b: home feed SQL visibility predicate (no new tables).
  * Slice 8: comments (visual two-level replies); post delete cascades comments + likes.
- * Slice 9: reports (postId required, optional commentId; one open per reporter/post).
+ * Slice 9: reports (post or story; one open per reporter and target).
  * Slice 9b: member bannedAt; comment staff hide; report resolve (review queue).
  * Slice 10: member hiddenAt (account hide keeps rows; purge is Core retention only).
  * Slice 11: activity cards (publishActivity; unique sourceModule+sourceId+activityKind).
@@ -274,16 +274,19 @@ export const sfSocialMembers = pgTable(
 )
 
 /**
- * Abuse flag on a post (optional comment under that post).
- * Always has postId. Stories / groups / pages have no Report control.
- * One open row per (reporterUserId, postId) — second flag updates that row.
+ * Abuse flag on a post (optional comment) or a story.
+ * A row names a post or a story. commentId belongs to that post.
+ * One open row per (reporterUserId, postId) and per (reporterUserId, storyId).
  * Post delete keeps report rows (queue shows the post as deleted).
  */
 export const sfSocialReports = pgTable(
   'sf_social_reports',
   {
     id: text('id').primaryKey(),
-    postId: text('post_id').notNull(),
+    /** Set for a post report. Null when the row is a story report. */
+    postId: text('post_id'),
+    /** Set for a story report. Null when the row is a post report. */
+    storyId: text('story_id'),
     /** Optional — comment under the same post. */
     commentId: text('comment_id'),
     reporterUserId: text('reporter_user_id').notNull(),
@@ -302,7 +305,11 @@ export const sfSocialReports = pgTable(
     uniqueIndex('sf_social_reports_open_reporter_post_uidx')
       .on(table.reporterUserId, table.postId)
       .where(sql`${table.status} = 'open'`),
+    uniqueIndex('sf_social_reports_open_reporter_story_uidx')
+      .on(table.reporterUserId, table.storyId)
+      .where(sql`${table.status} = 'open' AND ${table.storyId} IS NOT NULL`),
     index('sf_social_reports_post_idx').on(table.postId),
+    index('sf_social_reports_story_idx').on(table.storyId),
     index('sf_social_reports_comment_idx').on(table.commentId),
     index('sf_social_reports_reporter_idx').on(table.reporterUserId),
     index('sf_social_reports_status_idx').on(table.status),
@@ -726,6 +733,26 @@ export const sfSocialStories = pgTable(
     mediaId: text('media_id').notNull(),
     /** Snapshot at create (image/* or video/*). */
     mimeType: text('mime_type'),
+    /**
+     * Overlay layers drawn on the media (E1: text only).
+     * Validated in decideCreateStory — Media file stays the original image/video.
+     */
+    layers: jsonb('layers').$type<unknown[]>().notNull().default([]),
+    /**
+     * One CSS filter preset for the whole story (E2).
+     * Allowlist validated in decideCreateStory — null = no effect. Media file stays original.
+     */
+    effect: text('effect'),
+    /**
+     * Author disclosure that the story used AI (E4). Not a generator — missing /
+     * non-boolean create payloads coerce to false and never refuse the story.
+     */
+    aiLabeled: boolean('ai_labeled').notNull().default(false),
+    /**
+     * Lottie stickers placed on the frame (`id`, `mediaId`, `x`, `y`, `size`).
+     * The JSON file stays in Media (purpose sticker, public). Cap 8.
+     */
+    stickers: jsonb('stickers').$type<unknown[]>().notNull().default([]),
     /** createdAt + 24h — hard stop for visibility. */
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     /** Set by social.sweep when now >= expiresAt. Null = not yet swept. */
@@ -766,6 +793,39 @@ export const sfSocialStoryViews = pgTable(
     uniqueIndex('sf_social_story_views_user_story_uidx').on(table.userId, table.storyId),
     index('sf_social_story_views_story_idx').on(table.storyId),
     index('sf_social_story_views_user_idx').on(table.userId),
+  ],
+)
+
+/**
+ * User tag on a story (E3). Rows — not layers. Unique (storyId, mentionedUserId).
+ * Handle is a Profiles snapshot at write. x/y are frame fractions (0–1).
+ * sf_social_mentions stays post-body only.
+ */
+export const sfSocialStoryMentions = pgTable(
+  'sf_social_story_mentions',
+  {
+    id: text('id').primaryKey(),
+    storyId: text('story_id').notNull(),
+    mentionedUserId: text('mentioned_user_id').notNull(),
+    /** Handle snapshot at write time. */
+    handle: text('handle').notNull(),
+    /** Frame fraction 0–1. */
+    x: doublePrecision('x').notNull(),
+    /** Frame fraction 0–1. */
+    y: doublePrecision('y').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('sf_social_story_mentions_story_user_uidx').on(
+      table.storyId,
+      table.mentionedUserId,
+    ),
+    index('sf_social_story_mentions_mentioned_idx').on(table.mentionedUserId),
+    index('sf_social_story_mentions_story_idx').on(table.storyId),
   ],
 )
 

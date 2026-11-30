@@ -6,6 +6,7 @@ import { withLocalePrefix } from '@/core/i18n/path'
 import { FramedImage } from '@/modules/media/api'
 
 import { personaMediaSrc } from '../api.server'
+import { ProfileAvatarMenu } from '../components/ProfileAvatarMenu'
 import type { Persona } from '../types'
 
 function countryName(code: string, locale: string): string {
@@ -74,6 +75,18 @@ export async function PublicProfile({
   if (where) facts.push({ label: t('factLocation'), value: where })
   facts.push({ label: t('factMemberSince'), value: memberSince.toISOString().slice(0, 10) })
 
+  const accountProfileHref = withLocalePrefix('/account/profile', locale)
+  const avatarFace = avatar ? (
+    <FramedImage
+      src={avatar}
+      frame={persona.avatarFrame}
+      shape="circle"
+      alt={persona.displayName}
+    />
+  ) : (
+    <span>{initials(persona.displayName)}</span>
+  )
+
   return (
     <article className="sf-profile" aria-label={persona.displayName}>
       <div className="sf-profile-cover">
@@ -86,20 +99,27 @@ export async function PublicProfile({
             className="sf-profile-cover-frame"
           />
         ) : null}
+        {persona.isSelf ? (
+          <Link
+            href={`${accountProfileHref}#pf-cover`}
+            className="sf-profile-btn sf-profile-btn--ghost sf-profile-cover-edit"
+          >
+            {t('editCover')}
+          </Link>
+        ) : null}
       </div>
       <header className="sf-profile-head">
-        <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
-          {avatar ? (
-            <FramedImage
-              src={avatar}
-              frame={persona.avatarFrame}
-              shape="circle"
-              alt={persona.displayName}
-            />
-          ) : (
-            <span>{initials(persona.displayName)}</span>
-          )}
-        </div>
+        {persona.isSelf ? (
+          <ProfileAvatarMenu editHref={`${accountProfileHref}#pf-avatar`}>
+            <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
+              {avatarFace}
+            </div>
+          </ProfileAvatarMenu>
+        ) : (
+          <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
+            {avatarFace}
+          </div>
+        )}
         <div className="sf-profile-id">
           <h1>{persona.displayName}</h1>
           {underName ? <div className="sf-profile-under-name">{underName}</div> : null}
@@ -109,23 +129,9 @@ export async function PublicProfile({
         <div className="sf-profile-actions">
           {headerExtra}
           {persona.isSelf ? (
-            <>
-              <Link
-                href={`${withLocalePrefix('/account/profile', locale)}#pf-cover`}
-                className="sf-profile-btn sf-profile-btn--ghost"
-              >
-                {t('editCover')}
-              </Link>
-              <Link
-                href={`${withLocalePrefix('/account/profile', locale)}#pf-avatar`}
-                className="sf-profile-btn sf-profile-btn--ghost"
-              >
-                {t('editAvatar')}
-              </Link>
-              <Link href={withLocalePrefix('/account/profile', locale)} className="sf-profile-btn">
-                {t('editProfile')}
-              </Link>
-            </>
+            <Link href={accountProfileHref} className="sf-profile-btn">
+              {t('editProfile')}
+            </Link>
           ) : null}
           {adminEditHref ? (
             <Link href={adminEditHref} className="sf-profile-btn sf-profile-btn--ghost">

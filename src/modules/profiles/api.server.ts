@@ -43,11 +43,14 @@ import {
   getProfileByUserId,
   getProfilesByUserIds,
   listProfileDirectory,
+  searchPublicPersonas,
+  type PublicPersonaSearchHit,
 } from './store'
 import { loadProfilesModuleSettings } from './settings.server'
 import type { Persona, ProfileRecord, ViewerRelation } from './types'
 
-export { ensureProfile, listProfileDirectory }
+export { ensureProfile, listProfileDirectory, searchPublicPersonas }
+export type { PublicPersonaSearchHit }
 export { ensureProfileFormSeeded } from './profile-form'
 export { buildEditorModel } from './form'
 export { loadProfilesModuleSettings }

@@ -46,6 +46,7 @@ import {
   sfSocialPostHides,
   sfSocialMutes,
   sfSocialStories,
+  sfSocialStoryMentions,
   sfSocialStoryViews,
 } from './schema'
 
@@ -171,10 +172,24 @@ export async function exportOwnSocialRecordFromDb(
       .from(sfSocialStories)
       .where(eq(sfSocialStories.authorUserId, id))
 
+    const storyIds = (tables.sf_social_stories as { id: string }[]).map((row) => row.id)
+
     tables.sf_social_story_views = await db
       .select()
       .from(sfSocialStoryViews)
       .where(eq(sfSocialStoryViews.userId, id))
+
+    tables.sf_social_story_mentions = await db
+      .select()
+      .from(sfSocialStoryMentions)
+      .where(
+        storyIds.length > 0
+          ? or(
+              inArray(sfSocialStoryMentions.storyId, storyIds),
+              eq(sfSocialStoryMentions.mentionedUserId, id),
+            )
+          : eq(sfSocialStoryMentions.mentionedUserId, id),
+      )
 
     tables.sf_social_albums = await db
       .select()
@@ -451,11 +466,18 @@ export async function purgeOwnSocialRecordInDb(input: {
         await tx
           .delete(sfSocialStoryViews)
           .where(inArray(sfSocialStoryViews.storyId, ownedStoryIds))
+        // Mentions before stories so authorship is still known.
+        await tx
+          .delete(sfSocialStoryMentions)
+          .where(inArray(sfSocialStoryMentions.storyId, ownedStoryIds))
         await tx.delete(sfSocialStories).where(inArray(sfSocialStories.id, ownedStoryIds))
       }
       await tx
         .delete(sfSocialStoryViews)
         .where(eq(sfSocialStoryViews.userId, userId))
+      await tx
+        .delete(sfSocialStoryMentions)
+        .where(eq(sfSocialStoryMentions.mentionedUserId, userId))
 
       await tx
         .delete(sfSocialFollows)

@@ -10,7 +10,8 @@ import {
 
 export type SocialReportQueueRow = {
   id: string
-  postId: string
+  postId: string | null
+  storyId: string | null
   commentId: string | null
   reporterUserId: string
   reason: string
@@ -85,13 +86,22 @@ export function SocialReportsQueue({ rows }: { rows: SocialReportQueueRow[] }) {
           <div className="page-settings-panel-head">
             <h3>
               {row.reason}
-              {row.commentId ? ' · comment' : ' · post'}
+              {row.storyId ? ' · story' : row.commentId ? ' · comment' : ' · post'}
             </h3>
           </div>
           <div className="page-settings-panel-body">
             <p>
-              Post <code>{row.postId}</code>
-              {row.postDeleted ? ' (deleted)' : null}
+              {row.storyId ? (
+                <>
+                  Story <code>{row.storyId}</code>
+                  {row.postDeleted ? ' (gone)' : null}
+                </>
+              ) : (
+                <>
+                  Post <code>{row.postId}</code>
+                  {row.postDeleted ? ' (deleted)' : null}
+                </>
+              )}
               {row.commentId ? (
                 <>
                   {' '}

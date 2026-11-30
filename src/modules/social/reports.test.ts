@@ -5,6 +5,7 @@ import { createCommentMemory } from './comments'
 import {
   createReportMemory,
   decideCreateReport,
+  decideCreateStoryReport,
 } from './reports'
 import {
   createPostMemory,
@@ -172,5 +173,64 @@ describe('reports', () => {
     )
     assert.deepEqual(result, { ok: false, reason: 'cannot_view' })
     assert.equal(reports.getOpen('bob', post.id), null)
+  })
+
+  it('files an open story report the viewer can see (success path)', () => {
+    const filed = decideCreateStoryReport(
+      null,
+      { reporterUserId: 'bob', storyId: 'story-1', reason: 'spam' },
+      { canView: true, authorUserId: 'alice' },
+      { newId: () => 'story-rpt-1', now: () => new Date('2026-11-30T12:00:00.000Z') },
+    )
+    assert.equal(filed.ok, true)
+    if (!filed.ok) return
+    assert.equal(filed.report.storyId, 'story-1')
+    assert.equal(filed.report.postId, null)
+    assert.equal(filed.report.reason, 'spam')
+
+    const problem = decideCreateStoryReport(
+      null,
+      {
+        reporterUserId: 'alice',
+        storyId: 'story-1',
+        reason: 'other',
+        note: 'The photo never loads',
+      },
+      { canView: true, authorUserId: 'alice' },
+      { newId: () => 'story-rpt-2' },
+    )
+    assert.equal(problem.ok, true)
+    if (!problem.ok) return
+    assert.equal(problem.report.note, 'The photo never loads')
+  })
+
+  it('refuses a story report the viewer cannot file (failure path)', () => {
+    const missing = decideCreateStoryReport(
+      null,
+      { reporterUserId: 'bob', storyId: ' ', reason: 'spam' },
+      { canView: true, authorUserId: 'alice' },
+    )
+    assert.deepEqual(missing, { ok: false, reason: 'no_story' })
+
+    const hidden = decideCreateStoryReport(
+      null,
+      { reporterUserId: 'bob', storyId: 'story-1', reason: 'harassment' },
+      { canView: false, authorUserId: 'alice' },
+    )
+    assert.deepEqual(hidden, { ok: false, reason: 'cannot_view' })
+
+    const own = decideCreateStoryReport(
+      null,
+      { reporterUserId: 'alice', storyId: 'story-1', reason: 'spam' },
+      { canView: true, authorUserId: 'alice' },
+    )
+    assert.deepEqual(own, { ok: false, reason: 'self' })
+
+    const blank = decideCreateStoryReport(
+      null,
+      { reporterUserId: 'bob', storyId: 'story-1', reason: 'other', note: '  ' },
+      { canView: true, authorUserId: 'alice' },
+    )
+    assert.deepEqual(blank, { ok: false, reason: 'invalid' })
   })
 })

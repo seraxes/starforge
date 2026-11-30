@@ -1,6 +1,6 @@
 ---
 kind: live
-last_verified: 2026-11-29
+last_verified: 2026-11-30
 ---
 # Starforge architecture — current
 
@@ -64,6 +64,7 @@ The 5 Nov wireframe order does not override this. Event slot kinds decided as ch
 | Rich-editor TipTap toolbar emoji button | Rich editor | Open; Social plain-field composers already use `EmojiInsertButton` | no | `src/modules/rich-editor/EmojiInsertButton.tsx` |
 | Sweep leftover hardcoded public colors onto skin tokens | Packs + Core particles | Open. New and edited public surfaces already follow `--sf-*`. Older hex in pack sheets (and the post-media theater) is not swept | no | [2026-11-30-skin-color-tokens](./decisions/2026-11-30-skin-color-tokens.md), `sf-skin-colors.mdc` |
 | Skin tokens for popover and full-screen window backgrounds | Skin | Open. Story create and the story viewer share `--sf-ink` until Skin has a window-background token | no | `src/core/skin/types.ts`, `src/modules/social/social.css` |
+| Story editor text, effects, tags, AI label, stickers | Social | Done. E1–E4 in tree. Stickers are public Lottie JSON in Media (purpose `sticker`). Music stays frozen | no | [social-story-editor-action-plan](./social-story-editor-action-plan.md), `src/modules/social/public/StoryActions.tsx` |
 | `dangerouslySetInnerHTML` sites need a sanitization review | Core + packs | Open; custom particle HTML, page-settings inject, Events description, and others | no | e.g. `src/core/modules/particles/custom.tsx` |
 | Event slot kinds chooser (Ticket type / Booking type / Faction + admin names) | Events | Decided; code still `general \| faction` | no | `src/modules/events/schema.ts` |
 | Organizations, outbound webhooks, support | TBD | Parked; not ahead of Marketplace | no | — |
@@ -204,6 +205,7 @@ Online gateways: developer adds adapter + `register-online.ts` import ([decision
 | Payload peel | [payload-dependency-map](../../archive/payload-dependency-map.md), [2026-11-15-payload-peel](./decisions/2026-11-15-payload-peel.md) |
 | Pages pack | [pages-pack-plan](./pages-pack-plan.md) |
 | Social standing (Active polish; Marketplace next) | [social-module-standing](./social-module-standing.md) |
+| Story editor slices (text, effects, tags, AI label, Lottie stickers; music frozen) | [social-story-editor-action-plan](./social-story-editor-action-plan.md) |
 | Launch fix list (parallel polish; does not move the queue) | [launch-fix-plan](./launch-fix-plan.md) |
 | Marketplace pack plan (slices 1–10 local loop in tree) | [marketplace-pack-plan](./marketplace-pack-plan.md), coding slices [marketplace-build-spec](./marketplace-build-spec.md) |
 | Ads pack plan | [ads-pack-plan](./ads-pack-plan.md) |

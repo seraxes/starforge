@@ -5,6 +5,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 
 import { listOpenReports } from '../reports-store'
 import { findPost } from '../posts-store'
+import { findStory } from '../stories-store'
 import { SocialAdminNav } from './social-admin-nav'
 import { SocialReportsQueue } from './SocialReportsQueue'
 
@@ -21,20 +22,22 @@ export default async function SocialReportsPage() {
   const open = on ? await listOpenReports({ limit: 100 }) : []
   const rows = await Promise.all(
     open.map(async (report) => {
-      const post = await findPost(report.postId)
+      const post = report.postId ? await findPost(report.postId) : null
+      const story = report.storyId ? await findStory(report.storyId) : null
       return {
         id: report.id,
         postId: report.postId,
+        storyId: report.storyId,
         commentId: report.commentId,
         reporterUserId: report.reporterUserId,
         reason: report.reason,
         note: report.note,
         createdAt: report.createdAt.toISOString(),
-        postDeleted: !post,
+        postDeleted: report.storyId ? !story : !post,
         postBodyPreview: post
           ? post.body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
           : null,
-        authorUserId: post?.authorUserId ?? null,
+        authorUserId: post?.authorUserId ?? story?.authorUserId ?? null,
       }
     }),
   )

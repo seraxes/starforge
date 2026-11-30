@@ -40,7 +40,11 @@ import type {
 } from './mentions-tags-saves'
 import type { PollVoteRecord } from './polls-checkin'
 import type { MuteRecord, PostHideRecord } from './quiet'
-import type { StoryRecord, StoryViewRecord } from './stories'
+import type {
+  StoryMentionRecord,
+  StoryRecord,
+  StoryViewRecord,
+} from './stories'
 
 /** Every `sf_social_*` table must appear here with export, hide, and purge. */
 export const SOCIAL_ACCOUNT_TABLE_NAMES = [
@@ -66,6 +70,7 @@ export const SOCIAL_ACCOUNT_TABLE_NAMES = [
   'sf_social_page_likes',
   'sf_social_stories',
   'sf_social_story_views',
+  'sf_social_story_mentions',
   'sf_social_albums',
   'sf_social_album_items',
   'sf_social_follows',
@@ -105,6 +110,7 @@ export type AccountPageAdminRow = PageAdminRecord
 export type AccountPageLikeRow = PageLikeRecord
 export type AccountStoryRow = StoryRecord
 export type AccountStoryViewRow = StoryViewRecord
+export type AccountStoryMentionRow = StoryMentionRecord
 export type AccountAlbumRow = AlbumRecord
 export type AccountAlbumItemRow = AlbumItemRecord
 export type AccountFollowRow = FollowRecord
@@ -139,6 +145,7 @@ export type SocialAccountBag = {
   pageLikes: Map<string, AccountPageLikeRow>
   stories: Map<string, AccountStoryRow>
   storyViews: Map<string, AccountStoryViewRow>
+  storyMentions: Map<string, AccountStoryMentionRow>
   albums: Map<string, AccountAlbumRow>
   albumItems: Map<string, AccountAlbumItemRow>
   follows: Map<string, AccountFollowRow>
@@ -217,6 +224,7 @@ function emptyBag(): SocialAccountBag {
     pageLikes: new Map(),
     stories: new Map(),
     storyViews: new Map(),
+    storyMentions: new Map(),
     albums: new Map(),
     albumItems: new Map(),
     follows: new Map(),
@@ -630,6 +638,27 @@ export const SOCIAL_ACCOUNT_REGISTRY: readonly SocialAccountTableHandlers[] = [
     },
   },
   {
+    table: 'sf_social_story_mentions',
+    exportRows: (bag, userId) => {
+      const owned = ownedStoryIds(bag, userId)
+      return [...bag.storyMentions.values()].filter(
+        (row) => owned.has(row.storyId) || row.mentionedUserId === userId,
+      )
+    },
+    hide: () => {
+      /* keep rows */
+    },
+    purge: (bag, userId) => {
+      // Call while stories still exist so authorship is known.
+      const owned = ownedStoryIds(bag, userId)
+      for (const [id, row] of bag.storyMentions) {
+        if (owned.has(row.storyId) || row.mentionedUserId === userId) {
+          bag.storyMentions.delete(id)
+        }
+      }
+    },
+  },
+  {
     table: 'sf_social_albums',
     exportRows: (bag, userId) => {
       const owned = ownedAlbumIds(bag, userId)
@@ -876,6 +905,8 @@ export function purgeOwnSocialRecord(
     'sf_social_page_admins',
     'sf_social_pages',
     'sf_social_story_views',
+    // Story tags before stories so authorship is still known.
+    'sf_social_story_mentions',
     'sf_social_stories',
     'sf_social_follows',
     // Tags / mentions / saves / poll votes / hides / mutes before posts so authorship is still known.
@@ -929,6 +960,7 @@ export function createAccountMemory(opts?: {
   seedPageLike: (row: AccountPageLikeRow) => void
   seedStory: (row: AccountStoryRow) => void
   seedStoryView: (row: AccountStoryViewRow) => void
+  seedStoryMention: (row: AccountStoryMentionRow) => void
   seedAlbum: (row: AccountAlbumRow) => void
   seedAlbumItem: (row: AccountAlbumItemRow) => void
   seedFollow: (row: AccountFollowRow) => void
@@ -1016,6 +1048,9 @@ export function createAccountMemory(opts?: {
     },
     seedStoryView: (row) => {
       bag.storyViews.set(row.id, row)
+    },
+    seedStoryMention: (row) => {
+      bag.storyMentions.set(row.id, row)
     },
     seedAlbum: (row) => {
       bag.albums.set(row.id, row)

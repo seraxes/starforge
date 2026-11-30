@@ -22,11 +22,13 @@ import {
   addMediaAssetTag,
   getMediaAsset,
   setMediaAssetCategory,
+  setMediaAssetPurpose,
   updateMediaAssetDetails,
 } from './document-store'
 import { resolvePostedMediaEncodeFlags, getMediaEncodePolicy } from './encode-policy'
 import { ingestImageUpload, removeMediaAsset, replaceMediaFile } from './ingest'
 import { placeMediaAssetInCategory, syncMediaCategoryFolders } from './place-asset'
+import { isLottieJson } from './lottie-file'
 import { isAdminLibraryUploadAllowed, resolveAdminLibraryMime } from './library-files'
 import {
   mediaSuggestionPatchIsEmpty,
@@ -198,6 +200,37 @@ export async function getMediaEncodePolicyAction(): Promise<
   }
 }
 
+/**
+ * Lottie JSON becomes a public sticker (purpose `sticker`).
+ * Any other JSON is refused. Images and documents keep the posted purpose.
+ */
+async function prepareAdminLibraryUpload(
+  file: File,
+): Promise<{ ok: true; file: File; purpose: string } | { ok: false; error: string }> {
+  const mimeType = resolveAdminLibraryMime(file.type, file.name)
+  const lottie = mimeType === 'application/json' || file.name.toLowerCase().endsWith('.json')
+  if (!lottie) {
+    const uploadFile =
+      mimeType === file.type
+        ? file
+        : new File([await file.arrayBuffer()], file.name, { type: mimeType })
+    return { ok: true, file: uploadFile, purpose: '' }
+  }
+  const buf = Buffer.from(await file.arrayBuffer())
+  if (!isLottieJson(buf)) {
+    return {
+      ok: false,
+      error: 'That file is not a Lottie animation. Export JSON from LottieFiles.',
+    }
+  }
+  const name = file.name.toLowerCase().endsWith('.json') ? file.name : `${file.name}.json`
+  return {
+    ok: true,
+    file: new File([buf], name, { type: 'application/json' }),
+    purpose: 'sticker',
+  }
+}
+
 export async function uploadMediaAction(
   _prev: MediaActionState,
   formData: FormData,
@@ -213,25 +246,22 @@ export async function uploadMediaAction(
   if (!isAdminLibraryUploadAllowed(file.type, file.name, { documents })) {
     return {
       error: documents
-        ? 'That file type is not allowed. Use an image, PDF, Word document, or plain text file.'
+        ? 'That file type is not allowed. Use an image, PDF, Word document, plain text file, or a Lottie JSON.'
         : 'Only image uploads are supported in this library.',
     }
   }
 
   try {
     const { decodeToWebp, resize } = await resolvePostedMediaEncodeFlags(formData)
-    const mimeType = resolveAdminLibraryMime(file.type, file.name)
-    const uploadFile =
-      mimeType === file.type
-        ? file
-        : new File([await file.arrayBuffer()], file.name, { type: mimeType })
+    const prepared = await prepareAdminLibraryUpload(file)
+    if (!prepared.ok) return { error: prepared.error }
     // Shared pipeline + sf_media_* write — also used by member uploads (ingest.ts).
     const { media } = await ingestImageUpload({
-      file: uploadFile,
+      file: prepared.file,
       alt: String(formData.get('alt') ?? ''),
       categoryRaw: String(formData.get('category') ?? ''),
       folderRaw: String(formData.get('folder') ?? ''),
-      purpose: String(formData.get('purpose') ?? 'photo'),
+      purpose: prepared.purpose || String(formData.get('purpose') ?? 'photo'),
       tagRaw: String(formData.get('tag') ?? ''),
       decodeToWebp,
       resize,
@@ -568,23 +598,24 @@ export async function replaceMediaFileAction(
   }
   if (!isAdminLibraryUploadAllowed(file.type, file.name, { documents: true })) {
     return {
-      error: 'That file type is not allowed. Use an image, PDF, Word document, or plain text file.',
+      error:
+        'That file type is not allowed. Use an image, PDF, Word document, plain text file, or a Lottie JSON.',
     }
   }
 
   try {
     const { decodeToWebp, resize } = await resolvePostedMediaEncodeFlags(formData)
-    const mimeType = resolveAdminLibraryMime(file.type, file.name)
-    const uploadFile =
-      mimeType === file.type
-        ? file
-        : new File([await file.arrayBuffer()], file.name, { type: mimeType })
+    const prepared = await prepareAdminLibraryUpload(file)
+    if (!prepared.ok) return { error: prepared.error }
     const { media } = await replaceMediaFile({
       id,
-      file: uploadFile,
+      file: prepared.file,
       decodeToWebp,
       resize,
     })
+    if (prepared.purpose === 'sticker') {
+      await setMediaAssetPurpose(id, 'sticker')
+    }
     return {
       ok: true,
       message: 'File replaced.',

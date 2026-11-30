@@ -233,6 +233,7 @@ export type MediaFolder = (typeof MEDIA_FOLDERS)[number]['value']
 export const MEDIA_PURPOSES = [
   { value: 'photo', label: 'Photo' },
   { value: 'logo', label: 'Logo' },
+  { value: 'sticker', label: 'Sticker' },
   { value: 'other', label: 'Other' },
 ] as const
 
