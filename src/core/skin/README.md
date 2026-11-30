@@ -6,6 +6,7 @@ Replaceable public brand. Tokens plus optional `skin.css`, and outline seeds. No
 
 - **Color tokens** for the public site: `SkinTokens` in `types.ts`, emitted by `buildSkinRootCss` as `--sf-primary`, `--sf-primary-strong`, `--sf-secondary`, `--sf-secondary-strong`, `--sf-ink`, `--sf-muted`, `--sf-paper`, `--sf-line`, `--sf-accent`, `--sf-accent-ink` on `body.sf-skin-*`.
 - Optional `skin.css` for brand-only extras. Not module layout.
+- Not yet: a token for popover and full-screen window backgrounds. Until that exists, those sheets reuse a current token (stories use `--sf-ink`).
 
 ## Consumes
 
