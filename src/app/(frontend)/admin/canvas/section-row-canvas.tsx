@@ -19,6 +19,7 @@ import {
   resizeAdjacentPair,
 } from '@/core/modules/grid'
 
+import { useCanvasDragAutoScroll } from './canvas-drag-auto-scroll'
 import {
   DND_CANVAS_ROW,
   DND_CANVAS_SECTION,
@@ -664,6 +665,8 @@ export function CanvasRows({
     edge: 'before' | 'after'
   } | null>(null)
 
+  useCanvasDragAutoScroll(draggingItem != null || draggingRowId != null)
+
   const clearItemDrag = useCallback(() => {
     setDraggingItem(null)
     setItemDropHint(null)
@@ -1074,6 +1077,8 @@ export function useCanvasSectionListDrag(
     setDraggingSectionId(null)
     setDropHint(null)
   }, [])
+
+  useCanvasDragAutoScroll(draggingSectionId != null)
 
   const bind = useCallback(
     (sectionId: string): SectionDragBind => {
