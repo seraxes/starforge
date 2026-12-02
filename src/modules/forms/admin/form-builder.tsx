@@ -73,6 +73,7 @@ import {
 import { MediaPicker } from '@/modules/media/api'
 
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
+import { useCanvasDragAutoScroll } from '@/app/(frontend)/admin/canvas/canvas-drag-auto-scroll'
 import {
   CanvasRows,
   CanvasSectionFrame,
@@ -1153,6 +1154,7 @@ export function FormBuilder({ formId, initialDocument, siteCaptcha, groups = [] 
   const [schemaError, setSchemaError] = useState<string | null>(null)
   const [draggingPaletteType, setDraggingPaletteType] = useState<FormFieldType | null>(null)
   const [draggingUniqueKey, setDraggingUniqueKey] = useState<string | null>(null)
+  useCanvasDragAutoScroll(draggingPaletteType != null || draggingUniqueKey != null)
 
   const fieldsByKey = useMemo(() => {
     const map = new Map<string, FormFieldDef>()

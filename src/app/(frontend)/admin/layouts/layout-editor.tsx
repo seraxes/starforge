@@ -42,6 +42,7 @@ import {
   pairMosaicSectionWidths,
   widthToPercentLabel,
 } from '@/core/modules/grid'
+import { useCanvasDragAutoScroll } from '../canvas/canvas-drag-auto-scroll'
 import {
   CanvasRows,
   CanvasSectionFrame,
@@ -1437,6 +1438,7 @@ export function LayoutEditor({
   )
   const [reorderFlash, setReorderFlash] = useState<LayoutActionState>({})
   const [draggingParticleId, setDraggingParticleId] = useState<string | null>(null)
+  useCanvasDragAutoScroll(draggingParticleId != null)
 
   const [sectionList, setSectionList] = useState(() => sortSections(document.sections))
   const [sectionListSource, setSectionListSource] = useState(document.sections)
