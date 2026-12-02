@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-30
+last_verified: 2026-12-02
 ---
 # product:social — standing brief (for second opinion)
 
@@ -38,7 +38,7 @@ last_verified: 2026-11-30
 | Public surface | `/feed…` (not Core; not Hero) |
 | Admin | `/admin/social`, `/people`, `/groups`, `/pages`, `/media`, `/reports` |
 | Public doors | `@/modules/social/api`, `@/modules/social/api.server` (`social-api`, `social-api-server`) |
-| Builtin particle `social` | Footer links — **do not reuse**. Social particles are `social-friends`, `social-groups`, `social-pages`, `social-albums`, `social-stories` |
+| Builtin particle `social` | Footer links — **do not reuse**. Social particles are `social-friends`, `social-groups`, `social-pages`, `social-albums`, `social-stories`, `social-header` |
 | Live video | Part of Social. No `product:stream`. Not a separate pack after Marketplace ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)) |
 | Money | Payments is **not** a Social dependency; **no Social cart**; no Social charge path yet |
 | Mail | Email Manager triggers only (`emitEmailTrigger`); never `getMailer()` |
@@ -82,6 +82,7 @@ Owner README lists slices **1–22** as done. Summary:
 - Events calendar tab on group/page when Events is on (`hostModule = product:social` via Events door — no second calendar inside Social).
 - Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job. Editor slices for text, effects, tags, and an AI label, plus Lottie stickers (public Media JSON, purpose sticker): [social-story-editor-action-plan](./social-story-editor-action-plan.md). Music stays frozen.
 - Albums: member / group / page; Media binds.
+- Member header particle: `social-header` renders cover, name, follow, and a section menu for the route member. Albums and the stream stay on `/feed/[handle]` until later slices. [social-member-profile-action-plan](./social-member-profile-action-plan.md). M1–H1 done. H2 next: `social-intro`. The stream is the people view. Menu items scroll. They do not open a full-width view.
 - Challenges: timing rules, multi-invite entitlement `social.challenge.multi`, challenge likes table (not reactions), `social.sweep`.
 
 ### Admin (EasySocial-style pack switches)
@@ -171,7 +172,7 @@ Per plan / README: points/badges, support tickets, chat (its own pack after Mark
 | --- | --- |
 | Public | `/feed`, `/feed/people`, `/feed/groups`, `/feed/g/[slug]`, `/feed/pages`, `/feed/p/[slug]`, `/feed/stories`, `/feed/following`, `/feed/discover`, `/feed/watch`, `/feed/saved`, `/feed/tag/[tag]`, `/feed/post/[id]`, `/feed/[handle]`, `/feed/u/[handle]` |
 | Admin | `/admin/social` (+ people, groups, pages, media, pending, reports) |
-| Particles | `social-friends`, `social-groups`, `social-pages`, `social-albums`, `social-stories` |
+| Particles | `social-friends`, `social-groups`, `social-pages`, `social-albums`, `social-stories`, `social-header` |
 | Job | `social.sweep` (challenges + story expiry) — armed only when Social enabled |
 | Mail triggers | `product:social/friend.requested`, `group.invited`, `group.announced`, `challenge.invited` |
 | Grants (planned shape) | `social.posts`, `social.reports` at view/edit/manage — plus admin area `admin.social` used in comment staff paths |

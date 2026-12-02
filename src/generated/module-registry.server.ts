@@ -81,6 +81,22 @@ export const optionalParticleLoaders: OptionalParticleLoader[] = [
     load: async () => (await import("@/modules/social/particles/social-albums-module")).socialAlbumsModule,
   },
   {
+    id: "social-header",
+    load: async () => (await import("@/modules/social/particles/social-header-module")).socialHeaderModule,
+  },
+  {
+    id: "social-intro",
+    load: async () => (await import("@/modules/social/particles/social-intro-module")).socialIntroModule,
+  },
+  {
+    id: "social-member-friends",
+    load: async () => (await import("@/modules/social/particles/social-member-friends-module")).socialMemberFriendsModule,
+  },
+  {
+    id: "social-member-albums",
+    load: async () => (await import("@/modules/social/particles/social-member-albums-module")).socialMemberAlbumsModule,
+  },
+  {
     id: "map",
     load: async () => (await import("@/modules/maps")).mapModule,
   },
@@ -751,6 +767,58 @@ export const moduleMessageLoaders: ModuleMessageLoader[] = [
   {
     moduleId: "social-groups",
     namespaces: ["social-groups"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/social/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/social/messages/en.json")).default
+      }
+    },
+  },
+  {
+    moduleId: "social-header",
+    namespaces: ["social-header"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/social/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/social/messages/en.json")).default
+      }
+    },
+  },
+  {
+    moduleId: "social-intro",
+    namespaces: ["social-intro"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/social/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/social/messages/en.json")).default
+      }
+    },
+  },
+  {
+    moduleId: "social-member-albums",
+    namespaces: ["social-member-albums"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/social/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/social/messages/en.json")).default
+      }
+    },
+  },
+  {
+    moduleId: "social-member-friends",
+    namespaces: ["social-member-friends"] as const,
     load: async (locale: string): Promise<Record<string, unknown>> => {
       switch (locale) {
       case "hu":

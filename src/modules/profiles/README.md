@@ -33,7 +33,7 @@ Migrations: `0014_profiles_member_media`, `0015_profile_image_frames`.
 ## Public door
 
 - `@/modules/profiles/api` — `AccountNav`, `ProfileEditor`, `saveProfileAdminAction`, `setProfileStatusAction` (also re-exports `Persona` type); pure account registry doors for unit tests
-- `@/modules/profiles/api.server` — `getPersonas`, `getPersona`, `getPersonaByHandle`, `searchPublicPersonas`, `getAgeYearsForEligibility`, `getOwnProfileContact`, `personaMediaSrc`, `PublicProfile`, `exportOwnProfileRecord`, `exportOwnProfilesRecord`, `hideOwnedProfilesContent`, `purgeOwnProfilesRecord`, `ensureProfileFormSeeded`, `buildEditorModel`, `isProfilesModuleEnabled`, `relationFor`, visibility helpers, admin actions
+- `@/modules/profiles/api.server` — `getPersonas`, `getPersona`, `getPersonaByHandle`, `searchPublicPersonas`, `getAgeYearsForEligibility`, `getOwnProfileContact`, `personaMediaSrc`, `PublicProfile` (`section`: `all` | `header` | `details`), `exportOwnProfileRecord`, `exportOwnProfilesRecord`, `hideOwnedProfilesContent`, `purgeOwnProfilesRecord`, `ensureProfileFormSeeded`, `buildEditorModel`, `isProfilesModuleEnabled`, `relationFor`, visibility helpers, admin actions
 
 Account doors (via `loadModuleDoor('profiles-api-server')`): `exportOwnProfilesRecord` for the tables bag; `hideOwnedProfilesContent` keeps rows (staff accounts refused); `purgeOwnProfilesRecord` deletes rows when Core asks after retention. The member hide path never calls purge.
 

@@ -179,6 +179,12 @@ Particles (not builtin `social` footer links). Allowlist in `starforge.modules.j
 | `social-pages` | Same card layout as groups | `viewer` (liked) / `groups` (page ids) / `all` — cover images on/off |
 | `social-albums` | Image-only tiles (cover or first item) | `viewer` / `groups` (group albums) / `all` visible albums |
 | `social-stories` | Stories tray | (existing) |
+| `social-header` | Cover, name, follow, and member menu for the route member | Route handle via `x-sf-pathname`; stream stays on the member page |
+| `social-intro` | Details, about, and links for the route member | Route handle via `x-sf-pathname`; `#sf-member-intro`; header menu Personal info scrolls here |
+| `social-member-friends` | Accepted friends for the route member | Route handle via `x-sf-pathname`; `#sf-member-friends`; `friendListVisibility`; does not replace `social-friends` |
+| `social-member-albums` | Albums for the route member | Route handle via `x-sf-pathname`; `#sf-member-albums`; `canViewAlbum` + owner `CreateAlbumForm`; does not replace `social-albums` |
+
+Member profile particles: [social-member-profile-action-plan](../../../docs/project-context/docs/social-member-profile-action-plan.md). M1–H4 in tree. Stream stays the people view.
 
 ## Admin surfaces
 
@@ -199,4 +205,4 @@ Particles (not builtin `social` footer links). Allowlist in `starforge.modules.j
 
 ## Tests
 
-`src/modules/social/door.test.ts`, `friends.test.ts`, `posts.test.ts`, `feed.test.ts`, `feed-query.test.ts`, `media.test.ts`, `media-serve.test.ts`, `reactions.test.ts`, `people.test.ts`, `comments.test.ts`, `host-conversation.test.ts`, `reports.test.ts`, `moderation.test.ts`, `account.test.ts`, `activity.test.ts`, `challenge.test.ts`, `groups.test.ts`, `group-tools.test.ts`, `pages.test.ts`, `stories.test.ts`, `albums.test.ts`, `share-links.test.ts`, `follows.test.ts`, `mentions-tags-saves.test.ts`, `polls-checkin.test.ts`, `discover.test.ts`, `reaction-catalog.test.ts`, `short-video.test.ts`, `pack-settings.test.ts`, `composer-feed-settings.test.ts`, `stage.test.ts`, `people-reactions-reports-settings.test.ts`, `groups-pages-settings.test.ts`, `media-admin-settings.test.ts`, `rate-limit.test.ts`, `boot.test.ts` (all in `test:unit`)
+`src/modules/social/door.test.ts`, `friends.test.ts`, `posts.test.ts`, `feed.test.ts`, `feed-query.test.ts`, `media.test.ts`, `media-serve.test.ts`, `reactions.test.ts`, `people.test.ts`, `comments.test.ts`, `host-conversation.test.ts`, `reports.test.ts`, `moderation.test.ts`, `account.test.ts`, `activity.test.ts`, `challenge.test.ts`, `groups.test.ts`, `group-tools.test.ts`, `pages.test.ts`, `stories.test.ts`, `albums.test.ts`, `share-links.test.ts`, `follows.test.ts`, `mentions-tags-saves.test.ts`, `polls-checkin.test.ts`, `discover.test.ts`, `reaction-catalog.test.ts`, `short-video.test.ts`, `pack-settings.test.ts`, `composer-feed-settings.test.ts`, `stage.test.ts`, `people-reactions-reports-settings.test.ts`, `groups-pages-settings.test.ts`, `media-admin-settings.test.ts`, `rate-limit.test.ts`, `boot.test.ts`, `member-profile.test.ts`, `particles/social-header-config.test.ts`, `particles/social-intro-config.test.ts`, `particles/social-member-friends-config.test.ts`, `particles/social-member-albums-config.test.ts` (all in `test:unit`)

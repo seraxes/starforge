@@ -39,9 +39,14 @@ const GENDER_KEYS: Record<string, string> = {
   nonbinary: 'genderNonbinary',
 }
 
+export type PublicProfileSection = 'all' | 'header' | 'details'
+
 /**
  * Public profile page body. Renders only what the privacy-projected `Persona`
  * allows — it never sees the raw stored record.
+ *
+ * `section`: `all` (default) full page; `header` cover + identity only;
+ * `details` Details / about / links without cover.
  */
 export async function PublicProfile({
   persona,
@@ -50,6 +55,7 @@ export async function PublicProfile({
   adminEditHref,
   underName,
   headerExtra,
+  section = 'all',
 }: {
   persona: Persona
   locale: string
@@ -60,6 +66,8 @@ export async function PublicProfile({
   underName?: React.ReactNode
   /** Extra controls in the profile head actions (e.g. Follow). */
   headerExtra?: React.ReactNode
+  /** Which parts of the profile to render. */
+  section?: PublicProfileSection
 }) {
   const t = await getTranslations('product:profiles')
   const avatar = personaMediaSrc(persona.avatarMediaId)
@@ -75,6 +83,9 @@ export async function PublicProfile({
   if (where) facts.push({ label: t('factLocation'), value: where })
   facts.push({ label: t('factMemberSince'), value: memberSince.toISOString().slice(0, 10) })
 
+  const showHeader = section === 'all' || section === 'header'
+  const showDetails = section === 'all' || section === 'details'
+
   const accountProfileHref = withLocalePrefix('/account/profile', locale)
   const avatarFace = avatar ? (
     <FramedImage
@@ -89,106 +100,112 @@ export async function PublicProfile({
 
   return (
     <article className="sf-profile" aria-label={persona.displayName}>
-      <div className="sf-profile-cover">
-        {cover ? (
-          <FramedImage
-            src={cover}
-            frame={persona.coverFrame}
-            shape="wide"
-            alt=""
-            className="sf-profile-cover-frame"
-          />
-        ) : null}
-        {persona.isSelf ? (
-          <Link
-            href={`${accountProfileHref}#pf-cover`}
-            className="sf-profile-btn sf-profile-btn--ghost sf-profile-cover-edit"
-          >
-            {t('editCover')}
-          </Link>
-        ) : null}
-      </div>
-      <header className="sf-profile-head">
-        {persona.isSelf ? (
-          <ProfileAvatarMenu editHref={`${accountProfileHref}#pf-avatar`}>
-            <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
-              {avatarFace}
-            </div>
-          </ProfileAvatarMenu>
-        ) : (
-          <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
-            {avatarFace}
-          </div>
-        )}
-        <div className="sf-profile-id">
-          <h1>{persona.displayName}</h1>
-          {underName ? <div className="sf-profile-under-name">{underName}</div> : null}
-          <p className="sf-profile-handle">@{persona.handle}</p>
-          {persona.headline ? <p className="sf-profile-headline">{persona.headline}</p> : null}
-        </div>
-        <div className="sf-profile-actions">
-          {headerExtra}
-          {persona.isSelf ? (
-            <Link href={accountProfileHref} className="sf-profile-btn">
-              {t('editProfile')}
-            </Link>
-          ) : null}
-          {adminEditHref ? (
-            <Link href={adminEditHref} className="sf-profile-btn sf-profile-btn--ghost">
-              {t('editInAdmin')}
-            </Link>
-          ) : null}
-        </div>
-      </header>
-
-      <div className="sf-profile-body">
-        {persona.bio ? (
-          <section className="sf-profile-card">
-            <h2>{t('about')}</h2>
-            <p className="sf-profile-bio">{persona.bio}</p>
-          </section>
-        ) : null}
-
-        <section className="sf-profile-card">
-          <h2>{t('details')}</h2>
-          <dl className="sf-profile-facts">
-            {facts.map((fact) => (
-              <React.Fragment key={fact.label}>
-                <dt>{fact.label}</dt>
-                <dd>{fact.value}</dd>
-              </React.Fragment>
-            ))}
-            {persona.phone ? (
-              <>
-                <dt>{t('factPhone')}</dt>
-                <dd>{persona.phone}</dd>
-              </>
+      {showHeader ? (
+        <>
+          <div className="sf-profile-cover">
+            {cover ? (
+              <FramedImage
+                src={cover}
+                frame={persona.coverFrame}
+                shape="wide"
+                alt=""
+                className="sf-profile-cover-frame"
+              />
             ) : null}
-          </dl>
-        </section>
-
-        {persona.website || persona.links.length > 0 ? (
-          <section className="sf-profile-card">
-            <h2>{t('links')}</h2>
-            <ul className="sf-profile-links-list">
-              {persona.website ? (
-                <li>
-                  <a href={persona.website} rel="nofollow noopener noreferrer ugc" target="_blank">
-                    {hostLabel(persona.website)}
-                  </a>
-                </li>
+            {persona.isSelf ? (
+              <Link
+                href={`${accountProfileHref}#pf-cover`}
+                className="sf-profile-btn sf-profile-cover-edit"
+              >
+                {t('editCover')}
+              </Link>
+            ) : null}
+          </div>
+          <header className="sf-profile-head">
+            {persona.isSelf ? (
+              <ProfileAvatarMenu editHref={`${accountProfileHref}#pf-avatar`}>
+                <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
+                  {avatarFace}
+                </div>
+              </ProfileAvatarMenu>
+            ) : (
+              <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
+                {avatarFace}
+              </div>
+            )}
+            <div className="sf-profile-id">
+              <h1>{persona.displayName}</h1>
+              {underName ? <div className="sf-profile-under-name">{underName}</div> : null}
+              <p className="sf-profile-handle">@{persona.handle}</p>
+              {persona.headline ? <p className="sf-profile-headline">{persona.headline}</p> : null}
+            </div>
+            <div className="sf-profile-actions">
+              {headerExtra}
+              {persona.isSelf ? (
+                <Link href={accountProfileHref} className="sf-profile-btn">
+                  {t('editProfile')}
+                </Link>
               ) : null}
-              {persona.links.map((link) => (
-                <li key={link.url}>
-                  <a href={link.url} rel="nofollow noopener noreferrer ugc" target="_blank">
-                    {link.label || hostLabel(link.url)}
-                  </a>
-                </li>
+              {adminEditHref ? (
+                <Link href={adminEditHref} className="sf-profile-btn sf-profile-btn--ghost">
+                  {t('editInAdmin')}
+                </Link>
+              ) : null}
+            </div>
+          </header>
+        </>
+      ) : null}
+
+      {showDetails ? (
+        <div className="sf-profile-body">
+          {persona.bio ? (
+            <section className="sf-profile-card">
+              <h2>{t('about')}</h2>
+              <p className="sf-profile-bio">{persona.bio}</p>
+            </section>
+          ) : null}
+
+          <section className="sf-profile-card">
+            <h2>{t('details')}</h2>
+            <dl className="sf-profile-facts">
+              {facts.map((fact) => (
+                <React.Fragment key={fact.label}>
+                  <dt>{fact.label}</dt>
+                  <dd>{fact.value}</dd>
+                </React.Fragment>
               ))}
-            </ul>
+              {persona.phone ? (
+                <>
+                  <dt>{t('factPhone')}</dt>
+                  <dd>{persona.phone}</dd>
+                </>
+              ) : null}
+            </dl>
           </section>
-        ) : null}
-      </div>
+
+          {persona.website || persona.links.length > 0 ? (
+            <section className="sf-profile-card">
+              <h2>{t('links')}</h2>
+              <ul className="sf-profile-links-list">
+                {persona.website ? (
+                  <li>
+                    <a href={persona.website} rel="nofollow noopener noreferrer ugc" target="_blank">
+                      {hostLabel(persona.website)}
+                    </a>
+                  </li>
+                ) : null}
+                {persona.links.map((link) => (
+                  <li key={link.url}>
+                    <a href={link.url} rel="nofollow noopener noreferrer ugc" target="_blank">
+                      {link.label || hostLabel(link.url)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   )
 }

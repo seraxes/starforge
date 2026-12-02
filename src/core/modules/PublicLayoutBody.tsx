@@ -100,7 +100,9 @@ async function SectionBlock({
     ? undefined
     : resolveSectionContainerMode(section.containerMode, pageDefault)
   const resolvedStyles = await stylesWithResolvedBackground(section.styles)
-  const sectionStyle = buildSectionInlineStyle(resolvedStyles)
+  const sectionStyle = buildSectionInlineStyle(resolvedStyles, {
+    centerBlock: containerMode === 'boxed',
+  })
   const overlayOn = resolvedStyles?.backgroundOverlay === 'enabled'
 
   const inner = (
@@ -201,7 +203,9 @@ async function RowContainerBlock({
     pageDefault,
   )
   const resolvedStyles = await stylesWithResolvedBackground(container?.styles)
-  const sectionStyle = buildSectionInlineStyle(resolvedStyles)
+  const sectionStyle = buildSectionInlineStyle(resolvedStyles, {
+    centerBlock: containerMode === 'boxed',
+  })
   const overlayOn = resolvedStyles?.backgroundOverlay === 'enabled'
   const htmlId = typeof container?.htmlId === 'string' ? container.htmlId.trim() : ''
   const ids = sections.map((section) => section.id).join('-')

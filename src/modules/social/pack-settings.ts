@@ -222,6 +222,13 @@ export type SocialModuleSettings = {
   allowFriendRequests: boolean
   maxPendingFriendRequests: number
   allowFollow: boolean
+  /**
+   * When on, `/feed/[handle]` shows the Social header (cover, name, follow,
+   * menu) above albums and the stream. When off, place `social-header` in the
+   * layout so the header is not drawn twice. Albums and the stream stay on the
+   * page. Missing stored value reads as true.
+   */
+  showMemberProfileOnPage: boolean
   allowReactionsOnComments: boolean
   allowReactionsOnStories: boolean
   enabledReportReasons: ReportReason[]
@@ -309,6 +316,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowFriendRequests: true,
   maxPendingFriendRequests: SOCIAL_MAX_PENDING_FRIEND_REQUESTS_DEFAULT,
   allowFollow: true,
+  showMemberProfileOnPage: true,
   allowReactionsOnComments: true,
   allowReactionsOnStories: false,
   enabledReportReasons: [...REPORT_REASONS],
@@ -707,6 +715,10 @@ function readSettings(
     ),
     maxPendingFriendRequests,
     allowFollow: readFlag(obj.allowFollow, DEFAULT_SOCIAL_MODULE_SETTINGS.allowFollow),
+    showMemberProfileOnPage: readFlag(
+      obj.showMemberProfileOnPage,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.showMemberProfileOnPage,
+    ),
     allowReactionsOnComments: readFlag(
       obj.allowReactionsOnComments,
       DEFAULT_SOCIAL_MODULE_SETTINGS.allowReactionsOnComments,
@@ -1028,6 +1040,7 @@ export function socialPeopleSettingsFromForm(formData: FormData): Record<string,
     allowFriendRequests: formData.get('allowFriendRequests') === '1',
     maxPendingFriendRequests: formData.get('maxPendingFriendRequests'),
     allowFollow: formData.get('allowFollow') === '1',
+    showMemberProfileOnPage: formData.get('showMemberProfileOnPage') === '1',
     allowReactionsOnComments: formData.get('allowReactionsOnComments') === '1',
     allowReactionsOnStories: formData.get('allowReactionsOnStories') === '1',
     enabledReportReasons: formData.getAll('reportReason').map((value) => String(value)),

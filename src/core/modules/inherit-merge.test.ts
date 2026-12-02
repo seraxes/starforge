@@ -7,6 +7,7 @@ import {
   mergeSectionAgainstParent,
   sectionPaintedFromSource,
   slotPaintedFromSource,
+  withSortedSections,
 } from './inherit-merge'
 import type { LayoutDocument, LayoutSection } from './types'
 
@@ -325,6 +326,34 @@ describe('mergeLayoutDocuments', () => {
     const blocked = mergeLayoutDocuments(withType, optedOut)
     assert.equal(blocked.styles?.typography?.disabled, true)
     assert.equal(blocked.styles?.typography?.titleFont, undefined)
+  })
+})
+
+describe('withSortedSections', () => {
+  it('keeps row container padding and margin while sorting sections', () => {
+    const sorted = withSortedSections({
+      version: 3,
+      inheritFrom: 'base',
+      sections: [
+        { id: 'b', label: 'B', order: 2, rows: [] },
+        { id: 'a', label: 'A', order: 1, rows: [] },
+      ],
+      rowContainers: [
+        {
+          id: 'rowc-1',
+          label: 'Container',
+          sectionIds: ['a', 'b'],
+          styles: { padding: '1rem 2rem', margin: '0 1rem 2rem 1rem' },
+        },
+      ],
+    })
+    assert.deepEqual(
+      sorted.sections.map((section) => section.id),
+      ['a', 'b'],
+    )
+    assert.equal(sorted.inheritFrom, 'base')
+    assert.equal(sorted.rowContainers?.[0]?.styles?.padding, '1rem 2rem')
+    assert.equal(sorted.rowContainers?.[0]?.styles?.margin, '0 1rem 2rem 1rem')
   })
 })
 

@@ -7,7 +7,6 @@ import {
   updateLayoutRowContainerMetaAction,
   type LayoutActionState,
 } from '@/core/modules/actions'
-import { sharedContainerMode } from '@/core/modules/row-container'
 import { cssColorToColorInputValue } from '@/core/modules/styles'
 import type { LayoutContainerMode } from '@/core/modules/styles'
 import type { LayoutRowContainer } from '@/core/modules/types'
@@ -36,11 +35,11 @@ function ActionFeedback({ state }: { state: LayoutActionState }) {
 export function RowContainerFrame({
   sectionIds,
   container,
-  sections,
 }: {
   sectionIds: string[]
   container?: LayoutRowContainer
-  sections: Member[]
+  /** @deprecated Member modes are ignored on a shared row; kept for call-site compat. */
+  sections?: Member[]
 }) {
   const router = useRouter()
   const layoutId = useLayoutOutlineId()
@@ -48,10 +47,9 @@ export function RowContainerFrame({
   const [flash, setFlash] = useState<LayoutActionState>({})
   const { notifySaved, notifyError } = useAdminToast()
   const label = container?.label?.trim() || 'Container'
-  const containerMode = container
-    ? (container.containerMode ?? '')
-    : (sharedContainerMode(sections) ?? '')
-  const keyBase = `${container?.id ?? sectionIds.join('-')}-${containerMode}`
+  // Only the stored row container owns width. Member modes are ignored on a shared row.
+  const containerMode = container?.containerMode ?? ''
+  const keyBase = `${container?.id ?? sectionIds.join('-')}-${containerMode || 'unset'}`
 
   const persist = useCallback(
     (fields: {

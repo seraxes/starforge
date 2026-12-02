@@ -45,6 +45,10 @@ import socialManifest from './social/manifest'
 import socialAlbumsParticleManifest from './social/particles/social-albums-manifest'
 import socialFriendsParticleManifest from './social/particles/social-friends-manifest'
 import socialGroupsParticleManifest from './social/particles/social-groups-manifest'
+import socialHeaderParticleManifest from './social/particles/social-header-manifest'
+import socialIntroParticleManifest from './social/particles/social-intro-manifest'
+import socialMemberFriendsParticleManifest from './social/particles/social-member-friends-manifest'
+import socialMemberAlbumsParticleManifest from './social/particles/social-member-albums-manifest'
 import socialPagesParticleManifest from './social/particles/social-pages-manifest'
 import socialStoriesParticleManifest from './social/particles/social-stories-manifest'
 import adsManifest from './ads/manifest'
@@ -74,6 +78,10 @@ export const ALL_MODULE_MANIFESTS: StarforgeModuleManifest[] = [
   socialPagesParticleManifest,
   socialAlbumsParticleManifest,
   socialStoriesParticleManifest,
+  socialHeaderParticleManifest,
+  socialIntroParticleManifest,
+  socialMemberFriendsParticleManifest,
+  socialMemberAlbumsParticleManifest,
   adsManifest,
   mapsManifest,
   mapParticleManifest,

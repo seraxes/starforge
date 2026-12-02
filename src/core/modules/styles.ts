@@ -629,9 +629,17 @@ export function sectionStylesNeedPaintLayer(styles?: LayoutSectionStyles | null)
   return false
 }
 
-/** Inline public styles for a section (layer 2 — outline Layout Styles). */
+/**
+ * Inline public styles for a section (layer 2 — outline Layout Styles).
+ *
+ * `centerBlock`: boxed containers must stay horizontally centered. A painted
+ * margin shorthand with equal L/R lengths would override CSS `margin: auto`
+ * and pin the max-width box to the left — emit auto L/R instead; keep top/bottom;
+ * use padding for side gutters.
+ */
 export function buildSectionInlineStyle(
   styles?: LayoutSectionStyles | null,
+  options?: { centerBlock?: boolean },
 ): CSSProperties | undefined {
   const normalized = normalizeLayoutSectionStyles(styles ?? undefined)
   if (!normalized) return undefined
@@ -666,7 +674,19 @@ export function buildSectionInlineStyle(
     out['--sf-section-overlay'] = normalized.overlayColor || 'rgba(0,0,0,0.35)'
   }
   if (normalized.padding) out.padding = normalized.padding
-  if (normalized.margin) out.margin = normalized.margin
+  if (normalized.margin) {
+    if (options?.centerBlock) {
+      const draft = parseLayoutBoxSpacing(normalized.margin)
+      const unit = draft.unit
+      const side = (n: string) => (n !== '' ? `${n}${unit}` : `0${unit}`)
+      out.marginTop = side(draft.top)
+      out.marginBottom = side(draft.bottom)
+      out.marginLeft = 'auto'
+      out.marginRight = 'auto'
+    } else {
+      out.margin = normalized.margin
+    }
+  }
   return Object.keys(out).length > 0 ? out : undefined
 }
 

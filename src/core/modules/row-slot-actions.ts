@@ -366,6 +366,14 @@ export async function updateLayoutRowContainerMetaAction(
     })
     if (!applied.ok) return { error: applied.error }
     doc.rowContainers = applied.containers
+    // Member containerMode is ignored on a shared row — clear stale per-section
+    // values so a later dissolve does not resurrect boxed/full from the columns.
+    if (patch.containerMode) {
+      const members = new Set(applied.sectionIds)
+      for (const section of doc.sections) {
+        if (members.has(section.id)) delete section.containerMode
+      }
+    }
     return doc
   })
   if (state.ok) state.message = 'Row container saved.'

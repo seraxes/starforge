@@ -24,6 +24,24 @@ import {
   type SocialFriendsParticleConfig,
 } from '@/modules/social/particles/social-friends-config'
 import {
+  defaultSocialHeaderConfig,
+  readSocialHeaderConfig,
+  type SocialHeaderParticleConfig,
+} from '@/modules/social/particles/social-header-config'
+import {
+  readSocialIntroConfig,
+  type SocialIntroParticleConfig,
+} from '@/modules/social/particles/social-intro-config'
+import {
+  defaultSocialMemberFriendsConfig,
+  readSocialMemberFriendsConfig,
+  type SocialMemberFriendsParticleConfig,
+} from '@/modules/social/particles/social-member-friends-config'
+import {
+  readSocialMemberAlbumsConfig,
+  type SocialMemberAlbumsParticleConfig,
+} from '@/modules/social/particles/social-member-albums-config'
+import {
   defaultSocialGroupsConfig,
   readSocialGroupsConfig,
   socialGroupsConfigToJson,
@@ -138,6 +156,198 @@ function SocialParticleEditorShell({
 
   if (embedded) return form
   return <ParticleSettingsPopover title={title}>{form}</ParticleSettingsPopover>
+}
+
+export function SocialHeaderParticleEditor(props: ParticleEditorProps) {
+  return (
+    <SocialHeaderParticleEditorInner key={particleEditorKey(props.slot)} {...props} />
+  )
+}
+
+function SocialHeaderParticleEditorInner({
+  sectionId,
+  rowId,
+  slot,
+  embedded,
+  onConfigSaved,
+}: ParticleEditorProps) {
+  const [draft, setDraft] = useState<SocialHeaderParticleConfig>(() =>
+    readSocialHeaderConfig(slot.config),
+  )
+
+  return (
+    <SocialParticleEditorShell
+      title="Social header"
+      sectionId={sectionId}
+      rowId={rowId}
+      slotId={slot.id}
+      configJson={JSON.stringify({
+        heading: draft.heading,
+      })}
+      embedded={embedded}
+      onConfigSaved={onConfigSaved}
+    >
+      <label className="settings-field">
+        <span>Heading</span>
+        <input
+          type="text"
+          value={draft.heading}
+          onChange={(e) => setDraft((d) => ({ ...d, heading: e.target.value }))}
+          placeholder="(optional)"
+        />
+      </label>
+    </SocialParticleEditorShell>
+  )
+}
+
+export function SocialIntroParticleEditor(props: ParticleEditorProps) {
+  return (
+    <SocialIntroParticleEditorInner key={particleEditorKey(props.slot)} {...props} />
+  )
+}
+
+function SocialIntroParticleEditorInner({
+  sectionId,
+  rowId,
+  slot,
+  embedded,
+  onConfigSaved,
+}: ParticleEditorProps) {
+  const [draft, setDraft] = useState<SocialIntroParticleConfig>(() =>
+    readSocialIntroConfig(slot.config),
+  )
+
+  return (
+    <SocialParticleEditorShell
+      title="Social intro"
+      sectionId={sectionId}
+      rowId={rowId}
+      slotId={slot.id}
+      configJson={JSON.stringify({
+        heading: draft.heading,
+      })}
+      embedded={embedded}
+      onConfigSaved={onConfigSaved}
+    >
+      <label className="settings-field">
+        <span>Heading</span>
+        <input
+          type="text"
+          value={draft.heading}
+          onChange={(e) => setDraft((d) => ({ ...d, heading: e.target.value }))}
+          placeholder="(optional)"
+        />
+      </label>
+    </SocialParticleEditorShell>
+  )
+}
+
+export function SocialMemberFriendsParticleEditor(props: ParticleEditorProps) {
+  return (
+    <SocialMemberFriendsParticleEditorInner key={particleEditorKey(props.slot)} {...props} />
+  )
+}
+
+export function SocialMemberAlbumsParticleEditor(props: ParticleEditorProps) {
+  return (
+    <SocialMemberAlbumsParticleEditorInner key={particleEditorKey(props.slot)} {...props} />
+  )
+}
+
+function SocialMemberAlbumsParticleEditorInner({
+  sectionId,
+  rowId,
+  slot,
+  embedded,
+  onConfigSaved,
+}: ParticleEditorProps) {
+  const [draft, setDraft] = useState<SocialMemberAlbumsParticleConfig>(() =>
+    readSocialMemberAlbumsConfig(slot.config),
+  )
+
+  return (
+    <SocialParticleEditorShell
+      title="Social member albums"
+      sectionId={sectionId}
+      rowId={rowId}
+      slotId={slot.id}
+      configJson={JSON.stringify({
+        heading: draft.heading,
+      })}
+      embedded={embedded}
+      onConfigSaved={onConfigSaved}
+    >
+      <label className="settings-field">
+        <span>Heading</span>
+        <input
+          type="text"
+          value={draft.heading}
+          onChange={(e) => setDraft((d) => ({ ...d, heading: e.target.value }))}
+          placeholder="(optional)"
+        />
+      </label>
+    </SocialParticleEditorShell>
+  )
+}
+
+function SocialMemberFriendsParticleEditorInner({
+  sectionId,
+  rowId,
+  slot,
+  embedded,
+  onConfigSaved,
+}: ParticleEditorProps) {
+  const [draft, setDraft] = useState<SocialMemberFriendsParticleConfig>(() =>
+    readSocialMemberFriendsConfig(slot.config),
+  )
+  const defaults = defaultSocialMemberFriendsConfig()
+
+  return (
+    <SocialParticleEditorShell
+      title="Social member friends"
+      sectionId={sectionId}
+      rowId={rowId}
+      slotId={slot.id}
+      configJson={JSON.stringify({
+        heading: draft.heading,
+        emptyMessage: draft.emptyMessage,
+        limit: draft.limit,
+      })}
+      embedded={embedded}
+      onConfigSaved={onConfigSaved}
+    >
+      <label className="settings-field">
+        <span>Heading</span>
+        <input
+          type="text"
+          value={draft.heading}
+          onChange={(e) => setDraft((d) => ({ ...d, heading: e.target.value }))}
+          placeholder="(optional)"
+        />
+      </label>
+      <label className="settings-field">
+        <span>Empty message</span>
+        <input
+          type="text"
+          value={draft.emptyMessage}
+          onChange={(e) => setDraft((d) => ({ ...d, emptyMessage: e.target.value }))}
+          placeholder={defaults.emptyMessage}
+        />
+      </label>
+      <label className="settings-field">
+        <span>Max friends</span>
+        <input
+          type="number"
+          min={1}
+          max={100}
+          value={draft.limit}
+          onChange={(e) =>
+            setDraft((d) => ({ ...d, limit: Number(e.target.value) || defaults.limit }))
+          }
+        />
+      </label>
+    </SocialParticleEditorShell>
+  )
 }
 
 export function SocialFriendsParticleEditor(props: ParticleEditorProps) {

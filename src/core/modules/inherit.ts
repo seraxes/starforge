@@ -10,6 +10,7 @@ import {
   mergeLayoutDocuments,
   sectionPaintedFromSource,
   slotPaintedFromSource,
+  withSortedSections,
 } from './inherit-merge'
 import { loadLayoutDocument } from './layout-store'
 import type { LayoutDocument, LayoutSection, LayoutSlot } from './types'
@@ -17,16 +18,6 @@ import type { LayoutDocument, LayoutSection, LayoutSlot } from './types'
 export { mergeLayoutDocuments } from './inherit-merge'
 
 const MAX_INHERIT_DEPTH = 8
-
-function sortSections(doc: LayoutDocument): LayoutDocument {
-  return {
-    version: 3,
-    sections: [...doc.sections].sort(
-      (a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id),
-    ),
-    ...(doc.styles ? { styles: doc.styles } : {}),
-  }
-}
 
 function findSlotById(section: LayoutSection | undefined, slotId: string): LayoutSlot | undefined {
   if (!section) return undefined
@@ -129,7 +120,7 @@ export async function resolveLayoutInheritance(
 ): Promise<LayoutDocument> {
   const id = layoutId.trim() || DEFAULT_LAYOUT_ID
   if (depth >= MAX_INHERIT_DEPTH || visiting.has(id)) {
-    return sortSections(document)
+    return withSortedSections(document)
   }
   visiting.add(id)
 
@@ -138,7 +129,7 @@ export async function resolveLayoutInheritance(
 
   let merged: LayoutDocument
   if (!inheritFrom || inheritFrom === id) {
-    merged = sortSections(document)
+    merged = withSortedSections(document)
   } else {
     const { document: parentRaw, layoutId: parentId } = await loadLayoutDocument(inheritFrom)
     const parentResolved = await resolveLayoutInheritance(

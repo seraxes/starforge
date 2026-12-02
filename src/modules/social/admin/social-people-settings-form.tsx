@@ -351,6 +351,13 @@ export function SocialPeopleSettingsForm({
     setTrayHoverEasing(settings.reactionTrayHoverEasing)
   }, [settings.reactionTrayHoverEasing])
 
+  const [showMemberProfileOnPage, setShowMemberProfileOnPage] = useState(
+    settings.showMemberProfileOnPage,
+  )
+  useEffect(() => {
+    setShowMemberProfileOnPage(settings.showMemberProfileOnPage)
+  }, [settings.showMemberProfileOnPage])
+
   const enabledKinds = new Set(settings.enabledReactionKinds)
   const enabledReasons = new Set(settings.enabledReportReasons)
 
@@ -362,6 +369,29 @@ export function SocialPeopleSettingsForm({
         </div>
 
         <div className="admin-settings-mosaic sf-social-settings">
+          <section className="page-settings-panel">
+            <header className="page-settings-panel-head">
+              <h3>Member page</h3>
+            </header>
+            <div className="page-settings-panel-body">
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="showMemberProfileOnPage"
+                  value="1"
+                  checked={showMemberProfileOnPage}
+                  disabled={pending}
+                  onChange={(event) => setShowMemberProfileOnPage(event.target.checked)}
+                />
+                <span>Header on the member page</span>
+              </label>
+              <p className="settings-hint">
+                The stream stays. Albums live in the Social member albums particle. When this is
+                off, place Social header in the layout.
+              </p>
+            </div>
+          </section>
+
           <section className="page-settings-panel">
             <header className="page-settings-panel-head">
               <h3>Friends and follow</h3>

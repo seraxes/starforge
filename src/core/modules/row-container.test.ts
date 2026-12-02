@@ -54,7 +54,7 @@ describe('packSectionsIntoLines', () => {
 })
 
 describe('syncRowContainers', () => {
-  it('creates a container for a new side-by-side line and copies a shared mode', () => {
+  it('creates a container for a new side-by-side line without copying member modes', () => {
     const containers = syncRowContainers(
       [
         { id: 'left', width: 20, containerMode: 'boxed' },
@@ -66,7 +66,7 @@ describe('syncRowContainers', () => {
     assert.equal(containers?.length, 1)
     assert.deepEqual(containers?.[0]?.sectionIds, ['left', 'right'])
     assert.equal(containers?.[0]?.label, 'Container')
-    assert.equal(containers?.[0]?.containerMode, 'boxed')
+    assert.equal(containers?.[0]?.containerMode, undefined)
     assert.equal(containers?.[0]?.id, 'rowc-1')
   })
 
@@ -159,10 +159,10 @@ describe('lineContainerMode', () => {
     )
   })
 
-  it('falls back to a shared member mode when no container is stored yet', () => {
+  it('does not stand in with member modes when no container is stored yet', () => {
     assert.equal(
       lineContainerMode(undefined, [{ containerMode: 'boxed' }, { containerMode: 'boxed' }]),
-      'boxed',
+      undefined,
     )
     assert.equal(
       lineContainerMode(undefined, [{ containerMode: 'boxed' }, { containerMode: 'full' }]),

@@ -17,6 +17,14 @@ function sortSections(sections: LayoutSection[]): LayoutSection[] {
   )
 }
 
+/** Sort sections without dropping row containers, styles, or inherit fields. */
+export function withSortedSections(doc: LayoutDocument): LayoutDocument {
+  return {
+    ...doc,
+    sections: sortSections(doc.sections),
+  }
+}
+
 function cloneSection(section: LayoutSection): LayoutSection {
   return structuredClone(section)
 }

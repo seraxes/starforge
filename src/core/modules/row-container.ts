@@ -69,15 +69,16 @@ export function rowContainerForSections(
 
 /**
  * Container mode painted on a side-by-side row.
- * A saved container wins (including “unset” → page default). With no record yet,
- * a mode shared by every member is the stand-in.
+ * A saved container wins (including “unset” → page default). Member
+ * `containerMode` is ignored while sections share a row — do not stand in with
+ * a shared member mode (stale boxed on every column kept the row boxed forever).
  */
 export function lineContainerMode(
   stored: LayoutRowContainer | undefined,
-  sections: Array<{ containerMode?: LayoutContainerMode }>,
+  _sections?: Array<{ containerMode?: LayoutContainerMode }>,
 ): LayoutContainerMode | undefined {
   if (stored) return stored.containerMode
-  return sharedContainerMode(sections)
+  return undefined
 }
 
 function defaultCreateId(): string {
@@ -131,12 +132,10 @@ export function syncRowContainers(
       continue
     }
     if (!opts?.createMissing) continue
-    const containerMode = sharedContainerMode(line.sections)
     next.push({
       id: (opts.createId ?? defaultCreateId)(),
       label: 'Container',
       sectionIds,
-      ...(containerMode ? { containerMode } : {}),
     })
   }
   return next.length > 0 ? next : undefined
@@ -178,7 +177,7 @@ export function applyRowContainerPatch(
   containers: LayoutRowContainer[] | undefined,
   input: { sectionIds: string[]; containerId?: string; patch: RowContainerPatch },
   createId: () => string = defaultCreateId,
-): { ok: true; containers: LayoutRowContainer[] } | { ok: false; error: string } {
+): { ok: true; containers: LayoutRowContainer[]; sectionIds: string[] } | { ok: false; error: string } {
   const wanted = [...new Set(input.sectionIds.map((id) => id.trim()).filter(Boolean))]
   const line = packSectionsIntoLines(sections).find(
     (entry) => entry.sections.length > 1 && sameIdSet(entry.sections.map((section) => section.id), wanted),
@@ -202,9 +201,6 @@ export function applyRowContainerPatch(
         id: containerId || createId(),
         label: 'Container',
         sectionIds,
-        ...(sharedContainerMode(line.sections)
-          ? { containerMode: sharedContainerMode(line.sections) }
-          : {}),
       }
   if (input.patch.label !== undefined) base.label = input.patch.label.trim()
   if (input.patch.htmlId === null) delete base.htmlId
@@ -216,5 +212,5 @@ export function applyRowContainerPatch(
   if (styles) base.styles = styles
   else delete base.styles
   const without = synced.filter((container) => container.id !== base.id)
-  return { ok: true, containers: [...without, base] }
+  return { ok: true, containers: [...without, base], sectionIds }
 }

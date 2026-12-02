@@ -254,4 +254,18 @@ describe('section padding / margin box spacing', () => {
     assert.equal(inline?.padding, '1rem 2rem 1rem 2rem')
     assert.equal(inline?.margin, '0px 0px 16px 0px')
   })
+
+  it('keeps boxed containers centered when margin has equal side lengths', () => {
+    const styles = normalizeLayoutSectionStyles({
+      padding: '0rem 1rem 0rem 1rem',
+      margin: '0rem 1rem 0rem 1rem',
+    })
+    const inline = buildSectionInlineStyle(styles, { centerBlock: true })
+    assert.equal(inline?.padding, '0rem 1rem 0rem 1rem')
+    assert.equal(inline?.margin, undefined)
+    assert.equal(inline?.marginTop, '0rem')
+    assert.equal(inline?.marginBottom, '0rem')
+    assert.equal(inline?.marginLeft, 'auto')
+    assert.equal(inline?.marginRight, 'auto')
+  })
 })

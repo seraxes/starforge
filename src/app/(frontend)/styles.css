@@ -120,10 +120,13 @@ body > main {
 .public-shell {
   flex: 1 0 auto;
   width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   min-height: 100%;
   box-sizing: border-box;
+  /* A 1px flex leftover must not open a horizontal scrollbar (100vw vs scrollbar). */
+  overflow-x: clip;
 }
 
 /* Soft nav can reuse the previous outline for one frame. Hide it until the shell matches. */
@@ -3406,16 +3409,30 @@ button:disabled {
 /*
  * Row container owns full/boxed width. Members only contribute data-sf-width,
  * so a boxed max-width on a child cannot pull the columns out of line.
+ * Specificity must beat page-default `.public-shell.sf-sections-boxed
+ * .sf-layout-section:not([data-sf-container])` (members omit the attribute).
  */
+.sf-layout-row-container {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
 .sf-layout-row-container > .sf-layout-section-mosaic {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
+/*
+ * Members stay on their data-sf-width percent (grid-widths.css sets that max-width).
+ * Do not set max-width: none here — that lets content grow the row past the viewport.
+ */
+.public-shell .sf-layout-row-container > .sf-layout-section-mosaic > .sf-layout-section,
 .sf-layout-row-container > .sf-layout-section-mosaic > .sf-layout-section {
-  max-width: none;
   margin-left: 0;
   margin-right: 0;
   padding-left: 0;
   padding-right: 0;
+  min-width: 0;
 }
 @media (max-width: 720px) {
   .sf-layout-section-mosaic > .sf-layout-section {
@@ -7091,11 +7108,12 @@ button:disabled {
 
 /*
  * Page Settings sectionsLayout is a *default* only (SF-34).
- * Prefer per-section data-sf-container. Keep shell markers for body chrome /
- * legacy selectors; do not force every section when containerMode is set.
+ * Prefer per-section data-sf-container. Direct children only — members inside a
+ * row container omit data-sf-container and must not inherit this boxed cap
+ * (the row wrapper owns full vs boxed for that line).
  */
-.public-shell.sf-sections-boxed .sf-layout-section:not([data-sf-container]),
-.public-shell.sf-sections-boxed .sf-layout-section[data-sf-container='boxed'] {
+.public-shell.sf-sections-boxed > .sf-layout-section:not([data-sf-container]),
+.public-shell.sf-sections-boxed > .sf-layout-section[data-sf-container='boxed'] {
   max-width: var(--sf-container-max, 75rem);
   margin-left: auto;
   margin-right: auto;
@@ -7107,9 +7125,18 @@ button:disabled {
  * Full = edge-to-edge (ignore --sf-container-max). Boxed uses the breakpoint
  * token instead — see .sf-layout-section[data-sf-container='boxed'] above.
  */
-.public-shell.sf-sections-fullwidth .sf-layout-section[data-sf-container='full'] {
+.public-shell.sf-sections-fullwidth > .sf-layout-section[data-sf-container='full'] {
   width: 100%;
-  max-width: none;
+  max-width: 100%;
+}
+
+/*
+ * Row container width stays auto so its own margin insets the box.
+ * width: 100% would add the margin outside the shell and clip it.
+ */
+.public-shell.sf-sections-fullwidth > .sf-layout-row-container[data-sf-container='full'],
+.public-shell.sf-sections-boxed > .sf-layout-row-container[data-sf-container='boxed'] {
+  width: auto;
 }
 
 @media (max-width: 720px) {
@@ -9121,20 +9148,6 @@ button.danger:hover,
   object-fit: cover;
   display: block;
 }
-.sf-profile-cover-edit {
-  position: absolute;
-  right: 0.55rem;
-  bottom: 0.55rem;
-  z-index: 1;
-  min-height: 0;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.8rem;
-  line-height: 1.2;
-  background: var(--sf-paper);
-  border-color: var(--sf-line);
-  color: var(--sf-ink);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--sf-ink) 14%, transparent);
-}
 .sf-profile-head {
   position: relative;
   z-index: 1;
@@ -9271,6 +9284,20 @@ button.danger:hover,
   background: transparent;
   border-color: var(--sf-line);
   color: var(--sf-ink);
+}
+.sf-profile-btn.sf-profile-cover-edit {
+  position: absolute;
+  right: 0.55rem;
+  bottom: 0.55rem;
+  z-index: 1;
+  min-height: 0;
+  padding: 0.18rem 0.45rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  background: var(--sf-paper);
+  border-color: var(--sf-line);
+  color: var(--sf-ink);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--sf-ink) 14%, transparent);
 }
 .sf-profile-body {
   display: grid;
