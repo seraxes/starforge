@@ -277,6 +277,110 @@ describe('mergeLayoutDocuments', () => {
     assert.equal(painted.inheritMode, undefined)
   })
 
+  it('keeps an inherited particle off without dropping parent settings', () => {
+    const child: LayoutDocument = {
+      version: 3,
+      inheritFrom: 'parent',
+      sections: [
+        {
+          id: 'header',
+          label: 'Header',
+          inheritMode: 'local',
+          order: 0,
+          rows: [
+            {
+              id: 'h1',
+              order: 0,
+              slots: [
+                {
+                  id: 'logo',
+                  moduleId: 'logo',
+                  width: 100,
+                  enabled: false,
+                  inheritMode: 'inherit',
+                  config: { title: 'Should be ignored' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const merged = mergeLayoutDocuments(parent, child)
+    const logo = merged.sections.find((s) => s.id === 'header')?.rows[0]?.slots[0]
+    assert.equal(logo?.enabled, false)
+    assert.equal(logo?.config?.title, 'Parent Logo')
+    assert.equal(logo?.moduleId, 'logo')
+  })
+
+  it('keeps the source on/off flag when the child inherit stub omits it', () => {
+    const sourceOff: LayoutDocument = {
+      ...parent,
+      sections: parent.sections.map((section) =>
+        section.id === 'header'
+          ? {
+              ...section,
+              rows: section.rows.map((row) => ({
+                ...row,
+                slots: row.slots.map((slot) =>
+                  slot.id === 'logo' ? { ...slot, enabled: false } : slot,
+                ),
+              })),
+            }
+          : section,
+      ),
+    }
+    const child: LayoutDocument = {
+      version: 3,
+      inheritFrom: 'parent',
+      sections: [
+        {
+          id: 'header',
+          label: 'Header',
+          inheritMode: 'local',
+          order: 0,
+          rows: [
+            {
+              id: 'h1',
+              order: 0,
+              slots: [
+                {
+                  id: 'logo',
+                  moduleId: 'logo',
+                  width: 100,
+                  inheritMode: 'inherit',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const merged = mergeLayoutDocuments(sourceOff, child)
+    const logo = merged.sections.find((s) => s.id === 'header')?.rows[0]?.slots[0]
+    assert.equal(logo?.enabled, false)
+    assert.equal(logo?.config?.title, 'Parent Logo')
+  })
+
+  it('paints a switched-off particle from another layout and keeps parent settings', () => {
+    const source = parent.sections[0]!.rows[0]!.slots[0]!
+    const painted = slotPaintedFromSource(
+      {
+        id: 'header-logo',
+        moduleId: 'logo',
+        width: 40,
+        order: 1,
+        enabled: false,
+        inheritMode: 'inherit',
+        inheritFromOutlineId: 'events',
+      },
+      source,
+    )
+    assert.equal(painted.enabled, false)
+    assert.equal(painted.config?.title, 'Parent Logo')
+    assert.equal(painted.id, 'header-logo')
+  })
+
   it('inherits page background until the child sets its own', () => {
     const withBody: LayoutDocument = {
       ...parent,
