@@ -1,10 +1,10 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-03
 ---
 # product:onboarding — pack plan
 
-**Status:** Slices 1–5 and 7–10 are in tree. `defaultEnabled: false`. Next chat is slice 11 (staff tag catalog). Slice 6 waits on Documents. Fleet and Documents stay parked. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Slices 1–12 are in tree, including the Documents bridge. `defaultEnabled: false`. Next slices: [onboarding-remaining-plan](./onboarding-remaining-plan.md). Fleet stays parked. Live map: [architecture-current](./architecture-current.md).  
 **Placement:** Advanced module (`product:onboarding`). Not Core. Not base. Not Hero.  
 **Family index:** [primeone-pack-plans](./primeone-pack-plans.md).  
 **Principle:** Never rebuild an existing module’s job ([modular-core](../principles/modular-core.md), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-architecture](../../../.cursor/rules/sf-architecture.mdc)).
@@ -123,8 +123,9 @@ One slice per chat. Stop when that slice’s checks pass. **Do not start schema 
 8. **Email binding** — done. Each recruiting status, the invite, and each event type stores an Email Manager template id. Subject and body stay in Email Manager.
 9. **Email editor popup** — Edit opens `/admin/email/templates/[id]?embed=1` in a dialog. Email Manager owns the embed flag and the save.
 10. **Event type settings and depots** — Done. Depot list while Fleet is absent; per type the Forms id, date field, active statuses, completed statuses. A completed status sets that event’s outcome to passed.
-11. **Staff tag catalog** — label, color, to-do, fade. Tags mark a person. They do not move the status.
-12. **Driver-home particle** — layout particle. Shows the current status message, action chip, and the tiles configured for that status.
+11. **Staff tag catalog** — done. Label, color, to-do, fade. Tags mark a person. They do not move the status.
+12. **Driver-home particle** — done. Layout particle. Shows the current status message, action chip, and the tiles configured for that status.
+13. **Remaining** — [onboarding-remaining-plan](./onboarding-remaining-plan.md). Forms answers on the person, apply through Forms, who may edit, required icons, unlock graph, workers filters, confirmation send. Requests, faults, and delays are Support tickets. Stock is Resources. The checklist is Inspection.
 
 ## Explicit non-goals
 
@@ -143,6 +144,7 @@ One slice per chat. Stop when that slice’s checks pass. **Do not start schema 
 ## Related
 
 - Build spec: [onboarding-build-spec](./onboarding-build-spec.md)
+- Remaining slices: [onboarding-remaining-plan](./onboarding-remaining-plan.md)
 - Family index: [primeone-pack-plans](./primeone-pack-plans.md)
 - Fleet (fact-map consumer): [fleet-pack-plan](./fleet-pack-plan.md)
 - Documents (shared renderer): [documents-pack-plan](./documents-pack-plan.md)

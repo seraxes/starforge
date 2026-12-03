@@ -1,10 +1,10 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-03
 ---
 # product:onboarding — build spec
 
-**Status:** Slices 1–5 and 7–12 are in tree. Slice 6 waits on Documents slice 3. `defaultEnabled: false`. Fleet and Documents stay parked. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Slices 1–12 are in tree, including the Documents bridge. `defaultEnabled: false`. Fleet stays parked. Next slices: [onboarding-remaining-plan](./onboarding-remaining-plan.md). Live map: [architecture-current](./architecture-current.md).  
 **Pack plan:** [onboarding-pack-plan](./onboarding-pack-plan.md). **Family order:** [primeone-pack-plans](./primeone-pack-plans.md) waves **1, 4, 5, 6**.  
 **Inventory:** [primeone-inventory-drivers](./primeone-inventory-drivers.md). **Coverage:** [primeone-coverage-plan](./primeone-coverage-plan.md).
 
@@ -45,7 +45,7 @@ Hard `requires`: Forms, Media, Email Manager, Profiles. `optionalRequires`: Flee
 | 3 | Procedure cards, notes, follow-up, calls, mail log, invite + Email Manager starters. | 4 | Done. Invite creates a Core user and sends set-password + application mail |
 | 4 | Training checklist, pack-local PDF, trainer calendar, Forms quiz attempt, dated qualification on pass. Pass does not move status. | 5 | Done. PDF stays in this pack until Documents exists. Questions stay in Forms |
 | 5 | Valid-until on licence, health booklet, contract. Missing is not expired. | 6 | Done. Presence-only live rows import with empty valid-until |
-| 6 | Documents bridge: person-file render goes through `product:documents` when that pack exists. | 9 | Do not start before [documents-build-spec](./documents-build-spec.md) slice 3 |
+| 6 | Documents bridge: person-file render goes through `product:documents` when that pack exists. | 9 | Done. Training PDF uses `renderDocumentTemplate` when Documents is on. Pack-local PDF while it is off. Licence, health booklet, and contract stay on document slots |
 | 7 | Status phase and driver-list copy. Phase, display label, action chip, next-step message. A new status shows up in later pickers. | 7 | Done. Empty name refused. Active phase is bookable. No Joomla group ids |
 | 8 | Email binding. Recruiting status, invite, and each event type store an Email Manager template id. | 7 | Done. Recruiting status accepts a template id. A reminder binding on a non-recruiting status is refused |
 | 9 | Email editor popup. Onboarding Edit opens the Email Manager template editor with `embed=1`. | 7 | Done. Empty template id is refused. Embed hides the admin shell. Save stays in Email Manager |
@@ -199,6 +199,7 @@ Import submissions only after “latest submission per person per form, older ro
 ## Related
 
 - Pack plan: [onboarding-pack-plan](./onboarding-pack-plan.md)
+- Remaining slices: [onboarding-remaining-plan](./onboarding-remaining-plan.md)
 - Fleet consumer: [fleet-build-spec](./fleet-build-spec.md)
 - Documents bridge: [documents-build-spec](./documents-build-spec.md)
 - Live map: [architecture-current](./architecture-current.md)

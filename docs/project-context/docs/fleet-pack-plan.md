@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-03
 ---
 # product:fleet — pack plan
 
@@ -16,11 +16,12 @@ last_verified: 2026-11-27
 | Stations, vehicles, access, and the **shift** (one day, one fleet vehicle, one driver, one shift) | **media** (vehicle photos / interim vehicle files as `mediaId`) |
 | **Routes** — ordered stops on a shift, drawn with MapProvider; 3 / 4 / Express count on the shift | **Core MapProvider** for route drawing. Live car positions are Maps trackables, not a second map stack |
 | **Attendance** — actual start, end, and breaks on that shift | **Core RealtimePort** (live car positions when they exist) |
-| Leave, holidays, company rental / take-home loans, home-run claim, clothing requests (until Warehouse) | **Core fact map** via Onboarding’s provider (`optionalRequires` Onboarding — legal call only) |
-| Inspections (dated checklist), faults and damage, service list | **Core ACL** (`admin.fleet`; staff bypass additive) |
-| Active-drivers UI editing only writable facts | **documents** (optional later — vehicle files through shared renderer) |
+| Leave, holidays, company rental / take-home loans, home-run claim | **Core fact map** via Onboarding’s provider (`optionalRequires` Onboarding — legal call only) |
+| Phone and fuel card as fields on the vehicle. No PINs, no full card numbers | **Core ACL** (`admin.fleet`; staff bypass additive) |
+| Active-drivers UI editing only writable facts and vehicle access | **documents** (optional later — vehicle files through shared renderer) |
+| | **support** (optional — tickets for this vehicle). Fleet does not store the thread |
+| | **inspection** (optional — checklist runs for this vehicle). Fleet does not store the run |
 | | **ledger** (optional later — home-run figure may post as a line; not a payout) |
-| | **warehouse** (optional later — clothing may draw stock) |
 
 **Rule of thumb:** Fleet owns *stations, cars, and the shift*. Routes and attendance are Fleet records, not separate packs. Book / approve ask the fact map; if Bookable is deny, they refuse. Fleet does not read Onboarding tables, does not hard-require Onboarding, and does not turn Onboarding on.
 
@@ -45,13 +46,13 @@ Exact `sf_fleet_*` shapes land in a later schema slice.
 | --- | --- |
 | **Station** | Depot catalog. Onboarding stores a station id and reads this list. The person card does not keep a second station table |
 | **Vehicle** | Fleet car; access; interim Media ids for files until Documents |
-| **Shift** | One day × one vehicle × one driver; status machine; driver types 3 / 4 / Express; manager-only types `1tour`, `2tour`, `regional`, `regional_city` (live PrimeOne) |
+| **Shift** | One day × one vehicle × one driver; status machine. Shift types are a catalog. PrimeOne seeds `3tour`, `4tour`, `express`, and the manager-only keys. They are not constants |
 | **Route** | Ordered stops on a shift; no route without a shift |
 | **Attendance** | Clock-in / out / breaks on that shift; no clock-in that is not a fleet shift |
 | **Leave / holiday** | Blocks a new occupying booking; does not cancel one already there |
 | **Loan / rental** | Company rental day (unbookable); taking the car home |
 | **Home-run claim** | One claim per fleet booking; priority access + home-run fact; two legs. Until Ledger: figure stays on the claim, not a payout |
-| **Inspection / fault / service** | Dated checklist (≠ fault); damage; service submitted → in progress → done |
+| **Vehicle phone / fuel card** | Label and last four digits on the car. Not a Resources item in the first build |
 
 ## Shift rules
 
@@ -73,7 +74,8 @@ Exact `sf_fleet_*` shapes land in a later schema slice.
 | --- | --- |
 | Documents | Vehicle files as Media ids on the car |
 | Ledger | Home-run figure on the claim (not a payout) |
-| Warehouse | Clothing requests here (no stock draw) |
+| Support | Nothing. Faults, damage, and requests are not interim Fleet rows |
+| Resources | Nothing. Stock is not a Fleet table. Phone and fuel card stay on the vehicle anyway |
 
 ## Admin surfaces and ACL (planned)
 
@@ -83,7 +85,7 @@ Exact `sf_fleet_*` shapes land in a later schema slice.
 | Schedule | Dispatcher grid + driver calendar |
 | My tours / Workdays | Driver views; leave and holidays |
 | All vehicles | Fleet inventory |
-| Inspections / Faults / Loans / Service | Operational records |
+| Loans / rentals | Operational records. Faults and inspections are deep links when those packs are on |
 | Live map | Depot pins and last-known positions on a **Maps** record. Fleet adapters push. [fleet-live-map-plan](./fleet-live-map-plan.md) |
 | Active drivers | Edit writable facts only (through fact map) |
 | Routes / Clock-in | On the shift |
@@ -97,12 +99,11 @@ One slice per chat. Stop when that slice’s checks pass. **Do not start schema 
 
 1. **Scaffold** — `src/modules/fleet` manifest (`layer: advanced`), hard `requires`: Media; `optionalRequires`: Onboarding; empty public door; README Owns/Consumes; registry generate.
 2. **Shifts against the fact map** — book / approve / cancel; Bookable deny fail-closed; match an exported week of real bookings before import.
-3. **Leave, rental, home run, holidays, clothing, damage, faults.**
-4. **Inspections.**
-5. **Routes** on the shift (MapProvider).
-6. **Clock-in** (attendance on the shift).
-7. **Live positions** (depot pins on a Maps record → Ecofleet/Mtrack push). Detail: [fleet-live-map-plan](./fleet-live-map-plan.md), slices **7a–7f** in [fleet-live-map-action-plan](./fleet-live-map-action-plan.md). Fleet `optionalRequires` Maps. Maps does not require Fleet.
-8. Later bridges: Documents for vehicle files; Ledger for home-run post; Warehouse for clothing draw.
+3. **Leave, rental, home run, holidays.** Not clothing, damage, faults, or work reports.
+4. **Routes** on the shift (MapProvider). After PrimeOne cutover, and only once a live source exists.
+5. **Clock-in** (attendance on the shift). Same gate as routes.
+6. **Live positions** (depot pins on a Maps record → Ecofleet/Mtrack push). Detail: [fleet-live-map-plan](./fleet-live-map-plan.md), slices **7a–7f** in [fleet-live-map-action-plan](./fleet-live-map-action-plan.md). Fleet `optionalRequires` Maps. Maps does not require Fleet. Same gate as routes.
+7. Later bridges: Documents for vehicle files; Ledger for the home-run post. No warehouse bridge.
 
 A work order with an assignee, and “keys signed out to this person until Thursday,” wait until someone works that way.
 
@@ -116,7 +117,8 @@ A work order with an assignee, and “keys signed out to this person until Thurs
 | Hard-requiring or auto-enabling Onboarding | `optionalRequires` only |
 | Shifts as Events tickets, or cars written onto an event room | A shift is not a ticket. Vehicle dots use a separate Maps follow record |
 | PDF template library | Documents (or interim Media ids) |
-| Warehouse quantities or money ledger | Later packs |
+| Warehouse quantities | `product:resources`. There is no `product:warehouse` |
+| Ticket threads, checklist runs | Support and Inspection |
 | Payments / cart / invoices inside Fleet | `product:payments` |
 | Starting ahead of Social → Marketplace | Live map |
 
@@ -127,6 +129,7 @@ A work order with an assignee, and “keys signed out to this person until Thurs
 - Family index: [primeone-pack-plans](./primeone-pack-plans.md)
 - Onboarding (fact provider): [onboarding-pack-plan](./onboarding-pack-plan.md)
 - Documents: [documents-pack-plan](./documents-pack-plan.md)
-- Later: [ledger-pack-plan](./ledger-pack-plan.md), [warehouse-pack-plan](./warehouse-pack-plan.md)
+- Ownership: [2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md), [company-pack-plan](./company-pack-plan.md)
+- Later: [ledger-pack-plan](./ledger-pack-plan.md). Warehouse is replaced by Resources
 - Live map: [architecture-current](./architecture-current.md)
 - Layers: [platform-module-layers](./platform-module-layers.md)

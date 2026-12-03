@@ -80,13 +80,13 @@ last_verified: 2026-11-26
 | Home-run claim (`pending`\|`approved`\|`denied`; km / free_km / rate_ft) | yes | fleet | yes | `#__primeone_fleet_home_runs`; `HomeRunService.php` | — |
 | Home-run allow + free km (identity) | yes | onboarding | yes | Written via `ActiveDriverService` → Drivers profile | — |
 | Home-run money as ledger line | no | ledger-later | later | Figure stays on claim | [ledger-pack-plan](./ledger-pack-plan.md) |
-| Clothing / equipment types + requests | yes | fleet | yes | `#__primeone_fleet_item_types`, `_item_requests` | — |
-| Item statuses `requested`\|`ordered`\|`handed_over`\|`rejected` | yes | fleet | yes | `ItemRequestService.php` | — |
-| Clothing stock draw | no | warehouse-later | later | No qty tables | [warehouse-pack-plan](./warehouse-pack-plan.md) |
-| Damage cases + files (`report`\|`photo`) | yes | fleet / media | yes | `#__primeone_fleet_damages`, `_damage_files` | — |
-| Service issues / faults (types + `submitted`\|`in_progress`\|`done`) | yes | fleet | yes | `ServiceIssueService::TYPE_*`; `#__primeone_fleet_service_issues` | — |
-| Company work reports + photos | yes | fleet / media | yes | `#__primeone_fleet_work_reports*` | — |
-| Dated inspection checklist UI | no | fleet | later | `#__primeone_fleet_vehicle_logs` (+ photos) exist; **no PHP references** | [fleet-pack-plan](./fleet-pack-plan.md) |
+| Clothing / equipment types + requests | yes | support / resources | yes | `#__primeone_fleet_item_types`, `_item_requests` | [company-pack-plan](./company-pack-plan.md) |
+| Item statuses `requested`\|`ordered`\|`handed_over`\|`rejected` | yes | support | yes | `ItemRequestService.php`. Labels on the five Support statuses | [company-pack-plan](./company-pack-plan.md) |
+| Clothing stock draw | no | resources | later | No qty tables. Resources replaces warehouse | [company-pack-plan](./company-pack-plan.md) |
+| Damage cases + files (`report`\|`photo`) | yes | support / media | yes | `#__primeone_fleet_damages`, `_damage_files` | [company-pack-plan](./company-pack-plan.md) |
+| Service issues / faults (types + `submitted`\|`in_progress`\|`done`) | yes | support | yes | `ServiceIssueService::TYPE_*`; `#__primeone_fleet_service_issues` | [company-pack-plan](./company-pack-plan.md) |
+| Company work reports + photos | yes | support / media | yes | `#__primeone_fleet_work_reports*` | [company-pack-plan](./company-pack-plan.md) |
+| Dated inspection checklist UI | no | inspection | later | `#__primeone_fleet_vehicle_logs` (+ photos) exist; **no PHP references**. Do not import | [company-pack-plan](./company-pack-plan.md) |
 | Uploads under `images/primeone_fleet/` | yes | media | yes | `UploadService.php` | — |
 
 ## Routes / attendance / live map

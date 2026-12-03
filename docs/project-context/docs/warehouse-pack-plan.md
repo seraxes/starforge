@@ -4,7 +4,7 @@ last_verified: 2026-11-26
 ---
 # product:warehouse — pack plan (later)
 
-**Status:** Later pack. **Not in the first build.** Parked with the PrimeOne family — not on the live queue. Live map: [architecture-current](./architecture-current.md). Do not scaffold.  
+**Status:** Superseded by `product:resources` on 2026-12-03. Do not scaffold `product:warehouse`. Live map: [architecture-current](./architecture-current.md). Decision: [2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md).  
 **Placement:** Advanced module (`product:warehouse`) when built. Not Core.  
 **Family index:** [primeone-pack-plans](./primeone-pack-plans.md).
 
@@ -16,7 +16,7 @@ last_verified: 2026-11-26
 | | **Core ACL** (`admin.warehouse`) |
 | | Callers such as **fleet** (clothing request may draw stock once this is on) |
 
-**Rule of thumb:** Warehouse owns stock math. Phones and fuel cards may stay fields on the car in Fleet. Clothing requests live in Fleet until this pack can draw stock.
+**Rule of thumb:** This plan is superseded. Resources owns assignment and counted stock. Do not build a second stock pack. Phones and fuel cards stay fields on the Fleet vehicle for the first build.
 
 ## Notes
 

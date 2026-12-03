@@ -161,10 +161,12 @@ A future Fleet slice calls this same door with subject kind `fleet_vehicle` and 
 | --- | --- |
 | Form field schemas | Forms |
 | Slot workflow and valid-until | Onboarding |
-| Shift, fault, and inspection checklist state | Fleet |
+| Shift booking | Fleet. A shift-change request is a Support ticket and does not edit this booking |
+| Fault and damage thread | Support |
+| Inspection checklist state | Inspection. Documents may render the finished run |
 | Invoice PDF | Payments |
 | Signature provider HTTP and webhook verify | Core signature port. This pack stores the envelope id and the status |
-| Driver home / Coming up / Analytics pages | Pages — they link to files; they do not store them |
+| Driver home / Company home / Analytics pages | Pages — they link to files; they do not store them |
 
 ## Gaps
 

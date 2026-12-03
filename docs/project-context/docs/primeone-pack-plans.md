@@ -1,12 +1,12 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-03
 ---
 # PrimeOne packs — plan index
 
-**Status:** Onboarding is unparked and runs beside Marketplace. Fleet, Documents, Ledger, and Warehouse stay parked — do not scaffold those. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Onboarding slices 1–12 and Documents slices 1–5 are in tree and default-off. Remaining Onboarding slices, Fleet, Support, Resources, and the PrimeOne inspection seed stay parked until everything related to Airsoft Nexus is done. Do not scaffold them. Warehouse is replaced by Resources. Ledger stays later. InspecTra may use Inspection earlier. Live map: [architecture-current](./architecture-current.md).  
 **Coverage / inventory:** [primeone-coverage-plan](./primeone-coverage-plan.md) — [drivers](./primeone-inventory-drivers.md) · [fleet](./primeone-inventory-fleet.md) · [crosscut](./primeone-inventory-crosscut.md).  
-**Build specs:** [onboarding](./onboarding-build-spec.md) (slice 1 in tree) · [fleet](./fleet-build-spec.md) · [documents](./documents-build-spec.md) (Fleet and Documents still parked).  
+**Build specs:** [onboarding](./onboarding-build-spec.md) (slices 1–12 in tree; remaining [onboarding-remaining-plan](./onboarding-remaining-plan.md)) · [fleet](./fleet-build-spec.md) · [documents](./documents-build-spec.md) (Fleet still parked).  
 **Source note:** [primeone-for-claude](../../review/primeone-for-claude.txt) (review draft; these files are the filed shape).  
 **Principle:** Never rebuild an existing module’s job ([modular-core](../principles/modular-core.md), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-architecture](../../../.cursor/rules/sf-architecture.mdc)).
 
@@ -14,11 +14,14 @@ last_verified: 2026-11-27
 
 | Pack | Standing | Plan |
 | --- | --- | --- |
-| `product:onboarding` | Unparked. Slice 1 door in tree (`defaultEnabled: false`). Training included | [onboarding-pack-plan](./onboarding-pack-plan.md) · [build spec](./onboarding-build-spec.md) |
-| `product:fleet` | First build (routes + attendance included) | [fleet-pack-plan](./fleet-pack-plan.md) · [build spec](./fleet-build-spec.md) |
+| `product:onboarding` | Unparked. Slices 1–12 in tree (`defaultEnabled: false`). Remaining slices 13–25 are open | [onboarding-pack-plan](./onboarding-pack-plan.md) · [build spec](./onboarding-build-spec.md) · [remaining](./onboarding-remaining-plan.md) |
+| `product:fleet` | Parked until Airsoft Nexus is done. Stations, vehicles, shifts, leave, rentals, home-run. Routes and attendance after cutover | [fleet-pack-plan](./fleet-pack-plan.md) · [build spec](./fleet-build-spec.md) |
 | `product:documents` | First build (shared renderer) | [documents-pack-plan](./documents-pack-plan.md) · [build spec](./documents-build-spec.md) |
 | `product:ledger` | Later — not first build | [ledger-pack-plan](./ledger-pack-plan.md) |
-| `product:warehouse` | Later — not first build | [warehouse-pack-plan](./warehouse-pack-plan.md) |
+| `product:warehouse` | Superseded by `product:resources` | [warehouse-pack-plan](./warehouse-pack-plan.md) |
+| `product:support` | Parked until Airsoft Nexus is done. One ticket engine | [company-pack-plan](./company-pack-plan.md) |
+| `product:resources` | Parked until Airsoft Nexus is done. Replaces warehouse | [company-pack-plan](./company-pack-plan.md) |
+| `product:inspection` | Parked for the PrimeOne vehicle seed. InspecTra may use the checklist earlier | [company-pack-plan](./company-pack-plan.md) |
 
 ## Agreed decisions (shared)
 
@@ -28,9 +31,11 @@ last_verified: 2026-11-27
 4. **Bookable** when the user’s Onboarding status is flagged bookable (seeded status `active`) **or** the user has Fleet vehicle access. Onboarding off → vehicle access is enough. Neither → deny. Do not invent a driver.
 5. **Routes** and **attendance** live inside Fleet. Route lines use Core MapProvider. Live car positions are Maps trackables ([maps-product-plan](./maps-product-plan.md)). Attendance is clock-in on a Fleet shift.
 6. **`product:documents`** is shared: subjects are the Core user, an onboarding record, and a fleet vehicle. Media keeps the bytes. Invoices stay in Payments.
-7. **Ledger** and **warehouse** stay later. Not in the first build.
-8. **Home, Coming up, and Analytics** are pages. They store nothing.
-9. **Hero** owns brand and chrome only — no shifts, phases, or tests.
+7. **Ledger** stays later. **Warehouse** is replaced by Resources. There is no second stock pack.
+8. **Support, Resources, and Inspection** stay separate from Fleet. Each can run with the others off. A pack that cannot function while another is off is one pack. Decision: [2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md).
+9. **Company home** is the Coming up page. It stores nothing. Analytics stays a later page.
+10. **Hero** owns brand and chrome only — no shifts, phases, or tests.
+11. PrimeOne-related work waits until everything related to Airsoft Nexus is done. InspecTra may still ship earlier.
 
 ## Fact map (Fleet reads)
 
@@ -54,23 +59,21 @@ Do not rebuild: Core users/groups/grants; `product:media` (files); `product:form
 
 | Page | Role |
 | --- | --- |
-| Home | Counts and links for the packs that are on |
-| Coming up | Procedure events inside 48 hours, tomorrow’s shifts, open faults, upcoming sittings |
-| Analytics | The same rows over a range. No second store |
-| Documents list | Links to files the packs already produce, until `product:documents` exists |
+| Company home | The Coming up page. Counts and links from each pack's `getHomeSummary`. Stores nothing |
+| Analytics | The same rows over a range. Later. No second store |
+| Documents list | Links to files the packs already produce. Documents owns the subject link |
 
 ## Build order (when unparked)
 
-1. Fact map, then Onboarding identity facts.
-2. Fleet shifts. Match an exported week of real bookings before importing any.
-3. Fleet records already in use: leave, rental, home run, holidays, clothing, damage, faults.
-4. Onboarding procedure and files. Import submissions only after “latest submission, older rows kept” matches the live site.
-5. Training inside Onboarding: checklist and PDF, trainer calendar, then a Forms quiz (questions and score live in Forms; Onboarding stores the attempt and the qualification).
-6. Valid-until dates, then vehicle inspections.
-7. Home and Coming up.
-8. Routes on the shift, then clock-in, then the live map.
-9. Documents when both a person file and a car file need the same renderer.
-10. Ledger or warehouse only when a second caller needs those rows.
+This whole list waits until everything related to Airsoft Nexus is done. Detail: [company-pack-plan](./company-pack-plan.md).
+
+1. Onboarding slices 13–19, 22, and 24.
+2. Fleet stations, vehicles, access, shifts. Match an exported week before importing any.
+3. Support. Ticket kinds for faults, damage, requests, and delays.
+4. Fleet leave, holidays, rentals, home-run.
+5. Resources handover. Company home.
+6. Imports, each after its own reconcile.
+7. After cutover: Onboarding 20, 21, 23, 25. PrimeOne vehicle inspection seed. Routes, clock-in, live map, only if a live source exists. Ledger when a second money caller needs it.
 
 Each slice imports its own rows when a reconciliation matches. The current Joomla site stays the system of record for anything not yet cut over. Users set a new password on first login.
 
@@ -81,7 +84,8 @@ Each slice imports its own rows when a reconciliation matches. The current Jooml
 | Onboarding staff, trainer, training manager | Onboarding |
 | Approve, dispatch, book for another driver, fleet operations | Fleet |
 | Documents staff | Documents |
-| Later: ledger / warehouse | Those packs |
+| Support staff, Resources staff, Inspection staff | Those packs |
+| Later: ledger | Ledger |
 
 Opening a page is the grant. Writing checks the action. Pack code does not test legacy numeric group ids. Staff bypass stays additive ([sf-staff-bypass](../../../.cursor/rules/sf-staff-bypass.mdc)).
 
@@ -97,12 +101,13 @@ Opening a page is the grant. Writing checks the action. Pack code does not test 
 | General CRM or report-builder that copies other packs’ rows | Out of scope |
 | Migrating old OS Services Booking rows | Not in this plan |
 | Hardcoding legacy group ids | Core ACL only |
-| Scaffolding Fleet, Documents, Ledger, or Warehouse while they are parked | Live map. Onboarding is the only unparked pack in this family |
+| A second stock pack | Resources replaces warehouse |
+| Scaffolding Fleet, Support, Resources, Inspection, or Ledger ahead of Airsoft Nexus | Live map. Onboarding slices 1–12 and Documents slices 1–5 are in tree and stay default-off |
 
 ## Related
 
 - Coverage plan + inventories: [primeone-coverage-plan](./primeone-coverage-plan.md)
-- Build specs: [onboarding](./onboarding-build-spec.md) (slice 1 in tree), [fleet](./fleet-build-spec.md), [documents](./documents-build-spec.md) (still parked)
+- Build specs: [onboarding](./onboarding-build-spec.md) (slices 1–12 in tree), [remaining](./onboarding-remaining-plan.md), [fleet](./fleet-build-spec.md), [documents](./documents-build-spec.md)
 - Fleet live GPS (proposed): [fleet-live-map-plan](./fleet-live-map-plan.md), [fleet-live-map-action-plan](./fleet-live-map-action-plan.md), [maps-product-plan](./maps-product-plan.md)
 - Live map: [architecture-current](./architecture-current.md)
 - Layers: [platform-module-layers](./platform-module-layers.md)

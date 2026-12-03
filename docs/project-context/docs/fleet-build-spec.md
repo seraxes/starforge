@@ -32,12 +32,11 @@ Hard `requires` when scaffolded: Media. `optionalRequires`: Onboarding. `layer: 
 | --- | --- | --- | --- |
 | 1 | Scaffold: manifest, empty door, README Owns/Consumes, registry generate. No tables. | 2 | `check:atomic` if the manifest/door lands |
 | 2 | Stations, vehicles, access, shifts. Book / approve / cancel. Bookable deny fail-closed. | 2 | One exported week matches before any booking import |
-| 3 | Leave, holidays, company rentals, home-run claims, clothing requests, damage, faults, work reports. | 3 | Each record type reconciles on its own export |
-| 4 | Inspections: dated checklist, separate from a fault. | 6 | Live `vehicle_logs` stay unused until ops confirms rows |
-| 5 | Routes: ordered stops on a shift, drawn with MapProvider. | 8 | No import — absent in Joomla |
-| 6 | Attendance: clock-in, clock-out, breaks on that shift. | 8 | No import — absent in Joomla |
-| 7 | Live map: depot pins, then last-known position (MapProvider + RealtimePort). | 8 | No import. Live poll-to-reload is not GPS |
-| 8 | Later bridges: Documents for vehicle files; Ledger for the home-run figure; Warehouse for clothing stock. | 9–10 | Do not start inside the first build |
+| 3 | Leave, holidays, company rentals, home-run claims. Not clothing, damage, faults, or work reports. | 4 | Each record type reconciles on its own export |
+| 4 | Routes: ordered stops on a shift, drawn with MapProvider. | after cutover | No import until a live source exists |
+| 5 | Attendance: clock-in, clock-out, breaks on that shift. | after cutover | No import until a live source exists |
+| 6 | Live map: depot pins, then last-known position (MapProvider + RealtimePort). | after cutover | No import. Live poll-to-reload is not GPS |
+| 7 | Later bridges: Documents for vehicle files; Ledger for the home-run figure. | later | No warehouse bridge. Stock is Resources |
 
 ## Shifts (slice 2)
 
@@ -46,7 +45,7 @@ One day × one fleet vehicle × one driver.
 | Field | Values / rule |
 | --- | --- |
 | Status | `pending_approval`, `sent`, `accepted`, `accepted_changed`, `accepted_changed_params`, `accepted_no_tour`, `rejected`, `cancelled`, `completed` |
-| Driver shift type | `3tour`, `4tour`, `express` |
+| Driver shift type | Catalog. PrimeOne seeds `3tour`, `4tour`, `express`. Not constants |
 | Manager-only shift type | `1tour`, `2tour`, `regional`, `regional_city` (live `BookingRulesService`; not on the driver calendar) |
 | Access on the booking | `priority` or `secondary` (vehicle access row, not a Joomla group) |
 | Starts | Requested start, confirmed start. Grid 04:00–09:00, step 15 minutes. Driver-created 4-hour only through 06:00 inclusive. |
@@ -74,6 +73,8 @@ Rules that must survive:
 
 ## Operational records (slice 3)
 
+Clothing requests, damage, faults, and work reports are not Fleet records. The field lists under those names are the import shape for Support and Resources ([2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md)).
+
 | Record | Fields (decision level) | Import |
 | --- | --- | --- |
 | Leave | User id + date. No status enum. | Yes, after a date-list reconcile |
@@ -89,9 +90,9 @@ Rules that must survive:
 
 Home-run **allow** and **free km** are Onboarding facts. Active Drivers writes them through the fact map. This slice stores the claim only.
 
-## Inspections (slice 4)
+## Inspections
 
-Dated checklist on a vehicle: time, odometer km, notes, photos as Media ids. A checklist is not a fault. Live `#__primeone_fleet_vehicle_logs` and `_vehicle_photos` have no PHP writer — usage is **unknown (ops)**. Do not import those tables until ops confirms the rows are real inspections.
+Not this pack. A checklist template and run belong to `product:inspection`, subject `fleet_vehicle`. Odometer is a measure item on the PrimeOne template. Do not import `#__primeone_fleet_vehicle_logs` or `_vehicle_photos`. Those tables have no PHP writer.
 
 ## Routes, attendance, live map (slices 5–7)
 
@@ -115,7 +116,7 @@ External route or clock tools outside this component are **unknown (ops)**. Do n
 | Home-run allow, free km | Home-run hidden |
 | Trainer, Clearquote | Switches hidden |
 
-Writable person facts save back through Onboarding’s public door. Active Drivers edits those facts plus Fleet-owned access, clothing, damage, and service status. There is no Core fact-map port.
+Writable person facts save back through Onboarding’s public door. Active Drivers edits those facts plus Fleet-owned vehicle access. Clothing and damage status are not on this screen. There is no Core fact-map port.
 
 ## ACL
 

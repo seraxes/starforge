@@ -90,7 +90,7 @@ last_verified: 2026-11-26
 | Online “test” in onboarding plan vs live exam URL | Live = testday + `exam_url` + RSForm; no quiz engine. Keep under **onboarding** / **forms**; do not invent a quiz pack | None — note in drivers inventory |
 | Valid-until dates | Not in live drivers schema; first-build **later** slice inside onboarding | None |
 | Vehicle logs schema without PHP | **fleet** later (inspections); usage `unknown` | None |
-| Clothing stock / home-run payout | Stay interim on **fleet**; **warehouse-later** / **ledger-later** | None |
+| Clothing stock / home-run payout | Stock is **resources**. Home-run figure stays on the Fleet claim until **ledger** | [2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md) |
 | Driver home tiles store rows | Tile rows are chrome config → **page**; workflow rules stay **onboarding** | None — matches “pages store nothing” for Coming up/Analytics; tiles are page config, not analytics |
 | Live Fleet PHP imports Drivers classes | Replace with Core fact map + Onboarding public door in SF; ownership unchanged | None |
 | Forms / Media / Email / Payments / TacMap / Events ownership | Do not fork — inventories assign consume edges only | None |

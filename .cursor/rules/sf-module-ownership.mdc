@@ -32,6 +32,11 @@ Ask: *which module would you delete to remove this concept?* That module owns it
 - **shop** — shipping rate/zone/quote (payments only stores the quoted line)
 - **forms** — registration/intake field schema
 - **email-manager** (+ Core Mailer) — receipt copy/transport (not payments SMTP)
+- **support** — ticket thread, status, and assignee. Not the subject (car, shift, person)
+- **resources** — who holds an item, and counted stock. Replaces warehouse. No second stock pack
+- **inspection** — checklist template and run. InspecTra and a PrimeOne vehicle check both use it. Not Fleet
+
+If a pack cannot function while another pack is off, they are one pack. A section that hides when the other pack is off stays two packs.
 
 Payments stores **`sourceModule` + price snapshot**; consumers **re-resolve** prices at checkout and run **fulfillment hooks** on paid / expire / refund.
 
