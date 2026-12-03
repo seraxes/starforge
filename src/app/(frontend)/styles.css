@@ -5699,7 +5699,7 @@ button:disabled {
 }
 
 .gantry-slot-actions {
-  /* Cog + white X sit in the same right-side control row. */
+  /* Power, cog, and white X sit in the same right-side control row. */
   width: auto;
   gap: 0.1rem;
 }

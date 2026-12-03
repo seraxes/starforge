@@ -6,7 +6,8 @@
  * - Child `inheritMode: 'inherit'` → parent structure; child meta overlays
  * - Child `inheritMode: 'local'` / omitted mode → child owns rows
  * - `stylesInheritMode: 'inherit'` / omitted when structure inherited → parent styles
- * - Slot `inheritMode: 'inherit'` → parent slot by id (or inheritFromSlotId)
+ * - Slot `inheritMode: 'inherit'` → parent slot by id (or inheritFromSlotId).
+ *   This outline’s `enabled` flag stays (off keeps the particle in place).
  */
 import { syncRowContainers } from './row-container'
 import type { LayoutDocument, LayoutRow, LayoutRowContainer, LayoutSection, LayoutSlot } from './types'
@@ -67,6 +68,8 @@ function resolveSlotAgainstParent(
   delete merged.inheritFromSlotId
   // Child may keep a different instance id when pointing at inheritFromSlotId.
   merged.id = slot.id
+  // On/off is this outline’s switch. Settings still come from the source particle.
+  if (typeof slot.enabled === 'boolean') merged.enabled = slot.enabled
   return merged
 }
 
@@ -301,13 +304,14 @@ export function copySlotFromParent(parent: LayoutSlot, slotId?: string): LayoutS
 
 /**
  * Live paint of a source particle onto an inheriting slot.
- * Settings come from the source. This slot keeps its id, width, and order.
+ * Settings come from the source. This slot keeps its id, width, order, and on/off flag.
  */
 export function slotPaintedFromSource(child: LayoutSlot, source: LayoutSlot): LayoutSlot {
   const out = cloneSlot(source)
   out.id = child.id
   out.width = child.width
   if (child.order != null && Number.isFinite(child.order)) out.order = child.order
+  if (typeof child.enabled === 'boolean') out.enabled = child.enabled
   delete out.inheritMode
   delete out.inheritFromSlotId
   delete out.inheritFromOutlineId

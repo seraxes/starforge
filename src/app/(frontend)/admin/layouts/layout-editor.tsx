@@ -377,6 +377,38 @@ function ParticleBlock({
     [layoutId, rowId, router, sectionId, slot.id, slot.name],
   )
 
+  const toggleEnabled = useCallback(() => {
+    if (sectionStructureInherited || pending) return
+    const nextEnabled = !enabled
+    onSlotPatched?.({ enabled: nextEnabled })
+    const fd = withOutlineId(new FormData(), layoutId)
+    fd.set('sectionId', sectionId)
+    fd.set('rowId', rowId)
+    fd.set('slotId', slot.id)
+    startTransition(async () => {
+      const result = await toggleSlotAction({}, fd)
+      setFlash(result)
+      if (result.ok) notifySaved(nextEnabled ? 'Particle on' : 'Particle off')
+      else {
+        onSlotPatched?.({ enabled })
+        if (result.error) notifyError(result.error)
+      }
+      router.refresh()
+    })
+  }, [
+    enabled,
+    layoutId,
+    notifyError,
+    notifySaved,
+    onSlotPatched,
+    pending,
+    rowId,
+    router,
+    sectionId,
+    sectionStructureInherited,
+    slot.id,
+  ])
+
   return (
     <header className="gantry-slot-head">
         <div className="gantry-slot-title">
@@ -426,6 +458,45 @@ function ParticleBlock({
             {pctLabel}
           </span>
           <div className="gantry-slot-actions">
+            <button
+              type="button"
+              className={`gantry-slot-power${enabled ? '' : ' is-off'}`}
+              aria-pressed={enabled}
+              aria-label={enabled ? `Turn off ${displayName}` : `Turn on ${displayName}`}
+              title={
+                sectionStructureInherited
+                  ? 'Section inherits structure. Copy the section before switching this particle.'
+                  : enabled
+                    ? 'Turn off. The particle stays here with its settings.'
+                    : 'Turn on. Settings stay as they are.'
+              }
+              disabled={pending || sectionStructureInherited}
+              onClick={toggleEnabled}
+            >
+              <svg
+                className="gantry-slot-power-icon"
+                viewBox="0 0 16 16"
+                width="1em"
+                height="1em"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  d="M8 2.15v5.1"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M5.05 3.55a5.15 5.15 0 1 0 5.9 0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
             <ParticleSettingsPopover
               title={`${displayName} settings`}
               tabs={[
@@ -531,33 +602,6 @@ function ParticleBlock({
                       },
                     ]
                   : []),
-                {
-                  id: 'particle',
-                  label: 'Particle',
-                  content: (
-                    <div className="gantry-slot-extra-actions">
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={pending || sectionStructureInherited}
-                        onClick={() => {
-                          const fd = withOutlineId(new FormData(), layoutId)
-                          fd.set('sectionId', sectionId)
-                          fd.set('rowId', rowId)
-                          fd.set('slotId', slot.id)
-                          startTransition(async () => {
-                            const result = await toggleSlotAction({}, fd)
-                            setFlash(result)
-                            router.refresh()
-                          })
-                        }}
-                      >
-                        {enabled ? 'Disable' : 'Enable'}
-                      </button>
-                      <ActionFeedback state={flash} />
-                    </div>
-                  ),
-                },
               ]}
             />
             <GantryBarRemoveButton

@@ -22,7 +22,7 @@ Reference: [docs.gantry.org](https://docs.gantry.org/).
 | Form particle | `src/modules/form/` + engine `src/modules/forms/` · definitions `sf_forms` · submissions `sf_form_submissions` · Admin `/admin/forms` |
 | Layout document (v3) | sections → rows → slots (`moduleId` + `width` %) |
 | Storage | `sf_layouts` JSON · fallback `default-layout.json` |
-| Admin UI | `/admin/layouts` — palette + canvas |
+| Admin UI | `/admin/layouts` — palette + canvas. Headline power switch sets `enabled: false` and leaves the particle in place |
 | Code editors | CodeMirror 6 (`CodeEditorField`) for Custom HTML/CSS/JS |
 | Public render | `PublicLayoutBody` + `SlotRenderer` |
 | Page surround | `.public-shell` fills `html`/`body`/`main` (100dvh); sticky footer — no nested wrapper yet |

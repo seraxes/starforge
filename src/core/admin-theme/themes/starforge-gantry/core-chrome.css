@@ -959,7 +959,7 @@ body:has(.admin-shell) > main {
 .admin-shell .gantry-section-actions button:not(.gantry-section-icon-btn),
 .admin-shell .gantry-row-actions button,
 .admin-shell .gantry-row-meta button,
-.admin-shell .gantry-slot-actions button:not(.gantry-bar-remove):not(.gantry-settings-trigger):not(.sf-events-tiers-icon-btn),
+.admin-shell .gantry-slot-actions button:not(.gantry-bar-remove):not(.gantry-settings-trigger):not(.gantry-slot-power):not(.sf-events-tiers-icon-btn),
 .admin-shell .gantry-width-form button,
 .admin-shell .gantry-custom-form button,
 .admin-shell .gantry-typed-form button,
@@ -983,7 +983,7 @@ body:has(.admin-shell) > main {
 .admin-shell .layout-inline-form button:hover,
 .admin-shell .gantry-section-actions button:not(.gantry-section-icon-btn):hover,
 .admin-shell .gantry-row-actions button:hover,
-.admin-shell .gantry-slot-actions button:not(.gantry-bar-remove):not(.gantry-settings-trigger):not(.sf-events-tiers-icon-btn):hover,
+.admin-shell .gantry-slot-actions button:not(.gantry-bar-remove):not(.gantry-settings-trigger):not(.gantry-slot-power):not(.sf-events-tiers-icon-btn):hover,
 .admin-shell .gantry-canvas-toolbar button:hover,
 .admin-shell button.secondary:hover {
   background: var(--sf-admin-blue-mid);
@@ -2255,6 +2255,7 @@ body:has(.admin-shell) > main {
 .admin-shell .gantry-settings-gear,
 .admin-shell button.secondary.gantry-settings-gear,
 .admin-shell .gantry-section-settings > summary.gantry-section-icon-btn,
+.admin-shell .gantry-slot-actions .gantry-slot-power,
 .admin-shell .gantry-slot-actions .gantry-bar-remove,
 .admin-shell .gantry-section-head-actions .gantry-bar-remove,
 .admin-shell .gantry-bar-remove {
@@ -2284,6 +2285,31 @@ body:has(.admin-shell) > main {
 .admin-shell .gantry-settings-gear:hover,
 .admin-shell button.secondary.gantry-settings-gear:hover {
   background: color-mix(in srgb, #0f1a2a 30%, transparent) !important;
+}
+
+.admin-shell .gantry-slot[data-enabled='false'] {
+  opacity: 0.55;
+}
+
+.admin-shell .gantry-slot-actions .gantry-slot-power.is-off {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45) !important;
+}
+
+.admin-shell .gantry-slot-actions .gantry-slot-power:hover,
+.admin-shell .gantry-slot-actions .gantry-slot-power:focus-visible {
+  background: color-mix(in srgb, #0f1a2a 30%, transparent) !important;
+}
+
+.admin-shell .gantry-slot-actions .gantry-slot-power:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-shell .gantry-slot-power-icon {
+  width: 0.72em;
+  height: 0.72em;
+  display: block;
+  flex-shrink: 0;
 }
 
 .admin-shell .gantry-slot-actions .gantry-bar-remove-icon,
