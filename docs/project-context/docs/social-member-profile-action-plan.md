@@ -135,6 +135,8 @@ A menu click is an anchor on this page (`#sf-member-stream`, `#sf-member-intro`,
 
 Off a member URL every one of these particles renders nothing, so they can sit on the site outline beside `page-content`. On a member URL they resolve that handle.
 
+The Member nav view (`/feed/[handle]`) is the outline for those URLs. People and `/feed` stay on page key `feed`, so the member header is not on the People layout. Place `social-header` on the member outline.
+
 `showMemberProfileOnPage` hides only an inline header inside the stream column. Turn it off when the outline already has `social-header`, so the header is not drawn twice. The stream is not behind that flag.
 
 `social-friends` stays the signed-in viewer’s list. `social-albums` stays the cover-tile particle. The member particles are separate ids.

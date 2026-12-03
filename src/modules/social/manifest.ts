@@ -65,6 +65,8 @@ export default defineStarforgeModule({
   navViews: [
     { key: 'feed', label: 'Social', href: '/feed' },
     { key: 'people', label: 'People', href: '/feed/people' },
+    // Layout assignment for member URLs. Not a public menu link.
+    { key: 'member', label: 'Member', href: '/feed/[handle]' },
     { key: 'groups', label: 'Groups', href: '/feed/groups' },
     { key: 'pages', label: 'Pages', href: '/feed/pages' },
     { key: 'stories', label: 'Stories', href: '/feed/stories' },

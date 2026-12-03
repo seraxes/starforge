@@ -24,6 +24,8 @@ import type { PageChrome, ResolvedPageChrome } from './types'
  * Map a public pathname to a pageKey for nav outline lookup (`sf_page_chrome` layoutId).
  * `/` or `/en` → `home`; `/en/about` → `about`; auth/admin paths → null.
  * Locale prefixes from Core i18n are stripped before matching.
+ * Nested paths keep the first segment. A `[param]` module view is not handled here —
+ * `pageKeyForPublicPath` applies a pack matcher for that pattern page key.
  */
 export function pageKeyFromPathname(pathname: string | null | undefined): string | null {
   if (!pathname) return null

@@ -29,7 +29,7 @@ last_verified: 2026-11-22
 | **Skin Base** | Inheritance root (`preferredDefaultOutlineId`, e.g. `starforge-pastel-default`). Label: **Pastel — Base**. |
 | **Child outlines** | Created/duplicated under the active skin → `skin_id` set, `inheritFrom` = Base, empty local sections (live shell). |
 | **Core `default`** | Bootstrap fallback only — not a skin Base. Badge: **Core**. |
-| **Page assignment** | Nav menu item `layoutId` → layoutId-only pageKey row. Page Settings chrome is outline-gated (Base = `global`; children = `outline:<id>`). |
+| **Page assignment** | Nav menu item `layoutId` → layoutId-only pageKey row. Page Settings chrome is outline-gated (Base = `global`; children = `outline:<id>`). A module view whose href is a `[param]` pattern uses that pattern as the page key (`feed/[handle]`) and is not a public menu link. Exact hrefs stay on the normal page key. |
 | **System children** | Every pack seeds **Offline** (`{skinId}-offline`) + **404** (`{skinId}-not-found`) beside Base. Active skin owns offline + 404 (not in Navigation). |
 | **Offline** | Active skin’s offline page (same for everyone — no admin bypass). Site Chrome picks the outline + message; visitor login/menu live on the outline. Ops entry: `/admin/login` (admin chrome). `/site-offline` = proxy 503 plumbing. |
 | **404** | Active pack `*-not-found` is the 404 page. Global `app/not-found.tsx` renders it (outside `[locale]/template` so Assigned Menu does not wrap it). Covers public / admin / unmatched. `/site-not-found` = client `error.tsx` recovery plumbing. Hardcoded `HardcodedNotFoundFallback` only when the outline cannot paint. |

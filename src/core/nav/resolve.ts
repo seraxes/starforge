@@ -13,6 +13,7 @@ import { pickLocaleText } from '@/core/i18n/locale-text'
 import { getLocaleTextContext } from '@/core/i18n/locale-text.server'
 
 import { flattenNavItemsInOrder, nestResolvedNavItems } from './document'
+import { publicModuleNavHref } from './layout-view'
 import { resolveModuleNavHref } from './module-views'
 import { navItemCanBeRoot } from './root-target'
 import { DEFAULT_NAV_MENU_ID, getCachedNavMenu } from './store'
@@ -127,8 +128,9 @@ function itemToResolved(
     if (!slug) return null
     href = normalizeHref(slug)
   } else if (item.linkType === 'module') {
-    if (!moduleHref) return null
-    href = normalizeHref(moduleHref)
+    const publicHref = publicModuleNavHref(moduleHref)
+    if (!publicHref) return null
+    href = normalizeHref(publicHref)
     if (!href) return null
   } else {
     href = normalizeHref(item.url ?? '')

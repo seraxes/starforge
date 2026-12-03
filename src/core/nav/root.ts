@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { hasLayoutPathMatchers, isLayoutPatternHref, preferLayoutPageKey } from './layout-view'
 import { pageKeyFromPathname } from '@/core/page-settings/resolve'
 import { getSiteSettings } from '@/core/settings'
 import type { SiteSettingsData } from '@/core/settings/defaults'
@@ -60,6 +61,7 @@ async function targetForItem(
 
   if (item.linkType === 'module') {
     const href = resolveModuleNavHref(settings, item.moduleId, item.moduleViewKey)
+    if (isLayoutPatternHref(href)) return null
     const path = internalRootHref(href)
     if (!path) return null
     return { kind: 'path', href: path, pageKey: pageKeyFromPathname(path) }
@@ -70,11 +72,44 @@ async function targetForItem(
   return { kind: 'path', href: path, pageKey: pageKeyFromPathname(path) }
 }
 
-/** Page key for a public path. `/` follows the root target; other paths stay path-based. */
+type LayoutEnsureGlobal = typeof globalThis & {
+  __sfLayoutMatchersEnsured?: boolean
+}
+
+let layoutEnsurePromise: Promise<void> | null = null
+
+/**
+ * Boot registers pattern matchers on `globalThis`. The public render may be a
+ * different module copy, so the first page-key read runs boot in this copy too.
+ */
+async function ensureLayoutPathMatchers(): Promise<void> {
+  const g = globalThis as LayoutEnsureGlobal
+  if (g.__sfLayoutMatchersEnsured || hasLayoutPathMatchers()) {
+    g.__sfLayoutMatchersEnsured = true
+    return
+  }
+  if (!layoutEnsurePromise) {
+    layoutEnsurePromise = (async () => {
+      try {
+        const { runModuleBoot } = await import('@/generated/module-registry.server')
+        await runModuleBoot()
+      } catch {
+        // Page key falls back to the normal path.
+      } finally {
+        ;(globalThis as LayoutEnsureGlobal).__sfLayoutMatchersEnsured = true
+        layoutEnsurePromise = null
+      }
+    })()
+  }
+  await layoutEnsurePromise
+}
+
+/** Page key for a public path. A layout-pattern match wins. `/` follows the root target. */
 export async function pageKeyForPublicPath(
   pathname: string | null | undefined,
 ): Promise<string | null> {
-  const fromPath = pageKeyFromPathname(pathname)
+  await ensureLayoutPathMatchers()
+  const fromPath = preferLayoutPageKey(pathname, pageKeyFromPathname(pathname))
   const bare = (pathname || '/').split('?')[0]?.split('#')[0] || '/'
   const path = bare.startsWith('/') ? bare : `/${bare}`
   const normalized = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
