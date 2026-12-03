@@ -5,6 +5,7 @@
  */
 import 'server-only'
 
+import { pageKeyForModuleHref } from './layout-view'
 import { pageKeyFromPathname } from '@/core/page-settings/resolve'
 import { HOME_PAGE_KEY } from '@/core/page-settings/defaults'
 import {
@@ -53,7 +54,7 @@ export function pageKeyForNavItem(
     const mod = modules.find((m) => m.moduleId === item.moduleId)
     const view = mod?.views.find((v) => v.key === item.moduleViewKey)
     if (!view?.href) return null
-    return pageKeyFromPathname(view.href)
+    return pageKeyForModuleHref(view.href, pageKeyFromPathname)
   }
   return null
 }

@@ -3,6 +3,12 @@ import { pathnameWithoutLocale } from '@/core/i18n/path'
 import { isReservedFeedHandle } from './posts'
 
 /**
+ * Social nav view href for the member stream.
+ * Page key for `/feed/[handle]` and `/feed/u/[handle]`. Not a public menu link.
+ */
+export const SOCIAL_MEMBER_LAYOUT_HREF = '/feed/[handle]'
+
+/**
  * Handle the member page would load for this pathname, or null.
  * Matches `loadMember` on `/feed/[handle]` and `/feed/u/[handle]`.
  */

@@ -171,6 +171,7 @@ Per plan / README: points/badges, support tickets, chat (its own pack after Mark
 | Kind | Paths / ids |
 | --- | --- |
 | Public | `/feed`, `/feed/people`, `/feed/groups`, `/feed/g/[slug]`, `/feed/pages`, `/feed/p/[slug]`, `/feed/stories`, `/feed/following`, `/feed/discover`, `/feed/watch`, `/feed/saved`, `/feed/tag/[tag]`, `/feed/post/[id]`, `/feed/[handle]`, `/feed/u/[handle]` |
+| Nav view `member` | Outline for member URLs only. Page key `feed/[handle]`. Not a public menu link. People and `/feed` stay on `feed` |
 | Admin | `/admin/social` (+ people, groups, pages, media, pending, reports) |
 | Particles | `social-friends`, `social-groups`, `social-pages`, `social-albums`, `social-stories`, `social-header` |
 | Job | `social.sweep` (challenges + story expiry) — armed only when Social enabled |
