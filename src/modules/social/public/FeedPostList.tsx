@@ -272,6 +272,25 @@ export async function FeedPostList({
                 ) : (
                   <span>{name}</span>
                 )}
+                {post.kind === 'share' && post.sharedPostId ? (
+                  shareVisible.get(post.id) ? (
+                    <span className="layout-muted sf-social-feed-share">
+                      Shared{' '}
+                      <Link
+                        href={withLocalePrefix(
+                          permalinkHref(post.sharedPostId),
+                          locale,
+                        )}
+                      >
+                        a post
+                      </Link>
+                    </span>
+                  ) : (
+                    <span className="layout-muted sf-social-feed-share">
+                      This content isn’t available.
+                    </span>
+                  )
+                ) : null}
                 <span className="layout-muted sf-social-feed-meta">
                   <Link href={postHref}>
                     <time
@@ -329,25 +348,6 @@ export async function FeedPostList({
                     <span className="layout-muted"> — {post.linkDescription.trim()}</span>
                   ) : null}
                 </p>
-              ) : null}
-              {post.kind === 'share' && post.sharedPostId ? (
-                shareVisible.get(post.id) ? (
-                  <p className="layout-muted sf-social-feed-share">
-                    Shared{' '}
-                    <Link
-                      href={withLocalePrefix(
-                        permalinkHref(post.sharedPostId),
-                        locale,
-                      )}
-                    >
-                      a post
-                    </Link>
-                  </p>
-                ) : (
-                  <p className="layout-muted sf-social-feed-share">
-                    This content isn’t available.
-                  </p>
-                )
               ) : null}
               {post.kind === 'poll' && post.pollOptions.length > 0 ? (
                 <PollPostActions

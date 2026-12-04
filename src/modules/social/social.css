@@ -1283,6 +1283,8 @@
   background: color-mix(in srgb, #fff 88%, var(--sf-paper));
   padding: 0.85rem 1rem;
   overflow: visible;
+  /* A center layout column inherits text-align and was centering the byline. */
+  text-align: start;
 }
 
 .sf-social-stage {
@@ -1292,8 +1294,12 @@
 .sf-social-feed-item-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.65rem;
+}
+
+.sf-social-stage-head {
+  align-items: flex-start;
 }
 
 .sf-social-avatar {
@@ -1324,10 +1330,15 @@
 
 .sf-social-feed-author {
   display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  column-gap: 0.4rem;
+  row-gap: 0.1rem;
   min-width: 0;
   flex: 1 1 auto;
+  text-align: start;
 }
 
 .sf-social-feed-author > a,
@@ -1342,9 +1353,16 @@
   text-underline-offset: 0.12em;
 }
 
-.sf-social-feed-meta {
+.sf-social-feed-author .sf-social-feed-meta,
+.sf-social-feed-author .sf-social-feed-share {
   margin: 0;
   font-size: 0.92rem;
+  font-weight: 450;
+}
+
+.sf-social-feed-share a {
+  color: var(--sf-secondary-strong);
+  font-weight: 600;
 }
 
 .sf-social-save-actions {
@@ -2288,6 +2306,8 @@ button.sf-social-reaction-count {
 }
 
 .sf-social-stage-head .sf-social-feed-author {
+  flex-direction: column;
+  align-items: flex-start;
   gap: 0.35rem;
 }
 
