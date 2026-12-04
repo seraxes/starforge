@@ -90,7 +90,7 @@ Form answers stay in Forms. One current submission per person per status form. O
 
 ## Rules that must survive
 
-- **Bookable** when the current status is flagged bookable, or the user has Fleet vehicle access. Staff who book for someone else still cannot book a person who fails both.
+- **Bookable** when the current status is flagged bookable. Seeded `active` is on. Vehicle access is a Fleet check, not a second way to become bookable. Onboarding off means not bookable. Staff who book for someone else still cannot book a person this door calls not bookable. Remaining slice 26 aligns the shipped check.
 - **Visszautasítva** = the applicant declined. **Kitiltva** = the company refused.
 - A saved test or checklist does **not** change the phase. Staff move the phase here.
 - A pass earns a qualification with a date; it does not auto-promote phase.

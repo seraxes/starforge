@@ -1,11 +1,11 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-04
 ---
 # product:fleet — build spec
 
 **Status:** Spec only. **Parked.** Do not scaffold `src/modules/fleet`, schema, admin UI, or a manifest from this file. Onboarding may proceed; Fleet stays parked. Live map: [architecture-current](./architecture-current.md).  
-**Pack plan:** [fleet-pack-plan](./fleet-pack-plan.md). **Family order:** [primeone-pack-plans](./primeone-pack-plans.md) waves **2, 3, 6, 8**.  
+**Pack plan:** [fleet-pack-plan](./fleet-pack-plan.md). **Family order:** [primeone-action-plan](./primeone-action-plan.md) waves **3** and **5**.  
 **Inventory:** [primeone-inventory-fleet](./primeone-inventory-fleet.md). **Coverage:** [primeone-coverage-plan](./primeone-coverage-plan.md).
 
 ## Shared rules
@@ -16,13 +16,13 @@ last_verified: 2026-11-27
 - Media owns file bytes. This pack stores `mediaId`. Email Manager owns send. The first shift slice does not add Fleet mail starters (live Fleet has no outbound mailer).
 - Book / approve ask Onboarding’s public door. Bookable deny refuses. This pack does not read Onboarding tables, does not hard-require Onboarding, and does not turn Onboarding on. Stations are this pack’s catalog. Onboarding reads them through this door. No new Core port.
 - Routes and attendance stay in this pack. Route lines use Core MapProvider. Live car positions are Maps trackables (Fleet adapters push). A shift is not an Events ticket. Cars are not written onto an event room.
-- Home-run money stays a figure on the claim until Ledger. Clothing requests stay here with no stock draw until Warehouse.
+- Home-run money stays a figure on the claim until Ledger. Clothing requests, faults, damage, and work reports are Support tickets. Counted stock is Resources. This pack does not store them.
 
 ## Door (name only — scaffold later)
 
 `@/modules/fleet/api`. Door id: `fleet-api`.
 
-Exports to freeze at scaffold: book, approve, cancel a shift; read a shift; list cars for a person; list stations; settings for fact names, sources, and missing-source behavior.
+Exports to freeze at scaffold: book, approve, cancel, reassign a shift; read a shift; list cars for a person; list stations; settings for fact names, sources, and missing-source behavior. Support calls `cancel` and `reassign`. This pack does not take a ticket table.
 
 Hard `requires` when scaffolded: Media. `optionalRequires`: Onboarding. `layer: advanced`.
 
@@ -44,17 +44,19 @@ One day × one fleet vehicle × one driver.
 
 | Field | Values / rule |
 | --- | --- |
-| Status | `pending_approval`, `sent`, `accepted`, `accepted_changed`, `accepted_changed_params`, `accepted_no_tour`, `rejected`, `cancelled`, `completed` |
+| Status | `pending_approval`, `sent`, `accepted`, `accepted_changed`, `accepted_changed_params`, `accepted_no_tour`, `awaiting_transfer`, `rejected`, `cancelled`, `completed` |
 | Driver shift type | Catalog. PrimeOne seeds `3tour`, `4tour`, `express`. Not constants |
 | Manager-only shift type | `1tour`, `2tour`, `regional`, `regional_city` (live `BookingRulesService`; not on the driver calendar) |
 | Access on the booking | `priority` or `secondary` (vehicle access row, not a Joomla group) |
-| Starts | Requested start, confirmed start. Grid 04:00–09:00, step 15 minutes. Driver-created 4-hour only through 06:00 inclusive. |
-| Horizons | Priority 60 days. Secondary 30 days. Cancel lock 14 days. Lead time 12 hours. Book-for-other skips lead time on create and still cannot book a person the fact map calls not bookable. |
+| Starts | Requested start, confirmed start. Grid 04:00–09:00, step 15 minutes. Driver-created `4tour` only through 06:00 inclusive. |
+| Horizons | Priority 60 days. Secondary 30 days. Cancel lock 14 days. Lead time 12 hours. Book-for-other skips lead time on create and still cannot book a person the fact map calls not bookable. Dispatch and approve include book-for-other. |
 
 Rules that must survive:
 
-- Priority books as `sent` and locks the day. Secondary books as `pending_approval` and does not lock the day.
+- Priority books as `sent` and locks the day. `pending_approval` holds the slot. A second secondary request for that car and day is refused. A priority create rejects that pending row and then inserts `sent`.
 - One pending request per vehicle per day.
+- Occupying statuses are `sent`, `accepted`, `accepted_changed`, `accepted_changed_params`, `accepted_no_tour`, and `awaiting_transfer`. `rejected`, `cancelled`, and `completed` free the car and the driver.
+- A driver may withdraw `pending_approval` at any time. An occupying shift can be cancelled by the driver only when the date is after today plus 14 days.
 - `accepted*` is dispatcher confirmation, not who may book the car.
 - A rented day cannot be booked.
 - Leave blocks a new occupying booking. It does not cancel one already there.
@@ -68,7 +70,7 @@ Rules that must survive:
 | Vehicle | Depot, plate, make, model, VIN, release date, notes, status `available` \| `service` \| `unavailable`, fuel-card fields, car-phone fields, coordinator. |
 | Vehicle access | User id + `priority` \| `secondary`. |
 | Vehicle file | `registration` or `insurance` as a Media id on the car until Documents. |
-| Own vehicle | Singleton coordinator + managers. Not a bookable fleet car. |
+| Own vehicle | Singleton coordinator + managers. Not a fleet car. Every active driver can book it as `sent` on a published station. The car slot stays empty. |
 | Vehicle managers | Linked user, name, phone, email. |
 
 ## Operational records (slice 3)
@@ -78,14 +80,14 @@ Clothing requests, damage, faults, and work reports are not Fleet records. The f
 | Record | Fields (decision level) | Import |
 | --- | --- | --- |
 | Leave | User id + date. No status enum. | Yes, after a date-list reconcile |
-| Holiday | Kind `annual` \| `once` \| `easter` (offsets −2 / 1 / 50 on the live site) | Yes |
+| Holiday | Kind `annual` \| `once` \| `easter` (offsets −2 / 1 / 50 on the live site). Does not block create. The coverage counter skips that date. A shift on the holiday still shows. | Yes |
 | Rental company | Name, published | Yes |
 | Rental | Vehicle, company, date, label, note. Blocks that calendar cell. | Yes |
-| Home-run claim | One per booking. Took user, return user, return date, km, free km, rate (live default 120), status `pending` \| `approved` \| `denied`. Figure stays on the claim. | Yes |
+| Home-run claim | One per booking. Took user, return user, return date, km, free km, rate (live default 120), status `pending` \| `approved` \| `denied`. Money is `max(0, km − free) × rate` on each leg. Approve snapshots km, free km, and rate. Cancel or reject of the shift deletes the claim. Figure stays on the claim. | Yes |
 | Clothing / equipment type | Category `clothing` \| `equipment`, title, sizes | Yes |
 | Item request | User, type, size, quantity, status `requested` \| `ordered` \| `handed_over` \| `rejected`. No stock draw. | Yes |
 | Damage | User, vehicle, booking, date, amount. Files `report` \| `photo` as Media ids. No status machine. | Yes |
-| Fault / service issue | Vehicle, type (`missing_phone`, `faulty_phone`, `missing_fuel_card`, `adblue`, `check_engine`, `accident`, `other`), status `submitted` \| `in_progress` \| `done`, files as Media ids. | Yes |
+| Fault / service issue | Vehicle, type (`missing_phone`, `faulty_phone`, `missing_fuel_card`, `check_engine`, `accident`, `other`, `washer_fluid`, `wiper`, `tire_wear`, `adblue`, `supply_other`), status `submitted` \| `in_progress` \| `done`, files as Media ids. | Yes |
 | Work report | User, body, same status trio, photos as Media ids. | Yes |
 
 Home-run **allow** and **free km** are Onboarding facts. Active Drivers writes them through the fact map. This slice stores the claim only.
@@ -112,7 +114,7 @@ External route or clock tools outside this component are **unknown (ops)**. Do n
 | Phone | Profiles phone |
 | Driver code | Blank |
 | Station | This pack’s catalog. Not an Onboarding fact |
-| Bookable | Vehicle access. No access → deny |
+| Bookable | Deny. This pack does not invent a bookable driver while Onboarding is off |
 | Home-run allow, free km | Home-run hidden |
 | Trainer, Clearquote | Switches hidden |
 
@@ -149,10 +151,10 @@ The component has no import tool. Starforge import for this slice is written onl
 | Schedule | Dispatcher grid + driver calendar |
 | My tours / leave / holidays | Driver views |
 | Vehicles | Inventory, including own-vehicle |
-| Inspections / faults / rentals / service | Operational records |
+| Rentals / home-run | Operational records. Faults are Support. Checklists are Inspection |
 | Active drivers | Writable facts via fact map + Fleet access |
 | Routes / clock-in | On the shift |
-| Live map | After slice 7 |
+| Live map | Slice 6, after cutover |
 
 ## Gaps
 
@@ -162,17 +164,18 @@ The component has no import tool. Starforge import for this slice is written onl
 | Key-out loan (“signed out until Thursday”) | Out of these slices. Pack plan parks it until ops works that way. |
 | Fleet booking / approve email | Omit from slice 2. Live code has no mailer. A later slice may add Email Manager starters; this spec does not. |
 | Depot lat/lng, routes, clock-in, GPS map | Slices 5–7 (+ live positions 7a–7f on Maps). No import. [fleet-live-map-action-plan](./fleet-live-map-action-plan.md) |
-| `vehicle_logs` PHP unused | Slice 4 only after ops confirms. |
+| `vehicle_logs` PHP unused | Inspection. Do not import. Not a Fleet table. |
 | Home-run payout | Ledger later. Figure stays on the claim. |
-| Clothing stock quantity | Warehouse later. Requests stay in Fleet. |
+| Clothing stock quantity | Resources. The request is a Support ticket. |
 | OSB modules and package zips | Drop. |
-| Coming up / Analytics pages | Pages over these rows (family wave 7). This pack does not store them. |
+| Company home / Leaving / Analytics | Pages over these rows. This pack does not store them. |
 
 ## Related
 
 - Pack plan: [fleet-pack-plan](./fleet-pack-plan.md)
+- PrimeOne order: [primeone-action-plan](./primeone-action-plan.md)
 - Live GPS sources (proposed): [fleet-live-map-plan](./fleet-live-map-plan.md), [fleet-live-map-action-plan](./fleet-live-map-action-plan.md), [maps-product-plan](./maps-product-plan.md)
 - Fact provider: [onboarding-build-spec](./onboarding-build-spec.md)
 - Vehicle files later: [documents-build-spec](./documents-build-spec.md)
-- Later money / stock: [ledger-pack-plan](./ledger-pack-plan.md), [warehouse-pack-plan](./warehouse-pack-plan.md)
+- Later money: [ledger-pack-plan](./ledger-pack-plan.md). Stock: [company-pack-plan](./company-pack-plan.md) (`product:resources`). Warehouse is superseded.
 - Live map: [architecture-current](./architecture-current.md)

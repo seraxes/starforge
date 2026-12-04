@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-12-03
+last_verified: 2026-12-04
 ---
 # PrimeOne packs — plan index
 
@@ -14,9 +14,9 @@ last_verified: 2026-12-03
 
 | Pack | Standing | Plan |
 | --- | --- | --- |
-| `product:onboarding` | Unparked. Slices 1–12 in tree (`defaultEnabled: false`). Remaining slices 13–25 are open | [onboarding-pack-plan](./onboarding-pack-plan.md) · [build spec](./onboarding-build-spec.md) · [remaining](./onboarding-remaining-plan.md) |
+| `product:onboarding` | Unparked. Slices 1–12 in tree (`defaultEnabled: false`). Remaining slices 13–31 are open | [onboarding-pack-plan](./onboarding-pack-plan.md) · [build spec](./onboarding-build-spec.md) · [remaining](./onboarding-remaining-plan.md) |
 | `product:fleet` | Parked until Airsoft Nexus is done. Stations, vehicles, shifts, leave, rentals, home-run. Routes and attendance after cutover | [fleet-pack-plan](./fleet-pack-plan.md) · [build spec](./fleet-build-spec.md) |
-| `product:documents` | First build (shared renderer) | [documents-pack-plan](./documents-pack-plan.md) · [build spec](./documents-build-spec.md) |
+| `product:documents` | Slices 1–5 in tree (`defaultEnabled: false`). Slice 6 is the company contract | [documents-pack-plan](./documents-pack-plan.md) · [build spec](./documents-build-spec.md) |
 | `product:ledger` | Later — not first build | [ledger-pack-plan](./ledger-pack-plan.md) |
 | `product:warehouse` | Superseded by `product:resources` | [warehouse-pack-plan](./warehouse-pack-plan.md) |
 | `product:support` | Parked until Airsoft Nexus is done. One ticket engine | [company-pack-plan](./company-pack-plan.md) |
@@ -28,7 +28,7 @@ last_verified: 2026-12-03
 1. **Training** lives inside Onboarding. No separate training pack.
 2. **The person is the Core user.** Name and email always come from that user. Onboarding and Fleet do not keep a second copy of the account.
 3. **Person facts travel through public doors.** No new Core port. Fleet `optionalRequires` Onboarding and reads phone, driver code, bookable, home-run, trainer, and Clearquote from `@/modules/onboarding/api`. Onboarding `optionalRequires` Fleet and reads the station list from `@/modules/fleet/api`. Neither pack hard-requires the other, turns the other on, or reads the other’s tables.
-4. **Bookable** when the user’s Onboarding status is flagged bookable (seeded status `active`) **or** the user has Fleet vehicle access. Onboarding off → vehicle access is enough. Neither → deny. Do not invent a driver.
+4. **Bookable** is the Onboarding status flag only. Seeded `active` is on. A car assignment does not make a recruiting, inactive, closed, or banned person bookable. Onboarding off means not bookable. Fleet checks vehicle access itself.
 5. **Routes** and **attendance** live inside Fleet. Route lines use Core MapProvider. Live car positions are Maps trackables ([maps-product-plan](./maps-product-plan.md)). Attendance is clock-in on a Fleet shift.
 6. **`product:documents`** is shared: subjects are the Core user, an onboarding record, and a fleet vehicle. Media keeps the bytes. Invoices stay in Payments.
 7. **Ledger** stays later. **Warehouse** is replaced by Resources. There is no second stock pack.
@@ -45,7 +45,7 @@ last_verified: 2026-12-03
 | Phone | Onboarding, else Profiles phone | Profiles phone |
 | Driver code | Onboarding `driverCode` | Blank |
 | Station | Fleet station catalog. Onboarding stores the chosen station id | No station list |
-| Bookable | Status flagged bookable, or Fleet vehicle access | Vehicle access. No access → deny |
+| Bookable | Status flagged bookable. Seeded `active` is on | Not bookable. Fleet still checks vehicle access itself |
 | Home-run allow, free km | Onboarding | Home-run hidden |
 | Trainer, Clearquote | Onboarding, writable from Fleet | Switches hidden |
 
@@ -65,15 +65,16 @@ Do not rebuild: Core users/groups/grants; `product:media` (files); `product:form
 
 ## Build order (when unparked)
 
-This whole list waits until everything related to Airsoft Nexus is done. Detail: [company-pack-plan](./company-pack-plan.md).
+This whole list waits until everything related to Airsoft Nexus is done. The slice checklist is [primeone-action-plan](./primeone-action-plan.md). Ownership detail: [company-pack-plan](./company-pack-plan.md).
 
-1. Onboarding slices 13–19, 22, and 24.
-2. Fleet stations, vehicles, access, shifts. Match an exported week before importing any.
-3. Support. Ticket kinds for faults, damage, requests, and delays.
-4. Fleet leave, holidays, rentals, home-run.
-5. Resources handover. Company home.
-6. Imports, each after its own reconcile.
-7. After cutover: Onboarding 20, 21, 23, 25. PrimeOne vehicle inspection seed. Routes, clock-in, live map, only if a live source exists. Ledger when a second money caller needs it.
+1. Onboarding 26, 27, 13, 28, 14–19, 29, 22, 24, and 30.
+2. Documents slice 6, the company contract, after Onboarding 17 and 28.
+3. Fleet stations, vehicles, access, shifts. Then Onboarding 31. Match an exported week before importing any.
+4. Support. Accepting a drop calls Fleet cancel. Accepting a handoff calls Fleet reassign.
+5. Fleet leave, holidays, rentals, home-run.
+6. Resources handover. Company home.
+7. Imports, each after its own reconcile.
+8. After cutover: Onboarding 20, 21, 23, 25. PrimeOne vehicle inspection seed. Routes, clock-in, live map, only if a live source exists. Ledger when a second money caller needs it.
 
 Each slice imports its own rows when a reconciliation matches. The current Joomla site stays the system of record for anything not yet cut over. Users set a new password on first login.
 
@@ -106,6 +107,7 @@ Opening a page is the grant. Writing checks the action. Pack code does not test 
 
 ## Related
 
+- Action plan: [primeone-action-plan](./primeone-action-plan.md)
 - Coverage plan + inventories: [primeone-coverage-plan](./primeone-coverage-plan.md)
 - Build specs: [onboarding](./onboarding-build-spec.md) (slices 1–12 in tree), [remaining](./onboarding-remaining-plan.md), [fleet](./fleet-build-spec.md), [documents](./documents-build-spec.md)
 - Fleet live GPS (proposed): [fleet-live-map-plan](./fleet-live-map-plan.md), [fleet-live-map-action-plan](./fleet-live-map-action-plan.md), [maps-product-plan](./maps-product-plan.md)

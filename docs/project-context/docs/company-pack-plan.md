@@ -89,28 +89,28 @@ Subjects reuse Documents' pattern: `subjectKind` + `subjectId` as plain text, no
 
 Future tables: `sf_support_kinds`, `sf_support_tickets`, `sf_support_entries`. Plain text ids. No foreign keys to other packs.
 
-**Statuses are fixed:** `new`, `in_progress`, `waiting`, `done`, `rejected`. A kind relabels them. Clothing shows `in_progress` as "Ordered" and `done` as "Handed over". A delay report shows `done` as "Delay removed". Nobody builds custom statuses.
+**Statuses are fixed:** `new`, `in_progress`, `waiting`, `done`, `rejected`. A kind relabels them. Workwear shows `new` as "Requested", `in_progress` as "Ordered", and `done` as "Handed over". A delay report shows `new` as "Submitted", `in_progress` as "Forwarded", and `done` as "Accepted". Nobody builds custom statuses.
 
 ### Seed kinds (PrimeOne)
 
 | Kind | Replaces (live) | Fields (in a Forms definition) | Opened by |
 | --- | --- | --- | --- |
-| Vehicle fault | Fleet service issues (`missing_phone`, `faulty_phone`, `missing_fuel_card`, `adblue`, `check_engine`, `accident`, `other`) | Vehicle, type, note, photos | Driver, staff |
+| Vehicle fault | Fleet service issues | Vehicle, type (`missing_phone`, `faulty_phone`, `missing_fuel_card`, `check_engine`, `accident`, `other`, `washer_fluid`, `wiper`, `tire_wear`, `adblue`, `supply_other`), note, up to 8 photos | Driver, staff |
 | Damage | Fleet damages | Vehicle, shift, date, amount, report and photo files | Staff, driver |
-| Work problem | Fleet work reports ("company obstacle") | Note, photos | Driver |
-| Delay report | Késésbejelentő | Depot, cargo id, minutes, reason | Driver |
-| Shift change | Kérelmek: drop or swap | Shift, drop or swap, note | Driver |
-| Workwear request | Kérelmek: clothing | Item, size, quantity | Driver |
+| Work problem | Fleet work reports ("company obstacle") | Note, photos. No vehicle | Driver |
+| Delay report | Késésbejelentő | Depot, cargo id, customer, minutes 1–1440, reason. No pay field | Driver |
+| Shift change | Kérelmek: drop or handoff | Shift, kind `drop` or `handoff`, target driver, reason | Driver |
+| Workwear request | Kérelmek: clothing and equipment | Category `clothing` or `equipment`, item, size, quantity | Driver |
 | General question | none | Note | Driver |
 
-A delay report is decided: `done` means the delay is removed, `rejected` means it stands. This is the one kind where the resolution has money consequences, so it needs a reason on rejection and a tight due time. Calculating a bonus stays outside Tickets (Ledger, later).
+A delay report is decided: `done` means the report was accepted, `rejected` means it stands. Calculating a bonus stays outside Tickets (Ledger, later). The driver can withdraw a workwear ticket while it is still Requested. One open shift-change ticket per shift. The driver can open one only for an occupying shift inside Fleet’s 14-day cancel lock. The handoff target is bookable and free that day. Fleet off refuses a shift-change open and writes nothing.
 
 ### Rules that must survive
 
 - The requester sees their own tickets and public replies only. Internal notes are never shown to them.
 - `rejected` requires a reason. `done` may carry a note.
 - Only staff reopen a closed ticket.
-- A ticket never writes to another pack. Resolving a fault does not change the vehicle status. Staff do that in Fleet.
+- A ticket does not write another pack’s tables. Resolving a fault does not change the vehicle status. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. Rejecting that ticket leaves the shift.
 - Due at is created at plus the kind's due hours. Overdue means not done and past due. It shows as a chip. It does not escalate or reassign.
 - Staff may open a ticket for a person. The person is the requester, the staff member is recorded as the opener.
 - Deactivating a kind keeps it on existing tickets and hides it from new ones. Deleting a kind that any ticket uses is refused.
@@ -139,7 +139,7 @@ A delay report is decided: `done` means the delay is removed, `rejected` means i
 | S3 | Open a ticket and My requests. Fields come from the kind's Forms definition. Answers stay in Forms | A driver sees only their own. A kind that is staff-only refuses a driver |
 | S4 | Staff inbox: assign, reply, internal note, status, reject reason. Entry log | A note is hidden from the requester. Reject with no reason is refused |
 | S5 | Mail and live. Starters for received, answered, closed. Realtime push to the inbox. Due and overdue chip | Publish failure is logged and does not roll back the ticket. Realtime off still loads on navigation |
-| S6 | Door: `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Subject deep links | Unknown subject kind refused. Pack off returns `disabled` and writes nothing |
+| S6 | Door: `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. One open request per occupying shift inside the 14-day lock | Unknown subject kind refused. Pack off returns `disabled` and writes nothing. Reject leaves the shift. Fleet off refuses a shift-change open |
 | S7 | Import of live rows (service issues, damages, work reports, item requests, delay reports) as closed tickets | Each type reconciles on its own export before any import |
 
 ## product:resources
@@ -324,17 +324,20 @@ How a company is set up: a preset is a seed (statuses, kinds, types, tiles, mail
 
 ## Build order and go-live cut
 
+The executable checklist is [primeone-action-plan](./primeone-action-plan.md). The waves below are the same order.
+
 These waves are the PrimeOne order. They start only after everything related to Airsoft Nexus. That set is the live queue: Social polish, Maps, Marketplace, then Chat, Shop, and Ads, plus the ASN Hero (theme, currency, capacitor app). PrimeOne does not start when Social polish ends, and it does not jump ahead of Marketplace. InspecTra may still ship earlier under the accepted launch decision. That is not PrimeOne work. Inspection I1–I4 belong to InspecTra. The PrimeOne vehicle seed stays in the waves below.
 
 | Wave | Work | Why here |
 | --- | --- | --- |
-| 1 | Onboarding 13–19, plus 22 (workers filters) and 24 (confirmation send) | Smallest set that onboards a real driver and shows the person's forms |
-| 2 | Fleet 1–2: stations, vehicles, access, shifts | The daily core. Match an exported week of real bookings before importing any |
-| 3 | Support S1–S6 | The live site already has requests, problem reports, and delay reports. Cutover needs them |
-| 4 | Fleet 3 (narrowed): leave, holidays, rentals, home-run | Each record type reconciles on its own export |
-| 5 | Resources R1–R3 | Hand-over with a protocol, using Documents |
-| 6 | Company home and Leaving | Pure composition over doors |
-| 7 | Imports, one per slice, each after its reconcile matches | Joomla stays the system of record until then |
+| 1 | Onboarding 26, 27, 13, 28, 14–19, 29, 22, 24, 30 | The person, the forms, and the live bookable and driver-code rules |
+| 2 | Documents slice 6 | Company contract. After Onboarding 17 and 28 |
+| 3 | Fleet 1–2, then Onboarding 31 | Stations, vehicles, access, shifts. Then the station list |
+| 4 | Support S1–S6 | Requests and reports. A drop calls Fleet cancel. A handoff calls Fleet reassign |
+| 5 | Fleet 3: leave, holidays, rentals, home-run | Each record type reconciles on its own export |
+| 6 | Resources R1–R3 | Hand-over with a protocol, using Documents |
+| 7 | Company home and Leaving | Pages that store nothing |
+| 8 | Imports, one per record type | Joomla stays the system of record until that export matches |
 
 After PrimeOne cutover: Onboarding 20, 21, 23, 25. Inspection I5, once Fleet has a vehicle id. Fleet routes, clock-in, live map. Resources R4–R5. Ledger. Person-flag catalog. InspecTra quality-management slices beyond the checklist stay on the InspecTra track.
 
@@ -381,7 +384,7 @@ A pack that cannot function while another pack is off is one pack. A section tha
 | 3 | Resources is the only stock pack. It replaces Warehouse. Purchasing, if ever needed, extends Resources or Shop | Accepted 2026-12-03 |
 | 4 | PrimeOne-related modules wait until everything related to Airsoft Nexus is done. InspecTra may still ship earlier. Inspection I1–I4 are that site's work | Accepted 2026-12-03 |
 | 5 | Inspection is `product:inspection`. InspecTra is the site. A PrimeOne vehicle check is a template on `fleet_vehicle`. Nonconformance, corrective action, suppliers, and sampling are later slices of this pack | Accepted 2026-12-03 |
-| 6 | Approving a shift-change ticket does not edit the booking. Staff change the shift in Fleet | Accepted 2026-12-03 |
+| 6 | Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. Support does not write a Fleet table. Rejecting the ticket leaves the shift | Accepted 2026-12-03 |
 | 7 | Company home replaces Coming up. Analytics stays a later page. Both store nothing | Accepted 2026-12-03 |
 | 8 | A depot is the Fleet station id when Fleet is on. When Fleet is off, Resources stores a plain depot key. No second station pack | Accepted 2026-12-03 |
 | 9 | The car phone and the fuel card stay fields on the Fleet vehicle for the first build. Label and last four digits only. No PINs | Accepted 2026-12-03 |

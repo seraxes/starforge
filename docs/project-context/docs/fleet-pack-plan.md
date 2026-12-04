@@ -31,9 +31,9 @@ last_verified: 2026-12-03
 
 Planned exports (names indicative; freeze in the scaffold slice):
 
-- Book, approve, cancel a shift
+- Book, approve, cancel, and reassign a shift. Support calls cancel for an accepted drop and reassign for an accepted handoff. Support does not write these tables
 - Read a shift; list cars for a person; list stations
-- Create / approve paths that consult the fact map (Bookable deny → refuse)
+- Create / approve paths call Onboarding for the bookable flag. The flag off, or Onboarding off, refuses. This pack checks vehicle access itself
 - Settings load/save (fact names, sources, missing-source behavior)
 
 Cross-pack callers use this door only. Private `store` / `schema` / `actions` stay inside the pack. Does not require Forms.
@@ -49,24 +49,26 @@ Exact `sf_fleet_*` shapes land in a later schema slice.
 | **Shift** | One day × one vehicle × one driver; status machine. Shift types are a catalog. PrimeOne seeds `3tour`, `4tour`, `express`, and the manager-only keys. They are not constants |
 | **Route** | Ordered stops on a shift; no route without a shift |
 | **Attendance** | Clock-in / out / breaks on that shift; no clock-in that is not a fleet shift |
-| **Leave / holiday** | Blocks a new occupying booking; does not cancel one already there |
+| **Leave** | Blocks a new occupying booking; does not cancel one already there |
+| **Holiday** | Shown on the grid. Does not block create. Coverage skips that date |
 | **Loan / rental** | Company rental day (unbookable); taking the car home |
 | **Home-run claim** | One claim per fleet booking; priority access + home-run fact; two legs. Until Ledger: figure stays on the claim, not a payout |
 | **Vehicle phone / fuel card** | Label and last four digits on the car. Not a Resources item in the first build |
 
 ## Shift rules
 
-- Priority books as `sent` and locks the day. Secondary books as `pending_approval` and does not lock the day.
+- Priority books as `sent` and locks the day. `pending_approval` holds the slot. A second secondary request is refused. A priority create rejects that pending row, then inserts `sent`.
 - One pending request per vehicle per day.
-- Statuses: `pending_approval`, `sent`, `accepted`, `accepted_changed`, `accepted_changed_params`, `accepted_no_tour`, `rejected`, `cancelled`, `completed` (live `com_primeone_fleet` / `BookingRulesService`).
+- Statuses: `pending_approval`, `sent`, `accepted`, `accepted_changed`, `accepted_changed_params`, `accepted_no_tour`, `awaiting_transfer`, `rejected`, `cancelled`, `completed`. `awaiting_transfer` holds the day. `rejected`, `cancelled`, and `completed` free it.
 - `accepted*` is dispatcher confirmation, not who may book the car.
-- Start grid 04:00–09:00, step 15 minutes. Driver create: 4-hour only through 06:00 inclusive. Express is its own type.
-- Priority horizon 60 days. Secondary horizon 30 days. Cancel lock 14 days. Lead time 12 hours.
-- Staff who may book for anyone skip the lead time on create. They still cannot book a person the fact map calls not bookable.
-- Leave blocks a new occupying booking. It does not cancel one already there.
+- Start grid 04:00–09:00, step 15 minutes. Driver-created `4tour` only through 06:00 inclusive. Express is its own type.
+- Priority horizon 60 days, and own vehicle uses that horizon. Secondary horizon 30 days. Cancel lock 14 days. Lead time 12 hours.
+- Staff who may book for anyone skip the lead time on create. Dispatch and approve include that right. They still cannot book a person Onboarding calls not bookable. Onboarding off means not bookable. A car assignment does not make a recruiting, inactive, closed, or banned person bookable.
+- Own vehicle is not a fleet car. Every active driver can book it as `sent` on a published station. The car slot stays empty.
+- Leave blocks a new occupying booking. It does not cancel one already there. A holiday does not block create.
 - A rented day cannot be booked.
 - A driver who leaves active keeps an occupying booking.
-- Home run: one claim per fleet booking, priority access plus the home-run fact, two legs.
+- Home run: one claim per fleet booking, priority access plus the home-run fact, two legs. `max(0, km − free) × rate`, default rate 120. Approve snapshots the figures. Cancel or reject of the shift deletes the claim.
 
 ## Interim until later packs
 

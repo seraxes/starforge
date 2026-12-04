@@ -17,7 +17,7 @@ last_verified: 2026-12-03
 **Consequences:**
 
 - Support, Fleet, Resources, and Inspection call each other through public doors. No hard `requires` between them. A missing pack hides that section.
-- Approving a shift-change ticket does not edit the booking. Staff change the shift in Fleet.
+- Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. Support does not write a Fleet table. Rejecting the ticket leaves the shift.
 - The car phone and the fuel card stay fields on the Fleet vehicle. No PINs and no full card numbers.
 - A depot is the Fleet station id when Fleet is on. When Fleet is off, Resources stores a plain depot key. There is no second station pack.
 - Company home is the Coming up page. It stores nothing. Analytics stays a later page.
