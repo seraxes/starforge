@@ -4,7 +4,7 @@ Layer: advanced
 
 Class: advanced — domain product. Hard `requires`: Forms, Media, Email Manager, Profiles. `optionalRequires`: Documents; Fleet once `product:fleet` is a manifest id. `defaultEnabled: false`.
 
-Status: slices 1–12 in tree (Documents bridge + driver-home particle). Fleet stays parked. Design: [onboarding-pack-plan](../../../docs/project-context/docs/onboarding-pack-plan.md). Coding slices: [onboarding-build-spec](../../../docs/project-context/docs/onboarding-build-spec.md).
+Status: slices 1–12 in tree (Documents bridge + driver-home particle). Fleet stays parked. Next slices: [onboarding-remaining-plan](../../../docs/project-context/docs/onboarding-remaining-plan.md). Design: [onboarding-pack-plan](../../../docs/project-context/docs/onboarding-pack-plan.md). Coding slices: [onboarding-build-spec](../../../docs/project-context/docs/onboarding-build-spec.md).
 
 ## Owns
 
@@ -92,7 +92,8 @@ None.
 
 - `optionalRequires: product:fleet` is omitted until Fleet is scaffolded. Unknown optional ids fail `modules:generate`. Depot list is the catalog until then.
 - No Core fact-map port.
-- Wiring an event outcome to advance the main status is a later option.
+- Wiring an event outcome to advance the main status is slice 25 of the [remaining plan](../../../docs/project-context/docs/onboarding-remaining-plan.md).
+- Forms answers on the person, apply through the recruiting form, the unlock graph, required icons, workers filters, and confirmation send are the same plan. Fleet workwear, shift changes, faults, and delay reports stay in Fleet.
 - Documents bridge (slice 6) is in tree — training PDF through Documents when on; pack-local while off.
 - Driver-home particle is in tree (`driver-home`; requires `product:onboarding`). Pack off or no signed-in person → renders nothing.
 

@@ -1,17 +1,17 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-04
 ---
 # product:documents — build spec
 
-**Status:** Spec only. **Parked.** Do not scaffold `src/modules/documents`, schema, admin UI, or a manifest from this file. Do not unpark the pack. Do not start Onboarding slice 6. Fleet stays parked. Implementation waits until a person file and a car file need the same renderer. Live map: [architecture-current](./architecture-current.md).  
-**Pack plan:** [documents-pack-plan](./documents-pack-plan.md). **Family order:** [primeone-pack-plans](./primeone-pack-plans.md) wave **9** only.  
+**Status:** Slices 1–5 are in tree (`defaultEnabled: false`). Do not re-scaffold. Onboarding’s training PDF already calls `renderDocumentTemplate`. Slice 6 is the company contract. It waits on Onboarding slices 17 and 28. Order: [primeone-action-plan](./primeone-action-plan.md). Live map: [architecture-current](./architecture-current.md).  
+**Pack plan:** [documents-pack-plan](./documents-pack-plan.md). **Family order:** [primeone-action-plan](./primeone-action-plan.md) wave 2.  
 **Coverage:** [primeone-coverage-plan](./primeone-coverage-plan.md).  
 **Signing:** Slice 5 of this pack. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).
 
 ## How to run a slice
 
-One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Do not start slice 1 until the live map takes Documents off the parked line.
+One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Slices 1–5 are already in tree. Do not start them again.
 
 Every slice, once a build is allowed:
 
@@ -113,7 +113,7 @@ The Onboarding person card deep-links to `/admin/documents` for that onboarding 
 
 ### 5. Signing
 
-After slices 1–4. Same park as the rest of this pack. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).
+Done. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).
 
 Add the link columns in the table above. Add `src/core/signatures/<id>.ts` and register it the way `src/core/payments/<id>.ts` is registered. DocuSign is the first adapter. The port’s operations are create envelope, read status, and download the signed PDF. Another provider is another file. An admin does not upload a provider.
 
@@ -130,9 +130,20 @@ Provider secrets for this one site stay in the env overlay.
 
 **Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`.
 
+### 6. Company contract
+
+After slices 1–5, and after Onboarding slices 17 and 28. Onboarding calls this door. This pack does not read Forms or Onboarding tables. The caller passes `address` and `ev_id`. A correction is written back through Forms by Onboarding. The DocuSign port from slice 5 stays for other documents. This slice does not send the company contract through that port.
+
+No onboarding submission means no contract row. A sent contract keeps the PDF it was sent with. A newer active template is a waiting row and does not replace that file. The waiting row is inserted when the driver signs. Sign requires a signature image and accept. Status becomes review. A different user with the documents grant countersigns. The same user cannot countersign their own contract. Void keeps the row.
+
+**Success test:** a second template leaves the first file in place. A countersign by a different manager stores that signature on the row.  
+**Failure test:** the signing user is refused as the countersigner. A call with no submission id writes nothing.
+
+**Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`.
+
 ## Callers
 
-### Onboarding training PDF (slice 6 — do not start here)
+### Onboarding training PDF (Onboarding slice 6 — in tree)
 
 Onboarding calls `renderDocumentTemplate` when this pack is on:
 
@@ -161,7 +172,7 @@ A future Fleet slice calls this same door with subject kind `fleet_vehicle` and 
 | --- | --- |
 | Form field schemas | Forms |
 | Slot workflow and valid-until | Onboarding |
-| Shift booking | Fleet. A shift-change request is a Support ticket and does not edit this booking |
+| Shift booking | Fleet. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. Support does not write the shift |
 | Fault and damage thread | Support |
 | Inspection checklist state | Inspection. Documents may render the finished run |
 | Invoice PDF | Payments |
@@ -172,16 +183,17 @@ A future Fleet slice calls this same door with subject kind `fleet_vehicle` and 
 
 | Gap | Disposition |
 | --- | --- |
-| Live training PDF | Stays in Onboarding until this pack’s slice 3 is on and Onboarding slice 6 calls the door. Pack-local PDF remains while Documents is off |
+| Live training PDF | In tree. Onboarding slice 6 calls this door when Documents is on. Pack-local PDF remains while Documents is off |
 | Live vehicle registration / insurance paths | Media ids on the car until a future Fleet slice calls this door |
 | Valid-until dates | Onboarding. This pack does not own expiry |
-| Contract signing | Slice 5 of this pack, after render. Not a separate module |
+| Company contract | Slice 6. Pins the sent PDF. A newer template waits until the driver signs. DocuSign stays for other documents |
 | Documents list page | A page of links. Not a second store |
 | Other subjects | Out. Allowed kinds are `user`, `onboarding`, and `fleet_vehicle` |
 
 ## Related
 
 - Pack plan: [documents-pack-plan](./documents-pack-plan.md)
+- PrimeOne order: [primeone-action-plan](./primeone-action-plan.md)
 - Signing decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md)
 - Person files: [onboarding-build-spec](./onboarding-build-spec.md)
 - Vehicle files: [fleet-build-spec](./fleet-build-spec.md)

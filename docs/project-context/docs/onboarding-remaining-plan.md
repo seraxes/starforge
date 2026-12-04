@@ -1,10 +1,10 @@
 ---
 kind: plan
-last_verified: 2026-12-03
+last_verified: 2026-12-04
 ---
 # product:onboarding — remaining plan
 
-Slices 1–12 are in tree. This file is the next PrimeOne work. It does not move the Active queue (Social polish, then Marketplace). Live map: [architecture-current](./architecture-current.md). Pack plan: [onboarding-pack-plan](./onboarding-pack-plan.md). Done slices: [onboarding-build-spec](./onboarding-build-spec.md).
+Slices 1–12 are in tree. These slices are wave 1 of [primeone-action-plan](./primeone-action-plan.md). Do not start them until the live map moves PrimeOne off the Airsoft Nexus wait. They do not move the Active queue. Live map: [architecture-current](./architecture-current.md). Pack plan: [onboarding-pack-plan](./onboarding-pack-plan.md). Done slices: [onboarding-build-spec](./onboarding-build-spec.md).
 
 One slice is one chat. The chat ends when that slice’s checks pass: `npm run lint`, the new `test:unit` files, and `npm run check:atomic` when a manifest, schema, or public door changes.
 
@@ -33,17 +33,20 @@ These live screens are not Onboarding records. Onboarding may show a tile that o
 | Live screen | Record | Owner |
 | --- | --- | --- |
 | Kérelmek — workwear (polo, pullover, vest, coat, size) | Request, then a handover. Status labels sit on the five Support statuses. Stock movement is Resources. | Support, then Resources. [company-pack-plan](./company-pack-plan.md) |
-| Kérelmek — shift drop or swap | A request. Approving it does not edit the booking. | Support for the request. Fleet for the shift |
+| Kérelmek — shift drop or handoff | A Support ticket. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. Reject leaves the shift. | Support for the ticket. Fleet for the shift |
 | Bejelentés — vehicle fault, company obstacle | Fault / work report. Photos are Media ids | Support |
 | Késésbejelentő — depot, cargo id, minutes, reason | Tour delay. Bonus math stays in Ledger, later. | Support |
 
-Also out: scaffolding Fleet, `optionalRequires: product:fleet`, a Core fact-map port, and a second form builder or mail editor inside Onboarding.
+Also out: scaffolding Fleet, a Core fact-map port, and a second form builder or mail editor inside Onboarding. Slice 31 is the Fleet station read, and it waits until Fleet slice 2 exists.
 
 ## Slices
 
 | # | Slice | Done when |
 | --- | --- | --- |
+| 26 | Bookable is the status flag only. `isOnboardingUserBookable(userId)` drops the vehicle-access argument. Seeded `active` stays on. Fleet checks access itself. | Flag on is true. Flag off is false. A missing person is false |
+| 27 | Driver code is 4–6 digits, unique. Empty clears it. A shorter, longer, or non-digit value is refused. | `1234` is kept. `123` and `abc123` are refused |
 | 13 | Forms read. `listLatestFormSubmissionForUser(userId, definitionId)` on `@/modules/forms/api`, dynamic-importing the store the way `listFormDefinitions` does. Newest row for that pair. Empty user, empty definition, or no row returns null. A different user’s row is not returned. Not behind `requireFormsAdmin`. No `'use client'` caller. | Success: the matching user’s newest payload. Failure: another user’s submission is hidden. Lint, `test:unit`, `check:atomic` |
+| 28 | Forms edit. Update that latest submission in place on `@/modules/forms/api`. Older rows stay. Empty user or an unknown definition writes nothing. | A replaced file keeps history. A second user cannot update the first user’s row |
 | 14 | Person card reads that door for the current status form and each event type’s form. Each field shows filled or missing. A file is the Media id. Older submissions stay in Forms. No answer columns on `sf_onboarding_*`. | A filled field shows filled. An empty payload shows missing. A status with no definition id shows no form |
 | 15 | Apply uses the recruiting status’s Forms definition. Submit creates the Core user, stores the submission through Forms, signs the person in, and opens the driver home. A signed-in visitor goes to the home. Phone, driver code, and station project onto identity facts from field keys stored in Onboarding settings. | Pack off creates no user. Missing email on the form is refused. A second apply for an existing email does not create a second user |
 | 16 | Who may edit, on the status: `driver`, `manager`, or `both`. The driver home renders that form only when the viewer is allowed. The person card edit follows the same rule. App admin and `admin.onboarding` edit bypass. | A driver is refused on a manager-only form. A manager is refused on a driver-only form. App admin is allowed |
@@ -56,11 +59,14 @@ Also out: scaffolding Fleet, `optionalRequires: product:fleet`, a Core fact-map 
 | 23 | Live rows. After a successful invite or apply, publish on Core RealtimePort channel `onboarding:workers`. The workers table refreshes on that event. Publish failure is logged and does not roll back the user. Realtime off → the table still loads on navigation. | A published event refreshes the list. A thrown publish leaves the new user in place |
 | 24 | Confirmation send. The event card fills the type’s Email Manager starter with depot, date, time, address, and trainer. Staff may edit that one message, send it with `emitEmailTrigger`, or copy it. The mail log stores the filled text. The template is unchanged. | Send writes a mail log and does not change the template. An event type with no template id is refused |
 | 25 | Outcome action. A result may optionally advance the main step. No action is the default, and a result with no action does not move the step. The contract wait from slice 17 still applies. | `passed` with no action leaves the status. `passed` with an advance action moves the main step. The same action is refused while required icons are open |
+| 29 | Training points move to Forms. The fourteen sections (shown / practiced / independent) are a Forms definition on the training step. The report keeps trainee, instructor, rounds, drove, passed, and the submission id. Checklist JSON stops being the answer store. | A saved point is in the submission. The report row has no copy of the point text |
+| 30 | Event dates. Staff-set requested dates are written onto the latest submission through slice 28. The event row keeps confirmed day, outcome, trainer, and depot. A newer empty submission does not clear those dates. | An empty resubmit leaves the staff-set date. The outcome stays on the event |
+| 31 | Stations. After Fleet slice 2, the picker reads `@/modules/fleet/api`. The Onboarding depot list remains only while Fleet is off. | Fleet on: a Fleet station appears and an Onboarding-only depot does not. Fleet off: the fallback list still loads |
 
 ## Checks
 
-- Slice 13 is the only slice that edits Forms. Later slices call `@/modules/forms/api`.
-- Slice 20 is the only slice that adds `optionalRequires`.
+- Slices 13 and 28 are the Forms door edits. Later slices call `@/modules/forms/api`.
+- Slice 20 is the only slice that adds `optionalRequires` for Pages. Slice 31 adds `optionalRequires: product:fleet` once that manifest exists.
 - Slice 21 is the only slice that edits the Core account menu, and only through `loadModuleDoor`.
-- Schema slices (17, 18) are owner-module `ADD COLUMN` or new `sf_onboarding_*` tables. No Forms or Pages table changes.
-- Do not start slice 14 before slice 13, slice 17 before slice 14, or slice 18 before slice 17. Slices 20–24 can follow 16 in any order. Slice 25 is last.
+- Schema slices (17, 18, 29) are owner-module `ADD COLUMN` or new `sf_onboarding_*` tables. No Forms or Pages table changes. Slice 29 stops writing checklist answers on the report.
+- Do 26 and 27 before Fleet. Do 13 before 14 and 28. Do 28 before 15, 30, and the contract correction in Documents slice 6. Do 17 before 18, and 18 before 19. Slices 20–24 can follow 16 in any order. Slice 25 is after 19. Slice 29 follows 28. Slice 31 follows Fleet slice 2.
