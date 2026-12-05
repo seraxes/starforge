@@ -111,7 +111,7 @@
     "@starforge/module-notice-bar": "file:packages/module-notice-bar",
     "@tailwindcss/postcss": "^4.3.3",
     "@tiptap/extension-color": "^3.33.0",
-    "@tiptap/extension-image": "^3.33.0",
+    "@tiptap/extension-image": "^3.35.0",
     "@tiptap/extension-link": "^3.33.0",
     "@tiptap/extension-placeholder": "^3.33.0",
     "@tiptap/extension-text-align": "^3.33.0",
