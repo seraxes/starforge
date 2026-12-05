@@ -9,11 +9,15 @@
  *     renderDocumentTemplate,
  *     sendDocumentForSignature,
  *     applyDocumentSignatureWebhook,
+ *     sendCompanyContract,
+ *     signCompanyContract,
+ *     countersignCompanyContract,
+ *     voidCompanyContract,
  *   } from '@/modules/documents/api.server'
  *
  * When Documents is off, door helpers return `{ ok: false, reason: 'disabled' }`
- * and do not write. Authz failure on bind / render / send / webhook uses the
- * same reason.
+ * and do not write. Authz failure on bind / render / send / webhook / company
+ * contract uses the same reason.
  */
 
 import 'server-only'
@@ -46,6 +50,19 @@ import {
   applyDocumentSignatureWebhookInStore,
   sendDocumentForSignatureInStore,
 } from './signing-store'
+import type {
+  CountersignCompanyContractInput,
+  SendCompanyContractInput,
+  SignCompanyContractInput,
+  VoidCompanyContractInput,
+} from './company-contract-rules'
+import type { CompanyContractResult } from './company-contract'
+import {
+  countersignCompanyContractInStore,
+  sendCompanyContractInStore,
+  signCompanyContractInStore,
+  voidCompanyContractInStore,
+} from './company-contract-store'
 
 export { DOCUMENTS_MODULE_ID } from './ids'
 export { runDocumentsDoor } from './door'
@@ -66,6 +83,13 @@ export type {
   ApplyDocumentSignatureWebhookResult,
   SendDocumentForSignatureResult,
 } from './signing'
+export type {
+  CountersignCompanyContractInput,
+  SendCompanyContractInput,
+  SignCompanyContractInput,
+  VoidCompanyContractInput,
+} from './company-contract-rules'
+export type { CompanyContractResult } from './company-contract'
 export {
   createDocumentLinksMemory,
   bindDocumentMediaThroughDoor,
@@ -80,6 +104,13 @@ export {
   sendDocumentForSignatureThroughDoor,
   applyDocumentSignatureWebhookThroughDoor,
 } from './signing'
+export {
+  createCompanyContractMemory,
+  sendCompanyContractThroughDoor,
+  signCompanyContractThroughDoor,
+  countersignCompanyContractThroughDoor,
+  voidCompanyContractThroughDoor,
+} from './company-contract'
 
 async function documentsEnabled(): Promise<boolean> {
   const settings = await getSiteSettings()
@@ -161,4 +192,57 @@ export async function applyDocumentSignatureWebhookVerified(
   input: ApplyDocumentSignatureWebhookInput,
 ): Promise<DocumentsDoorResult<ApplyDocumentSignatureWebhookResult>> {
   return runDocumentsDoor(documentsEnabled, () => applyDocumentSignatureWebhookInStore(input))
+}
+
+/**
+ * Send a company contract. Pins the caller’s mediaId, stores address / ev_id /
+ * submissionId, status `sent`. Does not use DocuSign. No submission id → error
+ * inside the door and no row. Pack off / authz → disabled.
+ */
+export async function sendCompanyContract(
+  input: SendCompanyContractInput & { authorized: boolean },
+): Promise<DocumentsDoorResult<CompanyContractResult>> {
+  return runDocumentsDoor(
+    async () => (await documentsEnabled()) && input.authorized,
+    () => sendCompanyContractInStore(input),
+  )
+}
+
+/**
+ * Driver signs a sent company contract. Requires signature Media id + accept.
+ * Status → `review`. A newer activeTemplateId inserts a waiting row and does
+ * not change the sent mediaId. Pack off / authz → disabled.
+ */
+export async function signCompanyContract(
+  input: SignCompanyContractInput & { authorized: boolean },
+): Promise<DocumentsDoorResult<CompanyContractResult>> {
+  return runDocumentsDoor(
+    async () => (await documentsEnabled()) && input.authorized,
+    () => signCompanyContractInStore(input),
+  )
+}
+
+/**
+ * Countersign by a different user with the documents grant.
+ * Signing user is refused even with the grant. Pack off / authz → disabled.
+ */
+export async function countersignCompanyContract(
+  input: CountersignCompanyContractInput & { authorized: boolean },
+): Promise<DocumentsDoorResult<CompanyContractResult>> {
+  return runDocumentsDoor(
+    async () => (await documentsEnabled()) && input.authorized,
+    () => countersignCompanyContractInStore(input),
+  )
+}
+
+/**
+ * Void a company contract generation. Keeps the row. Pack off / authz → disabled.
+ */
+export async function voidCompanyContract(
+  input: VoidCompanyContractInput & { authorized: boolean },
+): Promise<DocumentsDoorResult<CompanyContractResult>> {
+  return runDocumentsDoor(
+    async () => (await documentsEnabled()) && input.authorized,
+    () => voidCompanyContractInStore(input),
+  )
 }

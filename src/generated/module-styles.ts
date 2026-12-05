@@ -7,4 +7,7 @@ import "@/modules/rich-editor/rich-editor-chrome.css"
 import "@/modules/events/events.css"
 import "@/modules/social/social.css"
 import "@/modules/marketplace/marketplace.css"
+import "@/modules/support/support.css"
+import "@/modules/resources/resources.css"
+import "@/modules/onboarding/onboarding.css"
 

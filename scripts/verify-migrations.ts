@@ -5,8 +5,8 @@
  * `meta/_journal.json`, or when a migration contains DROP TABLE, DROP COLUMN,
  * or TRUNCATE without an `-- approved:destructive <reason>` line.
  *
- * Journal exemption (once): `0048_drop_payload_schema.sql` runs after the
- * idempotent sf_* copy and must not be in the journal.
+ * Journal exemption (once): `0048_drop_payload_schema.sql` drops a leftover
+ * schema and must not be in the journal.
  *
  * Usage: npm run check:migrations
  */
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-/** `0048_drop_payload_schema.sql` runs after the idempotent sf_* copy and must not be in the journal. */
+/** `0048_drop_payload_schema.sql` drops a leftover schema and must not be in the journal. */
 export const JOURNAL_EXEMPT_MIGRATION = '0048_drop_payload_schema.sql'
 
 const DESTRUCTIVE_SQL =

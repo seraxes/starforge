@@ -4538,6 +4538,27 @@ body:has(.admin-shell) > main {
   margin-top: 0.75rem;
 }
 
+/* Nested entity rows inside a panel (Ads packages, Onboarding statuses / depots / tags). */
+.admin-shell .sf-ads-entity-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.admin-shell .sf-ads-entity-list > .page-settings-panel,
+.admin-shell .sf-ads-entity-list > li.page-settings-panel {
+  margin: 0;
+}
+
+.admin-shell .page-settings-panel-body > .settings-hint + .sf-ads-entity-list,
+.admin-shell .page-settings-panel-body > .outlines-create + .sf-ads-entity-list,
+.admin-shell .page-settings-panel-body > .sf-events-add-panel + .sf-ads-entity-list {
+  margin-top: 1rem;
+}
+
 .admin-shell .gantry-toolbar-btn-danger,
 .admin-shell button.gantry-toolbar-btn.danger,
 .admin-shell button.gantry-toolbar-btn-danger {

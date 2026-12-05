@@ -28,6 +28,8 @@ export {
   renderEmailTemplateString,
 } from './template-render'
 
+export { resolveEmitContent } from './emit-content'
+
 export { matchEmailRulesForTrigger } from './rule-match'
 
 export {

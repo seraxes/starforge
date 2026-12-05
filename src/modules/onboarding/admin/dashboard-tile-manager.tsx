@@ -70,10 +70,7 @@ function StatusIdChecklist({
       {options.length === 0 ? (
         <p className="settings-hint">No statuses yet. Add them under Statuses.</p>
       ) : (
-        <ul
-          className="admin-inline-actions"
-          style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0 0' }}
-        >
+        <ul className="admin-inline-actions">
           {options.map((opt) => {
             const checked = selectedSet.has(opt.id)
             return (
@@ -256,7 +253,7 @@ export function DashboardTileManager({
   const busy = createPending || updatePending || deletePending
 
   return (
-    <section className="page-settings-panel" style={{ marginTop: '1.5rem' }}>
+    <section className="page-settings-panel page-settings-panel-wide">
       <header className="page-settings-panel-head">
         <h3>Dashboard tiles</h3>
       </header>
@@ -319,15 +316,11 @@ export function DashboardTileManager({
         {tiles.length === 0 ? (
           <p className="settings-hint">No tiles yet.</p>
         ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0 0' }}>
+          <ul className="sf-ads-entity-list">
             {tiles.map((tile) => {
               const editing = editingId === tile.id
               return (
-                <li
-                  key={tile.id}
-                  className="page-settings-panel"
-                  style={{ marginBottom: '0.75rem' }}
-                >
+                <li key={tile.id} className="page-settings-panel">
                   {editing ? (
                     <form
                       action={updateAction}
@@ -374,7 +367,7 @@ export function DashboardTileManager({
                     <>
                       <div className="page-settings-panel-body">
                         <strong>{tile.title}</strong>
-                        <p className="settings-hint" style={{ margin: '0.25rem 0 0' }}>
+                        <p className="settings-hint">
                           {tile.url || '(no URL)'}
                           {tile.icon ? ` · icon ${tile.icon}` : ''}
                           {tile.published ? '' : ' · unpublished'}

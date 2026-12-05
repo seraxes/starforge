@@ -1,12 +1,12 @@
 ---
 kind: reference
-last_verified: 2026-11-28
+last_verified: 2026-12-05
 ---
 # Scale
 
 When to stay on one process, and what must be shared before a second copy of this app.
 
-Sources: `src/core/jobs/index.ts`, `src/core/content/cache/index.ts`, `src/core/security/rate-limit/index.ts`, `src/core/auth/index.ts`, `src/core/realtime/index.ts`, `src/core/media/storage/index.ts`. Live map: [architecture-current](../project-context/docs/architecture-current.md). Host, proxy, and process manager are still open in [deploy](./deploy.md).
+Sources: `src/core/jobs/index.ts`, `src/core/content/cache/index.ts`, `src/core/security/rate-limit/index.ts`, `src/core/auth/index.ts`, `src/core/realtime/index.ts`, `src/core/media/storage/index.ts`. Live map: [architecture-current](../project-context/docs/architecture-current.md). Host, proxy, and process manager are planned in [linux-install-plan](./linux-install-plan.md) and are not built yet.
 
 A copy is another `next start` of the same build, with the same env and the same Postgres. A reverse proxy spreads requests. Any copy can serve any URL. Packs stay inside that process: posts, comments, chat, and the media catalog are not separate servers. File bytes move to object storage when a second machine needs them.
 

@@ -42,7 +42,9 @@ type ReportRow = {
   status: TrainingReportStatus
   passed: TrainingPassedValue
   note: string
+  /** Hydrated from Forms; missing submission → []. */
   checklist: TrainingChecklistSection[]
+  submissionId: string
   mediaId: string
 }
 
@@ -185,18 +187,20 @@ function ReportForm({
 
   if (report && !open) {
     return (
-      <div className="page-settings-panel" style={{ marginBottom: '1rem' }}>
-        <div className="page-settings-panel-head admin-control-row">
-          <strong>
-            {personLabel(people, report.traineeUserId)} · {report.reportDate || 'no date'}
-          </strong>
-          <span className="settings-hint">
-            {report.passed || '—'} · {report.status}
-            {report.mediaId ? ` · PDF ${report.mediaId.slice(0, 8)}…` : ''}
-          </span>
+      <div className="page-settings-panel">
+        <div className="page-settings-panel-head">
+          <div className="gantry-slot-labels">
+            <strong>
+              {personLabel(people, report.traineeUserId)} · {report.reportDate || 'no date'}
+            </strong>
+            <span className="gantry-slot-sub">
+              {report.passed || '—'} · {report.status}
+              {report.mediaId ? ` · PDF ${report.mediaId.slice(0, 8)}…` : ''}
+            </span>
+          </div>
           <button
             type="button"
-            className="gantry-toolbar-btn"
+            className="gantry-toolbar-btn gantry-toolbar-btn-muted"
             onClick={() => setOpen(true)}
           >
             Edit
@@ -221,7 +225,7 @@ function ReportForm({
             </button>
             {!open ? (
               <p className="settings-hint sf-events-add-hint">
-                Save a 14-section checklist. Pass records a qualification without moving status.
+                Save 14 training points (Forms). Pass records a qualification without moving status.
               </p>
             ) : null}
           </div>
@@ -394,10 +398,10 @@ function ReportForm({
               </label>
             </fieldset>
             <fieldset className="settings-fieldset sf-events-form-section sf-events-form-section-wide">
-              <legend>Checklist (14)</legend>
+              <legend>Training points (14)</legend>
               {checklist.map((section, index) => (
-                <div key={section.key} className="admin-control-row" style={{ marginBottom: '0.5rem' }}>
-                  <label className="settings-field" style={{ flex: 1, margin: 0 }}>
+                <React.Fragment key={section.key}>
+                  <label className="settings-field">
                     <span>{section.label}</span>
                     <select
                       value={section.level}
@@ -416,8 +420,8 @@ function ReportForm({
                       <option value="independent">independent</option>
                     </select>
                   </label>
-                  <label className="settings-field" style={{ flex: 1, margin: 0 }}>
-                    <span className="sr-only">Note</span>
+                  <label className="settings-field">
+                    <span>Note</span>
                     <input
                       type="text"
                       value={section.note}
@@ -432,7 +436,7 @@ function ReportForm({
                       }}
                     />
                   </label>
-                </div>
+                </React.Fragment>
               ))}
             </fieldset>
           </form>
@@ -718,13 +722,13 @@ function TrainerPanel({ trainers }: { trainers: TrainerRow[] }) {
         ) : null}
       </div>
       {trainers.length > 0 ? (
-        <div className="admin-table-wrap" style={{ marginTop: '1rem' }}>
-          <table className="admin-table">
+        <div className="outlines-table-wrap">
+          <table className="outlines-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Linked user</th>
+                <th scope="col">Name</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Linked user</th>
               </tr>
             </thead>
             <tbody>
@@ -807,7 +811,11 @@ function SlotForm({
         <td>{slot.status}</td>
         <td>{personLabel(people, slot.traineeUserId)}</td>
         <td>
-          <button type="button" className="gantry-toolbar-btn" onClick={() => setOpen(true)}>
+          <button
+            type="button"
+            className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+            onClick={() => setOpen(true)}
+          >
             Edit
           </button>
         </td>
@@ -1116,103 +1124,99 @@ export function TrainingManager({
   qualifications,
 }: Props) {
   return (
-    <div className="sf-onboarding-training">
-      <div className="admin-settings-mosaic">
-        <div className="page-settings-panel">
-          <div className="page-settings-panel-head">
-            <h3>Reports</h3>
-          </div>
-          <div className="page-settings-panel-body">
-            <ReportForm people={people} />
-            <div style={{ marginTop: '1rem' }}>
-              <QuizAttemptPanel people={people} />
-            </div>
-            {reports.length === 0 ? (
-              <p className="settings-hint" style={{ marginTop: '1rem' }}>
-                No training reports yet.
-              </p>
-            ) : (
-              <div style={{ marginTop: '1rem' }}>
-                {reports.map((report) => (
-                  <ReportForm key={report.id} people={people} report={report} />
-                ))}
-              </div>
-            )}
-          </div>
+    <div className="sf-onboarding-training admin-settings-mosaic">
+      <div className="page-settings-panel page-settings-panel-wide">
+        <div className="page-settings-panel-head">
+          <h3>Reports</h3>
         </div>
-
-        <div className="page-settings-panel">
-          <div className="page-settings-panel-head">
-            <h3>Trainer calendar</h3>
+        <div className="page-settings-panel-body">
+          <ReportForm people={people} />
+          <div className="admin-settings-mosaic-section">
+            <QuizAttemptPanel people={people} />
           </div>
-          <div className="page-settings-panel-body">
-            <TrainerPanel trainers={trainers} />
-            <div style={{ marginTop: '1rem' }}>
-              <SlotForm people={people} />
-            </div>
-            {slots.length > 0 ? (
-              <div className="admin-table-wrap" style={{ marginTop: '1rem' }}>
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Instructor</th>
-                      <th>Date</th>
-                      <th>Index</th>
-                      <th>Start</th>
-                      <th>Kind</th>
-                      <th>Status</th>
-                      <th>Trainee</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {slots.map((slot) => (
-                      <SlotForm key={slot.id} people={people} slot={slot} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="settings-hint" style={{ marginTop: '1rem' }}>
-                No trainer slots yet.
-              </p>
-            )}
-          </div>
+          {reports.length === 0 ? (
+            <p className="settings-hint">No training reports yet.</p>
+          ) : (
+            <ul className="sf-ads-entity-list">
+              {reports.map((report) => (
+                <li key={report.id}>
+                  <ReportForm people={people} report={report} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
+      </div>
 
-        <div className="page-settings-panel">
-          <div className="page-settings-panel-head">
-            <h3>Qualifications</h3>
+      <div className="page-settings-panel page-settings-panel-wide">
+        <div className="page-settings-panel-head">
+          <h3>Trainer calendar</h3>
+        </div>
+        <div className="page-settings-panel-body">
+          <TrainerPanel trainers={trainers} />
+          <div className="admin-settings-mosaic-section">
+            <SlotForm people={people} />
           </div>
-          <div className="page-settings-panel-body">
-            {qualifications.length === 0 ? (
-              <p className="settings-hint">
-                No qualifications yet. A checklist pass or quiz pass records a date here without
-                moving status.
-              </p>
-            ) : (
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Person</th>
-                      <th>Source</th>
-                      <th>Qualified date</th>
+          {slots.length > 0 ? (
+            <div className="outlines-table-wrap">
+              <table className="outlines-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Instructor</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Index</th>
+                    <th scope="col">Start</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Trainee</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {slots.map((slot) => (
+                    <SlotForm key={slot.id} people={people} slot={slot} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="settings-hint">No trainer slots yet.</p>
+          )}
+        </div>
+      </div>
+
+      <div className="page-settings-panel page-settings-panel-wide">
+        <div className="page-settings-panel-head">
+          <h3>Qualifications</h3>
+        </div>
+        <div className="page-settings-panel-body">
+          {qualifications.length === 0 ? (
+            <p className="settings-hint">
+              No qualifications yet. A checklist pass or quiz pass records a date here without
+              moving status.
+            </p>
+          ) : (
+            <div className="outlines-table-wrap">
+              <table className="outlines-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Person</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Qualified date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {qualifications.map((q) => (
+                    <tr key={q.id}>
+                      <td>{personLabel(people, q.userId)}</td>
+                      <td>{q.source}</td>
+                      <td>{q.qualifiedDate || '—'}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {qualifications.map((q) => (
-                      <tr key={q.id}>
-                        <td>{personLabel(people, q.userId)}</td>
-                        <td>{q.source}</td>
-                        <td>{q.qualifiedDate || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

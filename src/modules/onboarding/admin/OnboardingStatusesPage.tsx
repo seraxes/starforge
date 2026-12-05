@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
-import { ensureSeededStatuses, listStatuses } from '../store'
+import { ensureSeededStatuses, listStatusUnlocks, listStatuses } from '../store'
 import { OnboardingAdminNav } from './onboarding-admin-nav'
 import { StatusesManager } from './statuses-manager'
 
@@ -21,10 +21,11 @@ export default async function OnboardingStatusesPage() {
   }
 
   const statuses = await ensureSeededStatuses().catch(async () => listStatuses())
+  const unlocks = await listStatusUnlocks().catch(() => [])
 
   let formOptions: Array<{ id: string; label: string }> = []
   try {
-    const { listFormDefinitions } = await import('@/modules/forms/api')
+    const { listFormDefinitions } = await import('@/modules/forms/api.server')
     const definitions = await listFormDefinitions()
     formOptions = definitions.map((form) => ({
       id: form.id,
@@ -57,6 +58,10 @@ export default async function OnboardingStatusesPage() {
     pageId: status.pageId,
     bookable: status.bookable,
     formDefinitionId: status.formDefinitionId,
+    whoMayEdit: status.whoMayEdit,
+    requiredFieldKeys: status.requiredFieldKeys,
+    stepColor: status.stepColor,
+    waitsForRequiredIcons: status.waitsForRequiredIcons,
     reminderTemplateId: status.reminderTemplateId,
     sortOrder: status.sortOrder,
     updatedAt: status.updatedAt.toISOString(),
@@ -71,8 +76,11 @@ export default async function OnboardingStatusesPage() {
         {' · '}
         <strong>Add +</strong> · drag ▣ to reorder · Edit one status. Phase is recruiting, declined,
         inactive, active, or banned — active is bookable. Display label is what the people table
-        shows. Optional explanation page id for the driver home (Pages owns the article — paste the
-        id from <Link href="/admin/pages">Pages</Link>). Recruiting rows may bind a reminder{' '}
+        shows. Optional Forms definition and who may edit it (driver, manager, or both). Required
+        field keys, step colour, and wait-for-icons flag for the contract step. Unlock edges open
+        parallel steps when a status becomes the main step (no graph canvas). Optional explanation
+        page id for the driver home (Pages owns the article — paste the id from{' '}
+        <Link href="/admin/pages">Pages</Link>). Recruiting rows may bind a reminder{' '}
         <Link href="/admin/email/templates">Email Manager</Link> template. Invite, event types, and
         dashboard tiles: <Link href="/admin/onboarding/settings">Settings</Link>.
       </p>
@@ -80,6 +88,11 @@ export default async function OnboardingStatusesPage() {
         statuses={rows}
         formOptions={formOptions}
         templateOptions={templateOptions}
+        unlocks={unlocks.map((edge) => ({
+          id: edge.id,
+          fromStatusId: edge.fromStatusId,
+          toStatusId: edge.toStatusId,
+        }))}
       />
     </section>
   )

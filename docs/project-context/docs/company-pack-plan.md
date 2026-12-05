@@ -1,10 +1,10 @@
 ---
 kind: plan
-last_verified: 2026-12-03
+last_verified: 2026-12-05
 ---
 # Company pack — plan (logistics preset: onboarding, fleet, support, resources, documents, inspection)
 
-**Status:** Ownership accepted ([2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md)). Do not scaffold. PrimeOne waves wait until everything related to Airsoft Nexus is done. InspecTra may use Inspection earlier. This plan adds three packs (`product:support`, `product:resources`, `product:inspection`), narrows Fleet, and replaces Warehouse. It changes no shipped code.
+**Status:** Ownership accepted ([2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md)). Onboarding continues now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. Onboarding and these packs overlap little with Airsoft Nexus. Fleet, Support, and Resources follow the PrimeOne waves. Inspection I4 is in tree (`defaultEnabled: false`); I5 is not started. InspecTra may continue Inspection earlier. This plan adds three packs (`product:support`, `product:resources`, `product:inspection`), narrows Fleet, and replaces Warehouse.
 **Placement:** The "pack" is a preset over advanced modules. It is not a module and has no tables.
 **Checked against:** [architecture-current](./architecture-current.md) and [platform-module-layers](./platform-module-layers.md) from the 2026-12-03 pack. Where this plan disagrees with the live map, the live map wins until a decision here is accepted.
 **Family index:** [primeone-pack-plans](./primeone-pack-plans.md). **Principle:** Never rebuild an existing module's job ([modular-core](../principles/modular-core.md), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc)).
@@ -21,13 +21,13 @@ First user is PrimeOne. Every PrimeOne word (3tour/4tour/express, Clearquote, ho
 | Need | Pack | Standing |
 | --- | --- | --- |
 | People in: application, steps, events, training | `product:onboarding` | In tree, slices 1–12. 13–25 open |
-| Contracts, signing, handover files | `product:documents` | In tree, slices 1–5 |
+| Contracts, signing, handover files | `product:documents` | In tree, slices 1–6 (company contract done; no DocuSign) |
 | Cars, stations, shifts, leave, rentals | `product:fleet` | Parked. Spec exists |
-| Problems, requests, faults, damage, delays | **`product:support`** | **New** |
-| Things given to people: phones, keys, cards, workwear | **`product:resources`** | **New. Replaces the later `product:warehouse`** |
-| Checklists and inspection runs | **`product:inspection`** | **New. Shared with InspecTra. Fleet does not own this** |
+| Problems, requests, faults, damage, delays | **`product:support`** | S6 public door + shift-change in tree (`defaultEnabled: false`). `sf_support_kinds` + `sf_support_tickets` + `sf_support_entries`. Answers stay in Forms. Door `openTicket` / `listTicketsForSubject` / `listOpenTicketsForUser` / `getHomeSummary` live. Drop accept → Fleet cancel; handoff accept → Fleet reassign; reject leaves the shift. `optionalRequires`: Fleet. Service-issue comparer in tree; writes nothing. Nothing imported. Damage comparer in tree; writes nothing. Nothing imported. Work-report comparer in tree; writes nothing. Nothing imported. Item-request comparer in tree (`reconcileItemRequest`); writes nothing. Nothing imported. Delay-report comparer in tree (`reconcileDelayReport`); writes nothing. Nothing imported. S7 import not started |
+| Things given to people: phones, keys, cards, workwear | **`product:resources`** | **R3 in tree** (`defaultEnabled: false`). Handover protocol through Documents; Documents off still issues. R4 not started. Replaces warehouse (not scaffolded) |
+| Checklists and inspection runs | **`product:inspection`** | **I4 in tree** (`defaultEnabled: false`). Templates, items, and runs (`sf_inspection_templates`, `sf_inspection_items`, `sf_inspection_runs`, `sf_inspection_results`). Door `listRunsForSubject` / `getHomeSummary` live. I5 not started. Shared with InspecTra. Fleet does not own this |
 | Money lines | `product:ledger` | Later. Unchanged |
-| Home, Coming up, Leaving | Pages | Store nothing |
+| Home, Coming up, Leaving | Pages | Company home and Leaving in tree (`/admin/company`, `/admin/company/leaving`; both store nothing). Imports not started |
 
 Support, Resources, and Inspection are the three gaps. Everything else is the existing family with Fleet unparked and slimmed. Inspection is also the base of the InspecTra site, so it is not a Fleet slice.
 
@@ -63,7 +63,7 @@ Subjects reuse Documents' pattern: `subjectKind` + `subjectId` as plain text, no
 
 ## product:support
 
-**Placement:** Advanced module. `layer: advanced`, `defaultEnabled: false`. Hard `requires`: Forms, Media, Email Manager. `optionalRequires` (later): Fleet, Onboarding, Resources.
+**Placement:** Advanced module. `layer: advanced`, `defaultEnabled: false`. Hard `requires`: Forms, Media, Email Manager. `optionalRequires`: Fleet. Later: Onboarding, Resources.
 
 **Id and relation to the parked slot:** Decided 2026-12-03: this pack takes the id `product:support`, the slot the live map lists as parked and TBD. There is one ticket engine. The requester is any Core user and the thread model does not know what a driver is, so a customer-facing use can come later without a second pack. The driver-facing UI label is "Requests", not "Support".
 
@@ -76,7 +76,7 @@ Subjects reuse Documents' pattern: `subjectKind` + `subjectId` as plain text, no
 | Ticket kind catalog (key, label, who may open, due hours, status labels, mail templates, Forms definition id) | **forms**: the fields of each kind. Forms already ships a ticket intake preset (intake only, no thread). Answers stay in Forms. Support stores definition id and submission id |
 | Ticket (requester, subject, status, assignee, priority, due, resolution) | **media**: attachments as Media ids |
 | Thread entries: public reply, internal note, status change, assignment | **email-manager**: `emitEmailTrigger` for received, answered, closed. Never `getMailer()` |
-| "My requests" for the requester, staff inbox | **Core RealtimePort**: new ticket pushed to the staff inbox. No dependency on the parked Notifications module. An in-app bell can consume it later |
+| "My requests" for the requester, staff inbox, delay desk | **Core RealtimePort**: new ticket pushed to the staff inbox (S5). No dependency on the parked Notifications module. An in-app bell can consume it later |
 | `getHomeSummary` for Company home | **Core ACL**: `admin.support` (view / edit / manage). App admin bypasses (`sf-staff-bypass`) |
 
 ### Shape (decision level, no tables yet)
@@ -87,7 +87,7 @@ Subjects reuse Documents' pattern: `subjectKind` + `subjectId` as plain text, no
 | Ticket | id, kind key, requester user id, opened-by user id, subject kind + id + label snapshot, title, Forms submission id, status, assignee user id or empty, priority (`normal` / `urgent`), due at, resolved at, resolution note |
 | Entry | ticket id, author, type (`reply` / `note` / `status` / `assign`), body, Media ids, time |
 
-Future tables: `sf_support_kinds`, `sf_support_tickets`, `sf_support_entries`. Plain text ids. No foreign keys to other packs.
+Tables: `sf_support_kinds`, `sf_support_tickets`, `sf_support_entries` in tree (S4). Plain text ids. No foreign keys to other packs.
 
 **Statuses are fixed:** `new`, `in_progress`, `waiting`, `done`, `rejected`. A kind relabels them. Workwear shows `new` as "Requested", `in_progress` as "Ordered", and `done` as "Handed over". A delay report shows `new` as "Submitted", `in_progress` as "Forwarded", and `done` as "Accepted". Nobody builds custom statuses.
 
@@ -103,7 +103,9 @@ Future tables: `sf_support_kinds`, `sf_support_tickets`, `sf_support_entries`. P
 | Workwear request | Kérelmek: clothing and equipment | Category `clothing` or `equipment`, item, size, quantity | Driver |
 | General question | none | Note | Driver |
 
-A delay report is decided: `done` means the report was accepted, `rejected` means it stands. Calculating a bonus stays outside Tickets (Ledger, later). The driver can withdraw a workwear ticket while it is still Requested. One open shift-change ticket per shift. The driver can open one only for an occupying shift inside Fleet’s 14-day cancel lock. The handoff target is bookable and free that day. Fleet off refuses a shift-change open and writes nothing.
+A delay report is decided: `done` means the report was accepted, `rejected` means it stands. Calculating a bonus stays outside Tickets (Ledger, later).
+
+The delay desk is tabbed: submitted, forwarded, accepted, rejected, and all. `waiting` is not a delay tab. A status write stays on the desk. The confirmation is the same sentence a redirect would show. The reply carries the report id, the five counts, and a poll revision so the next poll sees the write. A report that no longer matches the open tab leaves it, and that card page is rebuilt. A report that stays is replaced in place. The open log and its pager refresh with the same reply. If the current page would be empty, the page number clamps, and the address bar follows the desk URL for the clamped card page and log page. The driver can withdraw a workwear ticket while it is still Requested. One open shift-change ticket per shift. The driver can open one only for an occupying shift inside Fleet’s 14-day cancel lock. The handoff target is bookable and free that day. Fleet off refuses a shift-change open and writes nothing.
 
 ### Rules that must survive
 
@@ -119,7 +121,7 @@ A delay report is decided: `done` means the report was accepted, `rejected` mean
 
 ### Public door
 
-`@/modules/support/api` and `api.server`. Door ids `support-api`, `support-api-server`. Exports: `runSupportDoor`, `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Private `store`, `schema`, `actions` stay inside the pack.
+`@/modules/support/api` and `api.server`. Door ids `support-api`, `support-api-server`. Exports: `runSupportDoor`, `openTicket`, `listTicketsForSubject`, `listOpenTicketsForUser`, `getHomeSummary`. Private `store`, `schema`, `actions` stay inside the pack.
 
 ### Surfaces and ACL
 
@@ -134,19 +136,21 @@ A delay report is decided: `done` means the report was accepted, `rejected` mean
 
 | # | Slice | Done when |
 | --- | --- | --- |
-| S1 | Scaffold. Manifest, empty door, README Owns/Consumes, registry generate. No tables | `check:atomic` passes |
-| S2 | Kind catalog and schema. Seed the PrimeOne kinds, only for missing keys | Re-seed creates no duplicates. Empty label refused. Delete of a used kind refused |
-| S3 | Open a ticket and My requests. Fields come from the kind's Forms definition. Answers stay in Forms | A driver sees only their own. A kind that is staff-only refuses a driver |
-| S4 | Staff inbox: assign, reply, internal note, status, reject reason. Entry log | A note is hidden from the requester. Reject with no reason is refused |
-| S5 | Mail and live. Starters for received, answered, closed. Realtime push to the inbox. Due and overdue chip | Publish failure is logged and does not roll back the ticket. Realtime off still loads on navigation |
-| S6 | Door: `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. One open request per occupying shift inside the 14-day lock | Unknown subject kind refused. Pack off returns `disabled` and writes nothing. Reject leaves the shift. Fleet off refuses a shift-change open |
-| S7 | Import of live rows (service issues, damages, work reports, item requests, delay reports) as closed tickets | Each type reconciles on its own export before any import |
+| S1 | Scaffold. Manifest, empty door, README Owns/Consumes, registry generate. No tables. **In tree** (`defaultEnabled: false`) | `check:atomic` passes |
+| S2 | Kind catalog and schema. Seed the PrimeOne kinds, only for missing keys. **In tree** (`sf_support_kinds`, `/admin/support/kinds`). No import | Re-seed creates no duplicates. Empty label refused. Delete of a used kind refused |
+| S3 | Open a ticket and My requests. Fields come from the kind's Forms definition. Answers stay in Forms. **In tree** (`sf_support_tickets`, `/account/requests`). Public door `openTicket` still `not_ready` | A driver sees only their own. A kind that is staff-only refuses a driver |
+| S4 | Staff inbox: assign, reply, internal note, status, reject reason. Entry log. Delay desk updates in place. **In tree** (`sf_support_entries`, `/admin/support`, `/admin/support/delay`). Fleet not called | A note is hidden from the requester. Reject with no reason is refused. A delay status write returns the confirmation sentence, the five tab counts, and a new poll revision. A card that leaves the tab rebuilds that page. A card that stays is replaced. The open log and its pager refresh. An empty page clamps, and the address bar follows |
+| S5 | Mail and live. Starters for received, answered, closed. Realtime push to the inbox. Due and overdue chip. **In tree**. Failed publish does not roll back the ticket | Publish failure is logged and does not roll back the ticket. Realtime off still loads on navigation |
+| S6 | Door: `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. One open request per occupying shift inside the 14-day lock. **In tree** (`defaultEnabled: false`). S7 not started | Unknown subject kind refused. Pack off returns `disabled` and writes nothing. Reject leaves the shift. Fleet off refuses a shift-change open |
+| S7 | Import of live rows (service issues, damages, work reports, item requests, delay reports) as closed tickets. Service-issue comparer in tree (`reconcileServiceIssue`); writes nothing. Nothing imported. Damage comparer in tree (`reconcileDamage`); writes nothing. Nothing imported. Work-report comparer in tree (`reconcileWorkReport`); writes nothing. Nothing imported. Item-request comparer in tree (`reconcileItemRequest`); writes nothing. Nothing imported. Delay-report comparer in tree (`reconcileDelayReport`); writes nothing. Nothing imported. **Import not started** | Each type reconciles on its own export before any import |
+
+Admin chrome is open, beside these slices. Inbox, delay desk, kinds, and the ticket page match Events, Layouts, and Page Settings. Requests (`/account/requests`) takes color from the active skin. No second admin skin.
 
 ## product:resources
 
-**Placement:** Advanced module. `layer: advanced`, `defaultEnabled: false`. Hard `requires`: Media. `optionalRequires` (later): Documents, Support. Does not require Fleet or Onboarding.
+**Placement:** Advanced module. `layer: advanced`, `defaultEnabled: false`. Hard `requires`: Media. `optionalRequires`: Fleet (station read only for the depot list), Documents (handover protocol). Later: Support. Does not require Onboarding.
 
-**Job:** Who holds what. It replaces the later `product:warehouse` plan with a smaller scope: assignment and simple counts. It does not do purchasing, SKUs with prices, or supplier data.
+**Job:** Who holds what. It replaces the later `product:warehouse` plan with a smaller scope: assignment and simple counts. It does not do purchasing, SKUs with prices, or supplier data. **Warehouse was not scaffolded.**
 
 ### Owns / consumes
 
@@ -166,7 +170,7 @@ A delay report is decided: `done` means the report was accepted, `rejected` mean
 | Stock (counted) | type, size, depot key, quantity |
 | Movement (append-only) | item or type + size, kind (`issue` / `return` / `receive` / `adjust` / `lost`), quantity, holder, actor, time, document link id and ticket id (plain text, optional) |
 
-Future tables: `sf_resources_types`, `sf_resources_items`, `sf_resources_stock`, `sf_resources_movements`.
+Tables in tree (R3): `sf_resources_types`, `sf_resources_items`, `sf_resources_depots`, `sf_resources_movements` (with `media_id`). Later: `sf_resources_stock` (R4).
 
 ### Rules that must survive
 
@@ -191,9 +195,9 @@ Future tables: `sf_resources_types`, `sf_resources_items`, `sf_resources_stock`,
 
 | # | Slice | Done when |
 | --- | --- | --- |
-| R1 | Scaffold, types, items, depots as a key list (Fleet owns stations when it exists) | Empty label refused. Duplicate type key refused |
-| R2 | Issue and return to a person. Movement log. `listHeldBy`. "My items" | A second issue of a held item is refused. A return clears the holder |
-| R3 | Handover protocol through Documents. The caller passes the merge values (person, items) | Documents off still allows the issue. Signed file `mediaId` is stored on the movement |
+| R1 | Scaffold, types, items, depots as a key list (Fleet owns stations when it exists) | **Done in tree.** Empty label refused. Duplicate type key refused. Delete refused when items use the type. New item in_stock with empty holder. Fleet on → published stations; Fleet off → depot keys. Pack off → disabled. Warehouse not scaffolded |
+| R2 | Issue and return to a person. Movement log. `listHeldBy`. "My items" | **Done in tree.** A second issue of a held item is refused. A return clears the holder. Transfer writes return+issue (or neither). Lost keeps the holder. Counted / vehicle / depot refused. Documents not called; document link id empty. `/account/items` read-only |
+| R3 | Handover protocol through Documents. The caller passes the merge values (person, items) | **Done in tree.** Documents off still allows the issue (empty media id and link id). Successful render stores `media_id` and `document_link_id` on the issue movement. Render error → no movement; holder unchanged. Return / lost do not call Documents. Transfer renders for the issue half only. R4 not started |
 | R4 | Counted stock: receive, issue, adjust, low-stock chip. Workwear ticket gets a "hand over" deep link | Issue below zero refused. Stock equals the sum of movements |
 | R5 | `getHomeSummary`. Person-card section "holds N items" | Leaving a driver with held items shows on the Leaving page |
 
@@ -217,7 +221,7 @@ Future tables: `sf_resources_types`, `sf_resources_items`, `sf_resources_stock`,
 
 Forms is not required. A pass / fail / measure / photo row is this pack's item, not a second form builder. Extra free-text questions can move to Forms later if a template outgrows the item types.
 
-### Shape (decision level, no tables yet)
+### Shape
 
 | Concept | Fields |
 | --- | --- |
@@ -226,7 +230,7 @@ Forms is not required. A pass / fail / measure / photo row is this pack's item, 
 | Run | id, template key, subject kind + id + label snapshot, inspector user id, started at, finished at, result (`incomplete` / `pass` / `fail`) |
 | Item result | run id, item id, value, Media ids, optional ticket id |
 
-Future tables: `sf_inspection_templates`, `sf_inspection_items`, `sf_inspection_runs`, `sf_inspection_results`. Plain text ids. No foreign keys to other packs.
+Tables in tree (I3): `sf_inspection_templates`, `sf_inspection_items`, `sf_inspection_runs`, `sf_inspection_results`. Plain text ids. Item stores template id as text (no FK). Run stores template key + subject label snapshot. Result stores Media ids and optional ticket id as text. No foreign keys to other packs.
 
 ### Rules that must survive
 
@@ -258,11 +262,11 @@ Future tables: `sf_inspection_templates`, `sf_inspection_items`, `sf_inspection_
 
 | # | Slice | Done when |
 | --- | --- | --- |
-| I1 | Scaffold. Manifest, empty door, README Owns/Consumes | `check:atomic` passes. Fleet is not a require |
-| I2 | Templates and items | Empty label refused. Duplicate template key refused. Delete of a used template refused |
-| I3 | Start and finish a run. Item results. Photos as Media ids | A second open run of the same template and subject is refused. Fail does not write another pack |
-| I4 | `listRunsForSubject`, `getHomeSummary` | Unknown subject kind refused. Pack off returns `disabled` |
-| I5 | PrimeOne vehicle seed, missing keys only. Fleet vehicle page section when both packs are on | Fleet off still allows a run. Documents off still finishes the run |
+| I1 | Scaffold. Manifest, empty door, README Owns/Consumes | **Done in tree.** `defaultEnabled: false`. Door `inspection-api` / `runInspectionDoor`. Pack off → `disabled`. No tables. Fleet is not a require. ACL `admin.inspection`. Admin stub `/admin/inspection` |
+| I2 | Templates and items | **Done in tree.** `sf_inspection_templates` + `sf_inspection_items`. Empty label / empty key / empty subject kind refused. Duplicate template key refused. Unknown response refused. Delete with run count above zero refused (items stay). Delete with run count zero removes template + items together. Disabled template stays on admin list; hidden from new runs. Pack off writes nothing. Admin `/admin/inspection` (Events shell). No seed |
+| I3 | Start and finish a run. Item results. Photos as Media ids | **Done in tree.** `sf_inspection_runs` + `sf_inspection_results`. Start copies template key, subject kind/id, and subject label snapshot. One open (incomplete) run per template + subject; a second open run is refused. Disabled / missing template refused. Empty subject id or label refused. Finish refused while a required item has no value. pass_fail accepts pass / fail / na; measure and text are trimmed; photo stores Media ids (no upload). Finish sets pass or fail + finished at with item results in one transaction. Fail does not write another pack; a passed ticket id is stored as text and no ticket is opened. Start/finish call Core RateLimiter; refused limit writes nothing. Pack off writes nothing. Delete still uses the I2 run-count rule with the real count. Admin `/admin/inspection` run controls (Events shell). No public `/account/inspections`. No `getHomeSummary`. |
+| I4 | `listRunsForSubject`, `getHomeSummary` | **Done in tree.** Unknown subject kind refused. Empty subject id refused. Known kind with no runs → []. Summary is unfinished (incomplete) + failed; pass is not a row. Pack off returns `disabled`. Company home loads `inspection-api`; a disabled door still omits that pack. Page ACL gate stays the four packs it has now. No public `/account/inspections`. No migration. I5 not started |
+| I5 | PrimeOne vehicle seed, missing keys only. Fleet vehicle page section when both packs are on | **Not started.** Fleet off still allows a run. Documents off still finishes the run |
 
 InspecTra's quality-management screens (nonconformance, corrective action, suppliers, sampling) are later slices or that site's own pack. They are not I1–I5.
 
@@ -283,25 +287,27 @@ Fleet stays as specified, with these edits. Nothing is scaffolded yet, so nothin
 
 ### Company home (staff)
 
-Each pack's door exports `getHomeSummary(viewer)` returning rows `{ key, label, count, href, tone }`. The page loads each enabled pack through `loadModuleDoor` and renders the rows. A pack that is off shows nothing, and the page needs no change when a pack is added.
+**In tree** at `/admin/company` (Core admin page; not the Dashboard at `/admin`). Stores nothing. Leaving is in tree at `/admin/company/leaving` (also stores nothing). Inspection I4 is in tree (`defaultEnabled: false`) and is in the Company home door list (`inspection-api`).
+
+Each pack's door exports `getHomeSummary(viewer, now?)` returning rows `{ key, label, count, href, tone }`. The page loads doors through `loadModuleDoor` (`onboarding-api-server`, `fleet-api`, `support-api`, `resources-api`, `inspection-api`) and renders the rows. A pack that is off, a missing export, a thrown call, or `{ ok: false, reason: 'disabled' }` shows nothing for that pack; other packs still render. Labels come from the pack rows. App admin or view on `admin.onboarding` / `admin.fleet` / `admin.support` / `admin.resources` may open the page. Inspection is not added to that page ACL gate.
 
 | Row | Source |
 | --- | --- |
 | New applicants, open to-dos, events in 48 hours | Onboarding |
 | Tomorrow's unfilled shifts, vehicles in service, rentals today | Fleet |
 | New tickets, overdue tickets, unassigned | Support |
-| Items out, low stock | Resources |
+| Items out, low stock (0 until R4) | Resources |
 | Failed or unfinished inspections | Inspection |
 
 This is the "Coming up" page from the family plan with one more convention. It does not create a second store.
 
 ### Leaving (staff, one driver)
 
-One page, one driver. It lists: held items (Resources), vehicle access (Fleet), open tickets (Support), contract status (Documents), and the Onboarding status with its move to inactive. It reads through doors and stores nothing. This closes the loop with onboarding: people in, people out.
+**In tree** at `/admin/company/leaving` (Core admin page). Stores nothing. Imports are not started. One page, one driver (`userId` query). It lists: held items (Resources `listHeldBy`), vehicle access (Fleet `listCarsForPerson`), open tickets (Support `listOpenTicketsForUser`), contract status (Documents `listDocumentLinks`), and the Onboarding status with its move to inactive (`writeOnboardingIdentityFacts`). A disabled door, missing export, or thrown call omits that section; others still render. Same staff gate as Company home. Move to inactive needs app admin or `admin.onboarding` edit. Does not clear phone, driver code, or station. Does not refuse the status move because items are still held. No DocuSign. No table and no pack.
 
 ### Driver home
 
-The existing `driver-home` particle gets two tiles: "My requests" and "My items", added to the status's tile list in Onboarding settings. No new particle.
+The existing `driver-home` particle gets two tiles: "My requests" (`/account/requests`) and "My items" (`/account/items`). Seeded for the active status only, insert-if-missing (existing urls are not rewritten). Onboarding does not store the request or the item. Support and Resources stay optional. No new particle. S7 import is not started.
 
 ## Making it work for other courier companies
 
@@ -326,17 +332,17 @@ How a company is set up: a preset is a seed (statuses, kinds, types, tiles, mail
 
 The executable checklist is [primeone-action-plan](./primeone-action-plan.md). The waves below are the same order.
 
-These waves are the PrimeOne order. They start only after everything related to Airsoft Nexus. That set is the live queue: Social polish, Maps, Marketplace, then Chat, Shop, and Ads, plus the ASN Hero (theme, currency, capacitor app). PrimeOne does not start when Social polish ends, and it does not jump ahead of Marketplace. InspecTra may still ship earlier under the accepted launch decision. That is not PrimeOne work. Inspection I1–I4 belong to InspecTra. The PrimeOne vehicle seed stays in the waves below.
+These waves are the PrimeOne order only. Onboarding starts now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. Onboarding and these packs overlap little with Airsoft Nexus. Maps and Marketplace stay on the Airsoft Nexus track and continue in parallel. InspecTra may still ship earlier. Inspection I1–I4 belong to InspecTra. The PrimeOne vehicle seed stays in the waves below.
 
 | Wave | Work | Why here |
 | --- | --- | --- |
 | 1 | Onboarding 26, 27, 13, 28, 14–19, 29, 22, 24, 30 | The person, the forms, and the live bookable and driver-code rules |
-| 2 | Documents slice 6 | Company contract. After Onboarding 17 and 28 |
+| 2 | Documents slice 6 | Done. Company contract in tree. Does not use DocuSign |
 | 3 | Fleet 1–2, then Onboarding 31 | Stations, vehicles, access, shifts. Then the station list |
 | 4 | Support S1–S6 | Requests and reports. A drop calls Fleet cancel. A handoff calls Fleet reassign |
 | 5 | Fleet 3: leave, holidays, rentals, home-run | Each record type reconciles on its own export |
 | 6 | Resources R1–R3 | Hand-over with a protocol, using Documents |
-| 7 | Company home and Leaving | Pages that store nothing |
+| 7 | Company home and Leaving (both in tree; both store nothing). Imports not started | Pages that store nothing |
 | 8 | Imports, one per record type | Joomla stays the system of record until that export matches |
 
 After PrimeOne cutover: Onboarding 20, 21, 23, 25. Inspection I5, once Fleet has a vehicle id. Fleet routes, clock-in, live map. Resources R4–R5. Ledger. Person-flag catalog. InspecTra quality-management slices beyond the checklist stay on the InspecTra track.
@@ -360,7 +366,7 @@ Done in the same change as [2026-12-03-company-pack-ownership](./decisions/2026-
 | Naming this pack InspecTra | InspecTra is the quality site. The pack is `product:inspection` |
 | A second quality pack for nonconformance, corrective action, suppliers, or sampling | Later slices of `product:inspection` |
 | Scan inside Inspection | `product:scan` reads pixels |
-| Scaffolding Support, Resources, Inspection, or Fleet ahead of Airsoft Nexus | Ownership is accepted. The queue is not |
+| Scaffolding Support, Resources, Inspection, or Fleet ahead of their wave | Ownership is accepted. The PrimeOne waves are the order for those packs |
 
 ## Merge test
 
@@ -382,7 +388,7 @@ A pack that cannot function while another pack is off is one pack. A section tha
 | 1 | Support owns faults, damage, work reports, delays, shift-change requests, and workwear requests. Fleet stops owning those | Accepted 2026-12-03 |
 | 2 | One ticket engine, id `product:support` | Accepted 2026-12-03 |
 | 3 | Resources is the only stock pack. It replaces Warehouse. Purchasing, if ever needed, extends Resources or Shop | Accepted 2026-12-03 |
-| 4 | PrimeOne-related modules wait until everything related to Airsoft Nexus is done. InspecTra may still ship earlier. Inspection I1–I4 are that site's work | Accepted 2026-12-03 |
+| 4 | Social polish continues. PrimeOne runs beside it and is likely to go live first. Onboarding and these packs overlap little with Airsoft Nexus. InspecTra may still ship earlier. Inspection I1–I4 are that site's work | Updated 2026-12-04 |
 | 5 | Inspection is `product:inspection`. InspecTra is the site. A PrimeOne vehicle check is a template on `fleet_vehicle`. Nonconformance, corrective action, suppliers, and sampling are later slices of this pack | Accepted 2026-12-03 |
 | 6 | Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. Support does not write a Fleet table. Rejecting the ticket leaves the shift | Accepted 2026-12-03 |
 | 7 | Company home replaces Coming up. Analytics stays a later page. Both store nothing | Accepted 2026-12-03 |

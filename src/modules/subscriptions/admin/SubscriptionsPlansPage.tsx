@@ -69,7 +69,7 @@ export default async function SubscriptionsPlansPage({
 
   let formOptions: { id: string; label: string }[] = []
   try {
-    const { listFormDefinitions } = await import('@/modules/forms/api')
+    const { listFormDefinitions } = await import('@/modules/forms/api.server')
     const definitions = await listFormDefinitions()
     formOptions = definitions.map((form) => ({
       id: form.id,

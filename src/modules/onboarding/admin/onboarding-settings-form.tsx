@@ -66,6 +66,11 @@ function settingsRemountKey(
 ): string {
   return [
     settings.inviteTemplateId,
+    settings.emailFieldKey,
+    settings.nameFieldKey,
+    settings.phoneFieldKey,
+    settings.driverCodeFieldKey,
+    settings.stationFieldKey,
     eventTypes
       .map(
         (row) =>
@@ -171,7 +176,7 @@ function DepotManager({ depots }: { depots: DepotRow[] }) {
   const busy = createPending || updatePending || deletePending
 
   return (
-    <section className="page-settings-panel" style={{ marginTop: '1.5rem' }}>
+    <section className="page-settings-panel page-settings-panel-wide">
       <header className="page-settings-panel-head">
         <h3>Depots</h3>
       </header>
@@ -216,7 +221,7 @@ function DepotManager({ depots }: { depots: DepotRow[] }) {
                 />
               </label>
               <Feedback state={createState} />
-              <div className="page-settings-actions admin-action-row">
+              <div className="page-settings-actions">
                 <button
                   type="submit"
                   className="gantry-toolbar-btn gantry-toolbar-btn-save"
@@ -232,13 +237,13 @@ function DepotManager({ depots }: { depots: DepotRow[] }) {
         {depots.length === 0 ? (
           <p className="settings-hint">No depots yet.</p>
         ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0 0' }}>
+          <ul className="sf-ads-entity-list">
             {depots.map((depot) => {
               const editing = editingId === depot.id
               return (
-                <li key={depot.id} className="page-settings-panel" style={{ marginBottom: '0.75rem' }}>
+                <li key={depot.id} className="page-settings-panel">
                   {editing ? (
-                    <form action={updateAction}>
+                    <form action={updateAction} className="page-settings-panel-body">
                       <input type="hidden" name="id" value={depot.id} />
                       <input type="hidden" name="sortOrder" value={String(depot.sortOrder)} />
                       <label className="settings-field">
@@ -261,7 +266,7 @@ function DepotManager({ depots }: { depots: DepotRow[] }) {
                         />
                       </label>
                       <Feedback state={updateState} />
-                      <div className="page-settings-actions admin-action-row">
+                      <div className="page-settings-actions">
                         <button
                           type="button"
                           className="gantry-toolbar-btn gantry-toolbar-btn-muted"
@@ -283,16 +288,12 @@ function DepotManager({ depots }: { depots: DepotRow[] }) {
                     <>
                       <div className="page-settings-panel-body">
                         <strong>{depot.name}</strong>
-                        {depot.address ? (
-                          <p className="settings-hint" style={{ marginTop: '0.25rem' }}>
-                            {depot.address}
-                          </p>
-                        ) : null}
+                        {depot.address ? <p className="settings-hint">{depot.address}</p> : null}
                       </div>
-                      <div className="page-settings-actions admin-action-row">
+                      <div className="page-settings-actions">
                         <button
                           type="button"
-                          className="gantry-toolbar-btn"
+                          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
                           disabled={busy}
                           onClick={() => {
                             setEditingId(depot.id)
@@ -369,7 +370,7 @@ function TagManager({ tags }: { tags: TagRow[] }) {
   const busy = createPending || updatePending || deletePending
 
   return (
-    <section className="page-settings-panel" style={{ marginTop: '1.5rem' }}>
+    <section className="page-settings-panel page-settings-panel-wide">
       <header className="page-settings-panel-head">
         <h3>Staff tags</h3>
       </header>
@@ -409,6 +410,7 @@ function TagManager({ tags }: { tags: TagRow[] }) {
                 <div className="admin-control-row">
                   <input
                     type="color"
+                    className="gantry-color-swatch"
                     value={normalizeColor(color)}
                     disabled={busy}
                     onChange={(e) => setColor(e.target.value)}
@@ -446,7 +448,7 @@ function TagManager({ tags }: { tags: TagRow[] }) {
                 <span>Fade</span>
               </label>
               <Feedback state={createState} />
-              <div className="page-settings-actions admin-action-row">
+              <div className="page-settings-actions">
                 <button
                   type="submit"
                   className="gantry-toolbar-btn gantry-toolbar-btn-save"
@@ -462,14 +464,15 @@ function TagManager({ tags }: { tags: TagRow[] }) {
         {tags.length === 0 ? (
           <p className="settings-hint">No tags yet.</p>
         ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0 0' }}>
+          <ul className="sf-ads-entity-list">
             {tags.map((tag) => {
               const editing = editingId === tag.id
               return (
-                <li key={tag.id} className="page-settings-panel" style={{ marginBottom: '0.75rem' }}>
+                <li key={tag.id} className="page-settings-panel">
                   {editing ? (
                     <form
                       action={updateAction}
+                      className="page-settings-panel-body"
                       key={`edit-tag-${tag.id}-${tag.label}-${tag.color}-${tag.todo}-${tag.fade}`}
                     >
                       <input type="hidden" name="id" value={tag.id} />
@@ -489,6 +492,7 @@ function TagManager({ tags }: { tags: TagRow[] }) {
                         <div className="admin-control-row">
                           <input
                             type="color"
+                            className="gantry-color-swatch"
                             value={normalizeColor(editColor)}
                             disabled={busy}
                             onChange={(e) => setEditColor(e.target.value)}
@@ -525,7 +529,7 @@ function TagManager({ tags }: { tags: TagRow[] }) {
                         <span>Fade</span>
                       </label>
                       <Feedback state={updateState} />
-                      <div className="page-settings-actions admin-action-row">
+                      <div className="page-settings-actions">
                         <button
                           type="button"
                           className="gantry-toolbar-btn gantry-toolbar-btn-muted"
@@ -546,29 +550,25 @@ function TagManager({ tags }: { tags: TagRow[] }) {
                   ) : (
                     <>
                       <div className="page-settings-panel-body">
-                        <div className="admin-control-row" style={{ gap: '0.5rem' }}>
-                          <span
+                        <div className="admin-control-row">
+                          <input
+                            type="color"
+                            className="gantry-color-swatch"
+                            value={normalizeColor(tag.color || '#64748b')}
+                            disabled
+                            tabIndex={-1}
                             aria-hidden
-                            style={{
-                              display: 'inline-block',
-                              width: '0.85rem',
-                              height: '0.85rem',
-                              borderRadius: '2px',
-                              background: tag.color || '#64748b',
-                              opacity: tag.fade ? 0.45 : 1,
-                            }}
+                            title={tag.label}
                           />
                           <strong>{tag.label}</strong>
-                          {tag.todo ? (
-                            <span className="settings-hint">to-do</span>
-                          ) : null}
+                          {tag.todo ? <span className="settings-hint">to-do</span> : null}
                           {tag.fade ? <span className="settings-hint">fade</span> : null}
                         </div>
                       </div>
-                      <div className="page-settings-actions admin-action-row">
+                      <div className="page-settings-actions">
                         <button
                           type="button"
-                          className="gantry-toolbar-btn"
+                          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
                           disabled={busy}
                           onClick={() => {
                             setEditingId(tag.id)
@@ -627,9 +627,19 @@ function OnboardingSettingsFormFields({
   }, [state.ok, seedState.ok, router])
 
   const [inviteTemplateId, setInviteTemplateId] = useState(settings.inviteTemplateId)
+  const [emailFieldKey, setEmailFieldKey] = useState(settings.emailFieldKey)
+  const [nameFieldKey, setNameFieldKey] = useState(settings.nameFieldKey)
+  const [phoneFieldKey, setPhoneFieldKey] = useState(settings.phoneFieldKey)
+  const [driverCodeFieldKey, setDriverCodeFieldKey] = useState(settings.driverCodeFieldKey)
+  const [stationFieldKey, setStationFieldKey] = useState(settings.stationFieldKey)
 
   useEffect(() => {
     setInviteTemplateId(settings.inviteTemplateId)
+    setEmailFieldKey(settings.emailFieldKey)
+    setNameFieldKey(settings.nameFieldKey)
+    setPhoneFieldKey(settings.phoneFieldKey)
+    setDriverCodeFieldKey(settings.driverCodeFieldKey)
+    setStationFieldKey(settings.stationFieldKey)
   }, [settings])
 
   const busy = pending || seedPending
@@ -637,7 +647,7 @@ function OnboardingSettingsFormFields({
   return (
     <div className="sf-onboarding-settings">
       <form action={formAction}>
-        <div className="page-settings-actions" style={{ marginBottom: '1rem' }}>
+        <div className="page-settings-actions">
           <button
             type="submit"
             className="gantry-toolbar-btn gantry-toolbar-btn-save"
@@ -664,11 +674,79 @@ function OnboardingSettingsFormFields({
               />
             </div>
           </section>
+
+          <section className="page-settings-panel">
+            <header className="page-settings-panel-head">
+              <h3>Public apply field keys</h3>
+            </header>
+            <div className="page-settings-panel-body">
+              <p className="settings-hint">
+                Map Forms field names on the recruiting definition onto account and identity facts.
+                Empty email or name keys fall back to fields named email and name. Empty phone,
+                driver code, or station keys skip that fact.
+              </p>
+              <label className="settings-field">
+                <span>Email field key</span>
+                <input
+                  name="emailFieldKey"
+                  value={emailFieldKey}
+                  disabled={busy}
+                  onChange={(e) => setEmailFieldKey(e.target.value)}
+                  placeholder="email"
+                />
+              </label>
+              <label className="settings-field">
+                <span>Name field key</span>
+                <input
+                  name="nameFieldKey"
+                  value={nameFieldKey}
+                  disabled={busy}
+                  onChange={(e) => setNameFieldKey(e.target.value)}
+                  placeholder="name"
+                />
+              </label>
+              <label className="settings-field">
+                <span>Phone field key</span>
+                <input
+                  name="phoneFieldKey"
+                  value={phoneFieldKey}
+                  disabled={busy}
+                  onChange={(e) => setPhoneFieldKey(e.target.value)}
+                  placeholder="phone"
+                />
+                <span className="settings-hint">Projected onto identity phone. Empty skips.</span>
+              </label>
+              <label className="settings-field">
+                <span>Driver code field key</span>
+                <input
+                  name="driverCodeFieldKey"
+                  value={driverCodeFieldKey}
+                  disabled={busy}
+                  onChange={(e) => setDriverCodeFieldKey(e.target.value)}
+                  placeholder="driver_code"
+                />
+                <span className="settings-hint">
+                  Projected onto identity driver code (4–6 digits). Empty skips.
+                </span>
+              </label>
+              <label className="settings-field">
+                <span>Station field key</span>
+                <input
+                  name="stationFieldKey"
+                  value={stationFieldKey}
+                  disabled={busy}
+                  onChange={(e) => setStationFieldKey(e.target.value)}
+                  placeholder="station_id"
+                />
+                <span className="settings-hint">Projected onto identity station id. Empty skips.</span>
+              </label>
+            </div>
+          </section>
         </div>
 
         <Feedback state={state} />
 
-        <div className="page-settings-actions admin-action-row" style={{ marginTop: '1rem' }}>
+        <div className="page-settings-actions">
           <button
             type="submit"
             className="gantry-toolbar-btn gantry-toolbar-btn-save"
@@ -679,39 +757,41 @@ function OnboardingSettingsFormFields({
         </div>
       </form>
 
-      <EventTypeManager
-        eventTypes={eventTypes}
-        templateOptions={templateOptions}
-        formOptions={formOptions}
-        statusOptions={statusOptions}
-      />
-      <DepotManager depots={depots} />
-      <TagManager tags={tags} />
-      <DashboardTileManager tiles={tiles} statusOptions={statusOptions} />
+      <div className="admin-settings-mosaic">
+        <EventTypeManager
+          eventTypes={eventTypes}
+          templateOptions={templateOptions}
+          formOptions={formOptions}
+          statusOptions={statusOptions}
+        />
+        <DepotManager depots={depots} />
+        <TagManager tags={tags} />
+        <DashboardTileManager tiles={tiles} statusOptions={statusOptions} />
 
-      <section className="page-settings-panel" style={{ marginTop: '1.5rem' }}>
-        <header className="page-settings-panel-head">
-          <h3>Email Manager starters</h3>
-        </header>
-        <div className="page-settings-panel-body">
-          <p className="settings-hint">
-            Seed creates missing Email Manager templates and binds empty Onboarding ids (invite,
-            event types, recruiting reminders). Copy stays editable under Email Manager.
-          </p>
-          <form action={seedAction}>
-            <div className="page-settings-actions admin-action-row">
-              <button
-                type="submit"
-                className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-                disabled={busy}
-              >
-                {seedPending ? 'Seeding…' : 'Seed email starters'}
-              </button>
-            </div>
-          </form>
-          <Feedback state={seedState} />
-        </div>
-      </section>
+        <section className="page-settings-panel page-settings-panel-wide">
+          <header className="page-settings-panel-head">
+            <h3>Email Manager starters</h3>
+          </header>
+          <div className="page-settings-panel-body">
+            <p className="settings-hint">
+              Seed creates missing Email Manager templates and binds empty Onboarding ids (invite,
+              event types, recruiting reminders). Copy stays editable under Email Manager.
+            </p>
+            <form action={seedAction}>
+              <div className="page-settings-actions">
+                <button
+                  type="submit"
+                  className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+                  disabled={busy}
+                >
+                  {seedPending ? 'Seeding…' : 'Seed email starters'}
+                </button>
+              </div>
+            </form>
+            <Feedback state={seedState} />
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

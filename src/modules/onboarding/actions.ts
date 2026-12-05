@@ -1,10 +1,32 @@
 'use server'
 
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+
 import { revalidatePath } from '@/core/content/defer-revalidate'
 
-import { requireAdminArea } from '@/core/acl/access'
+import {
+  getAccessViewer,
+  getAdminAccessViewer,
+  requireAdminArea,
+  viewerMayAccessAdminResource,
+} from '@/core/acl/access'
+import { clientIp } from '@/core/security/client-ip'
+import { getRateLimiter } from '@/core/security/rate-limit'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
+import {
+  evaluateAndValidateFields,
+  type FormFieldDef,
+  type FormSubmissionPayload,
+} from '@/modules/forms/api'
+import {
+  createFormSubmissionForUser,
+  listLatestFormSubmissionForUser,
+  loadFormDefinition,
+  updateLatestFormSubmissionForUser,
+} from '@/modules/forms/api.server'
 
+import { applyPersonWithRuntime } from './apply-runtime'
 import {
   createDashboardTile,
   deleteDashboardTile,
@@ -13,8 +35,13 @@ import {
 import { asDashboardTileStatusIdList } from './dashboard-tile-rules'
 import { createDepot, deleteDepot, updateDepot } from './depot-store'
 import {
+  fillEventConfirmationWithRuntime,
+  sendEventConfirmationWithRuntime,
+} from './confirmation-runtime'
+import {
   createEventType,
   deleteEventType,
+  getEventTypeByKey,
   setEventTypeEnabled,
   updateEventType,
 } from './event-type-store'
@@ -33,12 +60,19 @@ import {
   upsertFollowUp,
 } from './procedure-store'
 import { saveOnboardingModuleSettings } from './settings'
+import { mayEditStatusForm } from './status-form-edit-rules'
 import {
+  addStatusUnlock,
+  approveRequiredIcon,
+  clearRequiredIconApproval,
   createStatus,
   deleteStatus,
   ensureSeededStatuses,
+  getIdentityFacts,
   getStatusById,
+  getStatusByKey,
   listStatuses,
+  removeStatusUnlock,
   reorderStatuses,
   updateStatus,
   writeIdentityFacts,
@@ -60,6 +94,11 @@ export type OnboardingAdminActionState = {
   userId?: string
   /** Forms definition id after Create on a status with no form. */
   formId?: string
+  /** Event confirmation draft (fill action). */
+  subject?: string
+  body?: string
+  templateId?: string
+  toEmail?: string
 }
 
 async function requireOnboardingAdmin(): Promise<
@@ -122,6 +161,10 @@ export async function createOnboardingStatusAction(
     nextStepMessage: formData.get('nextStepMessage'),
     pageId: formData.get('pageId'),
     formDefinitionId: formData.get('formDefinitionId'),
+    whoMayEdit: formData.get('whoMayEdit'),
+    requiredFieldKeys: formData.get('requiredFieldKeys'),
+    stepColor: formData.get('stepColor'),
+    waitsForRequiredIcons: formData.get('waitsForRequiredIcons'),
     reminderTemplateId: formData.get('reminderTemplateId'),
     sortOrder: sortBlank ? nextSort : sortRaw,
   })
@@ -149,12 +192,68 @@ export async function updateOnboardingStatusAction(
     nextStepMessage: formData.get('nextStepMessage'),
     pageId: formData.get('pageId'),
     formDefinitionId: formData.get('formDefinitionId'),
+    whoMayEdit: formData.get('whoMayEdit'),
+    requiredFieldKeys: formData.get('requiredFieldKeys'),
+    stepColor: formData.get('stepColor'),
+    waitsForRequiredIcons: formData.get('waitsForRequiredIcons'),
     reminderTemplateId: formData.get('reminderTemplateId'),
     sortOrder: formData.get('sortOrder'),
   })
   if (!result.ok) return { error: result.error }
   revalidateOnboardingAdmin()
   return { ok: true, message: 'Status saved.' }
+}
+
+/**
+ * Approve one required icon. App admin / admin.onboarding edit only.
+ * Empty Forms value writes nothing. One key does not approve the others.
+ */
+export async function approveOnboardingRequiredIconAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const userId = String(formData.get('userId') ?? '').trim()
+  const fieldKey = String(formData.get('fieldKey') ?? '').trim()
+  const formDefinitionId = String(formData.get('formDefinitionId') ?? '').trim()
+  if (!userId) return { error: 'Missing person id.' }
+  if (!fieldKey) return { error: 'Missing field key.' }
+  if (!formDefinitionId) return { error: 'Missing form definition id.' }
+
+  const viewer = await getAdminAccessViewer()
+  const result = await approveRequiredIcon({
+    userId,
+    fieldKey,
+    formDefinitionId,
+    approvedByUserId: viewer.userId?.trim() || '',
+  })
+  if (!result.ok) return { error: result.error }
+  if (!result.approval) {
+    return { error: 'Cannot approve an empty value.' }
+  }
+  revalidateOnboardingAdmin(userId)
+  return { ok: true, message: 'Icon approved.' }
+}
+
+/** Clear one required-icon approval mark. Same staff gate as approve. */
+export async function clearOnboardingRequiredIconAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const userId = String(formData.get('userId') ?? '').trim()
+  const fieldKey = String(formData.get('fieldKey') ?? '').trim()
+  if (!userId) return { error: 'Missing person id.' }
+  if (!fieldKey) return { error: 'Missing field key.' }
+
+  const result = await clearRequiredIconApproval({ userId, fieldKey })
+  if (!result.ok) return { error: result.error }
+  revalidateOnboardingAdmin(userId)
+  return { ok: true, message: 'Approval cleared.' }
 }
 
 /**
@@ -190,7 +289,7 @@ export async function createOnboardingStatusFormAction(
 
   let createdId: string
   try {
-    const { createFormDefinition } = await import('@/modules/forms/api')
+    const { createFormDefinition } = await import('@/modules/forms/api.server')
     const created = await createFormDefinition({
       label,
       preset: 'blank',
@@ -240,6 +339,11 @@ export async function saveOnboardingSettingsAction(
 
   const result = await saveOnboardingModuleSettings({
     inviteTemplateId: formData.get('inviteTemplateId'),
+    emailFieldKey: formData.get('emailFieldKey'),
+    nameFieldKey: formData.get('nameFieldKey'),
+    phoneFieldKey: formData.get('phoneFieldKey'),
+    driverCodeFieldKey: formData.get('driverCodeFieldKey'),
+    stationFieldKey: formData.get('stationFieldKey'),
   })
   if (!result.ok) return { error: result.error }
   revalidateOnboardingAdmin()
@@ -515,6 +619,39 @@ export async function deleteOnboardingStatusAction(
   return { ok: true, message: 'Status deleted.' }
 }
 
+/** Staff add an unlock edge (from status → opens to status). No graph canvas. */
+export async function addOnboardingStatusUnlockAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const result = await addStatusUnlock({
+    fromStatusId: formData.get('fromStatusId'),
+    toStatusId: formData.get('toStatusId'),
+  })
+  if (!result.ok) return { error: result.error }
+  revalidateOnboardingAdmin()
+  return { ok: true, message: 'Unlock edge added.' }
+}
+
+/** Staff remove one unlock edge. */
+export async function removeOnboardingStatusUnlockAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const id = String(formData.get('id') ?? '').trim()
+  if (!id) return { error: 'Missing unlock id.' }
+  const result = await removeStatusUnlock(id)
+  if (!result.ok) return { error: result.error }
+  revalidateOnboardingAdmin()
+  return { ok: true, message: 'Unlock edge removed.' }
+}
+
 export async function reorderOnboardingStatusesAction(
   _prev: OnboardingAdminActionState,
   formData: FormData,
@@ -533,7 +670,129 @@ export async function reorderOnboardingStatusesAction(
   return { ok: true, message: 'Status order saved.' }
 }
 
-/** Public applicant apply. Creates a Core user in recruiting and sends set-password mail. */
+const ONBOARDING_APPLY_RATE_LIMIT_MAX = 10
+const ONBOARDING_APPLY_RATE_LIMIT_WINDOW_SEC = 60 * 60
+
+/** Member write rate for status-form edits (driver home + person card). */
+const ONBOARDING_STATUS_FORM_RATE_LIMIT_MAX = 30
+const ONBOARDING_STATUS_FORM_RATE_LIMIT_WINDOW_SEC = 60 * 10
+
+async function resolveStatusFormEditorViewer(): Promise<
+  | { error: string }
+  | { viewerUserId: string; isAppAdmin: boolean; hasOnboardingEdit: boolean }
+> {
+  const adminViewer = await getAdminAccessViewer()
+  if (adminViewer.userId) {
+    const hasOnboardingEdit = await viewerMayAccessAdminResource(
+      adminViewer,
+      'admin.onboarding',
+      'edit',
+    ).catch(() => false)
+    if (adminViewer.isAppAdmin || hasOnboardingEdit) {
+      return {
+        viewerUserId: adminViewer.userId,
+        isAppAdmin: Boolean(adminViewer.isAppAdmin),
+        hasOnboardingEdit: Boolean(hasOnboardingEdit),
+      }
+    }
+  }
+
+  const appViewer = await getAccessViewer()
+  if (!appViewer.userId) {
+    return { error: 'Sign in to edit this form.' }
+  }
+  const hasOnboardingEdit = await viewerMayAccessAdminResource(
+    appViewer,
+    'admin.onboarding',
+    'edit',
+  ).catch(() => false)
+  return {
+    viewerUserId: appViewer.userId,
+    isAppAdmin: Boolean(appViewer.isAppAdmin),
+    hasOnboardingEdit: Boolean(hasOnboardingEdit),
+  }
+}
+
+function collectApplyRawValues(
+  formData: FormData,
+  fields: FormFieldDef[],
+): Record<string, string> {
+  const values: Record<string, string> = {}
+  for (const field of fields) {
+    if (field.type === 'file' || field.type === 'captcha') {
+      values[field.name] = ''
+      continue
+    }
+    if (field.type === 'checkbox') {
+      const raw = formData.get(field.name)
+      values[field.name] = raw == null ? '' : String(raw)
+    } else if (field.type === 'checkbox-group') {
+      const all = formData
+        .getAll(field.name)
+        .map((v) => String(v).trim())
+        .filter(Boolean)
+      values[field.name] = all.join(',')
+    } else if (field.type === 'hidden') {
+      const raw = String(formData.get(field.name) ?? '').trim()
+      values[field.name] = raw || (field.defaultValue ?? '')
+    } else {
+      values[field.name] = String(formData.get(field.name) ?? '').trim()
+    }
+  }
+
+  for (const field of fields) {
+    if (field.type !== 'file') continue
+    const entry = formData.get(field.name)
+    if (entry instanceof File && entry.size > 0) {
+      values[field.name] = 'pending'
+    }
+  }
+
+  return values
+}
+
+async function ingestApplyUploads(
+  formData: FormData,
+  fields: FormFieldDef[],
+  values: Record<string, string>,
+): Promise<{ error?: string }> {
+  const { uploadFormAttachmentToMedia, validateFormUploadFile } = await import(
+    '@/core/media/form-upload'
+  )
+  for (const field of fields) {
+    if (field.type !== 'file') continue
+    const entry = formData.get(field.name)
+    if (!(entry instanceof File) || entry.size <= 0) {
+      values[field.name] = ''
+      continue
+    }
+    const checked = validateFormUploadFile({
+      file: entry,
+      accept: field.upload?.accept,
+      maxSizeBytes: field.upload?.maxSizeBytes,
+    })
+    if (!checked.ok) {
+      return { error: checked.error || `Could not accept ${field.label || field.name}.` }
+    }
+    const uploaded = await uploadFormAttachmentToMedia({
+      file: entry,
+      accept: field.upload?.accept,
+      maxSizeBytes: field.upload?.maxSizeBytes,
+      alt: field.label || field.name,
+    })
+    if (!uploaded.ok) {
+      return { error: uploaded.error || `Could not upload ${field.label || field.name}.` }
+    }
+    values[field.name] = uploaded.mediaId
+  }
+  return {}
+}
+
+/**
+ * Public applicant apply through the recruiting Forms definition.
+ * Creates a Core user, stores the Forms submission, signs the person in,
+ * and opens the driver home. Staff invite stays on name/email/phone.
+ */
 export async function applyOnboardingAction(
   _prev: OnboardingAdminActionState,
   formData: FormData,
@@ -543,23 +802,175 @@ export async function applyOnboardingAction(
     return { error: 'Onboarding is disabled.' }
   }
 
-  const door = await invitePersonWithRuntime(
+  const honeypot = String(formData.get('website') ?? '')
+  if (honeypot.trim() !== '') {
+    return { ok: true, message: 'Application received.' }
+  }
+
+  const limited = await getRateLimiter().consume(
+    `onboarding-apply:${clientIp(await headers())}`,
     {
-      name: formData.get('name'),
-      email: formData.get('email'),
-      phone: formData.get('phone'),
+      limit: ONBOARDING_APPLY_RATE_LIMIT_MAX,
+      windowSec: ONBOARDING_APPLY_RATE_LIMIT_WINDOW_SEC,
     },
-    { isEnabled: true },
   )
+  if (!limited.ok) {
+    return {
+      error: `Too many applications. Try again in ${limited.retryAfterSec ?? 60}s.`,
+    }
+  }
+
+  // Always use the recruiting status definition — never trust a client id.
+  await ensureSeededStatuses()
+  const recruiting = await getStatusByKey('recruiting')
+  const definitionId = recruiting?.formDefinitionId?.trim() ?? ''
+  if (!definitionId) {
+    return { error: 'Recruiting form is not configured.' }
+  }
+
+  const loaded = await loadFormDefinition(definitionId)
+  if (loaded.isFallback && loaded.source !== 'database') {
+    return { error: 'Recruiting form definition was not found.' }
+  }
+  const fields = loaded.document.fields
+
+  const rawValues = collectApplyRawValues(formData, fields)
+  const precheck = evaluateAndValidateFields(fields, rawValues)
+  if (precheck.error) return { error: precheck.error }
+
+  const uploadError = await ingestApplyUploads(formData, fields, rawValues)
+  if (uploadError.error) return { error: uploadError.error }
+
+  const door = await applyPersonWithRuntime(rawValues, { isEnabled: true })
 
   if (!door.ok) return { error: 'Onboarding is disabled.' }
   if (!door.value.ok) return { error: door.value.error }
 
-  return {
-    ok: true,
-    message: `Application started for ${door.value.name}. Check your email to set a password, then open My onboarding.`,
-    userId: door.value.userId,
+  redirect('/account/onboarding')
+}
+
+/**
+ * Save the current-status Forms submission for a person.
+ * Who may edit is stored on the status. Forms owns the row.
+ * The client must not supply the Forms user id — the server resolves the subject.
+ * When the helper refuses, this writes nothing.
+ */
+export async function saveOnboardingStatusFormAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const settings = await getSiteSettings()
+  if (!isCatalogModuleEnabled(settings, MODULE_IDS.onboarding)) {
+    return { error: 'Onboarding is disabled.' }
   }
+  if (!isCatalogModuleEnabled(settings, MODULE_IDS.forms)) {
+    return { error: 'Forms is disabled.' }
+  }
+
+  const viewer = await resolveStatusFormEditorViewer()
+  if ('error' in viewer) return { error: viewer.error }
+
+  const limited = await getRateLimiter().consume(
+    `onboarding-status-form:${viewer.viewerUserId}`,
+    {
+      limit: ONBOARDING_STATUS_FORM_RATE_LIMIT_MAX,
+      windowSec: ONBOARDING_STATUS_FORM_RATE_LIMIT_WINDOW_SEC,
+    },
+  )
+  if (!limited.ok) {
+    return {
+      error: `Too many saves. Try again in ${limited.retryAfterSec ?? 60}s.`,
+    }
+  }
+
+  const requestedSubject = String(formData.get('subjectUserId') ?? '').trim()
+  let subjectUserId = viewer.viewerUserId
+  if (requestedSubject && requestedSubject !== viewer.viewerUserId) {
+    if (!viewer.isAppAdmin && !viewer.hasOnboardingEdit) {
+      return { error: 'You cannot edit this form.' }
+    }
+    subjectUserId = requestedSubject
+  }
+
+  const facts = await getIdentityFacts(subjectUserId).catch(() => null)
+  const statusId = facts?.statusId?.trim() ?? ''
+  if (!statusId) return { error: 'No onboarding status on this person.' }
+
+  const status = await getStatusById(statusId).catch(() => null)
+  if (!status) return { error: 'Status not found.' }
+
+  const definitionId = status.formDefinitionId.trim()
+  if (!definitionId) return { error: 'This status has no form.' }
+
+  const allowed = mayEditStatusForm({
+    audience: status.whoMayEdit,
+    viewerUserId: viewer.viewerUserId,
+    subjectUserId,
+    isAppAdmin: viewer.isAppAdmin,
+    hasOnboardingEdit: viewer.hasOnboardingEdit,
+  })
+  if (!allowed) {
+    return { error: 'You cannot edit this form.' }
+  }
+
+  const loaded = await loadFormDefinition(definitionId)
+  if (loaded.isFallback && loaded.source !== 'database') {
+    return { error: 'Form definition was not found.' }
+  }
+  const fields = loaded.document.fields
+
+  const rawValues = collectApplyRawValues(formData, fields)
+
+  // Keep existing file Media ids when the editor did not upload a replacement.
+  const latest = await listLatestFormSubmissionForUser(subjectUserId, definitionId).catch(
+    () => null,
+  )
+  for (const field of fields) {
+    if (field.type !== 'file') continue
+    const entry = formData.get(field.name)
+    if (entry instanceof File && entry.size > 0) continue
+    const prior = latest?.payload?.[field.name]
+    if (typeof prior === 'string' && prior.trim()) {
+      rawValues[field.name] = prior.trim()
+    } else if (prior != null && String(prior).trim()) {
+      rawValues[field.name] = String(prior).trim()
+    }
+  }
+
+  const precheck = evaluateAndValidateFields(fields, rawValues)
+  if (precheck.error) return { error: precheck.error }
+
+  const uploadError = await ingestApplyUploads(formData, fields, rawValues)
+  if (uploadError.error) return { error: uploadError.error }
+
+  // Restore prior Media ids for file fields that were not replaced by upload.
+  for (const field of fields) {
+    if (field.type !== 'file') continue
+    const entry = formData.get(field.name)
+    if (entry instanceof File && entry.size > 0) continue
+    const prior = latest?.payload?.[field.name]
+    if (typeof prior === 'string' && prior.trim()) {
+      rawValues[field.name] = prior.trim()
+    }
+  }
+
+  const payload = rawValues as FormSubmissionPayload
+
+  if (latest) {
+    const updated = await updateLatestFormSubmissionForUser(
+      subjectUserId,
+      definitionId,
+      payload,
+    )
+    if (!updated) return { error: 'Could not update the form submission.' }
+  } else {
+    const created = await createFormSubmissionForUser(subjectUserId, definitionId, payload)
+    if (!created) return { error: 'Could not save the form submission.' }
+  }
+
+  revalidatePath('/account/onboarding')
+  revalidateOnboardingAdmin(subjectUserId)
+  return { ok: true, message: 'Form saved.' }
 }
 
 export async function inviteOnboardingPersonAction(
@@ -688,6 +1099,94 @@ export async function setOnboardingEventOutcomeAction(
   if (!result.ok) return { error: result.error }
   revalidateOnboardingAdmin(result.event.userId)
   return { ok: true, message: `Outcome set to ${result.event.outcome}.` }
+}
+
+/**
+ * Fill a one-shot confirmation draft from the event type’s Email Manager template.
+ * Does not write the template or the mail log.
+ */
+export async function fillOnboardingEventConfirmationAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const kind = String(formData.get('kind') ?? '').trim()
+  if (!kind) return { error: 'Missing event kind.' }
+
+  const eventType = await getEventTypeByKey(kind)
+  const templateId = (eventType?.templateId ?? '').trim()
+
+  const door = await fillEventConfirmationWithRuntime(
+    {
+      templateId,
+      personName: String(formData.get('personName') ?? ''),
+      personEmail: String(formData.get('personEmail') ?? ''),
+      depot: String(formData.get('location') ?? ''),
+      date: String(formData.get('eventDate') ?? ''),
+      time: String(formData.get('eventTime') ?? ''),
+      address: String(formData.get('address') ?? ''),
+      trainerName: String(formData.get('courierName') ?? ''),
+      trainerPhone: String(formData.get('courierPhone') ?? ''),
+      examUrl: String(formData.get('examUrl') ?? ''),
+    },
+    { isEnabled: true },
+  )
+  if (!door.ok) return { error: 'Onboarding is disabled.' }
+  if (!door.value.ok) return { error: door.value.error }
+
+  return {
+    ok: true,
+    message: 'Confirmation draft filled.',
+    subject: door.value.draft.subject,
+    body: door.value.draft.body,
+    templateId: door.value.draft.templateId,
+    toEmail: door.value.draft.toEmail,
+  }
+}
+
+/**
+ * Send the (possibly staff-edited) confirmation draft via Email Manager.
+ * Mail log stores the filled text. Template row is unchanged.
+ */
+export async function sendOnboardingEventConfirmationAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const userId = String(formData.get('userId') ?? '').trim()
+  const kind = String(formData.get('kind') ?? '').trim()
+  if (!userId) return { error: 'Missing person id.' }
+  if (!kind) return { error: 'Missing event kind.' }
+
+  const eventType = await getEventTypeByKey(kind)
+  const templateId = (
+    String(formData.get('templateId') ?? '').trim() ||
+    eventType?.templateId ||
+    ''
+  ).trim()
+
+  const door = await sendEventConfirmationWithRuntime(
+    {
+      templateId,
+      eventKind: kind,
+      userId,
+      toEmail: String(formData.get('toEmail') ?? formData.get('personEmail') ?? ''),
+      subject: String(formData.get('subject') ?? ''),
+      body: String(formData.get('body') ?? ''),
+      senderUserId: gate.session.user.id,
+      personName: String(formData.get('personName') ?? ''),
+    },
+    { isEnabled: true },
+  )
+  if (!door.ok) return { error: 'Onboarding is disabled.' }
+  if (!door.value.ok) return { error: door.value.error }
+
+  revalidateOnboardingAdmin(userId)
+  return { ok: true, message: 'Confirmation sent.' }
 }
 
 export async function createOnboardingNoteAction(

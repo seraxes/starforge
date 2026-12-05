@@ -6,7 +6,7 @@ last_verified: 2026-12-03
 
 **Date:** 2026-12-03
 
-**Decision:** Faults, damage, work reports, delay reports, shift-change requests, and workwear requests belong to `product:support`. Who-holds-what and counted stock belong to `product:resources`, which replaces `product:warehouse`. Checklist templates and runs belong to `product:inspection`. Fleet keeps stations, vehicles, access, shifts, leave, holidays, rentals, and home-run claims. A pack that cannot function without another pack is one pack. These packs can each run with the others off, so they stay separate. They stay parked until everything related to Airsoft Nexus is done. InspecTra may still use Inspection earlier under the launch decision.
+**Decision:** Faults, damage, work reports, delay reports, shift-change requests, and workwear requests belong to `product:support`. Who-holds-what and counted stock belong to `product:resources`, which replaces `product:warehouse`. Checklist templates and runs belong to `product:inspection`. Fleet keeps stations, vehicles, access, shifts, leave, holidays, rentals, and home-run claims. A pack that cannot function without another pack is one pack. These packs can each run with the others off, so they stay separate. They follow the PrimeOne wave order, beside Social polish. Social polish continues. PrimeOne is likely to go live first. These packs overlap little with Airsoft Nexus. InspecTra may still use Inspection earlier under the launch decision.
 
 **Status:** accepted
 
@@ -24,6 +24,7 @@ last_verified: 2026-12-03
 - Nonconformance, corrective action, suppliers, and sampling are later slices of Inspection, not a new pack.
 - Do not import `#__primeone_fleet_vehicle_logs`. Routes, clock-in, and the live map stay after PrimeOne cutover until a live source exists.
 - Trainer, Clearquote, and home-run stay Onboarding columns until a second courier company. Shift types are a catalog inside Fleet.
+- Social polish continues (2026-12-04). PrimeOne runs beside it and is likely to go live first. Onboarding continues now. Onboarding and these packs overlap little with Airsoft Nexus. Fleet, Support, and Resources still follow the action-plan waves. PrimeOne is the low-traffic site used to find Starforge bugs.
 
 **Verification:** [company-pack-plan](../company-pack-plan.md) and the parked PrimeOne lines on [architecture-current](../architecture-current.md).
 

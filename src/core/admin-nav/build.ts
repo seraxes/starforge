@@ -138,7 +138,11 @@ export function buildAdminNavGroups(options: BuildAdminNavOptions): AdminNavGrou
       label: 'Dashboard',
       // Canonical Core landing — logo + first nav leaf both point here (not Users).
       href: CORE,
-      links: [{ href: CORE, label: 'Dashboard', exact: true }],
+      links: [
+        { href: CORE, label: 'Dashboard', exact: true },
+        // Company home — counts from pack doors; stores nothing. Not the Core Dashboard.
+        { href: `${CORE}/company`, label: 'Company', exact: true },
+      ],
     },
     // —— Site shell ——
     {

@@ -57,17 +57,35 @@ describe('form presets (non-stub seeds)', () => {
   it('isFormPresetCategoryId accepts known categories only', () => {
     assert.equal(isFormPresetCategoryId('events'), true)
     assert.equal(isFormPresetCategoryId('profiles'), true)
+    assert.equal(isFormPresetCategoryId('onboarding'), true)
     assert.equal(isFormPresetCategoryId('general'), true)
     assert.equal(isFormPresetCategoryId('support'), true)
     assert.equal(isFormPresetCategoryId('all'), false)
     assert.equal(isFormPresetCategoryId('unknown'), false)
   })
 
-  it('protects contact, event-registration, and profile definition ids', () => {
+  it('protects contact, event-registration, profile, and onboarding training-points ids', () => {
     assert.equal(isProtectedFormDefinitionId('contact'), true)
     assert.equal(isProtectedFormDefinitionId('event-registration'), true)
     assert.equal(isProtectedFormDefinitionId('profile'), true)
+    assert.equal(isProtectedFormDefinitionId('onboarding-training-points'), true)
     assert.equal(isProtectedFormDefinitionId('survey'), false)
+  })
+
+  it('onboarding-training-points seed: 14 section selects + notes under onboarding category', () => {
+    const fields = fieldsForPreset('onboarding-training-points')
+    assert.equal(getFormPresetMeta('onboarding-training-points').category, 'onboarding')
+    assert.equal(fields.length, 28)
+    const byName = Object.fromEntries(fields.map((f) => [f.name, f]))
+    assert.equal(byName.s01?.type, 'select')
+    assert.equal(byName.s01?.required, false)
+    assert.equal(byName.s01?.label, 'Vehicle walkaround')
+    assert.ok(byName.s01?.options?.some((o) => o.value === 'shown'))
+    assert.ok(byName.s01?.options?.some((o) => o.value === 'practiced'))
+    assert.ok(byName.s01?.options?.some((o) => o.value === 'independent'))
+    assert.equal(byName.s01_note?.type, 'text')
+    assert.equal(byName.s14?.label, 'Depot return')
+    assert.equal(byName.s14_note?.name, 's14_note')
   })
 
   it('profile seed: snake_case names matching Profiles registry', () => {

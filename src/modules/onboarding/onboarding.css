@@ -1,0 +1,272 @@
+/**
+ * product:onboarding — public apply + driver home.
+ * Owned by Onboarding. Loaded via manifest.styles → @/generated/module-styles.
+ * Do not put this layout in Skin or styles.css. Admin Onboarding stays on admin chrome.
+ */
+
+/* ── Apply ─────────────────────────────────────────────────────────────── */
+
+.sf-onboarding-apply {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-apply h1 {
+  margin: 0 0 0.5rem;
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-apply .lede {
+  margin: 0 0 1.1rem;
+  color: var(--sf-muted);
+}
+
+.sf-onboarding-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+  overflow: hidden;
+}
+
+.sf-onboarding-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--sf-line);
+  background: color-mix(in srgb, var(--sf-secondary) 14%, var(--sf-paper));
+}
+
+.sf-onboarding-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+}
+
+.sf-onboarding-apply .sf-form-error,
+.sf-driver-home-particle .sf-form-error {
+  color: color-mix(in srgb, var(--sf-accent) 70%, var(--sf-ink));
+}
+
+.sf-onboarding-apply-error {
+  margin: 0;
+  color: color-mix(in srgb, var(--sf-accent) 70%, var(--sf-ink));
+}
+
+/* ── Driver home ───────────────────────────────────────────────────────── */
+
+.sf-onboarding-home {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-home h1 {
+  margin: 0 0 0.5rem;
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-home .lede {
+  margin: 0 0 1.1rem;
+  color: var(--sf-muted);
+}
+
+.sf-driver-home-particle {
+  display: grid;
+  gap: 1rem;
+  color: var(--sf-ink);
+}
+
+.sf-driver-home-heading {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+/* Step swatch: size/layout only. Background stays the staff-saved status color (content). */
+.sf-driver-home-step-color {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 999px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  border: 1px solid color-mix(in srgb, var(--sf-ink) 18%, transparent);
+}
+
+.sf-driver-home-chip {
+  margin: 0;
+}
+
+.sf-driver-home-chip-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--sf-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sf-secondary) 22%, var(--sf-paper));
+  color: var(--sf-ink);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.sf-driver-home-message {
+  margin: 0;
+  color: var(--sf-muted);
+  line-height: 1.45;
+}
+
+.sf-driver-home-required-icons {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: color-mix(in srgb, var(--sf-secondary) 10%, var(--sf-paper));
+}
+
+.sf-driver-home-required-progress {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-driver-home-required-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.sf-driver-home-required-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+}
+
+.sf-driver-home-required-key {
+  font-weight: 600;
+  color: var(--sf-ink);
+}
+
+.sf-driver-home-required-state {
+  font-size: 0.85rem;
+  color: var(--sf-muted);
+}
+
+.sf-driver-home-required-item.is-empty {
+  background: color-mix(in srgb, var(--sf-muted) 10%, var(--sf-paper));
+}
+
+.sf-driver-home-required-item.is-submitted {
+  border-color: color-mix(in srgb, var(--sf-primary) 45%, var(--sf-line));
+  background: color-mix(in srgb, var(--sf-primary) 14%, var(--sf-paper));
+}
+
+.sf-driver-home-required-item.is-approved {
+  border-color: color-mix(in srgb, var(--sf-secondary-strong) 45%, var(--sf-line));
+  background: color-mix(in srgb, var(--sf-secondary) 18%, var(--sf-paper));
+}
+
+.sf-driver-home-required-item.is-approved .sf-driver-home-required-state {
+  color: var(--sf-ink);
+  font-weight: 650;
+}
+
+.sf-driver-home-form {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+}
+
+.sf-driver-home-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.65rem;
+}
+
+.sf-driver-home-tile {
+  margin: 0;
+}
+
+.sf-driver-home-tile-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  min-height: 5.5rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: color-mix(in srgb, var(--sf-secondary) 12%, var(--sf-paper));
+  color: var(--sf-ink);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+a.sf-driver-home-tile-link:hover {
+  background: color-mix(in srgb, var(--sf-secondary) 22%, var(--sf-paper));
+  border-color: color-mix(in srgb, var(--sf-primary) 35%, var(--sf-line));
+}
+
+.sf-driver-home-tile-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--sf-primary-strong);
+}
+
+.sf-driver-home-tile-title {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-home-empty {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-onboarding-home-empty a {
+  color: var(--sf-primary-strong);
+  font-weight: 650;
+}
+
+.sf-onboarding-home-empty a:hover {
+  color: var(--sf-ink);
+}

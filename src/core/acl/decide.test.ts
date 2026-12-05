@@ -233,6 +233,55 @@ describe('adminAreaGateForPath', () => {
     })
   })
 
+  it('maps Support admin paths to admin.support', () => {
+    assert.deepEqual(adminAreaGateForPath('/admin/support'), {
+      type: 'resource',
+      key: 'admin.support',
+    })
+    assert.deepEqual(adminAreaGateForPath('/admin/support/kinds'), {
+      type: 'resource',
+      key: 'admin.support',
+    })
+  })
+
+  it('maps Fleet and Resources admin paths', () => {
+    assert.deepEqual(adminAreaGateForPath('/admin/fleet'), {
+      type: 'resource',
+      key: 'admin.fleet',
+    })
+    assert.deepEqual(adminAreaGateForPath('/admin/fleet/shifts'), {
+      type: 'resource',
+      key: 'admin.fleet',
+    })
+    assert.deepEqual(adminAreaGateForPath('/admin/resources/items'), {
+      type: 'resource',
+      key: 'admin.resources',
+    })
+  })
+
+  it('maps Inspection admin paths to admin.inspection', () => {
+    assert.deepEqual(adminAreaGateForPath('/admin/inspection'), {
+      type: 'resource',
+      key: 'admin.inspection',
+    })
+    assert.deepEqual(adminAreaGateForPath('/admin/inspection/templates'), {
+      type: 'resource',
+      key: 'admin.inspection',
+    })
+  })
+
+  it('maps Company home to any of the company pack areas', () => {
+    assert.deepEqual(adminAreaGateForPath('/admin/company'), {
+      type: 'any-resource',
+      keys: [
+        'admin.onboarding',
+        'admin.fleet',
+        'admin.support',
+        'admin.resources',
+      ],
+    })
+  })
+
   it('maps Pages admin paths to admin.pages', () => {
     assert.deepEqual(adminAreaGateForPath('/admin/pages'), {
       type: 'resource',

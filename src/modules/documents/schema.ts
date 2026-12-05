@@ -5,6 +5,7 @@
  * Slice 2: subject links (mediaId only; file bytes stay in product:media).
  * Slice 3: staff templates (no PDF bytes on the row).
  * Slice 5: link status / provider / envelope / generation + webhook receipts.
+ * Slice 6: company-contract columns (submission, address, ev_id, signatures).
  * Cross-pack ids (subject, Media, template) are plain text — no FKs.
  */
 
@@ -39,8 +40,9 @@ export const sfDocumentsLinks = pgTable(
     mediaId: text('media_id').notNull(),
     title: text('title').notNull().default(''),
     /**
-     * draft | sent | signed | declined | void.
+     * draft | sent | signed | declined | void | review | waiting.
      * Empty means unsigned / not yet sent (render may still update).
+     * review / waiting are company-contract statuses (slice 6).
      */
     status: text('status').notNull().default(''),
     /** Core signature adapter id (e.g. docusign). */
@@ -49,6 +51,25 @@ export const sfDocumentsLinks = pgTable(
     envelopeId: text('envelope_id').notNull().default(''),
     /** Contract generation; defaults to 1. */
     generation: integer('generation').notNull().default(1),
+    /**
+     * Company contract (slice 6). Caller-passed Forms submission id.
+     * Empty means this link is not a company-contract row.
+     */
+    submissionId: text('submission_id').notNull().default(''),
+    /** Caller-passed address snapshot. Not read from Forms. */
+    address: text('address').notNull().default(''),
+    /** Caller-passed ev_id snapshot. Not read from Forms. */
+    evId: text('ev_id').notNull().default(''),
+    /** Driver who signed (company contract). */
+    signerUserId: text('signer_user_id').notNull().default(''),
+    /** Driver signature image Media id. */
+    signerSignatureMediaId: text('signer_signature_media_id').notNull().default(''),
+    /** Manager who countersigned. */
+    countersignerUserId: text('countersigner_user_id').notNull().default(''),
+    /** Manager countersignature image Media id. */
+    countersignerSignatureMediaId: text('countersigner_signature_media_id')
+      .notNull()
+      .default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     createdBy: text('created_by').notNull().default(''),
   },

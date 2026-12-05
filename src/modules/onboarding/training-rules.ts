@@ -110,7 +110,7 @@ export function isTrainerSlotStatus(value: unknown): value is TrainerSlotStatus 
   )
 }
 
-/** Empty 14-section checklist for new reports. */
+/** Empty 14-section checklist for new reports / admin editor. */
 export function emptyTrainingChecklist(): TrainingChecklistSection[] {
   return TRAINING_CHECKLIST_SECTIONS.map((section) => ({
     key: section.key,
@@ -118,6 +118,62 @@ export function emptyTrainingChecklist(): TrainingChecklistSection[] {
     level: '',
     note: '',
   }))
+}
+
+/**
+ * Value written to `sf_onboarding_training_reports.checklist` after points move to Forms.
+ * Must not contain a section label, level, or note.
+ */
+export function trainingReportChecklistForStorage(): [] {
+  return []
+}
+
+/** Forms payload field for a section note (`s01` → `s01_note`). */
+export function trainingPointNoteFieldName(sectionKey: string): string {
+  return `${sectionKey}_note`
+}
+
+/**
+ * Map validated checklist sections into a Forms submission payload.
+ * Section key → level; `${key}_note` → note. Labels stay out of the payload.
+ */
+export function trainingPointsPayloadFromSections(
+  sections: TrainingChecklistSection[],
+): Record<string, string> {
+  const payload: Record<string, string> = {}
+  for (const section of sections) {
+    payload[section.key] = section.level
+    payload[trainingPointNoteFieldName(section.key)] = section.note
+  }
+  return payload
+}
+
+/**
+ * Hydrate display sections from a Forms submission payload.
+ * Missing / null payload → null (admin and PDF render no points).
+ */
+export function trainingChecklistFromSubmissionPayload(
+  payload: Record<string, unknown> | null | undefined,
+): TrainingChecklistSection[] | null {
+  if (payload == null) return null
+  return TRAINING_CHECKLIST_SECTIONS.map((catalog) => {
+    const levelRaw = asTrimmed(payload[catalog.key])
+    const level = isTrainingChecklistLevel(levelRaw) ? levelRaw : ('' as const)
+    return {
+      key: catalog.key,
+      label: catalog.label,
+      level,
+      note: asTrimmed(payload[trainingPointNoteFieldName(catalog.key)]),
+    }
+  })
+}
+
+/**
+ * Whether `ensureFormDefinitionSeed` should insert.
+ * An existing id means re-seed must not overwrite the row.
+ */
+export function shouldInsertTrainingPointsDefinition(existingDefinitionId: string | null): boolean {
+  return !asTrimmed(existingDefinitionId)
 }
 
 /**

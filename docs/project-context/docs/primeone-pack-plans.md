@@ -4,7 +4,7 @@ last_verified: 2026-12-04
 ---
 # PrimeOne packs — plan index
 
-**Status:** Onboarding slices 1–12 and Documents slices 1–5 are in tree and default-off. Remaining Onboarding slices, Fleet, Support, Resources, and the PrimeOne inspection seed stay parked until everything related to Airsoft Nexus is done. Do not scaffold them. Warehouse is replaced by Resources. Ledger stays later. InspecTra may use Inspection earlier. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Onboarding slices 1–12 are in tree. Slice 26 is done. Documents slices 1–5 are in tree. Both stay default-off. Onboarding continues now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. Onboarding and these packs overlap little with Airsoft Nexus. Fleet, Support, Resources, and the PrimeOne inspection seed follow the action-plan waves. Do not scaffold them ahead of that order. Warehouse is replaced by Resources. Ledger stays later. InspecTra may use Inspection earlier. Live map: [architecture-current](./architecture-current.md).  
 **Coverage / inventory:** [primeone-coverage-plan](./primeone-coverage-plan.md) — [drivers](./primeone-inventory-drivers.md) · [fleet](./primeone-inventory-fleet.md) · [crosscut](./primeone-inventory-crosscut.md).  
 **Build specs:** [onboarding](./onboarding-build-spec.md) (slices 1–12 in tree; remaining [onboarding-remaining-plan](./onboarding-remaining-plan.md)) · [fleet](./fleet-build-spec.md) · [documents](./documents-build-spec.md) (Fleet still parked).  
 **Source note:** [primeone-for-claude](../../review/primeone-for-claude.txt) (review draft; these files are the filed shape).  
@@ -15,12 +15,12 @@ last_verified: 2026-12-04
 | Pack | Standing | Plan |
 | --- | --- | --- |
 | `product:onboarding` | Unparked. Slices 1–12 in tree (`defaultEnabled: false`). Remaining slices 13–31 are open | [onboarding-pack-plan](./onboarding-pack-plan.md) · [build spec](./onboarding-build-spec.md) · [remaining](./onboarding-remaining-plan.md) |
-| `product:fleet` | Parked until Airsoft Nexus is done. Stations, vehicles, shifts, leave, rentals, home-run. Routes and attendance after cutover | [fleet-pack-plan](./fleet-pack-plan.md) · [build spec](./fleet-build-spec.md) |
-| `product:documents` | Slices 1–5 in tree (`defaultEnabled: false`). Slice 6 is the company contract | [documents-pack-plan](./documents-pack-plan.md) · [build spec](./documents-build-spec.md) |
+| `product:fleet` | Follows the PrimeOne waves, beside Social polish. Stations, vehicles, shifts, leave, rentals, home-run. Routes and attendance after cutover | [fleet-pack-plan](./fleet-pack-plan.md) · [build spec](./fleet-build-spec.md) |
+| `product:documents` | Slices 1–6 in tree (`defaultEnabled: false`). Slice 6 company contract is done (no DocuSign) | [documents-pack-plan](./documents-pack-plan.md) · [build spec](./documents-build-spec.md) |
 | `product:ledger` | Later — not first build | [ledger-pack-plan](./ledger-pack-plan.md) |
 | `product:warehouse` | Superseded by `product:resources` | [warehouse-pack-plan](./warehouse-pack-plan.md) |
-| `product:support` | Parked until Airsoft Nexus is done. One ticket engine | [company-pack-plan](./company-pack-plan.md) |
-| `product:resources` | Parked until Airsoft Nexus is done. Replaces warehouse | [company-pack-plan](./company-pack-plan.md) |
+| `product:support` | Follows the PrimeOne waves, beside Social polish. One ticket engine | [company-pack-plan](./company-pack-plan.md) |
+| `product:resources` | Follows the PrimeOne waves, beside Social polish. Replaces warehouse | [company-pack-plan](./company-pack-plan.md) |
 | `product:inspection` | Parked for the PrimeOne vehicle seed. InspecTra may use the checklist earlier | [company-pack-plan](./company-pack-plan.md) |
 
 ## Agreed decisions (shared)
@@ -35,7 +35,7 @@ last_verified: 2026-12-04
 8. **Support, Resources, and Inspection** stay separate from Fleet. Each can run with the others off. A pack that cannot function while another is off is one pack. Decision: [2026-12-03-company-pack-ownership](./decisions/2026-12-03-company-pack-ownership.md).
 9. **Company home** is the Coming up page. It stores nothing. Analytics stays a later page.
 10. **Hero** owns brand and chrome only — no shifts, phases, or tests.
-11. PrimeOne-related work waits until everything related to Airsoft Nexus is done. InspecTra may still ship earlier.
+11. Social polish continues. PrimeOne runs beside it and is likely to go live first. Onboarding and these packs overlap little with Airsoft Nexus. PrimeOne is the low-traffic site used to find Starforge bugs. InspecTra may still ship earlier.
 
 ## Fact map (Fleet reads)
 
@@ -65,10 +65,10 @@ Do not rebuild: Core users/groups/grants; `product:media` (files); `product:form
 
 ## Build order (when unparked)
 
-This whole list waits until everything related to Airsoft Nexus is done. The slice checklist is [primeone-action-plan](./primeone-action-plan.md). Ownership detail: [company-pack-plan](./company-pack-plan.md).
+Onboarding starts now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. The slice checklist is [primeone-action-plan](./primeone-action-plan.md). Ownership detail: [company-pack-plan](./company-pack-plan.md).
 
 1. Onboarding 26, 27, 13, 28, 14–19, 29, 22, 24, and 30.
-2. Documents slice 6, the company contract, after Onboarding 17 and 28.
+2. Documents slice 6, the company contract — done (no DocuSign).
 3. Fleet stations, vehicles, access, shifts. Then Onboarding 31. Match an exported week before importing any.
 4. Support. Accepting a drop calls Fleet cancel. Accepting a handoff calls Fleet reassign.
 5. Fleet leave, holidays, rentals, home-run.
@@ -103,7 +103,7 @@ Opening a page is the grant. Writing checks the action. Pack code does not test 
 | Migrating old OS Services Booking rows | Not in this plan |
 | Hardcoding legacy group ids | Core ACL only |
 | A second stock pack | Resources replaces warehouse |
-| Scaffolding Fleet, Support, Resources, Inspection, or Ledger ahead of Airsoft Nexus | Live map. Onboarding slices 1–12 and Documents slices 1–5 are in tree and stay default-off |
+| Scaffolding Fleet, Support, Resources, Inspection, or Ledger ahead of their wave | Live map. Onboarding slices 1–12 and Documents slices 1–5 are in tree and stay default-off |
 
 ## Related
 

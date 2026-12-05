@@ -14,6 +14,29 @@ import {
   type ParsedBindDocumentMedia,
 } from './links-rules'
 
+/** Company-contract columns on a link (slice 6). Empty when unused. */
+export type CompanyContractLinkFields = {
+  submissionId: string
+  address: string
+  evId: string
+  signerUserId: string
+  signerSignatureMediaId: string
+  countersignerUserId: string
+  countersignerSignatureMediaId: string
+}
+
+export function emptyCompanyContractLinkFields(): CompanyContractLinkFields {
+  return {
+    submissionId: '',
+    address: '',
+    evId: '',
+    signerUserId: '',
+    signerSignatureMediaId: '',
+    countersignerUserId: '',
+    countersignerSignatureMediaId: '',
+  }
+}
+
 export type DocumentLinkRecord = {
   id: string
   subjectKind: DocumentSubjectKind
@@ -21,7 +44,7 @@ export type DocumentLinkRecord = {
   templateId: string
   mediaId: string
   title: string
-  /** Empty | draft | sent | signed | declined | void */
+  /** Empty | draft | sent | signed | declined | void | review | waiting */
   status: string
   providerId: string
   envelopeId: string
@@ -29,6 +52,14 @@ export type DocumentLinkRecord = {
   generation: number
   createdAt: Date
   createdBy: string
+} & CompanyContractLinkFields
+
+/** Seed helper: fill company-contract fields when a test omits them. */
+export function normalizeDocumentLinkRecord(
+  link: Omit<DocumentLinkRecord, keyof CompanyContractLinkFields> &
+    Partial<CompanyContractLinkFields>,
+): DocumentLinkRecord {
+  return { ...emptyCompanyContractLinkFields(), ...link }
 }
 
 export type DocumentLinksBag = {
@@ -104,6 +135,7 @@ export function decideBindDocumentMedia(
       providerId: '',
       envelopeId: '',
       generation: 1,
+      ...emptyCompanyContractLinkFields(),
       createdAt: now,
       createdBy: values.createdBy,
     },

@@ -23,7 +23,7 @@ Transactional emits stay immediate (one audience per trigger). Hundreds of recip
 
 ## Do
 
-- Emit named triggers with `emitEmailTrigger` from `@/modules/email-manager/api.server`.
+- Emit named triggers with `emitEmailTrigger` from `@/modules/email-manager/api.server`. Optional `oneShotSubject` / `oneShotBody` send those strings for that emit only and do not write the template row; omit them to render the stored template as usual.
 - Queue bulk audiences with `enqueueEmailBroadcast` (template id + recipient rows + `sourceKey`).
 - Soft-skip when Email Manager is off or no rule matches.
 - Deep-link admins to `/admin/email` for copy and pace — do not rebuild SMTP or template UIs in the consumer.

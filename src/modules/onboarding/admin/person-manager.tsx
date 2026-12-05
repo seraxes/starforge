@@ -6,20 +6,30 @@ import { useRouter } from 'next/navigation'
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
 
 import {
+  approveOnboardingRequiredIconAction,
+  clearOnboardingRequiredIconAction,
   createOnboardingCallAction,
   createOnboardingEventAction,
   createOnboardingNoteAction,
   deleteOnboardingEventAction,
+  fillOnboardingEventConfirmationAction,
   saveOnboardingFollowUpAction,
   saveOnboardingValidUntilAction,
+  sendOnboardingEventConfirmationAction,
   setOnboardingEventOutcomeAction,
   updateOnboardingCallAction,
   updateOnboardingEventAction,
   updateOnboardingPersonStatusAction,
   type OnboardingAdminActionState,
 } from '../actions'
+import { formatConfirmationClipboard } from '../confirmation'
 import { eventTypesForExistingCard, eventTypesForNewCard } from '../event-type-catalog-rules'
 import { outcomesForEventKind } from '../procedure-rules'
+import type { FormFieldDef } from '@/modules/forms/api'
+
+import type { PersonFormAnswerBlock } from '../person-form-answers'
+import type { RequiredIconRow, RequiredIconState } from '../required-icons'
+import { OnboardingStatusFormEditor } from '../public/status-form-editor'
 import {
   ONBOARDING_DOCUMENT_KIND_LABELS,
   ONBOARDING_DOCUMENT_KINDS,
@@ -29,7 +39,7 @@ import {
 
 const initial: OnboardingAdminActionState = {}
 
-type KindOption = { key: string; label: string; enabled: boolean }
+type KindOption = { key: string; label: string; enabled: boolean; templateId: string }
 
 type EventRow = {
   id: string
@@ -68,6 +78,7 @@ type DocumentSlotRow = {
 }
 
 type StatusOption = { id: string; label: string }
+type OpenStepRow = { statusId: string; label: string; isMain: boolean }
 type TagOption = {
   id: string
   label: string
@@ -76,11 +87,29 @@ type TagOption = {
   fade: boolean
 }
 
+type StatusFormEditorProps = {
+  definitionId: string
+  fields: FormFieldDef[]
+  initialValues: Record<string, string>
+}
+
 type Props = {
   userId: string
+  personName: string
+  personEmail: string
   statusId: string
   statusOptions: StatusOption[]
+  /** Main step + other open steps (main not listed twice). */
+  openSteps: OpenStepRow[]
   tagOptions: TagOption[]
+  /** Latest Forms answers for main/open status forms and event-type forms (server-built). */
+  formAnswerBlocks: PersonFormAnswerBlock[]
+  /** Current-status form editor when who-may-edit allows the viewer. */
+  statusFormEditor: StatusFormEditorProps | null
+  /** Required icons from statuses flagged waitsForRequiredIcons. */
+  requiredIcons: RequiredIconRow[]
+  requiredIconsApproved: number
+  requiredIconsTotal: number
   events: EventRow[]
   notes: NoteRow[]
   followUps: FollowUpRow[]
@@ -88,6 +117,20 @@ type Props = {
   mailLogs: MailRow[]
   documentSlots: DocumentSlotRow[]
   kindOptions: KindOption[]
+}
+
+
+function requiredIconStateLabel(state: RequiredIconState): string {
+  switch (state) {
+    case 'empty':
+      return 'Empty'
+    case 'submitted':
+      return 'Submitted'
+    case 'approved':
+      return 'Approved'
+    default:
+      return state
+  }
 }
 
 function Feedback({ state }: { state: OnboardingAdminActionState }) {
@@ -110,10 +153,14 @@ function Feedback({ state }: { state: OnboardingAdminActionState }) {
 
 function EventCard({
   userId,
+  personName,
+  personEmail,
   event,
   kindOptions,
 }: {
   userId: string
+  personName: string
+  personEmail: string
   event?: EventRow
   kindOptions: KindOption[]
 }) {
@@ -129,12 +176,20 @@ function EventCard({
     setOnboardingEventOutcomeAction,
     initial,
   )
+  const [fillState, fillAction, fillPending] = useActionState(
+    fillOnboardingEventConfirmationAction,
+    initial,
+  )
+  const [sendState, sendAction, sendPending] = useActionState(
+    sendOnboardingEventConfirmationAction,
+    initial,
+  )
   const choices = event
     ? eventTypesForExistingCard(kindOptions, event.kind)
     : eventTypesForNewCard(kindOptions)
   const kindChoices =
     event && event.kind && !choices.some((row) => row.key === event.kind)
-      ? [...choices, { key: event.kind, label: event.kind, enabled: false }]
+      ? [...choices, { key: event.kind, label: event.kind, enabled: false, templateId: '' }]
       : choices
   const choiceSignature = kindChoices.map((row) => `${row.key}:${row.enabled ? 1 : 0}`).join('|')
   const [kind, setKind] = useState(event?.kind ?? kindChoices[0]?.key ?? '')
@@ -143,13 +198,20 @@ function EventCard({
   const [alsoTrial, setAlsoTrial] = useState(event?.alsoTrial === true)
   const [dueNotice, setDueNotice] = useState(event?.dueNotice === true)
   const [outcome, setOutcome] = useState(event?.outcome ?? '')
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [draftSubject, setDraftSubject] = useState('')
+  const [draftBody, setDraftBody] = useState('')
+  const [draftTemplateId, setDraftTemplateId] = useState('')
+  const [draftToEmail, setDraftToEmail] = useState(personEmail)
+  const [copyNote, setCopyNote] = useState('')
 
   useNotifySavedOnOk(state)
   useNotifySavedOnOk(deleteState)
   useNotifySavedOnOk(outcomeState)
+  useNotifySavedOnOk(sendState)
   useEffect(() => {
-    if (state.ok || deleteState.ok || outcomeState.ok) router.refresh()
-  }, [state.ok, deleteState.ok, outcomeState.ok, router])
+    if (state.ok || deleteState.ok || outcomeState.ok || sendState.ok) router.refresh()
+  }, [state.ok, deleteState.ok, outcomeState.ok, sendState.ok, router])
 
   useEffect(() => {
     const first = choiceSignature.split('|')[0]?.split(':')[0] ?? ''
@@ -161,9 +223,24 @@ function EventCard({
     setOutcome(event?.outcome ?? '')
   }, [event, choiceSignature])
 
+  useEffect(() => {
+    if (!fillState.ok) return
+    if (fillState.subject != null) setDraftSubject(fillState.subject)
+    if (fillState.body != null) setDraftBody(fillState.body)
+    if (fillState.templateId != null) setDraftTemplateId(fillState.templateId)
+    if (fillState.toEmail != null) setDraftToEmail(fillState.toEmail)
+    setConfirmOpen(true)
+    setCopyNote('')
+  }, [fillState])
+
   const formId = event ? `sf-onboarding-event-${event.id}` : 'sf-onboarding-event-new'
-  const busy = pending || deletePending || outcomePending
+  const confirmFormId = event ? `sf-onboarding-event-confirm-${event.id}` : ''
+  const busy = pending || deletePending || outcomePending || fillPending || sendPending
   const kindOutcomes = [...outcomesForEventKind(kind)]
+  const kindTemplateId =
+    kindChoices.find((row) => row.key === kind)?.templateId?.trim() ||
+    kindOptions.find((row) => row.key === kind)?.templateId?.trim() ||
+    ''
 
   return (
     <div className="page-settings-panel">
@@ -174,6 +251,8 @@ function EventCard({
         <form id={formId} action={action} className="sf-events-form-mosaic-form">
           <input type="hidden" name="userId" value={userId} />
           {event ? <input type="hidden" name="eventId" value={event.id} /> : null}
+          <input type="hidden" name="personName" value={personName} />
+          <input type="hidden" name="personEmail" value={personEmail} />
           <label className="settings-field">
             <span>Kind</span>
             <select
@@ -346,9 +425,9 @@ function EventCard({
         </div>
 
         {event ? (
-          <form action={outcomeAction} className="admin-control-row" style={{ marginTop: '0.75rem' }}>
+          <form action={outcomeAction} className="admin-control-row">
             <input type="hidden" name="eventId" value={event.id} />
-            <label className="settings-field" style={{ margin: 0 }}>
+            <label className="settings-field">
               <span className="sr-only">Outcome</span>
               <select
                 name="outcome"
@@ -373,6 +452,99 @@ function EventCard({
             </button>
             <Feedback state={outcomeState} />
           </form>
+        ) : null}
+
+        {event ? (
+          <div className="admin-settings-mosaic-section">
+            <div className="admin-control-row">
+              <button
+                type="button"
+                className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+                disabled={busy || !kindTemplateId}
+                title={
+                  kindTemplateId
+                    ? 'Fill confirmation from the event type template'
+                    : 'This event type has no confirmation template'
+                }
+                onClick={() => {
+                  const form = document.getElementById(formId) as HTMLFormElement | null
+                  if (!form) return
+                  fillAction(new FormData(form))
+                }}
+              >
+                {fillPending ? 'Filling…' : confirmOpen ? 'Refill confirmation' : 'Confirmation'}
+              </button>
+            </div>
+            <Feedback state={fillState} />
+            {!kindTemplateId ? (
+              <p className="settings-hint">This event type has no confirmation template.</p>
+            ) : null}
+
+            {confirmOpen ? (
+              <form
+                id={confirmFormId}
+                action={sendAction}
+                className="sf-events-form-mosaic-form"
+              >
+                <input type="hidden" name="userId" value={userId} />
+                <input type="hidden" name="kind" value={kind} />
+                <input type="hidden" name="templateId" value={draftTemplateId || kindTemplateId} />
+                <input type="hidden" name="toEmail" value={draftToEmail || personEmail} />
+                <input type="hidden" name="personName" value={personName} />
+                <label className="settings-field">
+                  <span>Confirmation subject</span>
+                  <input
+                    type="text"
+                    name="subject"
+                    value={draftSubject}
+                    disabled={busy}
+                    onChange={(e) => setDraftSubject(e.target.value)}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span>Confirmation body</span>
+                  <textarea
+                    name="body"
+                    rows={8}
+                    value={draftBody}
+                    disabled={busy}
+                    onChange={(e) => setDraftBody(e.target.value)}
+                  />
+                </label>
+                <div className="page-settings-actions admin-action-row">
+                  <button
+                    type="button"
+                    className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+                    disabled={busy}
+                    onClick={async () => {
+                      const text = formatConfirmationClipboard(draftSubject, draftBody)
+                      try {
+                        await navigator.clipboard.writeText(text)
+                        setCopyNote('Copied.')
+                      } catch {
+                        setCopyNote('Could not copy.')
+                      }
+                    }}
+                  >
+                    Copy
+                  </button>
+                  <button
+                    type="submit"
+                    className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                    disabled={busy || !(draftTemplateId || kindTemplateId)}
+                  >
+                    {sendPending ? 'Sending…' : 'Send'}
+                  </button>
+                </div>
+                {copyNote ? (
+                  <p className="admin-inline-ok" role="status">
+                    {copyNote}
+                  </p>
+                ) : null}
+                <Feedback state={sendState} />
+              </form>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
@@ -431,7 +603,7 @@ function ValidUntilPanel({
   }
 
   return (
-    <div className="page-settings-panel" style={{ gridColumn: '1 / -1' }}>
+    <div className="page-settings-panel page-settings-panel-wide">
       <div className="page-settings-panel-head">
         <h3>Valid-until</h3>
       </div>
@@ -566,11 +738,108 @@ function PersonStatusPanel({
   )
 }
 
+function RequiredIconsPanel({
+  userId,
+  requiredIcons,
+  requiredIconsApproved,
+  requiredIconsTotal,
+}: {
+  userId: string
+  requiredIcons: RequiredIconRow[]
+  requiredIconsApproved: number
+  requiredIconsTotal: number
+}) {
+  const router = useRouter()
+  const [approveState, approveAction, approvePending] = useActionState(
+    approveOnboardingRequiredIconAction,
+    initial,
+  )
+  const [clearState, clearAction, clearPending] = useActionState(
+    clearOnboardingRequiredIconAction,
+    initial,
+  )
+
+  useNotifySavedOnOk(approveState)
+  useNotifySavedOnOk(clearState)
+  useEffect(() => {
+    if (approveState.ok || clearState.ok) router.refresh()
+  }, [approveState.ok, clearState.ok, router])
+
+  if (requiredIcons.length === 0) return null
+
+  const busy = approvePending || clearPending
+  const feedback = approveState.error
+    ? approveState
+    : clearState.error
+      ? clearState
+      : approveState.ok
+        ? approveState
+        : clearState
+
+  return (
+    <div className="page-settings-panel page-settings-panel-wide">
+      <div className="page-settings-panel-head">
+        <h3>Required icons</h3>
+      </div>
+      <div className="page-settings-panel-body">
+        <p className="settings-hint">
+          {requiredIconsApproved} of {requiredIconsTotal} approved. Forms owns the value;
+          Onboarding stores the approval mark only.
+        </p>
+        <ul className="sf-ads-entity-list">
+          {requiredIcons.map((icon) => (
+            <li key={icon.fieldKey} className="admin-control-row">
+              <strong>{icon.fieldKey}</strong>
+              <span>{requiredIconStateLabel(icon.state)}</span>
+              {icon.state === 'submitted' ? (
+                <form action={approveAction}>
+                  <input type="hidden" name="userId" value={userId} />
+                  <input type="hidden" name="fieldKey" value={icon.fieldKey} />
+                  <input type="hidden" name="formDefinitionId" value={icon.formDefinitionId} />
+                  <button
+                    type="submit"
+                    className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                    disabled={busy}
+                  >
+                    Approve
+                  </button>
+                </form>
+              ) : null}
+              {icon.state === 'approved' ? (
+                <form action={clearAction}>
+                  <input type="hidden" name="userId" value={userId} />
+                  <input type="hidden" name="fieldKey" value={icon.fieldKey} />
+                  <button
+                    type="submit"
+                    className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+                    disabled={busy}
+                  >
+                    Clear
+                  </button>
+                </form>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <Feedback state={feedback} />
+      </div>
+    </div>
+  )
+}
+
 export function PersonManager({
   userId,
+  personName,
+  personEmail,
   statusId,
   statusOptions,
+  openSteps,
   tagOptions,
+  formAnswerBlocks,
+  statusFormEditor,
+  requiredIcons,
+  requiredIconsApproved,
+  requiredIconsTotal,
   events,
   notes,
   followUps,
@@ -617,7 +886,101 @@ export function PersonManager({
         />
         <ValidUntilPanel userId={userId} documentSlots={documentSlots} />
 
-        <div className="page-settings-panel" style={{ gridColumn: '1 / -1' }}>
+        {openSteps.length > 0 ? (
+          <div className="page-settings-panel">
+            <div className="page-settings-panel-head">
+              <h3>Open steps</h3>
+            </div>
+            <div className="page-settings-panel-body">
+              <ul className="settings-hint">
+                {openSteps.map((step) => (
+                  <li key={step.statusId}>
+                    <strong>{step.label}</strong>
+                    {step.isMain ? ' · main step' : ' · open'}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : null}
+
+        <RequiredIconsPanel
+          userId={userId}
+          requiredIcons={requiredIcons}
+          requiredIconsApproved={requiredIconsApproved}
+          requiredIconsTotal={requiredIconsTotal}
+        />
+
+        {formAnswerBlocks.length > 0 || statusFormEditor ? (
+          <div className="page-settings-panel page-settings-panel-wide">
+            <div className="page-settings-panel-head">
+              <h3>Forms answers</h3>
+            </div>
+            <div className="page-settings-panel-body">
+              {formAnswerBlocks.map((block) => (
+                <div key={block.key} className="admin-settings-mosaic-section">
+                  <p className="settings-hint">
+                    <strong>
+                      {block.source === 'status'
+                        ? block.isMainStep
+                          ? 'Main step'
+                          : 'Open step'
+                        : 'Event type'}
+                      {': '}
+                      {block.sourceLabel}
+                    </strong>
+                    {' · '}
+                    {block.definitionLabel}
+                  </p>
+                  {block.fields.length === 0 ? (
+                    <p className="settings-hint">No fields on this form.</p>
+                  ) : (
+                    <ul className="settings-hint">
+                      {block.fields.map((field) => (
+                        <li key={`${block.key}:${field.name}`}>
+                          <strong>{field.label}</strong>
+                          {': '}
+                          {field.state === 'filled' ? (
+                            <>
+                              filled
+                              {field.value ? ` — ${field.value}` : ''}
+                            </>
+                          ) : (
+                            'missing'
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {block.isMainStep && statusFormEditor ? (
+                    <div className="admin-settings-mosaic-section">
+                      <OnboardingStatusFormEditor
+                        definitionId={statusFormEditor.definitionId}
+                        fields={statusFormEditor.fields}
+                        initialValues={statusFormEditor.initialValues}
+                        subjectUserId={userId}
+                        submitLabel="Save form"
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+              {!formAnswerBlocks.some((block) => block.isMainStep) && statusFormEditor ? (
+                <div className="admin-settings-mosaic-section">
+                  <OnboardingStatusFormEditor
+                    definitionId={statusFormEditor.definitionId}
+                    fields={statusFormEditor.fields}
+                    initialValues={statusFormEditor.initialValues}
+                    subjectUserId={userId}
+                    submitLabel="Save form"
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="page-settings-panel page-settings-panel-wide">
           <div className="page-settings-panel-head">
             <h3>Events</h3>
             <button
@@ -630,7 +993,12 @@ export function PersonManager({
           </div>
           <div className="page-settings-panel-body">
             {addEventOpen ? (
-              <EventCard userId={userId} kindOptions={kindOptions} />
+              <EventCard
+                userId={userId}
+                personName={personName}
+                personEmail={personEmail}
+                kindOptions={kindOptions}
+              />
             ) : null}
             {events.length === 0 && !addEventOpen ? (
               <p className="settings-hint">No events yet.</p>
@@ -639,6 +1007,8 @@ export function PersonManager({
               <EventCard
                 key={event.id}
                 userId={userId}
+                personName={personName}
+                personEmail={personEmail}
                 event={event}
                 kindOptions={kindOptions}
               />
@@ -699,10 +1069,7 @@ export function PersonManager({
                 {tagOptions.length === 0 ? (
                   <p className="settings-hint">No tags yet. Add them under Onboarding settings.</p>
                 ) : (
-                  <ul
-                    className="admin-inline-actions"
-                    style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0 0' }}
-                  >
+                  <ul className="admin-inline-actions">
                     {tagOptions.map((tag) => {
                       const checked = selectedTagIds.includes(tag.id)
                       return (
@@ -722,21 +1089,19 @@ export function PersonManager({
                                 }
                               }}
                             />
-                            <span
+                            <input
+                              type="color"
+                              className="gantry-color-swatch"
+                              value={/^#[0-9a-fA-F]{6}$/.test(tag.color.trim()) ? tag.color.trim() : '#64748b'}
+                              disabled
+                              tabIndex={-1}
                               aria-hidden
-                              style={{
-                                display: 'inline-block',
-                                width: '0.7rem',
-                                height: '0.7rem',
-                                borderRadius: '2px',
-                                marginRight: '0.35rem',
-                                background: tag.color || '#64748b',
-                                opacity: tag.fade ? 0.45 : 1,
-                              }}
+                              title={tag.fade ? `${tag.label} (fade)` : tag.label}
                             />
                             <span>
                               {tag.label}
                               {tag.todo ? ' (to-do)' : ''}
+                              {tag.fade ? ' (fade)' : ''}
                             </span>
                           </label>
                         </li>
@@ -786,12 +1151,14 @@ export function PersonManager({
             <h3>Calls</h3>
           </div>
           <div className="page-settings-panel-body">
-            <ul className="settings-hint">
+            <ul className="sf-ads-entity-list">
               {calls.map((c) => (
-                <li key={c.id}>
-                  {c.callAt || 'unscheduled'}
-                  {c.done ? ' · done' : ''}
-                  {c.dueNotice ? ' · due notice' : ''}
+                <li key={c.id} className="admin-control-row">
+                  <span>
+                    {c.callAt || 'unscheduled'}
+                    {c.done ? ' · done' : ''}
+                    {c.dueNotice ? ' · due notice' : ''}
+                  </span>
                   <CallDoneForm userId={userId} call={c} />
                 </li>
               ))}
@@ -873,7 +1240,7 @@ function CallDoneForm({ userId, call }: { userId: string; call: CallRow }) {
   }, [state.ok, router])
   if (call.done) return null
   return (
-    <form action={action} style={{ display: 'inline', marginLeft: '0.5rem' }}>
+    <form action={action}>
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="callId" value={call.id} />
       <input type="hidden" name="done" value="1" />

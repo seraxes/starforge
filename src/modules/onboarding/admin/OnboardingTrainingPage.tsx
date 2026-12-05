@@ -4,11 +4,13 @@ import { redirect } from 'next/navigation'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
 import { listWorkers } from '../procedure-store'
+import { ensureOnboardingTrainingPointsFormSeeded } from '../training-form'
 import {
   listQualifications,
   listTrainerSlots,
   listTrainers,
   listTrainingReports,
+  loadTrainingPointsForReport,
 } from '../training-store'
 import { OnboardingAdminNav } from './onboarding-admin-nav'
 import { TrainingManager } from './training-manager'
@@ -25,6 +27,8 @@ export default async function OnboardingTrainingPage() {
     redirect('/admin/settings')
   }
 
+  await ensureOnboardingTrainingPointsFormSeeded()
+
   const [reports, slots, trainers, qualifications, workers] = await Promise.all([
     listTrainingReports(),
     listTrainerSlots(),
@@ -32,6 +36,14 @@ export default async function OnboardingTrainingPage() {
     listQualifications(),
     listWorkers(),
   ])
+
+  const reportPoints = await Promise.all(
+    reports.map(async (r) => ({
+      id: r.id,
+      points: await loadTrainingPointsForReport(r),
+    })),
+  )
+  const pointsByReportId = new Map(reportPoints.map((row) => [row.id, row.points]))
 
   const people = workers.map((w) => ({
     userId: w.userId,
@@ -45,10 +57,11 @@ export default async function OnboardingTrainingPage() {
       <OnboardingAdminNav active="training" />
       <h2>Training</h2>
       <p className="lede admin-lede">
-        Practical checklist reports (14 sections), trainer calendar (max 3 slots per day), and
-        dated qualifications. A checklist or quiz pass records a qualification date and does not
-        move the person&apos;s status. Quiz questions stay in Forms — this pack stores the attempt
-        result only. PDF bytes go to Media until Documents exists.
+        Practical training reports (14 Forms sections), trainer calendar (max 3 slots per day), and
+        dated qualifications. Points live in Forms; the report keeps the submission id. A pass
+        records a qualification date and does not move the person&apos;s status. Quiz questions stay
+        in Forms — this pack stores the attempt result only. PDF bytes go to Media until Documents
+        exists.
       </p>
       <TrainingManager
         people={people}
@@ -66,7 +79,9 @@ export default async function OnboardingTrainingPage() {
           status: r.status,
           passed: r.passed,
           note: r.note,
-          checklist: r.checklist,
+          // Missing submission → no points (empty array; editor still offers catalog blanks).
+          checklist: pointsByReportId.get(r.id) ?? [],
+          submissionId: r.submissionId,
           mediaId: r.mediaId,
         }))}
         slots={slots.map((s) => ({

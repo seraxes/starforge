@@ -2,6 +2,11 @@
  * product:onboarding tables (sf_onboarding_*).
  * Included via drizzle.config schema glob under src/modules.
  *
+ * Slice 18: unlock edges (`sf_onboarding_status_unlocks`) and open steps
+ * (`sf_onboarding_open_steps`). One main step stays on identity facts; open steps stay open.
+ * Slice 17: required field keys, step colour, waitsForRequiredIcons on the status;
+ * approval marks in `sf_onboarding_required_approvals` (user + field key, no copied value).
+ * Slice 16: who may edit on the status (driver | manager | both; default both).
  * Slice 12: dashboard tiles + optional status page id for the driver-home particle.
  * Slice 11: staff tag catalog (label, color, to-do, fade). Follow-up tags store catalog ids.
  * Event-type catalog (`sf_onboarding_event_types`): key, label, enabled, template id,
@@ -55,6 +60,27 @@ export const sfOnboardingStatuses = pgTable(
     /** Optional Forms definition id (plain text). Empty = no intake (e.g. banned). */
     formDefinitionId: text('form_definition_id').notNull().default(''),
     /**
+     * Who may edit the attached Forms submission: driver | manager | both.
+     * Default both — existing statuses stay open to the driver and a manager.
+     * Answers stay in Forms; Onboarding does not copy the payload.
+     */
+    whoMayEdit: text('who_may_edit').notNull().default('both'),
+    /**
+     * Forms field names that count as required icons for this status.
+     * Answers stay in Forms; this list is keys only.
+     */
+    requiredFieldKeys: jsonb('required_field_keys').$type<string[]>().notNull().default([]),
+    /**
+     * Step colour for the driver home / account menu (hex or named, like a staff tag).
+     * Empty is allowed.
+     */
+    stepColor: text('step_color').notNull().default(''),
+    /**
+     * When true, the person cannot move onto this status until every listed
+     * required icon is approved (present Forms value + Onboarding mark).
+     */
+    waitsForRequiredIcons: boolean('waits_for_required_icons').notNull().default(false),
+    /**
      * Email Manager reminder template id (plain text; no FK).
      * Only meaningful when phase is recruiting. Empty = unbound.
      */
@@ -75,6 +101,77 @@ export const sfOnboardingStatuses = pgTable(
 )
 
 /**
+ * Approval mark for a required icon. Forms owns the value; this row is the mark only.
+ * Unique per user + field key. No value column.
+ */
+export const sfOnboardingRequiredApprovals = pgTable(
+  'sf_onboarding_required_approvals',
+  {
+    id: text('id').primaryKey(),
+    /** Core user id (plain text). */
+    userId: text('user_id').notNull(),
+    /** Forms field name on a flagged status’s definition. */
+    fieldKey: text('field_key').notNull(),
+    /** Who approved (Core user id). */
+    approvedByUserId: text('approved_by_user_id').notNull().default(''),
+    approvedAt: timestamp('approved_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('sf_onboarding_required_approvals_user_field_uidx').on(
+      table.userId,
+      table.fieldKey,
+    ),
+    index('sf_onboarding_required_approvals_user_idx').on(table.userId),
+    index('sf_onboarding_required_approvals_field_idx').on(table.fieldKey),
+  ],
+)
+
+/**
+ * Unlock edge: entering `fromStatusId` as the main step also opens `toStatusId`.
+ * Plain text status ids. Unique pair. Self-edges refused in the write helper.
+ */
+export const sfOnboardingStatusUnlocks = pgTable(
+  'sf_onboarding_status_unlocks',
+  {
+    id: text('id').primaryKey(),
+    /** Status that unlocks the target when it becomes the main step. */
+    fromStatusId: text('from_status_id').notNull(),
+    /** Parallel step opened when the from status is entered. */
+    toStatusId: text('to_status_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('sf_onboarding_status_unlocks_from_to_uidx').on(
+      table.fromStatusId,
+      table.toStatusId,
+    ),
+    index('sf_onboarding_status_unlocks_from_idx').on(table.fromStatusId),
+    index('sf_onboarding_status_unlocks_to_idx').on(table.toStatusId),
+  ],
+)
+
+/**
+ * Open workflow steps for a person. Entering a main step adds that step and its unlock
+ * targets; previous open steps stay. The main step itself stays on identity facts.
+ */
+export const sfOnboardingOpenSteps = pgTable(
+  'sf_onboarding_open_steps',
+  {
+    id: text('id').primaryKey(),
+    /** Core user id (plain text). */
+    userId: text('user_id').notNull(),
+    /** Status id that is open for this person (plain text; no FK). */
+    statusId: text('status_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('sf_onboarding_open_steps_user_status_uidx').on(table.userId, table.statusId),
+    index('sf_onboarding_open_steps_user_idx').on(table.userId),
+    index('sf_onboarding_open_steps_status_idx').on(table.statusId),
+  ],
+)
+
+/**
  * Identity facts hung on the Core user id.
  * Name and email stay on the Core user — not copied here.
  * Phone falls back to Profiles only when this phone fact is missing.
@@ -87,7 +184,7 @@ export const sfOnboardingIdentityFacts = pgTable(
     /** Current status id (plain text; no FK). */
     statusId: text('status_id').notNull().default(''),
     /**
-     * Driver code — unique when set, up to 6 chars.
+     * Driver code — unique when set, 4–6 digits.
      * Null / omitted when unset (unique index allows multiple nulls).
      */
     driverCode: text('driver_code'),
@@ -276,8 +373,9 @@ export const sfOnboardingMailLogs = pgTable(
 
 /**
  * Practical training report.
- * Checklist JSON must be exactly 14 sections (shown / practiced / independent + note).
- * A pass creates a dated qualification and never moves identity status.
+ * Points live in Forms (`onboarding-training-points`); this row keeps the submission id.
+ * Checklist JSON stays as an empty array (not the answer store). A pass creates a dated
+ * qualification and never moves identity status.
  */
 export const sfOnboardingTrainingReports = pgTable(
   'sf_onboarding_training_reports',
@@ -298,7 +396,10 @@ export const sfOnboardingTrainingReports = pgTable(
     /** yes | no | partial | empty string */
     passed: text('passed').notNull().default(''),
     note: text('note').notNull().default(''),
+    /** Legacy column — saves store `[]`; points are in Forms. */
     checklist: jsonb('checklist').$type<unknown>().notNull().default([]),
+    /** Forms submission id for training points (plain text; no FK). */
+    submissionId: text('submission_id').notNull().default(''),
     /** Media id for the pack-local PDF (plain text; no FK). */
     mediaId: text('media_id').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

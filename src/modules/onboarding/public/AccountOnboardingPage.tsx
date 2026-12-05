@@ -38,24 +38,27 @@ export default async function AccountOnboardingPage({ params }: Args) {
   const home = await loadDriverHomeForUser(userId)
 
   return (
-    <div className="sf-account-page">
+    <div className="sf-onboarding-home">
       <h1>My onboarding</h1>
       <p className="lede">Your current step, and the actions for that step.</p>
       {home ? (
         <DriverHomeView
           label={home.label}
+          stepColor={home.stepColor}
           actionChip={home.actionChip}
           nextStep={home.nextStep}
           tiles={home.tiles}
+          statusForm={home.statusForm}
+          requiredIcons={home.requiredIcons}
+          requiredIconsApproved={home.requiredIconsApproved}
+          requiredIconsTotal={home.requiredIconsTotal}
         />
       ) : (
-        <section className="page-settings-panel">
-          <div className="page-settings-panel-body">
-            <p>No onboarding step is on this account yet.</p>
-            <p>
-              <Link href="/onboarding/apply">Apply</Link>
-            </p>
-          </div>
+        <section className="sf-onboarding-home-empty">
+          <p>No onboarding step is on this account yet.</p>
+          <p>
+            <Link href="/onboarding/apply">Apply</Link>
+          </p>
         </section>
       )}
     </div>

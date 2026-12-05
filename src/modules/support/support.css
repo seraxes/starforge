@@ -1,0 +1,151 @@
+/**
+ * product:support — public Requests (/account/requests).
+ * Owned by Support. Loaded via manifest.styles → @/generated/module-styles.
+ * Do not put this layout in Skin or styles.css. Admin Support stays on admin chrome.
+ */
+
+.sf-support-requests {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  color: var(--sf-ink);
+}
+
+.sf-support-requests h1 {
+  margin: 0 0 0.5rem;
+  color: var(--sf-ink);
+}
+
+.sf-support-requests .lede {
+  margin: 0 0 1.1rem;
+  color: var(--sf-muted);
+}
+
+.sf-support-requests-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.sf-support-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+  overflow: hidden;
+}
+
+.sf-support-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--sf-line);
+  background: color-mix(in srgb, var(--sf-secondary) 14%, var(--sf-paper));
+}
+
+.sf-support-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-support-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1rem;
+}
+
+.sf-support-requests .sf-form-error {
+  color: color-mix(in srgb, var(--sf-accent) 70%, var(--sf-ink));
+}
+
+.sf-support-requests .sf-form-ok {
+  color: var(--sf-ink);
+}
+
+.sf-support-request-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sf-support-request-row {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: color-mix(in srgb, var(--sf-secondary) 10%, var(--sf-paper));
+  color: var(--sf-ink);
+}
+
+.sf-support-request-kind {
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--sf-primary-strong);
+}
+
+.sf-support-request-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-support-requests .sf-support-overdue-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--sf-accent) 45%, var(--sf-line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sf-accent) 18%, var(--sf-paper));
+  color: color-mix(in srgb, var(--sf-accent) 70%, var(--sf-ink));
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.sf-support-request-title {
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-support-request-opened {
+  font-size: 0.88rem;
+  color: var(--sf-muted);
+}
+
+.sf-support-request-entries {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  color: var(--sf-ink);
+}
+
+.sf-support-request-entries li {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.sf-support-request-empty {
+  margin: 0;
+  color: var(--sf-muted);
+}

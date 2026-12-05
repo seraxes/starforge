@@ -2,7 +2,8 @@ import React from 'react'
 
 import { resolveFormCaptcha } from '@/core/security/captcha'
 import { FormWidget } from '@/modules/form/api'
-import { formHasCaptchaField, loadFormDefinition } from '@/modules/forms/api'
+import { formHasCaptchaField } from '@/modules/forms/api'
+import { loadFormDefinition } from '@/modules/forms/api.server'
 
 type Props = {
   groupId: string

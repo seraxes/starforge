@@ -41,7 +41,7 @@ Hard `requires`: Forms, Media, Email Manager, Profiles. `optionalRequires`: Flee
 | # | Slice | Family wave | Done when |
 | --- | --- | --- | --- |
 | 1 | Scaffold: manifest, empty door, README Owns/Consumes, registry generate. No tables. | 1 | Done. Door on/off tests, lint, `check:atomic` |
-| 2 | Status builder + identity facts. Seeded statuses. Person-fact reads on the door. Station id only; catalog from Fleet. | 1 | Done. Bookable when the status flag is on or the user has vehicle access |
+| 2 | Status builder + identity facts. Seeded statuses. Person-fact reads on the door. Station id only; catalog from Fleet. | 1 | Done. Slice 26: bookable is the status flag only |
 | 3 | Procedure cards, notes, follow-up, calls, mail log, invite + Email Manager starters. | 4 | Done. Invite creates a Core user and sends set-password + application mail |
 | 4 | Training checklist, pack-local PDF, trainer calendar, Forms quiz attempt, dated qualification on pass. Pass does not move status. | 5 | Done. PDF stays in this pack until Documents exists. Questions stay in Forms |
 | 5 | Valid-until on licence, health booklet, contract. Missing is not expired. | 6 | Done. Presence-only live rows import with empty valid-until |
@@ -84,7 +84,7 @@ Hang on the Core user id. Names below are the decision-level shape for a later s
 | --- | --- | --- |
 | Status | Driver States group, seeded as `recruiting` / `active` / `inactive` / `closed` / `banned` | Staff can add statuses. `closed` = visszautasítva. `banned` = kitiltva. Each status may attach one edit-enabled Forms definition. |
 | Bookable | Status flag | Seed `active` as bookable. Vehicle access does not set this flag. Onboarding off → deny. Remaining slice 26 drops the access argument on the shipped check. |
-| Driver code | `#__primeone_driver_codes.driver_code` | 4–6 digits, unique. Blank clears it. Remaining slice 27 aligns the shipped check, which still allows any string up to 6 characters. |
+| Driver code | `#__primeone_driver_codes.driver_code` | 4–6 digits, unique. Blank clears it. Slice 27: `validateDriverCode` refuses shorter, longer, or non-digit values; uniqueness stays on save. |
 | Phone | Onboarding / application form | Profiles phone is the fallback only when this fact is missing. |
 | Station id | Live document field `station` | Fleet owns the catalog. This pack stores the id and loads the list from Fleet. Fleet off → no list. |
 | Home-run allow / free km | `#__primeone_driver_profile.allow_home_run`, `home_run_free_km` | Writable from Fleet Active Drivers through the fact map. |
@@ -100,15 +100,15 @@ Hang on the Core user id. Names below are the decision-level shape for a later s
 | Note | Body, author, time. Legacy Joomla Fields envelopes import into this record. |
 | Follow-up | Tags + short note + reminder status + reminder sent time. |
 | Call | `call_at`, done, due notice. |
-| Mail log | Channel, subject, body, to-email, sent at, sender. Channels: `account_invite`, `status_reminder`, `event_ridealong`, `event_trialday`, `event_testday`. |
+| Mail log | Channel, subject, body, to-email, sent at, sender. Channels: `account_invite`, `status_reminder`, `event_ridealong`, `event_trialday`, `event_testday`, `event_confirm` (custom event type / non-starter template). |
 | Invite | Create the Core user. Place them in the first recruiting phase. Send set-password and application mail. |
 
 ## Training (slice 4)
 
 | Record | Fields (decision level) |
 | --- | --- |
-| Report | Trainee and instructor user ids (names/codes are display, not a second account). Date, depot key/label, training day, plate, rounds, drove, status `open` \| `closed`, passed `yes` \| `no` \| `partial` \| empty, note, submission id. The shipped column is checklist JSON until remaining slice 29. |
-| Checklist | 14 sections. Each item: shown / practiced / independent + note. A Forms definition. This pack stores the submission id. |
+| Report | Trainee and instructor user ids (names/codes are display, not a second account). Date, depot key/label, training day, plate, rounds, drove, status `open` \| `closed`, passed `yes` \| `no` \| `partial` \| empty, note, submission id. Checklist JSON stays empty; points are in Forms. |
+| Checklist | 14 sections. Each item: shown / practiced / independent + note. A Forms definition (`onboarding-training-points`). This pack stores the submission id. |
 | Save log | Report id, actor, action `save`, time. |
 | Qualification | Created on checklist pass or quiz pass, with a date. No live table today — this slice adds it. Does not change status. |
 | Quiz | Forms definition in quiz mode (correct answers + pass mark). This pack stores the attempt id and the result. It does not store questions. |
@@ -188,7 +188,7 @@ Import submissions only after “latest submission per person per form, older ro
 | Gap | Disposition |
 | --- | --- |
 | Quiz question builder inside Onboarding | Drop. Forms owns the quiz mode. Testday also keeps Forms + `exam_url`. |
-| Checklist JSON on the training report | Remaining slice 29. The points are a Forms definition. The report keeps the submission id. |
+| Checklist JSON on the training report | Done (slice 29). The points are a Forms definition. The report keeps the submission id and stores an empty checklist. |
 | Separate qualification table on the live site | Add in slice 4. |
 | Valid-until columns on the live site | Done in slice 5 (`sf_onboarding_document_slots`). Import presence-only rows with empty dates. |
 | `#__primeone_driver_field_import` | Drop. |

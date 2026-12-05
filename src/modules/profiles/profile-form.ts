@@ -9,12 +9,11 @@ import {
   DEFAULT_PROFILE_FORM_ID,
   createRowDraft,
   emptyFormDefinitionDocument,
-  ensureFormDefinitionSeed,
   ensureFormSectionsEmptyRows,
-  loadFormDefinition,
   type FormFieldDef,
   type FormSectionDef,
 } from '@/modules/forms/api'
+import { ensureFormDefinitionSeed, loadFormDefinition } from '@/modules/forms/api.server'
 import { PROFILE_FIELD_GROUPS, PROFILE_FIELDS } from './fields'
 import {
   PROFILE_CARD_WIDTH,

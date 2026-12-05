@@ -1,10 +1,10 @@
 ---
 kind: reference
-last_verified: 2026-12-04
+last_verified: 2026-12-05
 ---
 # product:fleet — build spec
 
-**Status:** Spec only. **Parked.** Do not scaffold `src/modules/fleet`, schema, admin UI, or a manifest from this file. Onboarding may proceed; Fleet stays parked. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Slice 3 in tree (`src/modules/fleet`, `defaultEnabled: false`). Stations, vehicles, access, shifts, leave, holidays, rentals, home-run claims, and staff admin screens. Nothing imported from Joomla. Routes are not started. Slices 4–7 not started. Live map: [architecture-current](./architecture-current.md).  
 **Pack plan:** [fleet-pack-plan](./fleet-pack-plan.md). **Family order:** [primeone-action-plan](./primeone-action-plan.md) waves **3** and **5**.  
 **Inventory:** [primeone-inventory-fleet](./primeone-inventory-fleet.md). **Coverage:** [primeone-coverage-plan](./primeone-coverage-plan.md).
 
@@ -18,21 +18,21 @@ last_verified: 2026-12-04
 - Routes and attendance stay in this pack. Route lines use Core MapProvider. Live car positions are Maps trackables (Fleet adapters push). A shift is not an Events ticket. Cars are not written onto an event room.
 - Home-run money stays a figure on the claim until Ledger. Clothing requests, faults, damage, and work reports are Support tickets. Counted stock is Resources. This pack does not store them.
 
-## Door (name only — scaffold later)
+## Door
 
-`@/modules/fleet/api`. Door id: `fleet-api`.
+`@/modules/fleet/api` and `@/modules/fleet/api.server`. Door id: `fleet-api`.
 
-Exports to freeze at scaffold: book, approve, cancel, reassign a shift; read a shift; list cars for a person; list stations; settings for fact names, sources, and missing-source behavior. Support calls `cancel` and `reassign`. This pack does not take a ticket table.
+Frozen exports: `bookShift`, `approveShift`, `cancelShift`, `reassignShift`, `getShift`, `listCarsForPerson`, `listStations`, `loadFleetSettings`. Pack off → `{ ok: false, reason: 'disabled' }` and work does not run. Book / approve call `isOnboardingUserBookable` via `loadModuleDoor('onboarding-api-server')` (no static advanced→advanced import). Support will call `cancel` and `reassign` later. This pack does not take a ticket table.
 
-Hard `requires` when scaffolded: Media. `optionalRequires`: Onboarding. `layer: advanced`.
+Hard `requires`: Media. `optionalRequires`: Onboarding. `layer: advanced`. `defaultEnabled: false`.
 
-## Slices (one chat each, when unparked)
+## Slices (one chat each)
 
 | # | Slice | Family wave | Done when |
 | --- | --- | --- | --- |
-| 1 | Scaffold: manifest, empty door, README Owns/Consumes, registry generate. No tables. | 2 | `check:atomic` if the manifest/door lands |
-| 2 | Stations, vehicles, access, shifts. Book / approve / cancel. Bookable deny fail-closed. | 2 | One exported week matches before any booking import |
-| 3 | Leave, holidays, company rentals, home-run claims. Not clothing, damage, faults, or work reports. | 4 | Each record type reconciles on its own export |
+| 1 | Scaffold: manifest, empty door, README Owns/Consumes, registry generate. No tables. **In tree.** | 3 | `check:atomic` if the manifest/door lands |
+| 2 | Stations, vehicles, access, shifts. Book / approve / cancel. Bookable deny fail-closed. **In tree.** Nothing imported. | 3 | One exported week matches before any booking import |
+| 3 | Leave, holidays, company rentals, home-run claims. Not clothing, damage, faults, or work reports. **In tree.** Nothing imported. Routes not started. | 4 | Each record type reconciles on its own export |
 | 4 | Routes: ordered stops on a shift, drawn with MapProvider. | after cutover | No import until a live source exists |
 | 5 | Attendance: clock-in, clock-out, breaks on that shift. | after cutover | No import until a live source exists |
 | 6 | Live map: depot pins, then last-known position (MapProvider + RealtimePort). | after cutover | No import. Live poll-to-reload is not GPS |
@@ -141,7 +141,7 @@ Live exports to match before any booking row is imported:
 | XLSX roster | One sheet per station plus a full sheet. Name/id and shift. Statuses limited to `sent` and `accepted*`. | `RosterWorkbook.php` |
 | CSV roster | Same roster when XLSX is unavailable. | `RosterWorkbook::csv` |
 
-The component has no import tool. Starforge import for this slice is written only after one exported week matches the new shift grid. Other slice 3 records reconcile on their own exports. Do not migrate OS Services Booking rows (`mod_osb_fleet_overview`, `mod_osb_history`).
+The component has no import tool. The week comparer is in tree (`reconcileBookingWeek`). It compares already-normalized date, vehicle, driver, and status keys and does not write a row. The leave comparer is in tree (`reconcileLeave`). It compares already-normalized date and userKey rows and does not write a row. The holiday comparer is in tree (`reconcileHoliday`). It compares already-normalized kind + month/day, onceDate, or easterOffset rows and does not write a row. The rental-company comparer is in tree (`reconcileRentalCompany`). It compares already-normalized name + published rows and does not write a row. The rental comparer is in tree (`reconcileRental`). It compares already-normalized date, vehicleKey, companyKey, label, and note rows and does not write a row. The home-run comparer is in tree (`reconcileHomeRun`). It compares already-normalized shiftKey, users, return date, both legs, and status rows and does not write a row. Nothing was imported. The Support service-issue comparer is in tree (`reconcileServiceIssue`); it writes nothing. Nothing was imported. The damage comparer is in tree (`reconcileDamage`); it writes nothing. Nothing was imported. The work-report comparer is in tree (`reconcileWorkReport`); it writes nothing. Nothing was imported. The item-request comparer is in tree (`reconcileItemRequest`); it writes nothing. Nothing was imported. The delay-report comparer is in tree (`reconcileDelayReport`); it writes nothing. Nothing was imported. S7 import is not started. Starforge import for bookings is written only after one exported week matches. Other slice 3 records reconcile on their own exports. Do not migrate OS Services Booking rows (`mod_osb_fleet_overview`, `mod_osb_history`).
 
 ## Admin surfaces
 

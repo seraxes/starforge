@@ -10,7 +10,11 @@ import { randomUUID } from 'node:crypto'
 import type { SignatureProvider } from '@/core/signatures/types'
 
 import { runDocumentsDoor, type DocumentsDoorResult } from './door'
-import type { DocumentLinkRecord, DocumentLinksBag } from './links'
+import {
+  normalizeDocumentLinkRecord,
+  type DocumentLinkRecord,
+  type DocumentLinksBag,
+} from './links'
 import type { DocumentMediaFiles, DocumentMediaWriter } from './render'
 import {
   validateApplyDocumentSignatureWebhook,
@@ -309,7 +313,10 @@ export function createDocumentSigningMemory(opts?: {
   mediaWriter: DocumentMediaWriter
   pdfReader: DocumentPdfReader
   provider: SignatureProvider
-  seedLink: (link: DocumentLinkRecord) => void
+  seedLink: (
+    link: Omit<DocumentLinkRecord, keyof import('./links').CompanyContractLinkFields> &
+      Partial<import('./links').CompanyContractLinkFields>,
+  ) => void
   seedMedia: (mediaId: string, bytes?: Buffer) => void
   sendThroughDoor: (
     isEnabled: boolean,
@@ -399,7 +406,7 @@ export function createDocumentSigningMemory(opts?: {
     pdfReader,
     provider,
     seedLink: (link) => {
-      bag.links.set(link.id, link)
+      bag.links.set(link.id, normalizeDocumentLinkRecord(link))
     },
     seedMedia: (mediaId, bytes) => {
       bag.media.files.set(

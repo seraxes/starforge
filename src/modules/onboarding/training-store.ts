@@ -11,6 +11,12 @@ import { randomUUID } from 'node:crypto'
 import { db } from '@/core/db'
 import { ingestImageUpload } from '@/core/media/ingest'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
+import type { FormSubmissionPayload } from '@/modules/forms/api'
+import {
+  createFormSubmissionForUser,
+  listLatestFormSubmissionForUser,
+  updateLatestFormSubmissionForUser,
+} from '@/modules/forms/api.server'
 
 import {
   sfOnboardingIdentityFacts,
@@ -27,9 +33,12 @@ import {
   type TrainingDocumentsRenderDoorResult,
   type TrainingDocumentsRenderInput,
 } from './training-documents-bridge'
+import {
+  DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID,
+  ensureOnboardingTrainingPointsFormSeeded,
+} from './training-form'
 import { renderTrainingReportPdf } from './training-pdf'
 import {
-  emptyTrainingChecklist,
   isTrainerSlotKind,
   isTrainerSlotStatus,
   isTrainingPassedValue,
@@ -37,10 +46,12 @@ import {
   isTrainingReportStatus,
   planQualificationOnChecklistPass,
   planQualificationOnQuizResult,
+  trainingChecklistFromSubmissionPayload,
+  trainingPointsPayloadFromSections,
+  trainingReportChecklistForStorage,
   validateQuizAttemptFields,
   validateTrainerPersonFields,
   validateTrainerSlotFields,
-  validateTrainingChecklist,
   validateTrainingReportFields,
   type QuizAttemptFieldInput,
   type TrainerPersonFieldInput,
@@ -66,12 +77,6 @@ function newId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, '')}`
 }
 
-function mapChecklist(raw: unknown): TrainingChecklistSection[] {
-  const parsed = validateTrainingChecklist(raw)
-  if (parsed.ok) return parsed.sections
-  return emptyTrainingChecklist()
-}
-
 function mapReport(
   row: typeof sfOnboardingTrainingReports.$inferSelect,
 ): OnboardingTrainingReportRecord {
@@ -94,11 +99,53 @@ function mapReport(
     status,
     passed,
     note: (row.note ?? '').trim(),
-    checklist: mapChecklist(row.checklist),
+    // Points live in Forms — the report column stays empty.
+    checklist: [],
+    submissionId: (row.submissionId ?? '').trim(),
     mediaId: (row.mediaId ?? '').trim(),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
+}
+
+/**
+ * Load training points for a report from Forms.
+ * Missing submission → null (caller renders no points).
+ */
+export async function loadTrainingPointsForReport(
+  report: Pick<OnboardingTrainingReportRecord, 'traineeUserId' | 'submissionId'>,
+): Promise<TrainingChecklistSection[] | null> {
+  const traineeUserId = report.traineeUserId.trim()
+  if (!traineeUserId) return null
+
+  await ensureOnboardingTrainingPointsFormSeeded()
+  const definitionId = DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID
+  const latest = await listLatestFormSubmissionForUser(traineeUserId, definitionId)
+  if (!latest) return null
+  return trainingChecklistFromSubmissionPayload(
+    latest.payload as Record<string, unknown>,
+  )
+}
+
+async function persistTrainingPointsSubmission(input: {
+  traineeUserId: string
+  sections: TrainingChecklistSection[]
+}): Promise<{ ok: true; submissionId: string } | { ok: false; error: string }> {
+  await ensureOnboardingTrainingPointsFormSeeded()
+  const definitionId = DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID
+  const payload = trainingPointsPayloadFromSections(
+    input.sections,
+  ) as FormSubmissionPayload
+
+  const existing = await listLatestFormSubmissionForUser(input.traineeUserId, definitionId)
+  const saved = existing
+    ? await updateLatestFormSubmissionForUser(input.traineeUserId, definitionId, payload)
+    : await createFormSubmissionForUser(input.traineeUserId, definitionId, payload)
+
+  if (!saved?.id) {
+    return { ok: false, error: 'Could not store training points in Forms.' }
+  }
+  return { ok: true, submissionId: saved.id }
 }
 
 function mapSaveLog(
@@ -253,8 +300,9 @@ async function renderViaDocumentsDoor(
 /** Pack-local PDF bytes → Media. Used when Documents is off. */
 async function storePackLocalReportPdf(
   report: OnboardingTrainingReportRecord,
+  points: TrainingChecklistSection[],
 ): Promise<string> {
-  const bytes = renderTrainingReportPdf(report, report.checklist)
+  const bytes = renderTrainingReportPdf(report, points)
   const file = new File(
     [new Uint8Array(bytes)],
     `training-report-${report.id}.pdf`,
@@ -277,6 +325,7 @@ async function storePackLocalReportPdf(
  */
 async function resolveReportPdfMediaId(
   report: OnboardingTrainingReportRecord,
+  points: TrainingChecklistSection[],
   opts: { authorized: boolean; createdBy: string },
 ): Promise<string | null> {
   const settings = await getSiteSettings()
@@ -292,7 +341,7 @@ async function resolveReportPdfMediaId(
     },
     {
       renderViaDocuments: renderViaDocumentsDoor,
-      renderPackLocal: async () => storePackLocalReportPdf(report),
+      renderPackLocal: async () => storePackLocalReportPdf(report, points),
     },
   )
 
@@ -446,6 +495,7 @@ export async function getLatestTrainingResult(userId: string): Promise<{
 
 /**
  * Save (create or update) a training report.
+ * Points go to Forms for the trainee; the report keeps submission id and an empty checklist.
  * On checklist pass → dated qualification (idempotent by source). Status unchanged.
  * Writes a save log. Renders PDF (Documents door when on, else pack-local) and stores mediaId.
  * `documentsAuthorized` defaults true for staff saves; false → Documents door disabled,
@@ -468,9 +518,12 @@ export async function saveTrainingReport(
 > {
   const existingId = String(input.id ?? '').trim()
   let defaults: Parameters<typeof validateTrainingReportFields>[1]
+  let existingSubmissionId = ''
   if (existingId) {
     const existing = await getTrainingReportById(existingId)
     if (!existing) return { ok: false, error: 'Training report not found.' }
+    existingSubmissionId = existing.submissionId
+    const existingPoints = await loadTrainingPointsForReport(existing)
     defaults = {
       traineeUserId: existing.traineeUserId,
       instructorUserId: existing.instructorUserId,
@@ -484,13 +537,20 @@ export async function saveTrainingReport(
       status: existing.status,
       passed: existing.passed,
       note: existing.note,
-      checklist: existing.checklist,
+      checklist: existingPoints ?? undefined,
     }
   }
 
   const validated = validateTrainingReportFields(input, defaults)
   if (!validated.ok) return validated
   const values = validated.values
+
+  const pointsSaved = await persistTrainingPointsSubmission({
+    traineeUserId: values.traineeUserId,
+    sections: values.checklist,
+  })
+  if (!pointsSaved.ok) return pointsSaved
+  const submissionId = pointsSaved.submissionId || existingSubmissionId
 
   const statusIdBefore = await readStatusId(values.traineeUserId)
   const alreadyQualified = await hasQualification(values.traineeUserId, 'checklist')
@@ -503,6 +563,7 @@ export async function saveTrainingReport(
 
   const id = existingId || newId('obtr')
   const actorUserId = String(input.actorUserId ?? '').trim()
+  const emptyChecklist = trainingReportChecklistForStorage()
 
   if (existingId) {
     await db
@@ -520,7 +581,8 @@ export async function saveTrainingReport(
         status: values.status,
         passed: values.passed,
         note: values.note,
-        checklist: values.checklist,
+        checklist: emptyChecklist,
+        submissionId,
       })
       .where(eq(sfOnboardingTrainingReports.id, id))
   } else {
@@ -538,7 +600,8 @@ export async function saveTrainingReport(
       status: values.status,
       passed: values.passed,
       note: values.note,
-      checklist: values.checklist,
+      checklist: emptyChecklist,
+      submissionId,
       mediaId: '',
     })
   }
@@ -579,7 +642,7 @@ export async function saveTrainingReport(
       : input.documentsAuthorized === true || input.documentsAuthorized === '1'
 
   try {
-    const mediaId = await resolveReportPdfMediaId(report, {
+    const mediaId = await resolveReportPdfMediaId(report, values.checklist, {
       authorized: documentsAuthorized,
       createdBy: actorUserId,
     })

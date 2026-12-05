@@ -24,7 +24,7 @@ import type { LocaleTextMap } from '@/core/i18n/locale-text'
 import { withLocalePrefix } from '@/core/i18n/path'
 import type { AppLocale } from '@/core/i18n/locales'
 import { syncEventCategoryLocalesToFiles } from '@/core/i18n/content-locales/sync'
-import { loadFormDefinition } from '@/modules/forms/api'
+import { loadFormDefinition } from '@/modules/forms/api.server'
 
 import { sfEventCategories } from './schema'
 import type { EventCategoryRecord } from './types'

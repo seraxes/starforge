@@ -48,18 +48,18 @@ must(
 const migration = read('src/core/db/migrations/0043_site_settings.sql')
 must(migration.includes('"sf_site_settings"'), '0043 must create sf_site_settings')
 must(
-  migration.includes('"payload"."site_settings"'),
-  '0043 must copy payload.site_settings',
-)
-must(
   migration.includes('site_settings_module_toggles'),
-  '0043 must copy module toggle rows',
+  '0043 keeps the historical module toggle copy',
 )
 
 const migrate = read('scripts/db-migrate.mts')
 must(
-  migrate.includes('0043_site_settings.sql'),
-  'db-migrate.mts must replay 0043_site_settings.sql',
+  !migrate.includes('0043_site_settings.sql'),
+  'db-migrate.mts must not replay the payload site-settings copy',
+)
+must(
+  !migrate.includes('migrate-from-payload'),
+  'db-migrate.mts must not copy payload pages',
 )
 must(
   migrate.includes('sf_site_settings'),
@@ -76,7 +76,7 @@ must(
 )
 must(
   migrate.includes('0048_drop_payload_schema.sql'),
-  'db-migrate.mts must drop the leftover payload schema after the copy',
+  'db-migrate.mts must drop a leftover payload schema',
 )
 must(
   !migrate.includes('payload:migrate'),

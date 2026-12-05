@@ -21,18 +21,24 @@ type WorkerRow = {
   statusId: string
   statusKey: string
   statusName: string
-  phone: string
-  driverCode: string
-  eventCount: number
-  noteCount: number
+  eventStack: Array<{ kind: string; eventDate: string; label: string }>
+  latestNoteBody: string
+  latestMailSubject: string
 }
 
 type StatusOpt = { id: string; key: string; name: string }
+type EventTypeOpt = { key: string; label: string }
+type TodoTagOpt = { id: string; label: string }
 
 type Props = {
   workers: WorkerRow[]
   statuses: StatusOpt[]
+  eventTypes: EventTypeOpt[]
+  todoTags: TodoTagOpt[]
   statusFilter: string
+  eventKindFilter: string
+  eventDayFilter: string
+  todoTagFilter: string
 }
 
 function Feedback({ state }: { state: OnboardingAdminActionState }) {
@@ -73,75 +79,73 @@ function InvitePanel() {
   }, [state.ok, router])
 
   return (
-    <div className={`sf-onboarding-add-panel${open ? ' is-open' : ''}`} aria-label="Invite person">
-      <section className="outlines-create sf-events-add-panel">
-        <div className="sf-events-add-bar">
-          <button
-            type="button"
-            className={`gantry-toolbar-btn${open ? ' gantry-toolbar-btn-muted' : ' gantry-toolbar-btn-save'}`}
-            aria-expanded={open}
-            aria-controls="sf-onboarding-invite-form"
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? 'Close' : 'Invite +'}
-          </button>
-          {!open ? (
-            <p className="settings-hint sf-events-add-hint">
-              Invite creates a Core user in recruiting and sends set-password + application mail.
-            </p>
-          ) : null}
-        </div>
-      </section>
+    <section
+      className={`outlines-create sf-events-add-panel${open ? ' is-open' : ''}`}
+      aria-label="Invite person"
+    >
+      <div className="sf-events-add-bar">
+        <button
+          type="button"
+          className={`gantry-toolbar-btn${open ? ' gantry-toolbar-btn-muted' : ' gantry-toolbar-btn-save'}`}
+          aria-expanded={open}
+          aria-controls="sf-onboarding-invite-form"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? 'Close' : 'Invite +'}
+        </button>
+        {!open ? (
+          <p className="settings-hint sf-events-add-hint">
+            Invite creates a Core user in recruiting and sends set-password + application mail.
+          </p>
+        ) : null}
+      </div>
       {open ? (
-        <div className="sf-events-form-mosaic">
-          <form
-            key={formKey}
-            id="sf-onboarding-invite-form"
-            action={action}
-            aria-label="Invite person"
-            className="sf-events-form-mosaic-form"
-          >
-            <fieldset className="settings-fieldset sf-events-form-section sf-events-form-section-wide">
-              <legend>Invite</legend>
-              <label className="settings-field">
-                <span>Name</span>
-                <input
-                  type="text"
-                  name="name"
-                  value={name}
-                  required
-                  disabled={pending}
-                  autoComplete="off"
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <label className="settings-field">
-                <span>Email</span>
-                <input
-                  type="email"
-                  name="email"
-                  value={email}
-                  required
-                  disabled={pending}
-                  autoComplete="off"
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </label>
-              <label className="settings-field">
-                <span>Phone</span>
-                <input
-                  type="text"
-                  name="phone"
-                  value={phone}
-                  disabled={pending}
-                  autoComplete="off"
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </label>
-            </fieldset>
-          </form>
-          <Feedback state={state} />
-          <div className="sf-events-form-actions admin-action-row page-settings-actions">
+        <form
+          key={formKey}
+          id="sf-onboarding-invite-form"
+          action={action}
+          aria-label="Invite person"
+          className="sf-events-form-mosaic sf-events-add-form"
+        >
+          <fieldset className="settings-fieldset sf-events-form-section sf-events-form-section-wide">
+            <legend>Invite</legend>
+            <label className="settings-field">
+              <span>Name</span>
+              <input
+                type="text"
+                name="name"
+                value={name}
+                required
+                disabled={pending}
+                autoComplete="off"
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <label className="settings-field">
+              <span>Email</span>
+              <input
+                type="email"
+                name="email"
+                value={email}
+                required
+                disabled={pending}
+                autoComplete="off"
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label className="settings-field">
+              <span>Phone</span>
+              <input
+                type="text"
+                name="phone"
+                value={phone}
+                disabled={pending}
+                autoComplete="off"
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </label>
+          </fieldset>
+          <div className="sf-events-form-actions page-settings-actions">
             <button
               type="button"
               className="gantry-toolbar-btn gantry-toolbar-btn-muted"
@@ -152,16 +156,16 @@ function InvitePanel() {
             </button>
             <button
               type="submit"
-              form="sf-onboarding-invite-form"
               className="gantry-toolbar-btn gantry-toolbar-btn-save"
               disabled={pending}
             >
               {pending ? 'Inviting…' : 'Invite'}
             </button>
           </div>
-        </div>
+          <Feedback state={state} />
+        </form>
       ) : null}
-    </div>
+    </section>
   )
 }
 
@@ -182,74 +186,213 @@ function SeedStartersButton() {
   )
 }
 
-export function WorkersManager({ workers, statuses, statusFilter }: Props) {
+function workersQuery(next: {
+  statusId: string
+  eventKind: string
+  eventDay: string
+  todoTagId: string
+}): string {
+  const qs = new URLSearchParams()
+  if (next.statusId) qs.set('statusId', next.statusId)
+  if (next.eventKind) qs.set('eventKind', next.eventKind)
+  if (next.eventDay) qs.set('eventDay', next.eventDay)
+  if (next.todoTagId) qs.set('todoTagId', next.todoTagId)
+  const encoded = qs.toString()
+  return encoded ? `?${encoded}` : ''
+}
+
+export function WorkersManager({
+  workers,
+  statuses,
+  eventTypes,
+  todoTags,
+  statusFilter,
+  eventKindFilter,
+  eventDayFilter,
+  todoTagFilter,
+}: Props) {
   const router = useRouter()
-  const [filter, setFilter] = useState(statusFilter)
+  const [statusId, setStatusId] = useState(statusFilter)
+  const [eventKind, setEventKind] = useState(eventKindFilter)
+  const [eventDay, setEventDay] = useState(eventDayFilter)
+  const [todoTagId, setTodoTagId] = useState(todoTagFilter)
 
   useEffect(() => {
-    setFilter(statusFilter)
+    setStatusId(statusFilter)
   }, [statusFilter])
+  useEffect(() => {
+    setEventKind(eventKindFilter)
+  }, [eventKindFilter])
+  useEffect(() => {
+    setEventDay(eventDayFilter)
+  }, [eventDayFilter])
+  useEffect(() => {
+    setTodoTagId(todoTagFilter)
+  }, [todoTagFilter])
+
+  function pushFilters(next: {
+    statusId: string
+    eventKind: string
+    eventDay: string
+    todoTagId: string
+  }) {
+    router.push(`/admin/onboarding${workersQuery(next)}`)
+  }
 
   return (
-    <div className="sf-onboarding-workers">
+    <div className="sf-onboarding-workers admin-settings-mosaic">
       <InvitePanel />
 
-      <div className="admin-control-row" style={{ marginTop: '1rem', marginBottom: '1rem' }}>
-        <label className="settings-field" style={{ margin: 0 }}>
-          <span className="sr-only">Filter by status</span>
-          <select
-            value={filter}
-            aria-label="Filter by status"
-            onChange={(e) => {
-              const next = e.target.value
-              setFilter(next)
-              const qs = next ? `?statusId=${encodeURIComponent(next)}` : ''
-              router.push(`/admin/onboarding${qs}`)
-            }}
-          >
-            <option value="">All statuses</option>
-            {statuses.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <SeedStartersButton />
-      </div>
+      <section className="outlines-create" aria-label="Filter people">
+        <h3>Filter</h3>
+        <div className="admin-control-row">
+          <label className="settings-field">
+            <span className="sr-only">Filter by main step</span>
+            <select
+              value={statusId}
+              aria-label="Filter by main step"
+              onChange={(e) => {
+                const next = {
+                  statusId: e.target.value,
+                  eventKind,
+                  eventDay,
+                  todoTagId,
+                }
+                setStatusId(next.statusId)
+                pushFilters(next)
+              }}
+            >
+              <option value="">All steps</option>
+              {statuses.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-field">
+            <span className="sr-only">Filter by event type</span>
+            <select
+              value={eventKind}
+              aria-label="Filter by event type"
+              onChange={(e) => {
+                const next = {
+                  statusId,
+                  eventKind: e.target.value,
+                  eventDay,
+                  todoTagId,
+                }
+                setEventKind(next.eventKind)
+                pushFilters(next)
+              }}
+            >
+              <option value="">All event types</option>
+              {eventTypes.map((type) => (
+                <option key={type.key} value={type.key}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-field">
+            <span className="sr-only">Filter by event day</span>
+            <input
+              type="date"
+              value={eventDay}
+              aria-label="Filter by event day"
+              onChange={(e) => {
+                const next = {
+                  statusId,
+                  eventKind,
+                  eventDay: e.target.value,
+                  todoTagId,
+                }
+                setEventDay(next.eventDay)
+                pushFilters(next)
+              }}
+            />
+          </label>
+          <label className="settings-field">
+            <span className="sr-only">Filter by to-do tag</span>
+            <select
+              value={todoTagId}
+              aria-label="Filter by to-do tag"
+              onChange={(e) => {
+                const next = {
+                  statusId,
+                  eventKind,
+                  eventDay,
+                  todoTagId: e.target.value,
+                }
+                setTodoTagId(next.todoTagId)
+                pushFilters(next)
+              }}
+            >
+              <option value="">All to-do tags</option>
+              {todoTags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SeedStartersButton />
+        </div>
+      </section>
 
       {workers.length === 0 ? (
-        <p className="settings-hint">No people yet. Invite someone to place them in recruiting.</p>
+        <section className="outlines-create" aria-label="People list">
+          <h3>No people yet</h3>
+          <p className="admin-empty">
+            Use <strong>Invite +</strong> above to place someone in recruiting.
+          </p>
+        </section>
       ) : (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Person</th>
-                <th>Status</th>
-                <th>Phone</th>
-                <th>Events</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {workers.map((row) => (
-                <tr key={row.userId}>
-                  <td>
-                    <Link href={`/admin/onboarding/people/${encodeURIComponent(row.userId)}`}>
-                      {row.name || row.email}
-                    </Link>
-                    <div className="settings-hint">{row.email}</div>
-                  </td>
-                  <td>{row.statusName || row.statusKey || '—'}</td>
-                  <td>{row.phone || '—'}</td>
-                  <td>{row.eventCount}</td>
-                  <td>{row.noteCount}</td>
+        <section className="outlines-create" aria-label="People list">
+          <h3>People</h3>
+          <div className="outlines-table-wrap">
+            <table className="outlines-table">
+              <thead>
+                <tr>
+                  <th scope="col">Person</th>
+                  <th scope="col">Main step</th>
+                  <th scope="col">Event stack</th>
+                  <th scope="col">Notes</th>
+                  <th scope="col">Log</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {workers.map((row) => (
+                  <tr key={row.userId}>
+                    <td>
+                      <Link href={`/admin/onboarding/people/${encodeURIComponent(row.userId)}`}>
+                        {row.name || row.email}
+                      </Link>
+                      <div className="settings-hint">{row.email}</div>
+                    </td>
+                    <td>{row.statusName || row.statusKey || '—'}</td>
+                    <td>
+                      {row.eventStack.length === 0 ? (
+                        '—'
+                      ) : (
+                        <ul className="settings-hint">
+                          {row.eventStack.map((event, index) => (
+                            <li key={`${row.userId}-${event.kind}-${event.eventDate}-${index}`}>
+                              {event.label || event.kind}
+                              {event.eventDate ? ` · ${event.eventDate}` : ''}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                    <td>{row.latestNoteBody || '—'}</td>
+                    <td>{row.latestMailSubject || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   )

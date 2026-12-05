@@ -494,6 +494,33 @@ export const BUILTIN_EMAIL_TRIGGERS: readonly EmailTriggerDef[] = [
       'examUrl',
     ],
   },
+  {
+    key: 'product:support/received',
+    label: 'Support request received',
+    moduleCategory: 'other',
+    moduleId: 'product:support',
+    description:
+      'Fired after a new support ticket is saved. Mail failure must not roll back the ticket.',
+    payloadFields: ['name', 'email', 'title', 'status', 'link'],
+  },
+  {
+    key: 'product:support/answered',
+    label: 'Support request answered',
+    moduleCategory: 'other',
+    moduleId: 'product:support',
+    description:
+      'Fired after a public reply is saved. Notes do not emit. Mail failure must not roll back the entry.',
+    payloadFields: ['name', 'email', 'title', 'status', 'link'],
+  },
+  {
+    key: 'product:support/closed',
+    label: 'Support request closed',
+    moduleCategory: 'other',
+    moduleId: 'product:support',
+    description:
+      'Fired when status becomes done or rejected (including workwear withdraw). Mail failure must not roll back the ticket.',
+    payloadFields: ['name', 'email', 'title', 'status', 'link'],
+  },
 ] as const
 
 const BY_KEY = new Map(BUILTIN_EMAIL_TRIGGERS.map((t) => [t.key, t]))

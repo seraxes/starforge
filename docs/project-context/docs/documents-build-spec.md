@@ -4,14 +4,14 @@ last_verified: 2026-12-04
 ---
 # product:documents — build spec
 
-**Status:** Slices 1–5 are in tree (`defaultEnabled: false`). Do not re-scaffold. Onboarding’s training PDF already calls `renderDocumentTemplate`. Slice 6 is the company contract. It waits on Onboarding slices 17 and 28. Order: [primeone-action-plan](./primeone-action-plan.md). Live map: [architecture-current](./architecture-current.md).  
+**Status:** Slices 1–6 are in tree (`defaultEnabled: false`). Do not re-scaffold. Onboarding’s training PDF already calls `renderDocumentTemplate`. Slice 6 (company contract) is in tree and does not use DocuSign. Order: [primeone-action-plan](./primeone-action-plan.md). Live map: [architecture-current](./architecture-current.md).  
 **Pack plan:** [documents-pack-plan](./documents-pack-plan.md). **Family order:** [primeone-action-plan](./primeone-action-plan.md) wave 2.  
 **Coverage:** [primeone-coverage-plan](./primeone-coverage-plan.md).  
 **Signing:** Slice 5 of this pack. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).
 
 ## How to run a slice
 
-One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Slices 1–5 are already in tree. Do not start them again.
+One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Slices 1–6 are already in tree. Do not start them again.
 
 Every slice, once a build is allowed:
 
@@ -50,8 +50,12 @@ Operations, named here so later slices do not invent a second door:
 | `renderDocumentTemplate({ subjectKind, subjectId, templateId, title, createdBy, values })` | 3 | Renders into Media and returns the `mediaId` |
 | `sendDocumentForSignature` | 5 | Calls the Core signature port. Stores the envelope id and status on the current link |
 | `applyDocumentSignatureWebhook` | 5 | Idempotent. Updates that link’s `mediaId` and status |
+| `sendCompanyContract` | 6 | Pins caller `mediaId`, stores `submissionId` / `address` / `ev_id`, status `sent`. No DocuSign |
+| `signCompanyContract` | 6 | Signature Media id + accept → `review`; optional waiting row for a newer template |
+| `countersignCompanyContract` | 6 | Different user with documents grant; signing user refused |
+| `voidCompanyContract` | 6 | Keeps the row |
 
-List, bind, render, send, and webhook are server exports (`api.server`). `api` re-exports `runDocumentsDoor` when that file stays free of `server-only` imports.
+List, bind, render, send, webhook, and company-contract exports are server exports (`api.server`). `api` re-exports `runDocumentsDoor` when that file stays free of `server-only` imports.
 
 Hard `requires` when scaffolded: Media. `layer: advanced`. `defaultEnabled: false`. This pack does not `require` Onboarding or Fleet.
 
@@ -132,9 +136,11 @@ Provider secrets for this one site stay in the env overlay.
 
 ### 6. Company contract
 
-After slices 1–5, and after Onboarding slices 17 and 28. Onboarding calls this door. This pack does not read Forms or Onboarding tables. The caller passes `address` and `ev_id`. A correction is written back through Forms by Onboarding. The DocuSign port from slice 5 stays for other documents. This slice does not send the company contract through that port.
+Done. In tree. Does not use DocuSign. Onboarding calls this door. This pack does not read Forms or Onboarding tables. The caller passes `submissionId`, `address`, and `ev_id`. A correction is written back through Forms by Onboarding. The DocuSign port from slice 5 stays for other documents.
 
-No onboarding submission means no contract row. A sent contract keeps the PDF it was sent with. A newer active template is a waiting row and does not replace that file. The waiting row is inserted when the driver signs. Sign requires a signature image and accept. Status becomes review. A different user with the documents grant countersigns. The same user cannot countersign their own contract. Void keeps the row.
+No submission id means no contract row. A sent contract keeps the PDF it was sent with. A newer active template is a waiting row and does not replace that file. The waiting row is inserted when the driver signs. Sign requires a signature image and accept. Status becomes review. A different user with the documents grant countersigns. The same user cannot countersign their own contract. Void keeps the row.
+
+Door: `sendCompanyContract`, `signCompanyContract`, `countersignCompanyContract`, `voidCompanyContract` on `@/modules/documents/api.server`.
 
 **Success test:** a second template leaves the first file in place. A countersign by a different manager stores that signature on the row.  
 **Failure test:** the signing user is refused as the countersigner. A call with no submission id writes nothing.
@@ -186,7 +192,7 @@ A future Fleet slice calls this same door with subject kind `fleet_vehicle` and 
 | Live training PDF | In tree. Onboarding slice 6 calls this door when Documents is on. Pack-local PDF remains while Documents is off |
 | Live vehicle registration / insurance paths | Media ids on the car until a future Fleet slice calls this door |
 | Valid-until dates | Onboarding. This pack does not own expiry |
-| Company contract | Slice 6. Pins the sent PDF. A newer template waits until the driver signs. DocuSign stays for other documents |
+| Company contract | In tree (slice 6). Pins the sent PDF. A newer template waits until the driver signs. Does not use DocuSign |
 | Documents list page | A page of links. Not a second store |
 | Other subjects | Out. Allowed kinds are `user`, `onboarding`, and `fleet_vehicle` |
 

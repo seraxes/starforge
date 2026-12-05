@@ -2,8 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:onboarding — slice 6: Documents bridge for training PDF render.
- * `optionalRequires: product:fleet` waits until that manifest exists
- * (unknown optional ids fail modules:generate).
+ * `optionalRequires` includes product:fleet (station list after Fleet slice 2).
  * Plan: docs/project-context/docs/onboarding-build-spec.md
  */
 export default defineStarforgeModule({
@@ -21,7 +20,7 @@ export default defineStarforgeModule({
     'product:email-manager',
     'product:profiles',
   ],
-  optionalRequires: ['product:documents'],
+  optionalRequires: ['product:documents', 'product:fleet'],
   navViews: [
     { key: 'apply', label: 'Apply', href: '/onboarding/apply' },
     { key: 'home', label: 'My onboarding', href: '/account/onboarding' },
@@ -103,6 +102,8 @@ export default defineStarforgeModule({
     { id: 'onboarding-api', importPath: '@/modules/onboarding/api' },
     { id: 'onboarding-api-server', importPath: '@/modules/onboarding/api.server' },
   ],
+  /** Public apply + driver-home chrome — pack-owned (not Skin, not styles.css). */
+  styles: ['@/modules/onboarding/onboarding.css'],
   publicRoutes: [
     {
       path: 'onboarding/apply',

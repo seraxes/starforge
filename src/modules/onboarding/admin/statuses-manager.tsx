@@ -32,12 +32,18 @@ import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
 import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
 
 import {
+  addOnboardingStatusUnlockAction,
   createOnboardingStatusAction,
   deleteOnboardingStatusAction,
+  removeOnboardingStatusUnlockAction,
   reorderOnboardingStatusesAction,
   updateOnboardingStatusAction,
   type OnboardingAdminActionState,
 } from '../actions'
+import {
+  ONBOARDING_FORM_EDITOR_AUDIENCES,
+  type OnboardingFormEditorAudience,
+} from '../status-form-edit-rules'
 import { ONBOARDING_STATUS_PHASES, type OnboardingStatusPhase } from '../status-rules'
 import { EmailTemplateEditLink } from './email-template-edit-dialog'
 import {
@@ -50,6 +56,12 @@ const initial: OnboardingAdminActionState = {}
 type FormOption = { id: string; label: string }
 type TemplateOption = { id: string; label: string }
 
+type UnlockRow = {
+  id: string
+  fromStatusId: string
+  toStatusId: string
+}
+
 type StatusRow = {
   id: string
   key: string
@@ -61,15 +73,43 @@ type StatusRow = {
   pageId: string
   bookable: boolean
   formDefinitionId: string
+  whoMayEdit: OnboardingFormEditorAudience
+  requiredFieldKeys: string[]
+  stepColor: string
+  waitsForRequiredIcons: boolean
   reminderTemplateId: string
   sortOrder: number
   updatedAt: string
+}
+
+function normalizeColor(raw: string): string {
+  const value = raw.trim()
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value
+  return '#64748b'
+}
+
+function whoMayEditLabel(value: OnboardingFormEditorAudience): string {
+  switch (value) {
+    case 'driver':
+      return 'Driver'
+    case 'manager':
+      return 'Manager'
+    case 'both':
+      return 'Driver and manager'
+    default:
+      return value
+  }
 }
 
 type Props = {
   statuses: StatusRow[]
   formOptions: FormOption[]
   templateOptions: TemplateOption[]
+  unlocks: UnlockRow[]
+}
+
+function statusOptionLabel(row: StatusRow): string {
+  return row.displayLabel || row.name || row.key || row.id
 }
 
 function Feedback({ state }: { state: OnboardingAdminActionState }) {
@@ -133,6 +173,16 @@ function StatusFields({
   const [nextStepMessage, setNextStepMessage] = useState(row?.nextStepMessage ?? '')
   const [pageId, setPageId] = useState(row?.pageId ?? '')
   const [formDefinitionId, setFormDefinitionId] = useState(row?.formDefinitionId ?? '')
+  const [whoMayEdit, setWhoMayEdit] = useState<OnboardingFormEditorAudience>(
+    row?.whoMayEdit ?? 'both',
+  )
+  const [requiredFieldKeys, setRequiredFieldKeys] = useState(
+    (row?.requiredFieldKeys ?? []).join('\n'),
+  )
+  const [stepColor, setStepColor] = useState(row?.stepColor ?? '')
+  const [waitsForRequiredIcons, setWaitsForRequiredIcons] = useState(
+    row?.waitsForRequiredIcons ?? false,
+  )
   const [reminderTemplateId, setReminderTemplateId] = useState(row?.reminderTemplateId ?? '')
   const formChoices = withCurrentOption(formOptions, formDefinitionId)
   const formDeepLinkId = formDefinitionId.trim()
@@ -149,6 +199,10 @@ function StatusFields({
     setNextStepMessage(row?.nextStepMessage ?? '')
     setPageId(row?.pageId ?? '')
     setFormDefinitionId(row?.formDefinitionId ?? '')
+    setWhoMayEdit(row?.whoMayEdit ?? 'both')
+    setRequiredFieldKeys((row?.requiredFieldKeys ?? []).join('\n'))
+    setStepColor(row?.stepColor ?? '')
+    setWaitsForRequiredIcons(row?.waitsForRequiredIcons ?? false)
     setReminderTemplateId(row?.reminderTemplateId ?? '')
   }, [row])
 
@@ -297,6 +351,79 @@ function StatusFields({
           ) : null}
         </span>
       </label>
+      <label className="settings-field">
+        <span>Who may edit</span>
+        <select
+          name="whoMayEdit"
+          value={whoMayEdit}
+          disabled={pending}
+          onChange={(e) => setWhoMayEdit(e.target.value as OnboardingFormEditorAudience)}
+        >
+          {ONBOARDING_FORM_EDITOR_AUDIENCES.map((value) => (
+            <option key={value} value={value}>
+              {whoMayEditLabel(value)}
+            </option>
+          ))}
+        </select>
+        <span className="settings-hint">
+          Driver, manager, or both. Default both. App admin and Onboarding edit still bypass.
+          Answers stay in Forms.
+        </span>
+      </label>
+      <label className="settings-field">
+        <span>Required field keys</span>
+        <textarea
+          name="requiredFieldKeys"
+          value={requiredFieldKeys}
+          disabled={pending}
+          rows={3}
+          placeholder={'licence\nhealth_booklet\ntax_number'}
+          onChange={(e) => setRequiredFieldKeys(e.target.value)}
+        />
+        <span className="settings-hint">
+          Forms field names that count as required icons. One per line or comma-separated. Answers
+          stay in Forms; Onboarding stores the keys only.
+        </span>
+      </label>
+      <label className="settings-field">
+        <span>Step colour</span>
+        <div className="admin-control-row">
+          <input
+            type="color"
+            value={normalizeColor(stepColor || '#64748b')}
+            disabled={pending}
+            onChange={(e) => setStepColor(e.target.value)}
+            aria-label="Step colour"
+          />
+          <input
+            type="text"
+            name="stepColor"
+            value={stepColor}
+            disabled={pending}
+            autoComplete="off"
+            placeholder="#2563eb or empty"
+            onChange={(e) => setStepColor(e.target.value)}
+          />
+        </div>
+        <span className="settings-hint">
+          Shown beside the current step on the driver home. Same kind of value as a staff tag
+          colour. Empty is allowed.
+        </span>
+      </label>
+      <label className="settings-field settings-flag">
+        <input
+          type="checkbox"
+          name="waitsForRequiredIcons"
+          value="1"
+          checked={waitsForRequiredIcons}
+          disabled={pending}
+          onChange={(e) => setWaitsForRequiredIcons(e.target.checked)}
+        />
+        <span>Wait for required icons</span>
+      </label>
+      <p className="settings-hint">
+        When checked, this status cannot become the main step until every listed icon is approved.
+      </p>
       {phase === 'recruiting' ? (
         <label className="settings-field">
           <span>Reminder email template</span>
@@ -345,42 +472,40 @@ function AddStatusPanel({
   }, [state.ok, router])
 
   return (
-    <div className={`sf-onboarding-add-panel${createOpen ? ' is-open' : ''}`} aria-label="Add status">
-      <section className="outlines-create sf-events-add-panel">
-        <div className="sf-events-add-bar">
-          <button
-            type="button"
-            className={`gantry-toolbar-btn${createOpen ? ' gantry-toolbar-btn-muted' : ' gantry-toolbar-btn-save'}`}
-            aria-expanded={createOpen}
-            aria-controls="sf-onboarding-add-status-form"
-            onClick={() => setCreateOpen((open) => !open)}
-          >
-            {createOpen ? 'Close' : 'Add +'}
-          </button>
-          {!createOpen ? (
-            <p className="settings-hint sf-events-add-hint">
-              Click Add + to create a status — drag ▣ to reorder the list.
-            </p>
-          ) : null}
-        </div>
-      </section>
+    <section
+      className={`outlines-create sf-events-add-panel${createOpen ? ' is-open' : ''}`}
+      aria-label="Add status"
+    >
+      <div className="sf-events-add-bar">
+        <button
+          type="button"
+          className={`gantry-toolbar-btn${createOpen ? ' gantry-toolbar-btn-muted' : ' gantry-toolbar-btn-save'}`}
+          aria-expanded={createOpen}
+          aria-controls="sf-onboarding-add-status-form"
+          onClick={() => setCreateOpen((open) => !open)}
+        >
+          {createOpen ? 'Close' : 'Add +'}
+        </button>
+        {!createOpen ? (
+          <p className="settings-hint sf-events-add-hint">
+            Click Add + to create a status — drag ▣ to reorder the list.
+          </p>
+        ) : null}
+      </div>
       {createOpen ? (
-        <div className="sf-events-form-mosaic">
-          <form
-            key={formKey}
-            id="sf-onboarding-add-status-form"
-            action={action}
-            aria-label="Create status"
-            className="sf-events-form-mosaic-form"
-          >
-            <StatusFields
-              formOptions={formOptions}
-              templateOptions={templateOptions}
-              pending={pending}
-            />
-          </form>
-          <Feedback state={state} />
-          <div className="sf-events-form-actions admin-action-row page-settings-actions">
+        <form
+          key={formKey}
+          id="sf-onboarding-add-status-form"
+          action={action}
+          aria-label="Create status"
+          className="sf-events-form-mosaic sf-events-add-form"
+        >
+          <StatusFields
+            formOptions={formOptions}
+            templateOptions={templateOptions}
+            pending={pending}
+          />
+          <div className="sf-events-form-actions page-settings-actions">
             <button
               type="button"
               className="gantry-toolbar-btn gantry-toolbar-btn-muted"
@@ -391,29 +516,149 @@ function AddStatusPanel({
             </button>
             <button
               type="submit"
-              form="sf-onboarding-add-status-form"
               className="gantry-toolbar-btn gantry-toolbar-btn-save"
               disabled={pending}
             >
               {pending ? 'Saving…' : 'Create'}
             </button>
           </div>
-        </div>
+          <Feedback state={state} />
+        </form>
       ) : null}
+    </section>
+  )
+}
+
+function StatusUnlocksPanel({
+  row,
+  statuses,
+  unlocks,
+}: {
+  row: StatusRow
+  statuses: StatusRow[]
+  unlocks: UnlockRow[]
+}) {
+  const router = useRouter()
+  const [addState, addAction, addPending] = useActionState(
+    addOnboardingStatusUnlockAction,
+    initial,
+  )
+  const [removeState, removeAction, removePending] = useActionState(
+    removeOnboardingStatusUnlockAction,
+    initial,
+  )
+  const fromUnlocks = unlocks.filter((edge) => edge.fromStatusId === row.id)
+  const unlockedIdList = fromUnlocks.map((edge) => edge.toStatusId).join(',')
+  const unlockedIds = new Set(unlockedIdList ? unlockedIdList.split(',') : [])
+  const targetChoices = statuses.filter(
+    (status) => status.id !== row.id && !unlockedIds.has(status.id),
+  )
+  const [toStatusId, setToStatusId] = useState(targetChoices[0]?.id ?? '')
+  const labelById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const status of statuses) {
+      map.set(status.id, statusOptionLabel(status))
+    }
+    return map
+  }, [statuses])
+
+  useNotifySavedOnOk(addState)
+  useNotifySavedOnOk(removeState)
+  useEffect(() => {
+    if (addState.ok || removeState.ok) router.refresh()
+  }, [addState.ok, removeState.ok, router])
+
+  useEffect(() => {
+    const nextChoices = statuses.filter(
+      (status) =>
+        status.id !== row.id && !(unlockedIdList ? unlockedIdList.split(',') : []).includes(status.id),
+    )
+    const first = nextChoices[0]?.id ?? ''
+    if (!toStatusId || !nextChoices.some((status) => status.id === toStatusId)) {
+      setToStatusId(first)
+    }
+  }, [toStatusId, statuses, row.id, unlockedIdList])
+
+  const busy = addPending || removePending
+  const feedback = addState.error ? addState : removeState.error ? removeState : addState
+
+  return (
+    <div className="settings-field">
+      <span>Unlocks</span>
+      <p className="settings-hint">
+        Entering this status as the main step also opens these steps. Open steps stay open.
+        Staff still move the main step with the person status control.
+      </p>
+      {fromUnlocks.length === 0 ? (
+        <p className="settings-hint">No unlock targets yet.</p>
+      ) : (
+        <ul className="sf-ads-entity-list">
+          {fromUnlocks.map((edge) => (
+            <li key={edge.id} className="admin-control-row">
+              <span>{labelById.get(edge.toStatusId) || edge.toStatusId}</span>
+              <button
+                type="button"
+                className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+                disabled={busy}
+                onClick={() => {
+                  const fd = new FormData()
+                  fd.set('id', edge.id)
+                  startTransition(() => {
+                    void removeAction(fd)
+                  })
+                }}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form action={addAction} className="admin-control-row">
+        <input type="hidden" name="fromStatusId" value={row.id} />
+        <select
+          name="toStatusId"
+          value={toStatusId}
+          disabled={busy || targetChoices.length === 0}
+          onChange={(e) => setToStatusId(e.target.value)}
+        >
+          {targetChoices.length === 0 ? (
+            <option value="">No other statuses</option>
+          ) : (
+            targetChoices.map((status) => (
+              <option key={status.id} value={status.id}>
+                {statusOptionLabel(status)}
+              </option>
+            ))
+          )}
+        </select>
+        <button
+          type="submit"
+          className="gantry-toolbar-btn gantry-toolbar-btn-save"
+          disabled={busy || !toStatusId}
+        >
+          {addPending ? 'Adding…' : 'Add unlock'}
+        </button>
+      </form>
+      <Feedback state={feedback} />
     </div>
   )
 }
 
 function EditStatusForm({
   row,
+  statuses,
   formOptions,
   templateOptions,
+  unlocks,
   onClose,
   onDeleted,
 }: {
   row: StatusRow
+  statuses: StatusRow[]
   formOptions: FormOption[]
   templateOptions: TemplateOption[]
+  unlocks: UnlockRow[]
   onClose: () => void
   onDeleted: () => void
 }) {
@@ -438,11 +683,12 @@ function EditStatusForm({
   const busy = pending || deletePending
   const formId = `sf-onboarding-edit-status-${row.id}`
   const feedback = state.error ? state : deleteState.error ? deleteState : state
+  const unlockCount = unlocks.filter((edge) => edge.fromStatusId === row.id).length
 
   return (
     <div className="sf-events-form-mosaic" aria-label={`Edit ${row.name}`}>
       <form
-        key={`${row.id}:${row.updatedAt}:${row.reminderTemplateId}`}
+        key={`${row.id}:${row.updatedAt}:${row.reminderTemplateId}:${row.whoMayEdit}:${row.stepColor}:${row.waitsForRequiredIcons}:${row.requiredFieldKeys.join(',')}`}
         id={formId}
         action={action}
         className="sf-events-form-mosaic-form"
@@ -455,6 +701,7 @@ function EditStatusForm({
           pending={busy}
         />
       </form>
+      <StatusUnlocksPanel row={row} statuses={statuses} unlocks={unlocks} />
       <Feedback state={feedback} />
       <div className="sf-events-form-actions admin-action-row page-settings-actions">
         <button
@@ -485,7 +732,11 @@ function EditStatusForm({
       <AdminConfirmDialog
         open={confirmDelete}
         title="Delete status"
-        message={`Delete “${row.name}”? People using it must be reassigned first.`}
+        message={
+          unlockCount > 0
+            ? `Delete “${row.name}”? Remove its unlock edges first, and reassign people who use it.`
+            : `Delete “${row.name}”? People using it must be reassigned first.`
+        }
         confirmLabel="Delete"
         cancelLabel="Cancel"
         danger
@@ -508,8 +759,10 @@ function SortableStatusRow({
   index,
   isOpen,
   busy,
+  statuses,
   formOptions,
   templateOptions,
+  unlocks,
   onToggle,
   onClose,
   onDeleted,
@@ -518,8 +771,10 @@ function SortableStatusRow({
   index: number
   isOpen: boolean
   busy: boolean
+  statuses: StatusRow[]
   formOptions: FormOption[]
   templateOptions: TemplateOption[]
+  unlocks: UnlockRow[]
   onToggle: () => void
   onClose: () => void
   onDeleted: () => void
@@ -558,6 +813,15 @@ function SortableStatusRow({
               {row.key} · {row.phase}
               {row.bookable ? ' · bookable' : ''}
               {row.formDefinitionId ? ` · form ${row.formDefinitionId}` : ' · no form'}
+              {row.formDefinitionId ? ` · edit ${whoMayEditLabel(row.whoMayEdit)}` : ''}
+              {row.requiredFieldKeys.length > 0
+                ? ` · ${row.requiredFieldKeys.length} required icon${row.requiredFieldKeys.length === 1 ? '' : 's'}`
+                : ''}
+              {row.waitsForRequiredIcons ? ' · waits for icons' : ''}
+              {row.stepColor ? ` · colour ${row.stepColor}` : ''}
+              {unlocks.filter((edge) => edge.fromStatusId === row.id).length > 0
+                ? ` · unlocks ${unlocks.filter((edge) => edge.fromStatusId === row.id).length}`
+                : ''}
               {row.phase === 'recruiting' && row.reminderTemplateId
                 ? ` · reminder ${row.reminderTemplateId}`
                 : ''}
@@ -578,8 +842,10 @@ function SortableStatusRow({
         <div className="page-settings-panel-body">
           <EditStatusForm
             row={row}
+            statuses={statuses}
             formOptions={formOptions}
             templateOptions={templateOptions}
+            unlocks={unlocks}
             onClose={onClose}
             onDeleted={onDeleted}
           />
@@ -589,7 +855,12 @@ function SortableStatusRow({
   )
 }
 
-export function StatusesManager({ statuses, formOptions, templateOptions }: Props) {
+export function StatusesManager({
+  statuses,
+  formOptions,
+  templateOptions,
+  unlocks,
+}: Props) {
   const router = useRouter()
   const dndId = useId()
   const [openId, setOpenId] = useState<string | null>(null)
@@ -631,7 +902,7 @@ export function StatusesManager({ statuses, formOptions, templateOptions }: Prop
   }
 
   return (
-    <div className="sf-onboarding-statuses-manager">
+    <div className="sf-onboarding-statuses-manager admin-settings-mosaic">
       <AddStatusPanel formOptions={formOptions} templateOptions={templateOptions} />
 
       <section className="outlines-create" aria-label="Statuses">
@@ -656,8 +927,10 @@ export function StatusesManager({ statuses, formOptions, templateOptions }: Prop
                       index={index}
                       isOpen={isOpen}
                       busy={reorderPending}
+                      statuses={ordered}
                       formOptions={formOptions}
                       templateOptions={templateOptions}
+                      unlocks={unlocks}
                       onToggle={() => setOpenId(isOpen ? null : row.id)}
                       onClose={() => setOpenId(null)}
                       onDeleted={() => setOpenId(null)}

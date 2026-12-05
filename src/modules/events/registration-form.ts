@@ -7,11 +7,13 @@ import 'server-only'
 import {
   DEFAULT_EVENT_REGISTRATION_FORM_ID,
   emptyFormDefinitionDocument,
+  type FormFieldDef,
+} from '@/modules/forms/api'
+import {
   ensureFormDefinitionSeed,
   listFormDefinitions,
   loadFormDefinition,
-  type FormFieldDef,
-} from '@/modules/forms/api'
+} from '@/modules/forms/api.server'
 
 import { findEventCategoryById } from './categories'
 import { listPublicTicketTiersForEvent } from './public-tiers'

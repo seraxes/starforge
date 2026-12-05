@@ -1,6 +1,6 @@
 /**
  * product:onboarding module settings — document in `sf_module_settings`.
- * Invite Email Manager template id only.
+ * Invite Email Manager template id + public-apply field keys.
  * Event-type template ids and Forms / status lists live on `sf_onboarding_event_types`.
  */
 
@@ -73,6 +73,11 @@ export function normalizeOnboardingModuleSettings(raw: unknown): OnboardingModul
       : {}
   return {
     inviteTemplateId: asTrimmed(obj.inviteTemplateId),
+    emailFieldKey: asTrimmed(obj.emailFieldKey),
+    nameFieldKey: asTrimmed(obj.nameFieldKey),
+    phoneFieldKey: asTrimmed(obj.phoneFieldKey),
+    driverCodeFieldKey: asTrimmed(obj.driverCodeFieldKey),
+    stationFieldKey: asTrimmed(obj.stationFieldKey),
   }
 }
 
@@ -107,12 +112,20 @@ async function templateExists(templateId: string): Promise<boolean> {
 }
 
 /**
- * Save the invite template id. Empty clears. Unknown Email Manager template ids are refused.
+ * Save invite template id and public-apply field keys. Empty clears.
+ * Unknown Email Manager template ids are refused.
  * Copies legacy event-type settings onto the catalog before replacing the document,
  * so a save does not drop values that have not been seeded yet.
  */
 export async function saveOnboardingModuleSettings(
-  input: Partial<{ inviteTemplateId: unknown }>,
+  input: Partial<{
+    inviteTemplateId: unknown
+    emailFieldKey: unknown
+    nameFieldKey: unknown
+    phoneFieldKey: unknown
+    driverCodeFieldKey: unknown
+    stationFieldKey: unknown
+  }>,
 ): Promise<OnboardingSettingsMutationResult> {
   const current = await loadOnboardingModuleSettings()
 
@@ -138,8 +151,23 @@ export async function saveOnboardingModuleSettings(
     seeded = false
   }
 
+  const pickKey = (
+    incoming: unknown | undefined,
+    previous: string,
+  ): string => (incoming !== undefined ? asTrimmed(incoming) : previous)
+
   const loaded = await loadModuleSettingsDocument(MODULE_IDS.onboarding, () => ({}))
-  const next: OnboardingModuleSettings = { inviteTemplateId: inviteChecked.value }
+  const next: OnboardingModuleSettings = {
+    inviteTemplateId: inviteChecked.value,
+    emailFieldKey: pickKey(input.emailFieldKey, current.settings.emailFieldKey),
+    nameFieldKey: pickKey(input.nameFieldKey, current.settings.nameFieldKey),
+    phoneFieldKey: pickKey(input.phoneFieldKey, current.settings.phoneFieldKey),
+    driverCodeFieldKey: pickKey(
+      input.driverCodeFieldKey,
+      current.settings.driverCodeFieldKey,
+    ),
+    stationFieldKey: pickKey(input.stationFieldKey, current.settings.stationFieldKey),
+  }
   const document = seeded ? next : { ...loaded.document, ...next }
   await saveModuleSettingsDocument(MODULE_IDS.onboarding, document)
   return { ok: true, settings: next }

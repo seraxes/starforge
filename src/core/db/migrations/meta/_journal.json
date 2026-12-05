@@ -638,6 +638,111 @@
       "when": 1795869000000,
       "tag": "0091_social_story_stickers",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795870000000,
+      "tag": "0092_onboarding_status_who_may_edit",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795871000000,
+      "tag": "0093_onboarding_required_icons",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795872000000,
+      "tag": "0094_onboarding_status_unlocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795873000000,
+      "tag": "0095_onboarding_training_submission_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795874000000,
+      "tag": "0096_documents_company_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795875000000,
+      "tag": "0097_fleet_slice2",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1795876000000,
+      "tag": "0098_support_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1795877000000,
+      "tag": "0099_support_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1795878000000,
+      "tag": "0100_support_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1795879000000,
+      "tag": "0101_fleet_slice3",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1795880000000,
+      "tag": "0102_resources_r1",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1795881000000,
+      "tag": "0103_resources_r2",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795882000000,
+      "tag": "0104_resources_r3",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795883000000,
+      "tag": "0105_inspection_i2",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1795884000000,
+      "tag": "0106_inspection_i3",
+      "breakpoints": true
     }
   ]
 }

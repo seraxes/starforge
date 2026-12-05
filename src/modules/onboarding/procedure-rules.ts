@@ -21,6 +21,8 @@ export const ONBOARDING_MAIL_CHANNELS = [
   'event_ridealong',
   'event_trialday',
   'event_testday',
+  /** Confirmation send for a custom event type / non-starter template. */
+  'event_confirm',
 ] as const
 
 export type OnboardingMailChannel = (typeof ONBOARDING_MAIL_CHANNELS)[number]

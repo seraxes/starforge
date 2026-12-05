@@ -230,9 +230,8 @@ export async function quotedTierMajor(
   if (payload) {
     try {
       const { resolveRegistrationFormIdForEvent } = await import('./registration-form')
-      const { loadFormDefinition, DEFAULT_EVENT_REGISTRATION_FORM_ID } = await import(
-        '@/modules/forms/api'
-      )
+      const { DEFAULT_EVENT_REGISTRATION_FORM_ID } = await import('@/modules/forms/api')
+      const { loadFormDefinition } = await import('@/modules/forms/api.server')
       const preferredId = await resolveRegistrationFormIdForEvent(tier.eventId)
       let loaded = await loadFormDefinition(preferredId)
       if (loaded.source !== 'database') {

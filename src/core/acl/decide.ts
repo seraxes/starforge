@@ -47,6 +47,7 @@ export function decideAdminShellAccess(input: {
 export type AdminAreaGate =
   | { type: 'shell' }
   | { type: 'resource'; key: AclAdminResourceKey }
+  | { type: 'any-resource'; keys: readonly AclAdminResourceKey[] }
   | { type: 'app-admin' }
 
 function normalizeAdminPath(pathname: string): string {
@@ -136,6 +137,38 @@ export function adminAreaGateForPath(pathname: string): AdminAreaGate {
   ) {
     return { type: 'resource', key: 'admin.documents' }
   }
+  if (path === `${CORE_ADMIN_BASE}/fleet` || path.startsWith(`${CORE_ADMIN_BASE}/fleet/`)) {
+    return { type: 'resource', key: 'admin.fleet' }
+  }
+  if (
+    path === `${CORE_ADMIN_BASE}/support` ||
+    path.startsWith(`${CORE_ADMIN_BASE}/support/`)
+  ) {
+    return { type: 'resource', key: 'admin.support' }
+  }
+  if (
+    path === `${CORE_ADMIN_BASE}/resources` ||
+    path.startsWith(`${CORE_ADMIN_BASE}/resources/`)
+  ) {
+    return { type: 'resource', key: 'admin.resources' }
+  }
+  if (
+    path === `${CORE_ADMIN_BASE}/inspection` ||
+    path.startsWith(`${CORE_ADMIN_BASE}/inspection/`)
+  ) {
+    return { type: 'resource', key: 'admin.inspection' }
+  }
+  if (path === `${CORE_ADMIN_BASE}/company` || path.startsWith(`${CORE_ADMIN_BASE}/company/`)) {
+    return {
+      type: 'any-resource',
+      keys: [
+        'admin.onboarding',
+        'admin.fleet',
+        'admin.support',
+        'admin.resources',
+      ],
+    }
+  }
   if (path === `${CORE_ADMIN_BASE}/maps` || path.startsWith(`${CORE_ADMIN_BASE}/maps/`)) {
     return { type: 'resource', key: 'admin.maps' }
   }
@@ -191,6 +224,7 @@ export function adminAreaGateForPath(pathname: string): AdminAreaGate {
 export function adminResourcesForHref(href: string): AclAdminResourceKey[] {
   const gate = adminAreaGateForPath(href)
   if (gate.type === 'resource') return [gate.key]
+  if (gate.type === 'any-resource') return [...gate.keys]
   return []
 }
 
@@ -220,6 +254,10 @@ const LANDING_ORDER: { key: AclAdminResourceKey; href: string }[] = [
   { key: 'admin.ads', href: `${CORE_ADMIN_BASE}/ads` },
   { key: 'admin.marketplace', href: `${CORE_ADMIN_BASE}/marketplace` },
   { key: 'admin.onboarding', href: `${CORE_ADMIN_BASE}/onboarding` },
+  { key: 'admin.fleet', href: `${CORE_ADMIN_BASE}/fleet/stations` },
+  { key: 'admin.support', href: `${CORE_ADMIN_BASE}/support` },
+  { key: 'admin.resources', href: `${CORE_ADMIN_BASE}/resources/items` },
+  { key: 'admin.inspection', href: `${CORE_ADMIN_BASE}/inspection` },
   { key: 'admin.documents', href: `${CORE_ADMIN_BASE}/documents` },
   { key: 'admin.maps', href: `${CORE_ADMIN_BASE}/maps` },
   { key: 'admin.media', href: `${CORE_ADMIN_BASE}/media` },
@@ -256,6 +294,7 @@ export function viewerAllowsGate(
   if (!viewer.isRegistered) return false
   if (gate.type === 'shell') return allowed.size > 0
   if (gate.type === 'app-admin') return false
+  if (gate.type === 'any-resource') return gate.keys.some((key) => allowed.has(key))
   return allowed.has(gate.key)
 }
 

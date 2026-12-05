@@ -3,6 +3,15 @@
  * Store and door call these; unit tests hit this module without DB or Fleet.
  */
 
+import {
+  asBoolFlag,
+  normalizeRequiredFieldKeys,
+  normalizeStepColor,
+} from './required-icons'
+import {
+  validateFormEditorAudience,
+  type OnboardingFormEditorAudience,
+} from './status-form-edit-rules'
 import type { OnboardingStationRecord } from './types'
 
 /** Workflow phases. Active is bookable. Do not copy Joomla group ids. */
@@ -26,6 +35,10 @@ export type StatusFieldInput = {
   pageId?: unknown
   bookable?: unknown
   formDefinitionId?: unknown
+  whoMayEdit?: unknown
+  requiredFieldKeys?: unknown
+  stepColor?: unknown
+  waitsForRequiredIcons?: unknown
   sortOrder?: unknown
 }
 
@@ -40,6 +53,14 @@ export type StatusFieldValues = {
   pageId: string
   bookable: boolean
   formDefinitionId: string
+  /** Who may edit the status form: driver | manager | both. */
+  whoMayEdit: OnboardingFormEditorAudience
+  /** Forms field names that count as required icons. */
+  requiredFieldKeys: string[]
+  /** Step colour string (empty allowed). */
+  stepColor: string
+  /** Contract-style wait: refuse main-step move until icons are approved. */
+  waitsForRequiredIcons: boolean
   sortOrder: number
 }
 
@@ -66,7 +87,9 @@ export type IdentityFieldValues = {
   clearquote: string
 }
 
+const DRIVER_CODE_MIN = 4
 const DRIVER_CODE_MAX = 6
+const DRIVER_CODE_DIGITS = new RegExp(`^\\d{${DRIVER_CODE_MIN},${DRIVER_CODE_MAX}}$`)
 
 const PHASE_SET = new Set<string>(ONBOARDING_STATUS_PHASES)
 
@@ -159,32 +182,35 @@ export function validateStatusReorderIds(
 }
 
 /**
- * Bookable when the status flag is on, or the caller passes Fleet vehicle access.
- * Neither → deny. Does not invent a driver.
+ * Bookable only when the status flag is on. Seeded `active` is on.
+ * A car assignment does not make anyone bookable. Missing status is not bookable.
  */
-export function isBookable(statusBookable: boolean, hasVehicleAccess: boolean): boolean {
-  return Boolean(statusBookable) || Boolean(hasVehicleAccess)
+export function isBookable(statusBookable: boolean): boolean {
+  return statusBookable === true
 }
 
 /**
- * Fleet’s station contribution while Fleet is absent from the tree.
- * Always empty — do not invent Fleet stations or import a Fleet module.
- * The Onboarding depot catalog (slice 10) is loaded separately via `listStations`.
+ * Legacy empty Fleet contribution helper (pre–slice 31).
+ * Station pickers use `listStations` / `listOnboardingStations` (Fleet door or depots).
  */
 export function listStationsWhileFleetAbsent(): OnboardingStationRecord[] {
   return []
 }
 
 /**
- * Validate a driver code. Blank → unset (null). Longer than 6 → refuse.
+ * Validate a driver code. Blank → unset (null). Must be 4–6 digits when set.
+ * Uniqueness is checked on save in the store (same person may keep their code).
  */
 export function validateDriverCode(
   raw: unknown,
 ): { ok: true; value: string | null } | { ok: false; error: string } {
   const code = asTrimmed(raw)
   if (!code) return { ok: true, value: null }
-  if (code.length > DRIVER_CODE_MAX) {
-    return { ok: false, error: `Driver code must be at most ${DRIVER_CODE_MAX} characters.` }
+  if (!DRIVER_CODE_DIGITS.test(code)) {
+    return {
+      ok: false,
+      error: `Driver code must be ${DRIVER_CODE_MIN}–${DRIVER_CODE_MAX} digits.`,
+    }
   }
   return { ok: true, value: code }
 }
@@ -236,6 +262,23 @@ export function validateStatusFields(
       ? input.formDefinitionId
       : (existing?.formDefinitionId ?? ''),
   )
+  const whoMayEditParsed = validateFormEditorAudience(
+    input.whoMayEdit !== undefined ? input.whoMayEdit : (existing?.whoMayEdit ?? 'both'),
+  )
+  if (!whoMayEditParsed.ok) return whoMayEditParsed
+  const requiredFieldKeys = normalizeRequiredFieldKeys(
+    input.requiredFieldKeys !== undefined
+      ? input.requiredFieldKeys
+      : (existing?.requiredFieldKeys ?? []),
+  )
+  const stepColor = normalizeStepColor(
+    input.stepColor !== undefined ? input.stepColor : (existing?.stepColor ?? ''),
+  )
+  // Form checkboxes omit the key when unchecked (null from FormData) → false.
+  const waitsForRequiredIcons =
+    input.waitsForRequiredIcons !== undefined
+      ? asBoolFlag(input.waitsForRequiredIcons, false)
+      : Boolean(existing?.waitsForRequiredIcons ?? false)
   const sortParsed = parseNonNegInt(
     input.sortOrder !== undefined ? input.sortOrder : existing?.sortOrder,
     existing?.sortOrder ?? 0,
@@ -255,12 +298,16 @@ export function validateStatusFields(
       pageId,
       bookable,
       formDefinitionId,
+      whoMayEdit: whoMayEditParsed.value,
+      requiredFieldKeys,
+      stepColor,
+      waitsForRequiredIcons,
       sortOrder: sortParsed.value,
     },
   }
 }
 
-/** Normalize identity fact fields. Driver code longer than 6 is refused. */
+/** Normalize identity fact fields. Driver code must be 4–6 digits when set. */
 export function validateIdentityFields(
   input: IdentityFieldInput,
   existing?: Partial<IdentityFieldValues>,

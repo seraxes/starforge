@@ -18,9 +18,14 @@
 
 import 'server-only'
 
+import type { AccessViewer } from '@/core/acl/types'
+import { viewerMayAccessAdminResource } from '@/core/acl/access'
+import type { CompanyHomeRow } from '@/core/company-home/types'
+import { decidePackHomeSummaryAccess } from '@/core/company-home/pack-view'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
 import { runOnboardingDoor, type OnboardingDoorResult } from './door'
+import { loadOnboardingHomeSummaryRows } from './home-summary-store'
 import {
   ensureOnboardingEmailStartersSeeded,
   seedOnboardingEmailStarters,
@@ -127,19 +132,18 @@ export async function writeOnboardingIdentityFacts(
 }
 
 /**
- * Bookable for a user id given a Fleet vehicle-access flag.
- * Status flag on, or vehicle access → true. Neither → false.
+ * Bookable for a user id. The status flag only.
+ * Pack off → `{ ok: false, reason: 'disabled' }`, which is not bookable.
  */
 export async function isOnboardingUserBookable(
   userId: string,
-  hasVehicleAccess: boolean,
 ): Promise<OnboardingDoorResult<boolean>> {
-  return runOnboardingDoor(onboardingEnabled, () => isUserBookable(userId, hasVehicleAccess))
+  return runOnboardingDoor(onboardingEnabled, () => isUserBookable(userId))
 }
 
 /**
  * Station / depot catalog for pickers.
- * While Fleet is absent, returns the Onboarding depot list. Empty when no depots exist.
+ * Fleet on → published Fleet stations. Fleet off → Onboarding depot list.
  * Onboarding still stores a station id on identity facts.
  */
 export async function listOnboardingStations(): Promise<
@@ -148,9 +152,12 @@ export async function listOnboardingStations(): Promise<
   return runOnboardingDoor(onboardingEnabled, () => listStations())
 }
 
-/** Workers table rows (identity + Core name/email). */
+/** Workers table rows (identity + Core name/email + event stack / notes / log). */
 export async function listOnboardingWorkers(filter?: {
   statusId?: string
+  eventKind?: string
+  eventDay?: string
+  todoTagId?: string
 }): Promise<OnboardingDoorResult<OnboardingWorkerRow[]>> {
   return runOnboardingDoor(onboardingEnabled, () => listWorkers(filter))
 }
@@ -288,3 +295,30 @@ export async function saveOnboardingSettingsDoor(
 ): Promise<OnboardingDoorResult<Awaited<ReturnType<typeof saveOnboardingModuleSettings>>>> {
   return runOnboardingDoor(onboardingEnabled, () => saveOnboardingModuleSettings(input))
 }
+
+/**
+ * Company home rows. Pack off or missing pack view → disabled.
+ * New applicants / open to-dos / events in 48 hours.
+ */
+export async function getHomeSummary(
+  viewer: Pick<AccessViewer, 'isAppAdmin' | 'isRegistered' | 'userId' | 'groupIds'>,
+  now: Date = new Date(),
+): Promise<OnboardingDoorResult<CompanyHomeRow[]>> {
+  return runOnboardingDoor(
+    async () => {
+      if (!(await onboardingEnabled())) return false
+      const hasView = await viewerMayAccessAdminResource(
+        viewer as AccessViewer,
+        'admin.onboarding',
+        'view',
+      ).catch(() => false)
+      return decidePackHomeSummaryAccess({
+        isAppAdmin: Boolean(viewer.isAppAdmin),
+        hasPackView: hasView,
+      })
+    },
+    () => loadOnboardingHomeSummaryRows(now),
+  )
+}
+
+export { planOnboardingHomeSummary } from './home-summary-rules'

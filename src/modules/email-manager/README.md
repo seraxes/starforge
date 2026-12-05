@@ -35,9 +35,9 @@ import { FORM_SUBMITTED_TRIGGER, listEmailTriggers } from '@/modules/email-manag
 import { emitEmailTrigger, enqueueEmailBroadcast } from '@/modules/email-manager/api.server'
 ```
 
-**`api` (representative):** `BUILTIN_EMAIL_TRIGGERS`, `DEFAULT_EMAIL_MANAGER_MODULE_SETTINGS`, `EMAIL_BROADCAST_*`, `EMAIL_MANAGER_MODULE_ID`, `EMAIL_MODULE_CATEGORIES`, `FORM_*_TRIGGER`, `SYSTEM_TEST_TRIGGER`, broadcast normalize/cap helpers, condition/rule match helpers, `listEmailTriggers`, `getEmailTrigger`, `renderEmailTemplate`, `normalizeEmailManagerModuleSettings`, audience helpers, and related types.
+**`api` (representative):** `BUILTIN_EMAIL_TRIGGERS`, `DEFAULT_EMAIL_MANAGER_MODULE_SETTINGS`, `EMAIL_BROADCAST_*`, `EMAIL_MANAGER_MODULE_ID`, `EMAIL_MODULE_CATEGORIES`, `FORM_*_TRIGGER`, `SYSTEM_TEST_TRIGGER`, broadcast normalize/cap helpers, condition/rule match helpers, `listEmailTriggers`, `getEmailTrigger`, `renderEmailTemplate`, `renderEmailTemplateString`, `resolveEmitContent`, `normalizeEmailManagerModuleSettings`, audience helpers, and related types.
 
-**`api.server` (representative):** `emitEmailTrigger`, `enqueueEmailBroadcast`, `cancelEmailBroadcast`, `pauseEmailBroadcast`, `resumeEmailBroadcast`, `kickDueBroadcasts`, `ensureEmailBroadcastDrainJob`, CRUD for rules/templates, `isEmailManagerEnabled`, `loadEmailManagerModuleSettings` / `saveEmailManagerModuleSettings`, `recordEmailSend`, seed helpers (`seedEmailStarter`, `ensureFormsEmailStartersSeeded`, …), `sendEmailManagerTest`.
+**`api.server` (representative):** `emitEmailTrigger` (optional `oneShotSubject` / `oneShotBody` send those strings as-is for this emit only and do not write the template row; absent → render the stored template as today), `enqueueEmailBroadcast`, `cancelEmailBroadcast`, `pauseEmailBroadcast`, `resumeEmailBroadcast`, `kickDueBroadcasts`, `ensureEmailBroadcastDrainJob`, CRUD for rules/templates, `isEmailManagerEnabled`, `loadEmailManagerModuleSettings` / `saveEmailManagerModuleSettings`, `recordEmailSend`, seed helpers (`seedEmailStarter`, `ensureFormsEmailStartersSeeded`, …), `sendEmailManagerTest`.
 
 Soft-fails when the module is off, Chrome email is off, or SMTP/Resend secrets are missing. Forms success mail uses this pack only (`ensureFormsEmailStartersSeeded`); Core Forms never falls back to `getMailer()`. Product packs never call `getMailer()` for bulk lists — use `enqueueEmailBroadcast`. Door: `email-manager-api-server`.
 
@@ -63,4 +63,4 @@ Soft-fails when the module is off, Chrome email is off, or SMTP/Resend secrets a
 
 ## Tests
 
-`src/modules/email-manager/conditions.test.ts`, `template-render.test.ts`, `rule-match.test.ts`, `audience.test.ts`, `triggers.test.ts`, `send-type.test.ts`, `seed-starter.test.ts`, `embed-mode.test.ts` (`embed=1` hides the admin shell; missing flag keeps the normal editor)
+`src/modules/email-manager/conditions.test.ts`, `template-render.test.ts`, `emit-content.test.ts` (one-shot subject/body vs stored template render), `rule-match.test.ts`, `audience.test.ts`, `triggers.test.ts`, `send-type.test.ts`, `seed-starter.test.ts`, `embed-mode.test.ts` (`embed=1` hides the admin shell; missing flag keeps the normal editor)

@@ -1,15 +1,15 @@
 ---
 kind: reference
-last_verified: 2026-12-03
+last_verified: 2026-12-05
 ---
 # product:fleet — pack plan
 
-**Status:** Proposed. **Parked.** Onboarding is unparked; this pack is not. Live map: [architecture-current](./architecture-current.md). Do not scaffold schema, admin UI, or a manifest from this plan.  
+**Status:** Slice 3 in tree (`src/modules/fleet`, `defaultEnabled: false`). Stations, vehicles, access, shifts, leave, holidays, rentals, home-run claims, and staff admin screens. Nothing imported from Joomla. Routes are not started. Live map: [architecture-current](./architecture-current.md).  
 **Placement:** Advanced module (`product:fleet`). Not Core. Not base. Not Hero.  
 **Family index:** [primeone-pack-plans](./primeone-pack-plans.md).  
 **Principle:** Never rebuild an existing module’s job ([modular-core](../principles/modular-core.md), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-architecture](../../../.cursor/rules/sf-architecture.mdc)).
 
-## Ownership (planned)
+## Ownership
 
 | Owns | Consumes |
 | --- | --- |
@@ -25,22 +25,20 @@ last_verified: 2026-12-03
 
 **Rule of thumb:** Fleet owns *stations, cars, and the shift*. Routes and attendance are Fleet records, not separate packs. Book / approve ask the fact map; if Bookable is deny, they refuse. Fleet does not read Onboarding tables, does not hard-require Onboarding, and does not turn Onboarding on.
 
-## Public door (planned)
+## Public door
 
-`@/modules/fleet/api` (and `api.server` if needed). Door id: `fleet-api`.
+`@/modules/fleet/api` and `@/modules/fleet/api.server`. Door id: `fleet-api`.
 
-Planned exports (names indicative; freeze in the scaffold slice):
+Frozen exports:
 
-- Book, approve, cancel, and reassign a shift. Support calls cancel for an accepted drop and reassign for an accepted handoff. Support does not write these tables
-- Read a shift; list cars for a person; list stations
+- `bookShift`, `approveShift`, `cancelShift`, `reassignShift`. Support will call cancel for an accepted drop and reassign for an accepted handoff. Support does not write Fleet tables
+- `getShift`; `listCarsForPerson`; `listStations`
 - Create / approve paths call Onboarding for the bookable flag. The flag off, or Onboarding off, refuses. This pack checks vehicle access itself
-- Settings load/save (fact names, sources, missing-source behavior)
+- `loadFleetSettings` (fact names, sources, missing-source behavior — empty until later)
 
-Cross-pack callers use this door only. Private `store` / `schema` / `actions` stay inside the pack. Does not require Forms.
+Pack off → `{ ok: false, reason: 'disabled' }` and work does not run. Cross-pack callers use this door only. Private `store` / `schema` / `actions` stay inside the pack. Does not require Forms.
 
-## Domain shape (decision level — no tables yet)
-
-Exact `sf_fleet_*` shapes land in a later schema slice.
+## Domain shape (slices 2–3 tables in tree)
 
 | Concept | Role |
 | --- | --- |
@@ -95,13 +93,14 @@ Exact `sf_fleet_*` shapes land in a later schema slice.
 
 Staff menus stay additive (`sf-staff-bypass`).
 
-## Slice order (when unparked)
+## Slice order
 
-One slice per chat. Stop when that slice’s checks pass. **Do not start schema or admin UI in the plan-only chat.**
+One slice per chat. Stop when that slice’s checks pass.
 
-1. **Scaffold** — `src/modules/fleet` manifest (`layer: advanced`), hard `requires`: Media; `optionalRequires`: Onboarding; empty public door; README Owns/Consumes; registry generate.
-2. **Shifts against the fact map** — book / approve / cancel; Bookable deny fail-closed; match an exported week of real bookings before import.
-3. **Leave, rental, home run, holidays.** Not clothing, damage, faults, or work reports.
+1. **Scaffold** — **In tree.** `src/modules/fleet` manifest (`layer: advanced`), hard `requires`: Media; `optionalRequires`: Onboarding; empty public door; README Owns/Consumes; registry generate. No tables. `defaultEnabled: false`.
+2. **Shifts against the fact map** — **In tree.** Book / approve / cancel; Bookable deny fail-closed. The booking-week comparer is in tree and writes nothing. Nothing imported.
+
+3. **Leave, rental, home run, holidays.** **In tree.** The leave comparer, holiday comparer, rental-company comparer, rental comparer, and home-run comparer are in tree and write nothing. Nothing imported. The Support service-issue comparer is in tree; it writes nothing. Nothing was imported. The damage comparer is in tree (`reconcileDamage`); it writes nothing. Nothing was imported. The work-report comparer is in tree (`reconcileWorkReport`); it writes nothing. Nothing was imported. The item-request comparer is in tree (`reconcileItemRequest`); it writes nothing. Nothing was imported. The delay-report comparer is in tree (`reconcileDelayReport`); it writes nothing. Nothing was imported. S7 import is not started. Routes not started. Not clothing, damage, faults, or work reports.
 4. **Routes** on the shift (MapProvider). After PrimeOne cutover, and only once a live source exists.
 5. **Clock-in** (attendance on the shift). Same gate as routes.
 6. **Live positions** (depot pins on a Maps record → Ecofleet/Mtrack push). Detail: [fleet-live-map-plan](./fleet-live-map-plan.md), slices **7a–7f** in [fleet-live-map-action-plan](./fleet-live-map-action-plan.md). Fleet `optionalRequires` Maps. Maps does not require Fleet. Same gate as routes.
@@ -124,9 +123,13 @@ A work order with an assignee, and “keys signed out to this person until Thurs
 | Payments / cart / invoices inside Fleet | `product:payments` |
 | Starting ahead of Social → Marketplace | Live map |
 
+## Admin chrome
+
+Open. Stations, vehicles, and shifts use the Events / Layouts / Page Settings shell: same buttons, cards, fields, and card actions. No second admin skin. Rule: [sf-ui-design](../../../.cursor/rules/sf-ui-design.mdc).
+
 ## Related
 
-- Build spec (parked): [fleet-build-spec](./fleet-build-spec.md)
+- Build spec (slice 3 in tree): [fleet-build-spec](./fleet-build-spec.md)
 - Live GPS (proposed): [fleet-live-map-plan](./fleet-live-map-plan.md), [fleet-live-map-action-plan](./fleet-live-map-action-plan.md), [maps-product-plan](./maps-product-plan.md), [2026-11-28-maps-vs-tacmap](./decisions/2026-11-28-maps-vs-tacmap.md)
 - Family index: [primeone-pack-plans](./primeone-pack-plans.md)
 - Onboarding (fact provider): [onboarding-pack-plan](./onboarding-pack-plan.md)

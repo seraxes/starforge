@@ -22,17 +22,12 @@ import {
 import { fieldsToJsonSchema } from './schema-json'
 import type {
   FormDefinitionDocument,
+  FormDefinitionLoadResult,
   FormDefinitionMeta,
   FormPresetId,
 } from './types'
 
-export type FormDefinitionLoadResult = {
-  id: string
-  label: string
-  document: FormDefinitionDocument
-  source: 'database' | 'empty'
-  isFallback: boolean
-}
+export type { FormDefinitionLoadResult }
 
 function displayLabel(id: string, label: string | null | undefined, title?: string): string {
   const trimmed = typeof label === 'string' ? label.trim() : ''

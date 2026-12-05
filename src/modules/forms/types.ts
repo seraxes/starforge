@@ -258,6 +258,7 @@ export type FormPresetId =
   | 'ticket'
   | 'profile'
   | 'subscription-registration'
+  | 'onboarding-training-points'
   | 'blank'
 
 /** Loose JSON Schema object (draft-07 shaped) we store + edit. */
@@ -358,6 +359,15 @@ export type FormDefinitionMeta = {
   fieldCount: number
   createdAt: Date
   updatedAt: Date
+}
+
+/** Result of loading a definition (database row or empty fallback). */
+export type FormDefinitionLoadResult = {
+  id: string
+  label: string
+  document: FormDefinitionDocument
+  source: 'database' | 'empty'
+  isFallback: boolean
 }
 
 /** How the Form particle gets its field schema. */

@@ -5,12 +5,19 @@
 
 import 'server-only'
 
-import { and, asc, count, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
 import { db } from '@/core/db'
 import { sfUsers } from '@/core/db/schema'
+import {
+  createFormSubmissionForUser,
+  listLatestFormSubmissionForUser,
+  updateLatestFormSubmissionForUser,
+} from '@/modules/forms/api.server'
+import type { FormSubmissionPayload } from '@/modules/forms/api'
 
+import { planStaffRequestedDatesWrite } from './event-dates'
 import { eventTypesForExistingCard, eventTypesForNewCard } from './event-type-catalog-rules'
 import {
   isOnboardingMailChannel,
@@ -44,6 +51,13 @@ import type {
   OnboardingWorkerRow,
 } from './types'
 import { listDocumentSlotsForUser } from './valid-until-store'
+import {
+  eventStackForWorker,
+  latestMailLogSubject,
+  latestNoteBody,
+  workerMatchesWorkersFilter,
+  type WorkersListFilter,
+} from './workers-list-rules'
 
 function newId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, '')}`
@@ -190,6 +204,56 @@ async function allowedKindsForUpdate(
   }
 }
 
+/**
+ * Write staff-set requested dates onto the latest Forms submission for the
+ * event type’s definition. Refuses before the event row changes when the type
+ * has no form / no date fields and dates are present, or when Forms write fails.
+ * Does not put outcome, confirmed day, trainer, or depot into the submission.
+ */
+async function writeStaffRequestedDatesToForms(input: {
+  userId: string
+  kind: string
+  requestedDates: string[]
+}): Promise<
+  | { ok: true; requestedSubmissionId: string | null }
+  | { ok: false; error: string }
+> {
+  const { getEventTypeByKey } = await import('./event-type-store')
+  const eventType = await getEventTypeByKey(input.kind)
+  const formDefinitionId = eventType?.formDefinitionId ?? ''
+  const dateFieldNames = eventType?.dateFieldNames ?? []
+
+  const latest =
+    formDefinitionId.trim() && dateFieldNames.length > 0
+      ? await listLatestFormSubmissionForUser(input.userId, formDefinitionId).catch(
+          () => null,
+        )
+      : null
+
+  const plan = planStaffRequestedDatesWrite({
+    formDefinitionId,
+    dateFieldNames,
+    requestedDates: input.requestedDates,
+    currentPayload: latest?.payload ?? null,
+  })
+  if (!plan.ok) return plan
+  if (plan.skip) return { ok: true, requestedSubmissionId: null }
+
+  const payload = plan.payload as FormSubmissionPayload
+  const saved = latest
+    ? await updateLatestFormSubmissionForUser(
+        input.userId,
+        plan.definitionId,
+        payload,
+      )
+    : await createFormSubmissionForUser(input.userId, plan.definitionId, payload)
+
+  if (!saved?.id) {
+    return { ok: false, error: 'Could not store requested dates in Forms.' }
+  }
+  return { ok: true, requestedSubmissionId: saved.id }
+}
+
 export async function createEvent(
   userId: string,
   input: EventFieldInput,
@@ -200,6 +264,16 @@ export async function createEvent(
   if (!allowed.ok) return allowed
   const parsed = validateEventFields(input, undefined, { allowedKinds: allowed.kinds })
   if (!parsed.ok) return parsed
+
+  const datesWrite = await writeStaffRequestedDatesToForms({
+    userId: uid,
+    kind: parsed.values.kind,
+    requestedDates: parsed.values.requestedDates,
+  })
+  if (!datesWrite.ok) return datesWrite
+
+  const requestedSubmissionId =
+    datesWrite.requestedSubmissionId ?? parsed.values.requestedSubmissionId
 
   const id = newId('onb_event')
   await db.insert(sfOnboardingEvents).values({
@@ -217,7 +291,7 @@ export async function createEvent(
     applicantResponse: parsed.values.applicantResponse,
     alsoTrial: parsed.values.alsoTrial,
     requestedDates: parsed.values.requestedDates,
-    requestedSubmissionId: parsed.values.requestedSubmissionId,
+    requestedSubmissionId,
     dueNotice: parsed.values.dueNotice,
   })
   const saved = await getEventById(id)
@@ -239,6 +313,16 @@ export async function updateEvent(
   const parsed = validateEventFields(input, existing, { allowedKinds: allowed.kinds })
   if (!parsed.ok) return parsed
 
+  const datesWrite = await writeStaffRequestedDatesToForms({
+    userId: existing.userId,
+    kind: parsed.values.kind,
+    requestedDates: parsed.values.requestedDates,
+  })
+  if (!datesWrite.ok) return datesWrite
+
+  const requestedSubmissionId =
+    datesWrite.requestedSubmissionId ?? parsed.values.requestedSubmissionId
+
   await db
     .update(sfOnboardingEvents)
     .set({
@@ -254,7 +338,7 @@ export async function updateEvent(
       applicantResponse: parsed.values.applicantResponse,
       alsoTrial: parsed.values.alsoTrial,
       requestedDates: parsed.values.requestedDates,
-      requestedSubmissionId: parsed.values.requestedSubmissionId,
+      requestedSubmissionId,
       dueNotice: parsed.values.dueNotice,
       updatedAt: new Date(),
     })
@@ -615,9 +699,9 @@ export async function recordMailLog(input: {
 }
 
 /** Workers with identity facts — Core name/email joined for the admin table. */
-export async function listWorkers(filter?: {
-  statusId?: string
-}): Promise<OnboardingWorkerRow[]> {
+export async function listWorkers(
+  filter?: WorkersListFilter,
+): Promise<OnboardingWorkerRow[]> {
   await ensureSeededStatuses()
   const statusFilter = (filter?.statusId ?? '').trim()
 
@@ -640,24 +724,102 @@ export async function listWorkers(filter?: {
   const statuses = await db.select().from(sfOnboardingStatuses)
   const statusById = new Map(statuses.map((s) => [s.id, s]))
 
-  const eventCounts = await db
-    .select({ userId: sfOnboardingEvents.userId, n: count() })
-    .from(sfOnboardingEvents)
-    .where(inArray(sfOnboardingEvents.userId, userIds))
-    .groupBy(sfOnboardingEvents.userId)
-  const noteCounts = await db
-    .select({ userId: sfOnboardingNotes.userId, n: count() })
-    .from(sfOnboardingNotes)
-    .where(inArray(sfOnboardingNotes.userId, userIds))
-    .groupBy(sfOnboardingNotes.userId)
-  const eventCountByUser = new Map(eventCounts.map((r) => [r.userId, Number(r.n) || 0]))
-  const noteCountByUser = new Map(noteCounts.map((r) => [r.userId, Number(r.n) || 0]))
+  const [eventRows, noteRows, mailRows, followUpRows] = await Promise.all([
+    db
+      .select({
+        userId: sfOnboardingEvents.userId,
+        kind: sfOnboardingEvents.kind,
+        eventDate: sfOnboardingEvents.eventDate,
+      })
+      .from(sfOnboardingEvents)
+      .where(inArray(sfOnboardingEvents.userId, userIds)),
+    db
+      .select({
+        userId: sfOnboardingNotes.userId,
+        body: sfOnboardingNotes.body,
+        createdAt: sfOnboardingNotes.createdAt,
+      })
+      .from(sfOnboardingNotes)
+      .where(inArray(sfOnboardingNotes.userId, userIds)),
+    db
+      .select({
+        userId: sfOnboardingMailLogs.userId,
+        subject: sfOnboardingMailLogs.subject,
+        sentAt: sfOnboardingMailLogs.sentAt,
+      })
+      .from(sfOnboardingMailLogs)
+      .where(inArray(sfOnboardingMailLogs.userId, userIds)),
+    db
+      .select({
+        userId: sfOnboardingFollowUps.userId,
+        tags: sfOnboardingFollowUps.tags,
+      })
+      .from(sfOnboardingFollowUps)
+      .where(inArray(sfOnboardingFollowUps.userId, userIds)),
+  ])
+
+  const eventsByUser = new Map<string, Array<{ kind: string; eventDate: string }>>()
+  for (const row of eventRows) {
+    const list = eventsByUser.get(row.userId) ?? []
+    list.push({
+      kind: (row.kind ?? '').trim(),
+      eventDate: (row.eventDate ?? '').trim(),
+    })
+    eventsByUser.set(row.userId, list)
+  }
+
+  const notesByUser = new Map<
+    string,
+    Array<{ body: string; createdAt: Date | null }>
+  >()
+  for (const row of noteRows) {
+    const list = notesByUser.get(row.userId) ?? []
+    list.push({ body: (row.body ?? '').trim(), createdAt: row.createdAt ?? null })
+    notesByUser.set(row.userId, list)
+  }
+
+  const mailByUser = new Map<
+    string,
+    Array<{ subject: string; sentAt: Date | null }>
+  >()
+  for (const row of mailRows) {
+    const list = mailByUser.get(row.userId) ?? []
+    list.push({
+      subject: (row.subject ?? '').trim(),
+      sentAt: row.sentAt ?? null,
+    })
+    mailByUser.set(row.userId, list)
+  }
+
+  const followUpTagsByUser = new Map<string, string[]>()
+  for (const row of followUpRows) {
+    const list = followUpTagsByUser.get(row.userId) ?? []
+    list.push(...asStringList(row.tags))
+    followUpTagsByUser.set(row.userId, list)
+  }
 
   const rows: OnboardingWorkerRow[] = []
   for (const fact of facts) {
     const user = userById.get(fact.userId)
     if (!user) continue
+    const events = eventsByUser.get(fact.userId) ?? []
+    const followUpTagIds = followUpTagsByUser.get(fact.userId) ?? []
+    if (
+      !workerMatchesWorkersFilter(
+        {
+          statusId: fact.statusId,
+          events,
+          followUpTagIds,
+        },
+        filter,
+      )
+    ) {
+      continue
+    }
     const status = statusById.get(fact.statusId)
+    const notes = notesByUser.get(fact.userId) ?? []
+    const mailLogs = mailByUser.get(fact.userId) ?? []
+    const eventStack = eventStackForWorker(events)
     rows.push({
       userId: fact.userId,
       name: user.name?.trim() || '',
@@ -668,8 +830,11 @@ export async function listWorkers(filter?: {
         (status?.displayLabel ?? '').trim() || status?.name?.trim() || '',
       phone: (fact.phone ?? '').trim(),
       driverCode: (fact.driverCode ?? '').trim(),
-      eventCount: eventCountByUser.get(fact.userId) ?? 0,
-      noteCount: noteCountByUser.get(fact.userId) ?? 0,
+      eventCount: eventStack.length,
+      noteCount: notes.length,
+      eventStack,
+      latestNoteBody: latestNoteBody(notes),
+      latestMailSubject: latestMailLogSubject(mailLogs),
       updatedAt: fact.updatedAt ?? null,
     })
   }
@@ -731,6 +896,7 @@ export async function getPersonCard(userId: string): Promise<{
     return { ...empty, events, notes, followUps, calls, mailLogs, documentSlots }
   }
   const status = statuses.find((s) => s.id === fact.statusId)
+  const eventStack = eventStackForWorker(events)
   return {
     worker: {
       userId: id,
@@ -742,8 +908,11 @@ export async function getPersonCard(userId: string): Promise<{
         (status?.displayLabel ?? '').trim() || status?.name?.trim() || '',
       phone: (fact.phone ?? '').trim(),
       driverCode: (fact.driverCode ?? '').trim(),
-      eventCount: events.length,
+      eventCount: eventStack.length,
       noteCount: notes.length,
+      eventStack,
+      latestNoteBody: latestNoteBody(notes),
+      latestMailSubject: latestMailLogSubject(mailLogs),
       updatedAt: fact.updatedAt ?? null,
     },
     events,

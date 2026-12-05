@@ -9,10 +9,10 @@ import { getMailer } from '@/core/mail'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
 import { resolveEmailAudience } from './audience'
+import { resolveEmitContent } from './emit-content'
 import { matchEmailRulesForTrigger } from './rule-match'
 import { emailTypeFromModuleCategory } from './send-type'
 import { findEmailTemplateById, listEmailRules } from './store'
-import { renderEmailTemplate } from './template-render'
 import type { EmailTriggerEmitInput, EmailTriggerEmitResult } from './types'
 
 export const EMAIL_MANAGER_MODULE_ID = 'product:email-manager'
@@ -126,11 +126,15 @@ export async function emitEmailTrigger(
           continue
         }
 
-        const rendered = renderEmailTemplate({
-          subject: template.subject,
-          bodyText: template.bodyText,
-          bodyHtml: template.bodyHtml || undefined,
+        const rendered = resolveEmitContent({
+          template: {
+            subject: template.subject,
+            bodyText: template.bodyText,
+            bodyHtml: template.bodyHtml || undefined,
+          },
           payload: input.payload || {},
+          oneShotSubject: input.oneShotSubject,
+          oneShotBody: input.oneShotBody,
         })
 
         const from =

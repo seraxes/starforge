@@ -9,6 +9,7 @@ export type FormPresetCategoryId =
   | 'support'
   | 'profiles'
   | 'subscriptions'
+  | 'onboarding'
 
 export const FORM_CATEGORY_LABELS: Record<FormPresetCategoryId, string> = {
   general: 'General',
@@ -16,6 +17,7 @@ export const FORM_CATEGORY_LABELS: Record<FormPresetCategoryId, string> = {
   support: 'Support',
   profiles: 'Profiles',
   subscriptions: 'Subscriptions',
+  onboarding: 'Onboarding',
 }
 
 /** Display order for Forms admin category sections. */
@@ -23,6 +25,7 @@ export const FORM_CATEGORY_ORDER: FormPresetCategoryId[] = [
   'events',
   'subscriptions',
   'profiles',
+  'onboarding',
   'general',
   'support',
 ]
@@ -91,6 +94,13 @@ const BUILTIN_PRESETS: FormPresetMeta[] = [
     category: 'subscriptions',
   },
   {
+    id: 'onboarding-training-points',
+    label: 'Onboarding training points',
+    description:
+      'Fourteen practical training sections used by product:onboarding — edit labels here; Onboarding stores the submission id on the training report.',
+    category: 'onboarding',
+  },
+  {
     id: 'blank',
     label: 'Blank',
     description: 'Empty form — add fields in the visual builder.',
@@ -116,6 +126,9 @@ export const DEFAULT_PROFILE_FORM_ID = 'profile'
 /** Stable Subscriptions registration definition id (seeded with Forms / Subscriptions). */
 export const DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID = 'subscription-registration'
 
+/** Stable Onboarding training-points definition id (seeded with Forms / Onboarding). */
+export const DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID = 'onboarding-training-points'
+
 /** Built-in definitions that must not be deleted from Forms admin. */
 export function isProtectedFormDefinitionId(id: string): boolean {
   const trimmed = id.trim()
@@ -123,7 +136,8 @@ export function isProtectedFormDefinitionId(id: string): boolean {
     trimmed === DEFAULT_CONTACT_FORM_ID ||
     trimmed === DEFAULT_EVENT_REGISTRATION_FORM_ID ||
     trimmed === DEFAULT_PROFILE_FORM_ID ||
-    trimmed === DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID
+    trimmed === DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID ||
+    trimmed === DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID
   )
 }
 
@@ -422,6 +436,58 @@ function subscriptionRegistrationFields(): FormFieldDef[] {
   ]
 }
 
+/**
+ * Onboarding training points (product:onboarding).
+ * Stable section keys match the Onboarding catalog (s01–s14); labels stay editable here.
+ * Empty level is allowed. No RSForm id.
+ */
+const ONBOARDING_TRAINING_POINT_SECTIONS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 's01', label: 'Vehicle walkaround' },
+  { key: 's02', label: 'Cabin and controls' },
+  { key: 's03', label: 'Starting and moving off' },
+  { key: 's04', label: 'Speed and following distance' },
+  { key: 's05', label: 'Lane discipline' },
+  { key: 's06', label: 'Junctions and priority' },
+  { key: 's07', label: 'Roundabouts' },
+  { key: 's08', label: 'Parking and stopping' },
+  { key: 's09', label: 'Customer handoff' },
+  { key: 's10', label: 'App and routing' },
+  { key: 's11', label: 'Load and unload' },
+  { key: 's12', label: 'Night and weather' },
+  { key: 's13', label: 'Emergency stop' },
+  { key: 's14', label: 'Depot return' },
+]
+
+function onboardingTrainingPointsFields(): FormFieldDef[] {
+  const levelOptions = [
+    { value: 'shown', label: 'shown' },
+    { value: 'practiced', label: 'practiced' },
+    { value: 'independent', label: 'independent' },
+  ]
+  const fields: FormFieldDef[] = []
+  for (const section of ONBOARDING_TRAINING_POINT_SECTIONS) {
+    fields.push({
+      id: `ob_train_${section.key}`,
+      name: section.key,
+      label: section.label,
+      type: 'select',
+      required: false,
+      defaultValue: '',
+      options: levelOptions,
+    })
+    fields.push({
+      id: `ob_train_${section.key}_note`,
+      name: `${section.key}_note`,
+      label: `${section.label} note`,
+      type: 'text',
+      required: false,
+      defaultValue: '',
+      stringConstraints: { maxLength: 2000 },
+    })
+  }
+  return fields
+}
+
 function builtinFieldsForPreset(preset: FormPresetId): FormFieldDef[] {
   switch (preset) {
     case 'contact':
@@ -436,6 +502,8 @@ function builtinFieldsForPreset(preset: FormPresetId): FormFieldDef[] {
       return profileFields()
     case 'subscription-registration':
       return subscriptionRegistrationFields()
+    case 'onboarding-training-points':
+      return onboardingTrainingPointsFields()
     case 'ticket':
       return [
         {
@@ -592,6 +660,15 @@ export function defaultMessagesForPreset(preset: FormPresetId): {
         submitLabel: 'Continue',
         description:
           'Optional intake for product:subscriptions. Edit fields in Forms; plans link a definition id.',
+      }
+      break
+    case 'onboarding-training-points':
+      base = {
+        title: 'Training points',
+        successMessage: 'Training points saved.',
+        submitLabel: 'Save points',
+        description:
+          'Fourteen practical training sections for product:onboarding. Edit fields in Forms; the training report stores the submission id.',
       }
       break
     case 'blank':

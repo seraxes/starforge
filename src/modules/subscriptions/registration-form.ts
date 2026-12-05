@@ -7,10 +7,9 @@ import 'server-only'
 import {
   DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID,
   emptyFormDefinitionDocument,
-  ensureFormDefinitionSeed,
-  loadFormDefinition,
   type FormFieldDef,
 } from '@/modules/forms/api'
+import { ensureFormDefinitionSeed, loadFormDefinition } from '@/modules/forms/api.server'
 
 export { DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID }
 

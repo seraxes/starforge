@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-27
+last_verified: 2026-12-05
 ---
 # Deploy
 
@@ -13,7 +13,7 @@ Node engines from `package.json`: `^22.23.4 || >=24.22.1`. CI uses Node 22.
 | Step | Command | Notes |
 | --- | --- | --- |
 | Install dependencies | `npm ci` | Used by CI. Not a `package.json` `scripts` entry — npm built-in. |
-| Apply DB migrations | `npm run db:migrate` | Runs `tsx scripts/db-migrate.mts` (Core Drizzle migrate + related verify/copy steps in that script). CI also creates `payload` schema first when needed. |
+| Apply DB migrations | `npm run db:migrate` | Runs `tsx scripts/db-migrate.mts` (Core Drizzle migrate, then drops a leftover `payload` schema if one is still present). |
 | Build | `npm run build` | `prebuild` runs `npm run modules:generate`. |
 | Start | `npm run start` | `next start` via the package script. |
 | Seed (optional / CI smoke) | `npm run seed` | Refused when `NODE_ENV=production` unless `STARFORGE_ALLOW_PRODUCTION_SEED=1` — see [production-env-checklist](./production-env-checklist.md). |
@@ -31,7 +31,7 @@ CI smoke starts the server with `npm run start`, then curls `http://127.0.0.1:30
 
 ## Host / process manager
 
-TODO(owner): production host, reverse proxy, and process manager. The repo does not name a production host or PM.
+Planned, not built. Spec: [linux-install-plan](./linux-install-plan.md). Work order: [linux-install-build-plan](./linux-install-build-plan.md). Packages first, then a published core package, then `install.sh`. The server does not clone the git repository. Docker as a full installer stays later.
 
 ## Rollback
 

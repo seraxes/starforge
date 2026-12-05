@@ -29,6 +29,10 @@ import liveMapParticleManifest from './maps/live-map-particle-manifest'
 import marketplaceManifest from './marketplace/manifest'
 import mediaManifest from './media/manifest'
 import documentsManifest from './documents/manifest'
+import fleetManifest from './fleet/manifest'
+import supportManifest from './support/manifest'
+import resourcesManifest from './resources/manifest'
+import inspectionManifest from './inspection/manifest'
 import onboardingManifest from './onboarding/manifest'
 import driverHomeParticleManifest from './onboarding/particles/driver-home-manifest'
 import pagesManifest from './pages/manifest'
@@ -88,6 +92,10 @@ export const ALL_MODULE_MANIFESTS: StarforgeModuleManifest[] = [
   liveMapParticleManifest,
   marketplaceManifest,
   documentsManifest,
+  fleetManifest,
+  supportManifest,
+  resourcesManifest,
+  inspectionManifest,
   onboardingManifest,
   driverHomeParticleManifest,
   redirectsManifest,

@@ -4,10 +4,10 @@ last_verified: 2026-12-04
 ---
 # product:documents — pack plan
 
-**Status:** Slices 1–5 are in tree (`defaultEnabled: false`). Do not re-scaffold. Slice 6 is the company contract and waits on Onboarding slices 17 and 28. Onboarding calls the door. This pack does not read Forms. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Slices 1–6 are in tree (`defaultEnabled: false`). Do not re-scaffold. Slice 6 (company contract) is in tree and does not use DocuSign. Onboarding calls the door. This pack does not read Forms. Live map: [architecture-current](./architecture-current.md).  
 **Placement:** Advanced module (`product:documents`). Shared pack. Not Core. Not base. Not Hero. `defaultEnabled: false` until a site turns the pack on.  
 **Family index:** [primeone-pack-plans](./primeone-pack-plans.md).  
-**Signing:** Slice 5 is in tree (DocuSign for other documents). The company contract is slice 6 and does not use that port. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).  
+**Signing:** Slice 5 is in tree (DocuSign for other documents). Slice 6 company contract is in tree and does not use that port. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).  
 **Principle:** Never rebuild an existing module’s job ([modular-core](../principles/modular-core.md), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-architecture](../../../.cursor/rules/sf-architecture.mdc)).
 
 ## What this pack is
@@ -111,7 +111,7 @@ Online contracts and signing stay in this pack. Decision: [2026-11-27-documents-
 - Onboarding renders the training PDF itself.
 - Fleet stores vehicle files as Media ids on the car.
 - A site “Documents list” page may link to files the packs already produce. It is a page of links, not a second store.
-- Until slice 6, the contract slot stays an upload plus a valid-until date on the person.
+- The Onboarding contract slot still holds valid-until. Company-contract send/sign/countersign is on the Documents door (slice 6).
 
 ## Admin surfaces and ACL (planned)
 
@@ -131,7 +131,7 @@ One slice per chat. Stop when that slice’s checks pass. Coding order and tests
 3. **Template render** — render into Media; second render updates the one link.
 4. **Admin** — `/admin/documents` and the person-card deep link.
 5. **Signing** — done. Core signature port, envelope status, webhook. DocuSign stays for documents other than the company contract.
-6. **Company contract** — after Onboarding slices 17 and 28. Onboarding calls the door and passes `address` and `ev_id`. This pack does not read Forms. No submission means no row. A sent contract keeps its PDF. A newer template is a waiting row until the driver signs. Sign needs a signature image and accept. A different manager countersigns. Void keeps the row.
+6. **Company contract** — done. In tree. Does not use DocuSign. Onboarding calls the door and passes `submissionId`, `address`, and `ev_id`. This pack does not read Forms. No submission means no row. A sent contract keeps its PDF. A newer template is a waiting row until the driver signs. Sign needs a signature image and accept. A different manager countersigns. Void keeps the row.
 
 ## Explicit non-goals
 
@@ -144,7 +144,7 @@ One slice per chat. Stop when that slice’s checks pass. Coding order and tests
 | A `product:signatures` or `product:contracts` pack | This pack owns the contract link and the envelope |
 | Subjects other than `user`, `onboarding`, `fleet_vehicle` | MVP list |
 | Fleet tables, shifts, or admin | Fleet’s own plan, when that pack is unparked |
-| Using the DocuSign envelope as the company contract | Slice 6. The port stays for other documents |
+| Using the DocuSign envelope as the company contract | Slice 6 is in tree without DocuSign. The port stays for other documents |
 
 ## Related
 

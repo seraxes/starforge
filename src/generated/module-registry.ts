@@ -43,14 +43,14 @@ export const ACTIVE_HERO: {
 export const FIXED_REQUIRED_MODULE_IDS = ["platform:dashboard","platform:better-auth","page-content","product:media"] as const
 
 /** Allowlisted module ids for this install/build (platform + product + particles + atoms). */
-export const ALLOWLISTED_MODULE_IDS = ["account-menu","atom:analytics","atom:custom-css-js","atom:headroom","cookie-settings","copyright","custom","driver-home","event-calendar","event-countdown","event-detail","event-featured","event-list","event-mini-calendar","event-upcoming","form","live-map","locale-switcher","login","logo","map","menu","notice-bar","page-content","platform:better-auth","platform:dashboard","product:ads","product:audit","product:consent","product:documents","product:draft-preview","product:email-manager","product:events","product:font-awesome","product:forms","product:layout-manager","product:lexical-editor","product:maps","product:marketplace","product:media","product:onboarding","product:page-settings","product:pages","product:payments","product:posts","product:primary-nav","product:profiles","product:pwa","product:redirects","product:registration","product:rich-editor","product:search","product:social","product:subscriptions","search","site-header","social","social-albums","social-friends","social-groups","social-header","social-intro","social-member-albums","social-member-friends","social-pages","spacer","subscription-plans"] as const
+export const ALLOWLISTED_MODULE_IDS = ["account-menu","atom:analytics","atom:custom-css-js","atom:headroom","cookie-settings","copyright","custom","driver-home","event-calendar","event-countdown","event-detail","event-featured","event-list","event-mini-calendar","event-upcoming","form","live-map","locale-switcher","login","logo","map","menu","notice-bar","page-content","platform:better-auth","platform:dashboard","product:ads","product:audit","product:consent","product:documents","product:draft-preview","product:email-manager","product:events","product:fleet","product:font-awesome","product:forms","product:inspection","product:layout-manager","product:lexical-editor","product:maps","product:marketplace","product:media","product:onboarding","product:page-settings","product:pages","product:payments","product:posts","product:primary-nav","product:profiles","product:pwa","product:redirects","product:registration","product:resources","product:rich-editor","product:search","product:social","product:subscriptions","product:support","search","site-header","social","social-albums","social-friends","social-groups","social-header","social-intro","social-member-albums","social-member-friends","social-pages","spacer","subscription-plans"] as const
 
 export type AllowlistedModuleId = (typeof ALLOWLISTED_MODULE_IDS)[number]
 
 export const ALLOWLISTED_MODULE_ID_SET: ReadonlySet<string> = new Set(ALLOWLISTED_MODULE_IDS)
 
 /** Direct manifest requires for this install. Transitive closure is computed at runtime. */
-export const MODULE_REQUIRES: Readonly<Record<string, readonly string[]>> = {"platform:dashboard":[],"platform:better-auth":[],"product:layout-manager":[],"product:page-settings":[],"product:primary-nav":[],"product:font-awesome":[],"product:registration":[],"product:posts":[],"product:draft-preview":[],"page-content":[],"site-header":[],"logo":[],"menu":[],"locale-switcher":[],"copyright":[],"spacer":[],"social":[],"custom":[],"account-menu":[],"login":[],"atom:analytics":[],"atom:custom-css-js":[],"atom:headroom":[],"product:forms":["product:media"],"product:rich-editor":["product:media"],"product:lexical-editor":[],"product:email-manager":["product:rich-editor","product:media"],"product:payments":["product:email-manager"],"product:subscriptions":["product:payments","product:email-manager","product:forms","product:profiles"],"subscription-plans":["product:subscriptions"],"product:events":["product:forms","product:media","product:rich-editor","product:payments","product:profiles","product:maps"],"event-list":["product:events"],"event-upcoming":["product:events"],"event-calendar":["product:events"],"event-featured":["product:events"],"event-mini-calendar":["product:events"],"event-detail":["product:events"],"event-countdown":["product:events"],"product:profiles":["product:media","product:forms"],"product:social":["product:profiles","product:media","product:rich-editor","product:forms","product:email-manager"],"social-friends":["product:social"],"social-groups":["product:social"],"social-pages":["product:social"],"social-albums":["product:social"],"social-header":["product:social"],"social-intro":["product:social"],"social-member-friends":["product:social"],"social-member-albums":["product:social"],"product:ads":["product:social","product:email-manager","product:forms","product:subscriptions","product:payments"],"product:maps":["product:media"],"map":["product:maps"],"live-map":["product:maps"],"product:marketplace":["product:payments","product:profiles","product:media","product:email-manager"],"product:documents":["product:media"],"product:onboarding":["product:forms","product:media","product:email-manager","product:profiles"],"driver-home":["product:onboarding"],"product:redirects":[],"product:audit":[],"product:consent":[],"cookie-settings":["product:consent"],"product:pwa":["product:media"],"product:search":[],"product:media":[],"product:pages":["product:rich-editor","product:media"],"notice-bar":[],"form":["product:forms"],"search":["product:search"]}
+export const MODULE_REQUIRES: Readonly<Record<string, readonly string[]>> = {"platform:dashboard":[],"platform:better-auth":[],"product:layout-manager":[],"product:page-settings":[],"product:primary-nav":[],"product:font-awesome":[],"product:registration":[],"product:posts":[],"product:draft-preview":[],"page-content":[],"site-header":[],"logo":[],"menu":[],"locale-switcher":[],"copyright":[],"spacer":[],"social":[],"custom":[],"account-menu":[],"login":[],"atom:analytics":[],"atom:custom-css-js":[],"atom:headroom":[],"product:forms":["product:media"],"product:rich-editor":["product:media"],"product:lexical-editor":[],"product:email-manager":["product:rich-editor","product:media"],"product:payments":["product:email-manager"],"product:subscriptions":["product:payments","product:email-manager","product:forms","product:profiles"],"subscription-plans":["product:subscriptions"],"product:events":["product:forms","product:media","product:rich-editor","product:payments","product:profiles","product:maps"],"event-list":["product:events"],"event-upcoming":["product:events"],"event-calendar":["product:events"],"event-featured":["product:events"],"event-mini-calendar":["product:events"],"event-detail":["product:events"],"event-countdown":["product:events"],"product:profiles":["product:media","product:forms"],"product:social":["product:profiles","product:media","product:rich-editor","product:forms","product:email-manager"],"social-friends":["product:social"],"social-groups":["product:social"],"social-pages":["product:social"],"social-albums":["product:social"],"social-header":["product:social"],"social-intro":["product:social"],"social-member-friends":["product:social"],"social-member-albums":["product:social"],"product:ads":["product:social","product:email-manager","product:forms","product:subscriptions","product:payments"],"product:maps":["product:media"],"map":["product:maps"],"live-map":["product:maps"],"product:marketplace":["product:payments","product:profiles","product:media","product:email-manager"],"product:documents":["product:media"],"product:fleet":["product:media"],"product:support":["product:forms","product:media","product:email-manager"],"product:resources":["product:media"],"product:inspection":["product:media"],"product:onboarding":["product:forms","product:media","product:email-manager","product:profiles"],"driver-home":["product:onboarding"],"product:redirects":[],"product:audit":[],"product:consent":[],"cookie-settings":["product:consent"],"product:pwa":["product:media"],"product:search":[],"product:media":[],"product:pages":["product:rich-editor","product:media"],"notice-bar":[],"form":["product:forms"],"search":["product:search"]}
 
 export function isModuleAllowlisted(id: string): boolean {
   const key = id.trim()
@@ -63,7 +63,7 @@ export function isModuleAllowlisted(id: string): boolean {
 export const ALLOWLISTED_BUILTIN_PARTICLE_IDS: readonly string[] = ["page-content","site-header","logo","menu","locale-switcher","copyright","spacer","social","custom","account-menu","login"]
 
 /** Platform + product catalog ids installed in this build. */
-export const ALLOWLISTED_PRODUCT_PLATFORM_IDS: readonly string[] = ["platform:dashboard","platform:better-auth","product:layout-manager","product:page-settings","product:primary-nav","product:font-awesome","product:registration","product:posts","product:draft-preview","product:forms","product:rich-editor","product:lexical-editor","product:email-manager","product:payments","product:subscriptions","product:events","product:profiles","product:social","product:ads","product:maps","product:marketplace","product:documents","product:onboarding","product:redirects","product:audit","product:consent","product:pwa","product:search","product:media","product:pages"]
+export const ALLOWLISTED_PRODUCT_PLATFORM_IDS: readonly string[] = ["platform:dashboard","platform:better-auth","product:layout-manager","product:page-settings","product:primary-nav","product:font-awesome","product:registration","product:posts","product:draft-preview","product:forms","product:rich-editor","product:lexical-editor","product:email-manager","product:payments","product:subscriptions","product:events","product:profiles","product:social","product:ads","product:maps","product:marketplace","product:documents","product:fleet","product:support","product:resources","product:inspection","product:onboarding","product:redirects","product:audit","product:consent","product:pwa","product:search","product:media","product:pages"]
 
 /**
  * Derived Site Settings → Modules rows for platform + product packs.
@@ -92,6 +92,10 @@ export const ALLOWLISTED_PRODUCT_PLATFORM_META: ModuleCatalogItem[] = [
   { id: "product:maps", kind: "product", label: "TacMap", description: "Tactical Maps (TacMap) — venue pins, closed live rooms (roster teams), MapProvider. Leaflet + OSM first.", required: false, defaultEnabled: true, installed: true as const, navViews: [{"key":"events","label":"Events","href":"/events"},{"key":"admin","label":"TacMap","href":"/admin/maps"}] },
   { id: "product:marketplace", kind: "product", label: "Marketplace", description: "Classifieds / marketplace. Categories, listings, settings, staff moderation, public loop, optional listing fee, and Social feed share.", required: false, defaultEnabled: true, installed: true as const, navViews: [{"key":"public","label":"Marketplace","href":"/marketplace"},{"key":"sell","label":"Sell","href":"/marketplace/new"},{"key":"you","label":"Your listings","href":"/marketplace/you"},{"key":"admin","label":"Marketplace","href":"/admin/marketplace"},{"key":"categories","label":"Categories","href":"/admin/marketplace"},{"key":"listings","label":"Listings","href":"/admin/marketplace/listings"},{"key":"settings","label":"Settings","href":"/admin/marketplace/settings"}] },
   { id: "product:documents", kind: "product", label: "Documents", description: "Shared document templates and subject links. Media keeps file bytes. Default off until a site turns it on.", required: false, defaultEnabled: false, installed: true as const, navViews: [{"key":"admin","label":"Documents","href":"/admin/documents"}] },
+  { id: "product:fleet", kind: "product", label: "Fleet", description: "Stations, vehicles, shifts, leave, holidays, rentals, and home-run. Default off until a PrimeOne site turns it on.", required: false, defaultEnabled: false, installed: true as const, navViews: [{"key":"admin","label":"Fleet","href":"/admin/fleet/stations"}] },
+  { id: "product:support", kind: "product", label: "Support", description: "One ticket engine for faults, requests, delays, and workwear. Default off until a site turns it on.", required: false, defaultEnabled: false, installed: true as const, navViews: [{"key":"admin","label":"Support","href":"/admin/support"},{"key":"requests","label":"Requests","href":"/account/requests"}] },
+  { id: "product:resources", kind: "product", label: "Resources", description: "Who holds what: types, individual items, depot keys, person issue/return, and optional handover protocol. Default off until a site turns it on.", required: false, defaultEnabled: false, installed: true as const, navViews: [{"key":"admin","label":"Resources","href":"/admin/resources/types"},{"key":"items","label":"My items","href":"/account/items"}] },
+  { id: "product:inspection", kind: "product", label: "Inspection", description: "Checklist templates and runs against a subject. One engine for every site. Default off until a site turns it on.", required: false, defaultEnabled: false, installed: true as const, navViews: [{"key":"admin","label":"Inspection","href":"/admin/inspection"}] },
   { id: "product:onboarding", kind: "product", label: "Onboarding", description: "Recruiting workflow from invite until an active driver. Driver-home particle shows status message, action chip, and dashboard tiles. Default off until a PrimeOne site turns it on.", required: false, defaultEnabled: false, installed: true as const, navViews: [{"key":"apply","label":"Apply","href":"/onboarding/apply"},{"key":"home","label":"My onboarding","href":"/account/onboarding"},{"key":"admin","label":"Onboarding","href":"/admin/onboarding"},{"key":"workers","label":"People","href":"/admin/onboarding"},{"key":"statuses","label":"Statuses","href":"/admin/onboarding/statuses"},{"key":"training","label":"Training","href":"/admin/onboarding/training"},{"key":"settings","label":"Settings","href":"/admin/onboarding/settings"}] },
   { id: "product:redirects", kind: "product", label: "Redirects", description: "URL redirects (from → to + status) with Node proxy lookup. Sitemap of published pages stays at /sitemap.xml.", required: false, defaultEnabled: true, installed: true as const, navViews: [{"key":"admin","label":"Redirects","href":"/admin/redirects"}] },
   { id: "product:audit", kind: "product", label: "Audit log", description: "Optional who-did-what log for companies. Reads the Core admin audit trail. Off until Site Settings → Modules turns it on.", required: false, defaultEnabled: false, installed: true as const },
@@ -427,6 +431,10 @@ export const adminNavContributions: AdminNavContribution[] = [
   { moduleId: "product:maps", id: "maps", label: "TacMap", order: 49, href: "/admin/maps", expandable: true, links: [{ label: "Rooms", href: "/admin/maps", order: 10, exact: true, area: "maps", group: "maps" }] },
   { moduleId: "product:marketplace", id: "marketplace", label: "Marketplace", order: 55, href: "/admin/marketplace", expandable: true, links: [{ label: "Categories", href: "/admin/marketplace", order: 10, exact: true, area: "marketplace", group: "marketplace" }, { label: "Listings", href: "/admin/marketplace/listings", order: 20, area: "marketplace", group: "marketplace" }, { label: "Settings", href: "/admin/marketplace/settings", order: 30, area: "marketplace", group: "marketplace" }] },
   { moduleId: "product:documents", id: "documents", label: "Documents", order: 57, href: "/admin/documents", links: [{ label: "Documents", href: "/admin/documents", order: 10, exact: true, area: "documents", group: "documents" }] },
+  { moduleId: "product:fleet", id: "fleet", label: "Fleet", order: 58, href: "/admin/fleet/stations", expandable: true, links: [{ label: "Stations", href: "/admin/fleet/stations", order: 10, exact: true, area: "fleet", group: "fleet" }, { label: "Vehicles", href: "/admin/fleet/vehicles", order: 20, area: "fleet", group: "fleet" }, { label: "Shifts", href: "/admin/fleet/shifts", order: 30, area: "fleet", group: "fleet" }, { label: "Leave", href: "/admin/fleet/leave", order: 40, area: "fleet", group: "fleet" }, { label: "Holidays", href: "/admin/fleet/holidays", order: 50, area: "fleet", group: "fleet" }, { label: "Rentals", href: "/admin/fleet/rentals", order: 60, area: "fleet", group: "fleet" }, { label: "Home-run", href: "/admin/fleet/home-run", order: 70, area: "fleet", group: "fleet" }] },
+  { moduleId: "product:support", id: "support", label: "Support", order: 59, href: "/admin/support", expandable: true, links: [{ label: "Inbox", href: "/admin/support", order: 10, exact: true, area: "support", group: "support" }, { label: "Delay desk", href: "/admin/support/delay", order: 20, exact: true, area: "support", group: "support" }, { label: "Kinds", href: "/admin/support/kinds", order: 30, exact: true, area: "support", group: "support" }] },
+  { moduleId: "product:resources", id: "resources", label: "Resources", order: 60, href: "/admin/resources/types", expandable: true, links: [{ label: "Types", href: "/admin/resources/types", order: 10, exact: true, area: "resources", group: "resources" }, { label: "Items", href: "/admin/resources/items", order: 20, exact: true, area: "resources", group: "resources" }, { label: "Depots", href: "/admin/resources/depots", order: 30, exact: true, area: "resources", group: "resources" }] },
+  { moduleId: "product:inspection", id: "inspection", label: "Inspection", order: 62, href: "/admin/inspection", links: [{ label: "Inspection", href: "/admin/inspection", order: 10, exact: true, area: "inspection", group: "inspection" }] },
   { moduleId: "product:onboarding", id: "onboarding", label: "Onboarding", order: 56, href: "/admin/onboarding", expandable: true, links: [{ label: "People", href: "/admin/onboarding", order: 10, exact: true, area: "onboarding", group: "onboarding" }, { label: "Statuses", href: "/admin/onboarding/statuses", order: 20, area: "onboarding", group: "onboarding" }, { label: "Training", href: "/admin/onboarding/training", order: 30, area: "onboarding", group: "onboarding" }, { label: "Settings", href: "/admin/onboarding/settings", order: 40, area: "onboarding", group: "onboarding" }] },
   { moduleId: "product:redirects", id: "redirects", label: "Redirects", order: 50, links: [{ label: "Redirects", href: "/admin/redirects", order: 10, area: "redirects", group: "redirects" }] },
   { moduleId: "product:pwa", id: "pwa", label: "PWA", order: 72, href: "/admin/pwa", links: [{ label: "Settings", href: "/admin/pwa", order: 10, area: "pwa", group: "pwa" }] },
@@ -815,6 +823,96 @@ export const adminRouteLoaders: AdminRouteLoader[] = [
     moduleId: "product:documents",
     path: "documents",
     pageImportPath: "@/modules/documents/admin/DocumentsAdminPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/stations",
+    pageImportPath: "@/modules/fleet/admin/FleetStationsPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/vehicles",
+    pageImportPath: "@/modules/fleet/admin/FleetVehiclesPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/shifts",
+    pageImportPath: "@/modules/fleet/admin/FleetShiftsPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/leave",
+    pageImportPath: "@/modules/fleet/admin/FleetLeavePage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/holidays",
+    pageImportPath: "@/modules/fleet/admin/FleetHolidaysPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/rentals",
+    pageImportPath: "@/modules/fleet/admin/FleetRentalsPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:fleet",
+    path: "fleet/home-run",
+    pageImportPath: "@/modules/fleet/admin/FleetHomeRunPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:support",
+    path: "support",
+    pageImportPath: "@/modules/support/admin/SupportInboxPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:support",
+    path: "support/delay",
+    pageImportPath: "@/modules/support/admin/SupportDelayDeskPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:support",
+    path: "support/kinds",
+    pageImportPath: "@/modules/support/admin/SupportKindsPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:support",
+    path: "support/[ticketId]",
+    pageImportPath: "@/modules/support/admin/SupportTicketPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:resources",
+    path: "resources/types",
+    pageImportPath: "@/modules/resources/admin/ResourcesTypesPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:resources",
+    path: "resources/items",
+    pageImportPath: "@/modules/resources/admin/ResourcesItemsPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:resources",
+    path: "resources/depots",
+    pageImportPath: "@/modules/resources/admin/ResourcesDepotsPage",
+    pageExportName: "default",
+  },
+  {
+    moduleId: "product:inspection",
+    path: "inspection",
+    pageImportPath: "@/modules/inspection/admin/InspectionAdminPage",
     pageExportName: "default",
   },
   {

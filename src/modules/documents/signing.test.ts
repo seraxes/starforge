@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { normalizeDocumentLinkRecord } from './links'
 import { createDocumentRenderMemory } from './render'
 import { createDocumentSigningMemory } from './signing'
 
@@ -97,20 +98,23 @@ describe('document signature webhook / signed render', () => {
       createdAt: new Date('2026-11-28T10:00:00.000Z'),
       updatedAt: new Date('2026-11-28T10:00:00.000Z'),
     })
-    renderMem.bag.links.set('dlink-signed', {
-      id: 'dlink-signed',
-      subjectKind: 'onboarding',
-      subjectId: 'report-1',
-      templateId: 'contract',
-      mediaId: 'media-signed-keep',
-      title: 'Contract',
-      status: 'signed',
-      providerId: 'test',
-      envelopeId: 'env-keep',
-      generation: 1,
-      createdAt: new Date('2026-11-28T11:00:00.000Z'),
-      createdBy: 'staff_1',
-    })
+    renderMem.bag.links.set(
+      'dlink-signed',
+      normalizeDocumentLinkRecord({
+        id: 'dlink-signed',
+        subjectKind: 'onboarding',
+        subjectId: 'report-1',
+        templateId: 'contract',
+        mediaId: 'media-signed-keep',
+        title: 'Contract',
+        status: 'signed',
+        providerId: 'test',
+        envelopeId: 'env-keep',
+        generation: 1,
+        createdAt: new Date('2026-11-28T11:00:00.000Z'),
+        createdBy: 'staff_1',
+      }),
+    )
     renderMem.bag.media.files.set(
       'media-signed-keep',
       Buffer.from('%PDF-1.4 keep\n', 'utf8'),

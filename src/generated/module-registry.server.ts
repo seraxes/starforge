@@ -962,6 +962,26 @@ export const moduleDoorLoaders: ModuleDoorLoader[] = [
     load: async () => import("@/modules/documents/api.server"),
   },
   {
+    id: "fleet-api",
+    moduleId: "product:fleet",
+    load: async () => import("@/modules/fleet/api.server"),
+  },
+  {
+    id: "support-api",
+    moduleId: "product:support",
+    load: async () => import("@/modules/support/api.server"),
+  },
+  {
+    id: "resources-api",
+    moduleId: "product:resources",
+    load: async () => import("@/modules/resources/api.server"),
+  },
+  {
+    id: "inspection-api",
+    moduleId: "product:inspection",
+    load: async () => import("@/modules/inspection/api.server"),
+  },
+  {
     id: "onboarding-api",
     moduleId: "product:onboarding",
     load: async () => import("@/modules/onboarding/api"),
@@ -1022,6 +1042,10 @@ export const realtimeChannelAclLoaders: RealtimeChannelAclLoader[] = [
   {
     moduleId: "product:maps",
     load: async () => (await import("@/modules/maps/api.server")).canSubscribeMapChannel,
+  },
+  {
+    moduleId: "product:support",
+    load: async () => (await import("@/modules/support/api.server")).canSubscribeSupportChannel,
   }
 ]
 
@@ -1038,7 +1062,7 @@ export type LayoutFormCatalogLoader = {
 export const layoutFormCatalogLoaders: LayoutFormCatalogLoader[] = [
   {
     moduleId: "product:forms",
-    load: async () => (await import("@/modules/forms/api")).loadLayoutFormCatalog(),
+    load: async () => (await import("@/modules/forms/api.server")).loadLayoutFormCatalog(),
   }
 ]
 

@@ -118,6 +118,17 @@ export type EmailTriggerEmitInput = {
   payload: Record<string, unknown>
   /** Optional From override for this emit. */
   from?: string
+  /**
+   * Optional one-shot subject for this emit only.
+   * When both `oneShotSubject` and `oneShotBody` are set, those strings are sent
+   * as-is and the stored template row is not written or re-rendered.
+   */
+  oneShotSubject?: string
+  /**
+   * Optional one-shot body (text) for this emit only.
+   * Pair with `oneShotSubject`. See that field.
+   */
+  oneShotBody?: string
 }
 
 export type EmailTriggerEmitResult = {

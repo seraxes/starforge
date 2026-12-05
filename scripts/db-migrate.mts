@@ -1,8 +1,7 @@
 /**
- * Apply Core (Drizzle / public.sf_*) migrations.
- * If the leftover `payload` schema is still present, copy site settings, media,
- * and pages into `sf_*` (idempotent), then drop that schema.
- * The drop is not in the Drizzle journal, so it cannot run before the copy.
+ * Apply Core (Drizzle / public.sf_*) migrations, then drop a leftover
+ * `payload` schema if an old database still has one.
+ * The drop is not in the Drizzle journal.
  *
  * Verifies `sf_sessions`, `sf_site_settings`, `sf_media_assets`, and `sf_pages_versions`.
  */
@@ -14,17 +13,8 @@ import { Client } from 'pg'
 import 'dotenv/config'
 
 import { SITE_SETTINGS_CORE_VERIFY_COLUMNS } from '../src/core/settings/heal-site-settings-schema.ts'
-import { migratePayloadPages } from '../src/modules/pages/migrate-from-payload.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const SITE_SETTINGS_MIGRATION = join(
-  root,
-  'src/core/db/migrations/0043_site_settings.sql',
-)
-const MEDIA_STORE_MIGRATION = join(
-  root,
-  'src/core/db/migrations/0044_media_document_store.sql',
-)
 const DROP_PAYLOAD_SCHEMA = join(
   root,
   'src/core/db/migrations/0048_drop_payload_schema.sql',
@@ -61,26 +51,17 @@ async function columnExists(
   return Boolean(result.rows[0]?.exists)
 }
 
-async function replaySqlFile(client: Client, filePath: string): Promise<void> {
-  const sql = readFileSync(filePath, 'utf8')
-  const statements = sql
-    .split('--> statement-breakpoint')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
-  for (const statement of statements) {
-    await client.query(statement)
-  }
+async function dropLeftoverPayloadSchema(client: Client): Promise<void> {
+  const sql = readFileSync(DROP_PAYLOAD_SCHEMA, 'utf8')
+  const executable = sql
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('--'))
+    .join('\n')
+    .trim()
+  if (executable.length > 0) await client.query(executable)
 }
 
-async function replaySiteSettingsMigration(client: Client): Promise<void> {
-  await replaySqlFile(client, SITE_SETTINGS_MIGRATION)
-}
-
-async function replayMediaStoreMigration(client: Client): Promise<void> {
-  await replaySqlFile(client, MEDIA_STORE_MIGRATION)
-}
-
-async function verifyAndHeal(): Promise<void> {
+async function verifyAndDrop(): Promise<void> {
   const url =
     process.env.DATABASE_URL ||
     'postgresql://starforge:starforge@127.0.0.1:5432/starforge'
@@ -99,26 +80,8 @@ async function verifyAndHeal(): Promise<void> {
       )
     }
 
-    console.log(
-      '\n→ Copy site settings into public.sf_site_settings (idempotent; skips when payload schema is already gone)',
-    )
-    await replaySiteSettingsMigration(client)
-
-    console.log(
-      '\n→ Copy Payload media into public.sf_media_* (idempotent; skips rows already copied)',
-    )
-    await replayMediaStoreMigration(client)
-
-    console.log(
-      '\n→ Copy Payload pages into public.sf_pages_* (idempotent; skips rows already copied)',
-    )
-    const pagesCopy = await migratePayloadPages(client)
-    console.log(
-      `  pages ${pagesCopy.pagesCopied}, skipped ${pagesCopy.pagesSkipped}, tags ${pagesCopy.tagsCopied}, versions ${pagesCopy.versionsCopied}, locale files ${pagesCopy.localesWritten}, nav binds ${pagesCopy.navItemsRemapped}${pagesCopy.note ? ` (${pagesCopy.note})` : ''}`,
-    )
-
-    console.log('\n→ Drop leftover payload schema (idempotent)')
-    await replaySqlFile(client, DROP_PAYLOAD_SCHEMA)
+    console.log('\n→ Drop leftover payload schema if present')
+    await dropLeftoverPayloadSchema(client)
 
     for (const col of SITE_SETTINGS_CORE_VERIFY_COLUMNS) {
       const ok = await columnExists(client, 'public', 'sf_site_settings', col)
@@ -168,7 +131,7 @@ async function verifyAndHeal(): Promise<void> {
 
 run('Core Drizzle (sf_*)', ['run', 'db:core:migrate'])
 try {
-  await verifyAndHeal()
+  await verifyAndDrop()
 } catch (err) {
   console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
   process.exit(1)

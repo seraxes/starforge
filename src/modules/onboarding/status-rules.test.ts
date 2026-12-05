@@ -14,16 +14,11 @@ import {
 
 describe('onboarding bookable', () => {
   it('is bookable when the status flag is on', () => {
-    assert.equal(isBookable(true, false), true)
-    assert.equal(isBookable(true, true), true)
+    assert.equal(isBookable(true), true)
   })
 
-  it('is bookable when the flag is off and vehicle access is true', () => {
-    assert.equal(isBookable(false, true), true)
-  })
-
-  it('is refused when the flag is off and vehicle access is false', () => {
-    assert.equal(isBookable(false, false), false)
+  it('is not bookable when the flag is off', () => {
+    assert.equal(isBookable(false), false)
   })
 
   it('phase active is bookable', () => {
@@ -77,6 +72,22 @@ describe('onboarding status fields', () => {
     assert.equal(ok.values.actionChip, 'Book')
     assert.equal(ok.values.nextStepMessage, 'You can book tours.')
     assert.equal(ok.values.formDefinitionId, 'form_app')
+    assert.equal(ok.values.whoMayEdit, 'both')
+  })
+
+  it('stores who may edit on the status (default both)', () => {
+    const driverOnly = validateStatusFields({
+      name: 'Exam',
+      whoMayEdit: 'driver',
+    })
+    assert.equal(driverOnly.ok, true)
+    if (!driverOnly.ok) return
+    assert.equal(driverOnly.values.whoMayEdit, 'driver')
+
+    const blank = validateStatusFields({ name: 'Exam' })
+    assert.equal(blank.ok, true)
+    if (!blank.ok) return
+    assert.equal(blank.values.whoMayEdit, 'both')
   })
 
   it('returns a new named status in the status list', () => {
@@ -126,18 +137,37 @@ describe('onboarding status reorder', () => {
 })
 
 describe('onboarding driver code', () => {
-  it('refuses a driver code longer than 6', () => {
-    const long = validateDriverCode('ABCDEFG')
-    assert.equal(long.ok, false)
-    if (long.ok) return
-    assert.match(long.error, /6/)
+  it('keeps a 4–6 digit driver code', () => {
+    assert.deepEqual(validateDriverCode('1234'), { ok: true, value: '1234' })
+    assert.deepEqual(validateDriverCode('12345'), { ok: true, value: '12345' })
+    assert.deepEqual(validateDriverCode('123456'), { ok: true, value: '123456' })
   })
 
-  it('accepts blank and up to 6 characters', () => {
+  it('clears blank and whitespace to null', () => {
     assert.deepEqual(validateDriverCode(''), { ok: true, value: null })
     assert.deepEqual(validateDriverCode('  '), { ok: true, value: null })
-    assert.deepEqual(validateDriverCode('AB12'), { ok: true, value: 'AB12' })
-    assert.deepEqual(validateDriverCode('ABCDEF'), { ok: true, value: 'ABCDEF' })
+  })
+
+  it('refuses shorter, longer, or non-digit codes', () => {
+    const short = validateDriverCode('123')
+    assert.equal(short.ok, false)
+    if (short.ok) return
+    assert.match(short.error, /4–6 digits|4-6 digits/)
+
+    const letters = validateDriverCode('abc123')
+    assert.equal(letters.ok, false)
+    if (letters.ok) return
+    assert.match(letters.error, /4–6 digits|4-6 digits/)
+
+    const mixed = validateDriverCode('AB12')
+    assert.equal(mixed.ok, false)
+    if (mixed.ok) return
+    assert.match(mixed.error, /4–6 digits|4-6 digits/)
+
+    const long = validateDriverCode('1234567')
+    assert.equal(long.ok, false)
+    if (long.ok) return
+    assert.match(long.error, /4–6 digits|4-6 digits/)
   })
 })
 

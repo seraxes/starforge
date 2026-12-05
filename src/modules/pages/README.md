@@ -12,9 +12,9 @@ Brochure pages, drafts, the last 20 version snapshots, `/admin/pages`, page cate
 
 **Shipped admin:** List (status, category, tag, updated filters; 10/20/50 per page; created, published, creator, publisher columns), category column, sticky tags side panel, `/admin/pages/categories` (add / edit / delete), tag add/rename/delete, create, edit, delete, save draft, publish, unpublish, and version restore on `/admin/pages`. Preview links to `/{locale}/preview/{slug}` and back to `/admin/pages/{id}`. Public pages show the created and published dates with creator and publisher names.
 
-**Nav ids:** Binds store the text page id (uuid). `npm run db:migrate` rewrites stored numeric page ids using `sf_pages.payload_legacy_id`.
+**Nav ids:** Binds store the text page id (uuid).
 
-**Migration:** `0046_pages_payload_cutover` adds `payload_legacy_id` and `sf_pages_versions`. `scripts/db-migrate.mts` then copies `payload.pages`, page locales, page tags, and the last 20 Payload versions. Lexical JSON bodies become HTML once. Locale files are written once (`payload_content_copied_at`). Re-runs skip rows already copied.
+**Migration:** `0046_pages_payload_cutover` added `payload_legacy_id` and `sf_pages_versions` for rows copied before the CMS schema was removed. `npm run db:migrate` no longer copies that schema. It drops a leftover `payload` schema when one is still present.
 
 ## Consumes
 

@@ -174,7 +174,7 @@ export function planPassedOutcomesForCompletedStatus(input: {
   return { eventIds, outcome: 'passed', kinds }
 }
 
-/** Map depot rows to the station picker shape used while Fleet is absent. */
+/** Map depot rows to the station picker shape used while Fleet is off. */
 export function depotsAsStationCatalog(
   depots: Array<{ id: string; name: string }>,
 ): Array<{ id: string; label: string }> {

@@ -1,6 +1,7 @@
 /** product:onboarding domain records (dashboard tiles + event-type catalog + staff tags + earlier). */
 
 import type { OnboardingMailChannel, OnboardingMeetingMode } from './procedure-rules'
+import type { OnboardingFormEditorAudience } from './status-form-edit-rules'
 import type { OnboardingStatusPhase } from './status-rules'
 import type {
   TrainerSlotKind,
@@ -31,6 +32,20 @@ export type OnboardingStatusRecord = {
   /** Forms definition id, or empty when the status has no intake. */
   formDefinitionId: string
   /**
+   * Who may edit that Forms submission: driver, manager, or both.
+   * Default both. Answers stay in Forms.
+   */
+  whoMayEdit: OnboardingFormEditorAudience
+  /** Forms field names that count as required icons. Answers stay in Forms. */
+  requiredFieldKeys: string[]
+  /** Step colour (hex or named, like a staff tag). Empty allowed. */
+  stepColor: string
+  /**
+   * When true, moving onto this status waits until every listed icon is approved.
+   * Default false.
+   */
+  waitsForRequiredIcons: boolean
+  /**
    * Email Manager reminder template id. Recruiting only; empty = unbound.
    * Subject/body stay in Email Manager.
    */
@@ -38,6 +53,31 @@ export type OnboardingStatusRecord = {
   sortOrder: number
   createdAt: Date
   updatedAt: Date
+}
+
+/** Approval mark for one required field — no copied Forms value. */
+export type OnboardingRequiredApprovalRecord = {
+  id: string
+  userId: string
+  fieldKey: string
+  approvedByUserId: string
+  approvedAt: Date
+}
+
+/** Unlock edge: entering from opens to as a parallel step. */
+export type OnboardingStatusUnlockRecord = {
+  id: string
+  fromStatusId: string
+  toStatusId: string
+  createdAt: Date
+}
+
+/** One open workflow step for a person (main step stays on identity facts). */
+export type OnboardingOpenStepRecord = {
+  id: string
+  userId: string
+  statusId: string
+  createdAt: Date
 }
 
 /**
@@ -61,10 +101,40 @@ export type OnboardingDashboardTileRecord = {
 export type OnboardingModuleSettings = {
   /** New-driver invite Email Manager template id. Empty = unbound. */
   inviteTemplateId: string
+  /**
+   * Public apply: Forms field name that holds email.
+   * Empty → field named `email`.
+   */
+  emailFieldKey: string
+  /**
+   * Public apply: Forms field name that holds name.
+   * Empty → field named `name`.
+   */
+  nameFieldKey: string
+  /**
+   * Public apply: Forms field name projected onto identity phone.
+   * Empty → skip phone projection (invite phone stays blank).
+   */
+  phoneFieldKey: string
+  /**
+   * Public apply: Forms field name projected onto identity driver code.
+   * Empty → skip. Present value must be 4–6 digits.
+   */
+  driverCodeFieldKey: string
+  /**
+   * Public apply: Forms field name projected onto identity station id.
+   * Empty → skip.
+   */
+  stationFieldKey: string
 }
 
 export const DEFAULT_ONBOARDING_MODULE_SETTINGS: OnboardingModuleSettings = {
   inviteTemplateId: '',
+  emailFieldKey: '',
+  nameFieldKey: '',
+  phoneFieldKey: '',
+  driverCodeFieldKey: '',
+  stationFieldKey: '',
 }
 
 /**
@@ -132,7 +202,7 @@ export type OnboardingIdentityFacts = {
   updatedAt: Date | null
 }
 
-/** Fleet station catalog row. Empty list while Fleet is absent. */
+/** Station picker row (`id` + display `label`). Fleet or depot catalog. */
 export type OnboardingStationRecord = {
   id: string
   label: string
@@ -205,7 +275,13 @@ export type OnboardingMailLogRecord = {
   createdAt: Date
 }
 
-/** Workers table row — Core user + identity + procedure counts. */
+/** One event on the workers table event-stack column. */
+export type OnboardingWorkerEventStackItem = {
+  kind: string
+  eventDate: string
+}
+
+/** Workers table row — Core user + identity + procedure columns. */
 export type OnboardingWorkerRow = {
   userId: string
   name: string
@@ -218,6 +294,12 @@ export type OnboardingWorkerRow = {
   driverCode: string
   eventCount: number
   noteCount: number
+  /** Event stack column: each event’s kind and eventDate. */
+  eventStack: OnboardingWorkerEventStackItem[]
+  /** Notes column: latest note body (empty when none). */
+  latestNoteBody: string
+  /** Log column: subject of the mail log with the latest sentAt (empty when none). */
+  latestMailSubject: string
   updatedAt: Date | null
 }
 
@@ -235,7 +317,10 @@ export type OnboardingTrainingReportRecord = {
   status: TrainingReportStatus
   passed: TrainingPassedValue
   note: string
+  /** Always empty on the row; admin/PDF hydrate points from Forms. */
   checklist: TrainingChecklistSection[]
+  /** Forms submission id for training points. */
+  submissionId: string
   mediaId: string
   createdAt: Date
   updatedAt: Date

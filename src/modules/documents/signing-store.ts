@@ -58,6 +58,13 @@ function mapLink(
     generation: Number(row.generation ?? 1) || 1,
     createdAt: row.createdAt,
     createdBy: (row.createdBy ?? '').trim(),
+    submissionId: (row.submissionId ?? '').trim(),
+    address: (row.address ?? '').trim(),
+    evId: (row.evId ?? '').trim(),
+    signerUserId: (row.signerUserId ?? '').trim(),
+    signerSignatureMediaId: (row.signerSignatureMediaId ?? '').trim(),
+    countersignerUserId: (row.countersignerUserId ?? '').trim(),
+    countersignerSignatureMediaId: (row.countersignerSignatureMediaId ?? '').trim(),
   }
 }
 

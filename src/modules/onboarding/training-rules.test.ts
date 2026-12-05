@@ -5,7 +5,11 @@ import {
   emptyTrainingChecklist,
   planQualificationOnChecklistPass,
   planQualificationOnQuizResult,
+  shouldInsertTrainingPointsDefinition,
   statusIdAfterTrainingPass,
+  trainingChecklistFromSubmissionPayload,
+  trainingPointsPayloadFromSections,
+  trainingReportChecklistForStorage,
   validateTrainerSlotIndex,
   validateTrainingChecklist,
   validateTrainingReportFields,
@@ -36,6 +40,50 @@ describe('onboarding training checklist', () => {
     assert.equal(ok.ok, true)
     if (!ok.ok) return
     assert.equal(ok.sections.length, 14)
+  })
+
+  it('puts a saved point in the Forms payload by section key and level', () => {
+    const sections = emptyTrainingChecklist()
+    sections[0] = { ...sections[0]!, level: 'shown', note: 'walk done' }
+    sections[2] = { ...sections[2]!, level: 'independent', note: '' }
+    const payload = trainingPointsPayloadFromSections(sections)
+    assert.equal(payload.s01, 'shown')
+    assert.equal(payload.s01_note, 'walk done')
+    assert.equal(payload.s03, 'independent')
+    assert.equal(payload.s03_note, '')
+    assert.equal(Object.keys(payload).includes('label'), false)
+    assert.ok(!JSON.stringify(payload).includes('Vehicle walkaround'))
+  })
+
+  it('keeps point text off the report checklist column', () => {
+    const stored = trainingReportChecklistForStorage()
+    assert.deepEqual(stored, [])
+    assert.equal(JSON.stringify(stored).includes('shown'), false)
+    assert.equal(JSON.stringify(stored).includes('Vehicle'), false)
+    assert.equal(JSON.stringify(stored).includes('note'), false)
+  })
+
+  it('renders no points when the Forms submission is missing', () => {
+    assert.equal(trainingChecklistFromSubmissionPayload(null), null)
+    assert.equal(trainingChecklistFromSubmissionPayload(undefined), null)
+  })
+
+  it('refuses an invalid level on a 14-section checklist', () => {
+    const sections = emptyTrainingChecklist().map((row) => ({ ...row }))
+    const bad = validateTrainingChecklist(
+      sections.map((row, i) =>
+        i === 0 ? { key: row.key, label: row.label, level: 'mastered', note: '' } : row,
+      ),
+    )
+    assert.equal(bad.ok, false)
+    if (bad.ok) return
+    assert.match(bad.error, /shown, practiced, or independent/)
+  })
+
+  it('does not re-insert the training-points definition when one already exists', () => {
+    assert.equal(shouldInsertTrainingPointsDefinition(null), true)
+    assert.equal(shouldInsertTrainingPointsDefinition(''), true)
+    assert.equal(shouldInsertTrainingPointsDefinition('onboarding-training-points'), false)
   })
 })
 

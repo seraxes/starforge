@@ -91,7 +91,7 @@ export default defineStarforgeModule({
     },
   ],
   layoutFormCatalog: {
-    importPath: '@/modules/forms/api',
+    importPath: '@/modules/forms/api.server',
     exportName: 'loadLayoutFormCatalog',
   },
 })
