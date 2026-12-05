@@ -95,7 +95,7 @@
     "test:unit:stub": "tsx --import ./scripts/stub-server-only-loader.mjs --test src/core/payments/registry.test.ts src/modules/payments/merchant-methods.test.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1161.0",
+    "@aws-sdk/client-s3": "3.1178.0",
     "@better-auth/drizzle-adapter": "^1.7.14",
     "@codemirror/lang-css": "^6.3.1",
     "@codemirror/lang-html": "^6.4.12",
