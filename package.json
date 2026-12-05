@@ -114,7 +114,7 @@
     "@tiptap/extension-image": "^3.33.0",
     "@tiptap/extension-link": "^3.33.0",
     "@tiptap/extension-placeholder": "^3.33.0",
-    "@tiptap/extension-text-align": "^3.33.0",
+    "@tiptap/extension-text-align": "^3.35.0",
     "@tiptap/extension-text-style": "^3.33.0",
     "@tiptap/extension-underline": "^3.33.0",
     "@tiptap/pm": "^3.33.0",
