@@ -11,6 +11,7 @@ import {
   checkNode,
   checkPostgres,
   checkRam,
+  databaseHost,
   checkRedis,
   isLoopbackOnlyBind,
   nodeVersionSatisfiesEngines,
@@ -114,6 +115,25 @@ describe('install-preflight postgres', () => {
     })
     assert.equal(row.ok, false)
     assert.match(row.detail, /15\.8\.0/)
+  })
+
+  it('reads the host from a database URL', () => {
+    assert.equal(
+      databaseHost('postgresql://starforge:secret@10.0.0.5:5432/starforge'),
+      '10.0.0.5',
+    )
+    assert.equal(databaseHost('postgresql://starforge@127.0.0.1/starforge'), '127.0.0.1')
+  })
+
+  it('pass: Postgres 16 on another machine skips the loopback bind check', () => {
+    const row = checkPostgres({
+      version: '16.4',
+      acceptsConnection: true,
+      listenAddresses: ['*'],
+      host: '10.0.0.5',
+    })
+    assert.equal(row.ok, true)
+    assert.match(row.detail, /10\.0\.0\.5/)
   })
 
   it('fail: public database bind', () => {

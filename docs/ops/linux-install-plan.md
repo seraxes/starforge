@@ -26,13 +26,13 @@ The server never clones this git repository. Not a full clone, and not a shallow
 
 ## How it is run
 
-Copy `install.sh` into the directory where the site should live, then:
+Copy `bootstrap.sh` into the directory where the site should live. Put a GitHub token that can read packages in `/etc/starforge/npm-token` (mode 600). Then:
 
 ```bash
-sudo bash install.sh
+sudo bash bootstrap.sh
 ```
 
-The script fills that directory. It does not ask for a second path. It downloads the published core package from GitHub Packages and unpacks it into the current directory. It does not run `git clone`. Consent is inside that package, so a basic install does not download it separately. Optional modules are separate packages, installed only when chosen. `NODE_AUTH_TOKEN` is required for the private core package and for each optional package. A deploy key is not required.
+That file is the only one you copy. It downloads `@seraxes/core` from GitHub Packages, unpacks it, and runs `install.sh` from inside the package. It does not run `git clone`. Consent is inside that package, so a basic install does not download it separately. Optional modules are separate packages, installed only when chosen. `NODE_AUTH_TOKEN` is required for the private core package and for each optional package. A deploy key is not required.
 
 ## What the server already has
 
@@ -46,7 +46,7 @@ The script does not install or upgrade these. It prints the failed row and exits
 | nginx | 1.18 or newer | The binary runs and the service is up. The repo does not pin nginx. 1.18 is the reverse-proxy baseline. |
 | Free RAM | 8 GB | `npm run build` sets `--max-old-space-size=8000`. Less free RAM than that stops the install. |
 
-Postgres and Redis are on this same server in the first version. Their ports are not open to the public internet. On this machine that means listen on `127.0.0.1` only. The app database role is its own role, not the Postgres superuser. When the operator passes a Postgres admin URL on this machine, the script creates that role and database. It does not install Postgres.
+Redis is on this server and listens on `127.0.0.1` only. Postgres may be on this server or another. A loopback database must listen on `127.0.0.1` only. A `DATABASE_URL` whose host is not loopback is a remote database: the installer checks that it accepts a connection and is version 16 or newer, and it does not require Postgres to be installed here. The database port on that other machine must not be open to the public internet. The app database role is its own role, not the Postgres superuser. When the operator passes a Postgres admin URL, the script creates that role and database. It does not install Postgres.
 
 ## Default pack
 
@@ -170,7 +170,7 @@ Download the new core package first. If that download fails, do not stop the run
 
 - Docker as the installer.
 - Caddy beside nginx.
-- Postgres on another server, over a private network or an existing tunnel. This installer does not create either. The database port on that other server still must not be open to the public internet.
+- Creating the private network or tunnel to a Postgres on another server. The installer accepts that `DATABASE_URL`. It does not open the port or build the tunnel.
 - Owner delete-protection and the recovery-secret login.
 
 ## Out of this plan

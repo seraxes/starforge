@@ -37,8 +37,13 @@ export type PostgresProbe = {
   /** Server version string, e.g. `16.4` or `17.2 (Debian …)`. */
   version: string
   acceptsConnection: boolean
-  /** From `SHOW listen_addresses` (split). */
+  /** From `SHOW listen_addresses` (split). Ignored when `host` is not this machine. */
   listenAddresses: string[]
+  /**
+   * Host from `DATABASE_URL`. Loopback still requires listen_addresses on
+   * 127.0.0.1. Any other host is a remote database and skips that check.
+   */
+  host?: string
 }
 
 export type RedisProbe = {
@@ -125,6 +130,22 @@ export function nodeVersionSatisfiesEngines(versionRaw: string): boolean {
   return false
 }
 
+export function databaseHost(url: string): string | null {
+  const trimmed = url.trim()
+  if (!trimmed) return null
+  try {
+    const host = new URL(trimmed).hostname.trim().toLowerCase()
+    return host || null
+  } catch {
+    return null
+  }
+}
+
+export function isLoopbackHost(host: string): boolean {
+  const value = host.trim().toLowerCase()
+  return value === '127.0.0.1' || value === 'localhost' || value === '::1'
+}
+
 export function isLoopbackOnlyBind(addresses: readonly string[]): boolean {
   const parts = addresses
     .flatMap((entry) => entry.split(/[,\s]+/))
@@ -178,14 +199,14 @@ export function checkPostgres(probe: PostgresProbe | null): PreflightRowResult {
     return {
       id: 'postgres',
       ok: false,
-      detail: `PostgreSQL not found (need ${MIN_POSTGRES_MAJOR}+ on 127.0.0.1)`,
+      detail: `PostgreSQL not found (need ${MIN_POSTGRES_MAJOR}+)`,
     }
   }
   if (!probe.acceptsConnection) {
     return {
       id: 'postgres',
       ok: false,
-      detail: 'PostgreSQL did not accept a connection on this machine',
+      detail: 'PostgreSQL did not accept a connection',
     }
   }
   const parsed = parseSemVer(probe.version)
@@ -203,7 +224,8 @@ export function checkPostgres(probe: PostgresProbe | null): PreflightRowResult {
       detail: `PostgreSQL ${formatSemVer(parsed)} is older than ${MIN_POSTGRES_MAJOR}`,
     }
   }
-  if (!isLoopbackOnlyBind(probe.listenAddresses)) {
+  const remote = Boolean(probe.host && !isLoopbackHost(probe.host))
+  if (!remote && !isLoopbackOnlyBind(probe.listenAddresses)) {
     return {
       id: 'postgres',
       ok: false,
@@ -213,7 +235,9 @@ export function checkPostgres(probe: PostgresProbe | null): PreflightRowResult {
   return {
     id: 'postgres',
     ok: true,
-    detail: `PostgreSQL ${formatSemVer(parsed)} accepts connections on loopback`,
+    detail: remote
+      ? `PostgreSQL ${formatSemVer(parsed)} accepts connections at ${probe.host}`
+      : `PostgreSQL ${formatSemVer(parsed)} accepts connections on loopback`,
   }
 }
 

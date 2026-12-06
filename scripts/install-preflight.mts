@@ -15,7 +15,9 @@ import { readFileSync } from 'node:fs'
 import os from 'node:os'
 
 import {
+  databaseHost,
   formatPreflightReport,
+  isLoopbackHost,
   runPreflight,
   type NginxProbe,
   type PostgresProbe,
@@ -46,32 +48,50 @@ function firstLine(text: string): string {
   return text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? ''
 }
 
-function probePostgres(): PostgresProbe | null {
-  const versionResult = runCapture('psql', [
-    '-h',
-    '127.0.0.1',
-    '-Atqc',
-    'SHOW server_version;',
-  ])
+function databaseUrlFromArgs(argv: string[]): string {
+  const fromEnv = (process.env.DATABASE_URL ?? '').trim()
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? ''
+    if (arg === '--database-url') {
+      return (argv[i + 1] ?? '').trim() || fromEnv
+    }
+    if (arg.startsWith('--database-url=')) {
+      return arg.slice('--database-url='.length).trim() || fromEnv
+    }
+  }
+  return fromEnv
+}
+
+function probePostgres(databaseUrl: string): PostgresProbe | null {
+  const host = databaseUrl ? databaseHost(databaseUrl) : '127.0.0.1'
+  const remote = Boolean(host && !isLoopbackHost(host))
+  const versionArgs = databaseUrl
+    ? [databaseUrl, '-Atqc', 'SHOW server_version;']
+    : ['-h', '127.0.0.1', '-Atqc', 'SHOW server_version;']
+  const versionResult = runCapture('psql', versionArgs)
   if (!versionResult.ok) return null
   const version = firstLine(versionResult.stdout)
   if (!version) return null
 
-  const listenResult = runCapture('psql', [
-    '-h',
-    '127.0.0.1',
-    '-Atqc',
-    'SHOW listen_addresses;',
-  ])
-  const listenRaw = listenResult.ok ? firstLine(listenResult.stdout) : ''
-  const listenAddresses = listenRaw
-    ? listenRaw.split(',').map((part) => part.trim()).filter(Boolean)
-    : []
+  let listenAddresses: string[] = []
+  if (!remote) {
+    const listenResult = runCapture('psql', [
+      '-h',
+      '127.0.0.1',
+      '-Atqc',
+      'SHOW listen_addresses;',
+    ])
+    const listenRaw = listenResult.ok ? firstLine(listenResult.stdout) : ''
+    listenAddresses = listenRaw
+      ? listenRaw.split(',').map((part) => part.trim()).filter(Boolean)
+      : []
+  }
 
   return {
     version,
     acceptsConnection: true,
     listenAddresses,
+    host: host ?? '127.0.0.1',
   }
 }
 
@@ -159,10 +179,10 @@ function probeRam(): RamProbe | null {
   return { freeBytes: free }
 }
 
-export function gatherHostProbes(): PreflightProbes {
+export function gatherHostProbes(databaseUrl = ''): PreflightProbes {
   return {
     node: { version: process.version },
-    postgres: probePostgres(),
+    postgres: probePostgres(databaseUrl),
     redis: probeRedis(),
     nginx: probeNginx(),
     ram: probeRam(),
@@ -170,8 +190,7 @@ export function gatherHostProbes(): PreflightProbes {
 }
 
 export function main(argv: string[] = process.argv.slice(2)): number {
-  void argv
-  const report = runPreflight(gatherHostProbes())
+  const report = runPreflight(gatherHostProbes(databaseUrlFromArgs(argv)))
   console.log(formatPreflightReport(report))
   return report.ok ? 0 : 1
 }
