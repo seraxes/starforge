@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-profiles`.
+ * Host shim — server door lives in `@seraxes/module-profiles`.
  *
  * Callers (Events, Marketplace, Social, Search, …) import
  * `@/modules/profiles/api.server` only. Do not import the package store or schema.
@@ -42,7 +42,7 @@ export {
   VISIBILITY_LABELS,
   VISIBILITY_SCOPES,
   PublicProfile,
-} from '@starforge/module-profiles/api.server'
+} from '@seraxes/module-profiles/api.server'
 export type {
   PublicPersonaSearchHit,
   AccountExportPayload,
@@ -54,4 +54,4 @@ export type {
   ProfileStatus,
   ViewerRelation,
   VisibilityScope,
-} from '@starforge/module-profiles/api.server'
+} from '@seraxes/module-profiles/api.server'

@@ -1,5 +1,5 @@
 /**
- * @starforge/module-subscriptions — optional Subscriptions pack.
+ * @seraxes/module-subscriptions — optional Subscriptions pack.
  * Schema stays in the host (`src/modules/subscriptions/schema.ts`). Payments
  * charges; this pack grants entitlements. Email Manager / Forms / Profiles stay
  * behind their public doors. Message packs stay under

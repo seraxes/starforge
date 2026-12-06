@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-redirects",
+  "name": "@seraxes/module-redirects",
   "version": "0.1.0",
   "description": "Starforge optional URL redirects admin, CSV import, and Node proxy lookup",
   "license": "MIT",

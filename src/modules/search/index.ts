@@ -1,5 +1,5 @@
 /**
- * Host shim — particle + UI live in `@starforge/module-search`.
+ * Host shim — particle + UI live in `@seraxes/module-search`.
  */
 export {
   searchModule,
@@ -10,4 +10,4 @@ export {
   type SearchFormProps,
   type SearchResultsProps,
   type SearchParticleConfig,
-} from '@starforge/module-search'
+} from '@seraxes/module-search'

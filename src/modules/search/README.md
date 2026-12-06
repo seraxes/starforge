@@ -8,7 +8,7 @@ Status: shipped
 
 Public findability over **published** pages — title, slug, meta title/description — via Postgres ILIKE (no Algolia/Meilisearch). Public route `/search?q=` (404 when product off). Companion layout particle `search` (`particle-manifest.ts` → `searchModule`) — GET form to `/search`. Allowlist: `product:search` (+ particle id `search`) in `starforge.modules.json`. No pack `sf_*` tables; reads published page data through the pages / PageReads path. Runtime on/off under Site Settings → Modules.
 
-Implementation lives in [`@starforge/module-search`](../../../packages/module-search/README.md). The search particle ships in the same package (not a second package). This folder keeps the thin manifests and host shims that re-export the package (`index` → `searchModule`, `public/SearchPage`). Local install: `file:packages/module-search` via `starforge.modules.json` → `npm run modules:sync`. The search engine stays in Core (`src/core/content/search*`). Migrations stay in Core (`src/core/db/migrations`).
+Implementation lives in [`@seraxes/module-search`](../../../packages/module-search/README.md). The search particle ships in the same package (not a second package). This folder keeps the thin manifests and host shims that re-export the package (`index` → `searchModule`, `public/SearchPage`). Local install: `file:packages/module-search` via `starforge.modules.json` → `npm run modules:sync`. The search engine stays in Core (`src/core/content/search*`). Migrations stay in Core (`src/core/db/migrations`).
 
 ## Consumes
 

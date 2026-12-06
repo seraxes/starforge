@@ -3,6 +3,6 @@
 
 legacy-peer-deps=true
 
-# GitHub Packages for @starforge/* (modules:sync with STARFORGE_MODULE_SOURCE=registry)
-# @starforge:registry=https://npm.pkg.github.com
+# GitHub Packages for @seraxes/* (modules:sync with STARFORGE_MODULE_SOURCE=registry)
+# @seraxes:registry=https://npm.pkg.github.com
 # //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}

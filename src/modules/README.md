@@ -29,13 +29,13 @@ Edit [`starforge.modules.json`](../../starforge.modules.json), or pick interacti
 ```bash
 npm run modules:wizard   # writes allowlist + syncs packages + generate
 # or
-npm run modules:sync     # align @starforge/module-* deps, then generate
+npm run modules:sync     # align @seraxes/module-* deps, then generate
 npm run modules:generate # codegen only
 ```
 
 | Layer | Role |
 | --- | --- |
-| Install / sync | `modules:sync` installs only allowlisted `@starforge/module-*` (GitHub Packages or `file:packages/…`) |
+| Install / sync | `modules:sync` installs only allowlisted `@seraxes/module-*` (GitHub Packages or `file:packages/…`) |
 | Allowlist / generate | Which packs appear in the generated registry |
 | Site Settings → Modules | On/off for installed packs (derived catalog) |
 
@@ -54,12 +54,12 @@ Lean flavor: set `"flavor": "lean"` in `starforge.modules.json` (uses `presets.l
 | `form` | `form/` | Form particle (dynamic import when allowlisted) |
 | `product:email-manager` | `email-manager/` | Rules/templates + send log + Dashboard `email.sent` |
 | `product:events` | `events/` | Events + venues + registration + particles |
-| `product:profiles` | `profiles/` (+ `@starforge/module-profiles`) | Member persona — `/u/[handle]`, account editor, `getPersonas()`; Media/Forms stay in core |
+| `product:profiles` | `profiles/` (+ `@seraxes/module-profiles`) | Member persona — `/u/[handle]`, account editor, `getPersonas()`; Media/Forms stay in core |
 | `product:marketplace` | `marketplace/` | Slice 4 public loop (`/marketplace` browse, create, you, detail, edit). Saves are slice 5. Plan: [marketplace-pack-plan](../../docs/project-context/docs/marketplace-pack-plan.md). Slices: [marketplace-build-spec](../../docs/project-context/docs/marketplace-build-spec.md) |
 | `product:onboarding` | `onboarding/` | Slice 2 statuses and identity facts. Default off. Procedure is slice 3. Plan: [onboarding-pack-plan](../../docs/project-context/docs/onboarding-pack-plan.md). Slices: [onboarding-build-spec](../../docs/project-context/docs/onboarding-build-spec.md) |
 | `product:media` | `media/` | Library + Dashboard `media.counts` stub |
 | `product:consent` | `consent/` | Banner + `publicShell` bodyEnd via generated loaders |
-| `product:pwa` | `pwa/` (+ `@starforge/module-pwa`) | Web App Manifest + Serwist SW (`publicShell` head/bodyEnd); opt-in; Media stays in core |
+| `product:pwa` | `pwa/` (+ `@seraxes/module-pwa`) | Web App Manifest + Serwist SW (`publicShell` head/bodyEnd); opt-in; Media stays in core |
 | `product:redirects` | `redirects/` | Engine, `sf_redirects`, admin CRUD + CSV, proxy hook via generated `runProxyHooks` (M3) |
 | `notice-bar` | `notice-bar/` | Example extension particle |
 | `product:search` / `search` | `search/` | Public `/search` + layout particle |

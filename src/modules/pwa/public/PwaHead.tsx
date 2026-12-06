@@ -1,4 +1,4 @@
 /**
- * Host shim — public shell head lives in `@starforge/module-pwa`.
+ * Host shim — public shell head lives in `@seraxes/module-pwa`.
  */
-export { default } from '@starforge/module-pwa/public/PwaHead'
+export { default } from '@seraxes/module-pwa/public/PwaHead'

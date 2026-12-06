@@ -1,4 +1,4 @@
 /**
- * Host shim — page lives in `@starforge/module-social`.
+ * Host shim — page lives in `@seraxes/module-social`.
  */
-export { default, metadata } from '@starforge/module-social/admin/SocialPeopleSettingsPage'
+export { default, metadata } from '@seraxes/module-social/admin/SocialPeopleSettingsPage'

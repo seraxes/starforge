@@ -1,4 +1,4 @@
 /**
- * Host shim — admin page lives in `@starforge/module-profiles`.
+ * Host shim — admin page lives in `@seraxes/module-profiles`.
  */
-export { default, metadata } from '@starforge/module-profiles/admin/ProfilesSettingsPage'
+export { default, metadata } from '@seraxes/module-profiles/admin/ProfilesSettingsPage'

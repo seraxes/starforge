@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-consent",
+  "name": "@seraxes/module-consent",
   "version": "0.1.0",
   "description": "Starforge cookie consent banner + preference cookie helpers",
   "license": "MIT",

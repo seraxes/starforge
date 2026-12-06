@@ -1,4 +1,4 @@
 /**
- * Host shim — panel lives in `@starforge/module-audit`.
+ * Host shim — panel lives in `@seraxes/module-audit`.
  */
-export { AuditLogPanel, default } from '@starforge/module-audit'
+export { AuditLogPanel, default } from '@seraxes/module-audit'

@@ -1,4 +1,4 @@
-# `@starforge/module-ads`
+# `@seraxes/module-ads`
 
 Optional Ads pack for Starforge: ad packages, credit balances, placements, and campaigns.
 

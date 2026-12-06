@@ -1,4 +1,4 @@
 /**
- * Host shim — public page lives in `@starforge/module-profiles`.
+ * Host shim — public page lives in `@seraxes/module-profiles`.
  */
-export { default, generateMetadata } from '@starforge/module-profiles/public/AccountProfilePage'
+export { default, generateMetadata } from '@seraxes/module-profiles/public/AccountProfilePage'

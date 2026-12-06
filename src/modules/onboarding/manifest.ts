@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:onboarding — recruiting workflow until an active driver.
- * Implementation lives in `@starforge/module-onboarding`; schema, messages, and
+ * Implementation lives in `@seraxes/module-onboarding`; schema, messages, and
  * pack CSS stay here. The driver-home particle ships in the same package.
  * Plan: docs/project-context/docs/onboarding-build-spec.md
  */

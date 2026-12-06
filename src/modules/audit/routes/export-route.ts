@@ -1,4 +1,4 @@
 /**
- * Host shim — CSV export lives in `@starforge/module-audit`.
+ * Host shim — CSV export lives in `@seraxes/module-audit`.
  */
-export { GET, dynamic } from '@starforge/module-audit'
+export { GET, dynamic } from '@seraxes/module-audit'

@@ -2,9 +2,9 @@
 
 Layer: advanced
 
-Status: shipped as **`@starforge/module-events`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / route / particle shims. Forms, Media, and the rich editor stay in the core tree behind their doors. Payments, Profiles, and Maps are packages reached only through `@/modules/payments/api`, `@/modules/profiles/api.server`, and `@/modules/maps/api`. Social stays behind its public door. Never call `getMailer()`.
+Status: shipped as **`@seraxes/module-events`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / route / particle shims. Forms, Media, and the rich editor stay in the core tree behind their doors. Payments, Profiles, and Maps are packages reached only through `@/modules/payments/api`, `@/modules/profiles/api.server`, and `@/modules/maps/api`. Social stays behind its public door. Never call `getMailer()`.
 
-The **event-*** particles (list, upcoming, calendar, featured, mini-calendar, detail, countdown) ship inside the same package (not extra `@starforge` packs).
+The **event-*** particles (list, upcoming, calendar, featured, mini-calendar, detail, countdown) ship inside the same package (not extra `@seraxes` packs).
 
 Events + venues + registration + ticket tiers + parties. Requires: `product:forms`, `product:media`, `product:rich-editor`, `product:payments`, `product:profiles`, `product:maps`. `optionalRequires`: `product:email-manager`, `form`, `product:social`.
 

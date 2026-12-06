@@ -1,7 +1,7 @@
 /**
- * Host shim — dashboard widget lives in `@starforge/module-payments`.
+ * Host shim — dashboard widget lives in `@seraxes/module-payments`.
  */
 export {
   SalesBySourceWidget,
   default,
-} from '@starforge/module-payments/dashboard/SalesBySourceWidget'
+} from '@seraxes/module-payments/dashboard/SalesBySourceWidget'

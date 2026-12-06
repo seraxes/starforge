@@ -12,7 +12,7 @@ URL redirects engine. Table `sf_redirects` (declared only in this folder’s `sc
 
 CSV header `from,to,status,enabled,note`; invalid rows skipped; matching `fromPath` upserts.
 
-Implementation lives in [`@starforge/module-redirects`](../../../packages/module-redirects/README.md). This folder keeps the thin manifest, `schema.ts` (single table declaration), and host shims that re-export the package (`api`, `proxy`, `admin/RedirectsPage`, `routes/lookup-route`). Local install: `file:packages/module-redirects` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
+Implementation lives in [`@seraxes/module-redirects`](../../../packages/module-redirects/README.md). This folder keeps the thin manifest, `schema.ts` (single table declaration), and host shims that re-export the package (`api`, `proxy`, `admin/RedirectsPage`, `routes/lookup-route`). Local install: `file:packages/module-redirects` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
 
 ## Consumes
 

@@ -1,4 +1,4 @@
-# `@starforge/module-onboarding`
+# `@seraxes/module-onboarding`
 
 Optional Onboarding pack for Starforge: recruiting workflow from invite until an active driver, training reports, and the **driver-home** particle.
 

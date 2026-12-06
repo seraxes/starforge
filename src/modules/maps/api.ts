@@ -4,7 +4,7 @@
  *   import { MapView, VenueLocationMap } from '@/modules/maps/api'
  *   import { EventLiveMap } from '@/modules/maps'
  *
- * Implementation lives in `@starforge/module-maps`. This file does not import
+ * Implementation lives in `@seraxes/module-maps`. This file does not import
  * `./api.server` or `./index`.
  */
 
@@ -13,5 +13,5 @@ export {
   type MapViewProps,
   VenueLocationMap,
   type VenueLocationMapProps,
-} from '@starforge/module-maps/api'
+} from '@seraxes/module-maps/api'
 

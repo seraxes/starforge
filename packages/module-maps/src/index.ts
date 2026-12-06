@@ -1,5 +1,5 @@
 /**
- * @starforge/module-maps — optional TacMap (venue pins + closed live rooms).
+ * @seraxes/module-maps — optional TacMap (venue pins + closed live rooms).
  * Schema stays in the host (`src/modules/maps/schema.ts`). Media stays in the
  * core tree; this pack reaches it through `@/modules/media/api`.
  */

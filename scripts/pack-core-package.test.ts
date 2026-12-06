@@ -64,18 +64,18 @@ describe('pack-core-package helpers', () => {
         private: true,
         dependencies: {
           next: '^16',
-          '@starforge/module-consent': 'file:packages/module-consent',
-          '@starforge/module-social': 'file:packages/module-social',
-          '@starforge/module-ads': 'file:packages/module-ads',
+          '@seraxes/module-consent': 'file:packages/module-consent',
+          '@seraxes/module-social': 'file:packages/module-social',
+          '@seraxes/module-ads': 'file:packages/module-ads',
         },
       },
       { version: '0.1.0' },
     )
     assert.equal(next.name, CORE_PACKAGE_NAME)
     assert.equal(next.private, false)
-    assert.equal(next.dependencies?.['@starforge/module-consent'], 'file:packages/module-consent')
-    assert.equal(next.dependencies?.['@starforge/module-social'], undefined)
-    assert.equal(next.dependencies?.['@starforge/module-ads'], undefined)
+    assert.equal(next.dependencies?.['@seraxes/module-consent'], 'file:packages/module-consent')
+    assert.equal(next.dependencies?.['@seraxes/module-social'], undefined)
+    assert.equal(next.dependencies?.['@seraxes/module-ads'], undefined)
     assert.equal(
       (next.publishConfig as { registry?: string } | undefined)?.registry,
       'https://npm.pkg.github.com',
@@ -99,29 +99,29 @@ describe('pack-core-package helpers', () => {
       compilerOptions: {
         paths: {
           '@/*': ['./src/*'],
-          '@starforge/module-consent': ['./packages/module-consent/src/index.ts'],
-          '@starforge/module-consent/*': ['./packages/module-consent/src/*'],
-          '@starforge/module-social': ['./packages/module-social/src/index.ts'],
-          '@starforge/module-social/*': ['./packages/module-social/src/*'],
+          '@seraxes/module-consent': ['./packages/module-consent/src/index.ts'],
+          '@seraxes/module-consent/*': ['./packages/module-consent/src/*'],
+          '@seraxes/module-social': ['./packages/module-social/src/index.ts'],
+          '@seraxes/module-social/*': ['./packages/module-social/src/*'],
         },
       },
     })
     const paths = next.compilerOptions?.paths ?? {}
     assert.ok(paths['@/*'])
-    assert.ok(paths['@starforge/module-consent'])
-    assert.ok(paths['@starforge/module-consent/*'])
-    assert.equal(paths['@starforge/module-social'], undefined)
-    assert.equal(paths['@starforge/module-social/*'], undefined)
+    assert.ok(paths['@seraxes/module-consent'])
+    assert.ok(paths['@seraxes/module-consent/*'])
+    assert.equal(paths['@seraxes/module-social'], undefined)
+    assert.equal(paths['@seraxes/module-social/*'], undefined)
   })
 
   it('slimTranspilePackages keeps only consent', () => {
     assert.deepEqual(
       slimTranspilePackages([
-        '@starforge/module-notice-bar',
-        '@starforge/module-consent',
-        '@starforge/module-social',
+        '@seraxes/module-notice-bar',
+        '@seraxes/module-consent',
+        '@seraxes/module-social',
       ]),
-      ['@starforge/module-consent'],
+      ['@seraxes/module-consent'],
     )
   })
 
@@ -130,7 +130,7 @@ describe('pack-core-package helpers', () => {
     assert.equal(file.flavor, 'default')
     const registry = file.registryPackages as Record<string, { name: string }>
     assert.equal(Object.keys(registry).length, 1)
-    assert.equal(registry['product:consent']?.name, '@starforge/module-consent')
+    assert.equal(registry['product:consent']?.name, '@seraxes/module-consent')
     const preset = file.presets as { default: string[] }
     assert.ok(preset.default.includes('product:pages'))
     assert.ok(!preset.default.includes('product:social'))
@@ -169,15 +169,15 @@ describe('pack-core-package helpers', () => {
   it('rewriteNextConfigTranspile collapses transpilePackages to consent', () => {
     const input = `const nextConfig = {
   transpilePackages: [
-    '@starforge/module-notice-bar',
-    '@starforge/module-consent',
-    '@starforge/module-social',
+    '@seraxes/module-notice-bar',
+    '@seraxes/module-consent',
+    '@seraxes/module-social',
   ],
   agentRules: false,
 }
 `
     const out = rewriteNextConfigTranspile(input)
-    assert.ok(out.includes("'@starforge/module-consent'"))
+    assert.ok(out.includes("'@seraxes/module-consent'"))
     assert.ok(!out.includes('module-social'))
     assert.ok(!out.includes('module-notice-bar'))
   })

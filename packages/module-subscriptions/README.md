@@ -1,4 +1,4 @@
-# `@starforge/module-subscriptions`
+# `@seraxes/module-subscriptions`
 
 Optional Subscriptions pack for Starforge: plan catalog, periods, entitlements, group sync, and the **subscription-plans** particle.
 

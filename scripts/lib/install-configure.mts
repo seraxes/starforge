@@ -25,9 +25,9 @@ import {
 
 export { DEFAULT_PACK_MODULE_IDS }
 
-/** Consent ships inside @starforge/core — never a registry download. */
+/** Consent ships inside @seraxes/core — never a registry download. */
 export const CONSENT_MODULE_ID = 'product:consent'
-export const CONSENT_PACKAGE_NAME = '@starforge/module-consent'
+export const CONSENT_PACKAGE_NAME = '@seraxes/module-consent'
 
 export const MIN_OWNER_PASSWORD_LENGTH = 8
 
@@ -61,7 +61,7 @@ export type RegistryPackageSpec = {
 }
 
 /**
- * Catalog of optional `@starforge/module-*` packages for registry sync.
+ * Catalog of optional `@seraxes/module-*` packages for registry sync.
  * Consent is intentionally absent — it stays `file:packages/module-consent`.
  */
 export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
@@ -69,82 +69,82 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
   RegistryPackageSpec
 > = {
   'product:ads': {
-    name: '@starforge/module-ads',
+    name: '@seraxes/module-ads',
     version: '0.1.0',
     localPath: 'packages/module-ads',
   },
   'product:audit': {
-    name: '@starforge/module-audit',
+    name: '@seraxes/module-audit',
     version: '0.1.0',
     localPath: 'packages/module-audit',
   },
   'product:documents': {
-    name: '@starforge/module-documents',
+    name: '@seraxes/module-documents',
     version: '0.1.0',
     localPath: 'packages/module-documents',
   },
   'product:events': {
-    name: '@starforge/module-events',
+    name: '@seraxes/module-events',
     version: '0.1.0',
     localPath: 'packages/module-events',
   },
   'product:lexical-editor': {
-    name: '@starforge/module-lexical-editor',
+    name: '@seraxes/module-lexical-editor',
     version: '0.1.0',
     localPath: 'packages/module-lexical-editor',
   },
   'product:maps': {
-    name: '@starforge/module-maps',
+    name: '@seraxes/module-maps',
     version: '0.1.0',
     localPath: 'packages/module-maps',
   },
   'product:marketplace': {
-    name: '@starforge/module-marketplace',
+    name: '@seraxes/module-marketplace',
     version: '0.1.0',
     localPath: 'packages/module-marketplace',
   },
   'product:onboarding': {
-    name: '@starforge/module-onboarding',
+    name: '@seraxes/module-onboarding',
     version: '0.1.0',
     localPath: 'packages/module-onboarding',
   },
   'product:payments': {
-    name: '@starforge/module-payments',
+    name: '@seraxes/module-payments',
     version: '0.1.0',
     localPath: 'packages/module-payments',
   },
   'product:profiles': {
-    name: '@starforge/module-profiles',
+    name: '@seraxes/module-profiles',
     version: '0.1.0',
     localPath: 'packages/module-profiles',
   },
   'product:pwa': {
-    name: '@starforge/module-pwa',
+    name: '@seraxes/module-pwa',
     version: '0.1.0',
     localPath: 'packages/module-pwa',
   },
   'product:redirects': {
-    name: '@starforge/module-redirects',
+    name: '@seraxes/module-redirects',
     version: '0.1.0',
     localPath: 'packages/module-redirects',
   },
   'product:search': {
-    name: '@starforge/module-search',
+    name: '@seraxes/module-search',
     version: '0.1.0',
     localPath: 'packages/module-search',
   },
   'product:social': {
-    name: '@starforge/module-social',
+    name: '@seraxes/module-social',
     version: '0.1.0',
     localPath: 'packages/module-social',
   },
   'product:subscriptions': {
-    name: '@starforge/module-subscriptions',
+    name: '@seraxes/module-subscriptions',
     version: '0.1.0',
     localPath: 'packages/module-subscriptions',
   },
   'notice-bar': {
-    name: '@starforge/module-notice-bar',
+    name: '@seraxes/module-notice-bar',
     version: '0.1.0',
     localPath: 'packages/module-notice-bar',
   },

@@ -1,5 +1,5 @@
 /**
- * Host shim — client door lives in `@starforge/module-profiles`.
+ * Host shim — client door lives in `@seraxes/module-profiles`.
  *
  *   import { ProfileEditor } from '@/modules/profiles/api'
  *
@@ -19,7 +19,7 @@ export {
   listRegisteredProfilesAccountTables,
   listSfProfilesTablesFromSchemaSource,
   purgeOwnProfilesRecord,
-} from '@starforge/module-profiles/api'
+} from '@seraxes/module-profiles/api'
 export type {
   AccountNavTab,
   Persona,
@@ -29,4 +29,4 @@ export type {
   AccountPurgeResult,
   ProfilesAccountBag,
   ProfilesAccountTableName,
-} from '@starforge/module-profiles/api'
+} from '@seraxes/module-profiles/api'

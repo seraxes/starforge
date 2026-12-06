@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-onboarding`.
+ * Host shim — server door lives in `@seraxes/module-onboarding`.
  *
  *   import {
  *     listOnboardingStatuses,
@@ -41,7 +41,7 @@ export {
   saveOnboardingSettingsDoor,
   getHomeSummary,
   planOnboardingHomeSummary,
-} from '@starforge/module-onboarding/api.server'
+} from '@seraxes/module-onboarding/api.server'
 export type {
   OnboardingDoorResult,
   OnboardingDocumentSlotRecord,
@@ -55,4 +55,4 @@ export type {
   OnboardingTrainingReportRecord,
   OnboardingWorkerRow,
   InviteResult,
-} from '@starforge/module-onboarding/api.server'
+} from '@seraxes/module-onboarding/api.server'

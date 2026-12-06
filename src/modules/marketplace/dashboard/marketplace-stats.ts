@@ -1,5 +1,5 @@
 /**
- * Host shim — dashboard stats live in `@starforge/module-marketplace`.
+ * Host shim — dashboard stats live in `@seraxes/module-marketplace`.
  */
 export {
   MARKETPLACE_DASHBOARD_ROWS,
@@ -8,8 +8,8 @@ export {
   emptyMarketplaceListingsCounts,
   marketplaceListingsByKeyFromResult,
   MARKETPLACE_NEW_7D_MS,
-} from '@starforge/module-marketplace/dashboard/marketplace-stats'
+} from '@seraxes/module-marketplace/dashboard/marketplace-stats'
 export type {
   MarketplaceListingsKey,
   MarketplaceListingsStats,
-} from '@starforge/module-marketplace/dashboard/marketplace-stats'
+} from '@seraxes/module-marketplace/dashboard/marketplace-stats'

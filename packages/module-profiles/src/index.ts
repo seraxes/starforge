@@ -1,5 +1,5 @@
 /**
- * @starforge/module-profiles — optional Profiles pack.
+ * @seraxes/module-profiles — optional Profiles pack.
  * Schema stays in the host (`src/modules/profiles/schema.ts`). Media and Forms
  * stay in the core tree (`requires` only). Message packs stay under
  * `src/modules/profiles/messages` for codegen.

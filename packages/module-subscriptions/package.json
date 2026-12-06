@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-subscriptions",
+  "name": "@seraxes/module-subscriptions",
   "version": "0.1.0",
   "description": "Starforge optional Subscriptions pack — plans, periods, entitlements; subscription-plans particle",
   "license": "MIT",

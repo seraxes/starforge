@@ -1,4 +1,4 @@
 /**
- * Host shim — webmanifest route lives in `@starforge/module-pwa`.
+ * Host shim — webmanifest route lives in `@seraxes/module-pwa`.
  */
-export { GET, dynamic } from '@starforge/module-pwa/routes/webmanifest-route'
+export { GET, dynamic } from '@seraxes/module-pwa/routes/webmanifest-route'

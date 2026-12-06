@@ -1,4 +1,4 @@
 /**
- * Host shim — process boot lives in `@starforge/module-subscriptions`.
+ * Host shim — process boot lives in `@seraxes/module-subscriptions`.
  */
-export { bootSubscriptions } from '@starforge/module-subscriptions/boot'
+export { bootSubscriptions } from '@seraxes/module-subscriptions/boot'

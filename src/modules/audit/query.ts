@@ -1,4 +1,4 @@
 /**
- * Host shim — query helpers live in `@starforge/module-audit`.
+ * Host shim — query helpers live in `@seraxes/module-audit`.
  */
-export { auditFilterQuery, auditQueryFromSearch } from '@starforge/module-audit'
+export { auditFilterQuery, auditQueryFromSearch } from '@seraxes/module-audit'

@@ -8,7 +8,7 @@ Status: built-default-off
 
 Optional **Payload Lexical** editor pack. Keeps `@payloadcms/richtext-lexical` available without being the default body editor (default is TipTap via `product:rich-editor`). Exports `pagesLexicalEditor` for opt-in Lexical fields. Settings route shim under admin. No `sf_*` tables. `defaultEnabled: false` — off unless the installer chooses it. Do not delete stored Lexical JSON when this pack is off.
 
-Implementation lives in [`@starforge/module-lexical-editor`](../../../packages/module-lexical-editor/README.md). This folder keeps the thin manifest and host shims that re-export the package (`api`, `api.server`, `admin/LexicalEditorSettingsPage`). Local install: `file:packages/module-lexical-editor` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
+Implementation lives in [`@seraxes/module-lexical-editor`](../../../packages/module-lexical-editor/README.md). This folder keeps the thin manifest and host shims that re-export the package (`api`, `api.server`, `admin/LexicalEditorSettingsPage`). Local install: `file:packages/module-lexical-editor` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
 
 ## Consumes
 

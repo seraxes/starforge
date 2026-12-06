@@ -1,4 +1,4 @@
 /**
- * Host shim — particle implementation lives in `@starforge/module-social`.
+ * Host shim — particle implementation lives in `@seraxes/module-social`.
  */
-export { socialIntroModule } from '@starforge/module-social/particles/social-intro-module'
+export { socialIntroModule } from '@seraxes/module-social/particles/social-intro-module'

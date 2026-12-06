@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:events — Events + venues + registration + ticket tiers.
- * Implementation lives in `@starforge/module-events`. This host file is the
+ * Implementation lives in `@seraxes/module-events`. This host file is the
  * thin manifest for `manifest-index` (schema / CSS / messages stay here).
  */
 export default defineStarforgeModule({

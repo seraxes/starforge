@@ -2,7 +2,7 @@
  * Linux installer update rules (I5).
  *
  * From the install directory (`install.sh update`):
- * 1. Download the new @starforge/core package first.
+ * 1. Download the new @seraxes/core package first.
  * 2. If that download fails, do not stop the running service — the site stays up.
  * 3. Only after download succeeds: stop the service, unpack over the app directory,
  *    npm ci as starforge, modules:sync, db:migrate, npm run build, start the service.

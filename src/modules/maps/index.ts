@@ -1,5 +1,5 @@
 /**
- * Host shim — map / live-map particles and embeds live in `@starforge/module-maps`.
+ * Host shim — map / live-map particles and embeds live in `@seraxes/module-maps`.
  */
 export {
   mapModule,
@@ -13,4 +13,4 @@ export {
   liveMapModule,
   EventLiveMap,
   LiveMapPanel,
-} from '@starforge/module-maps'
+} from '@seraxes/module-maps'

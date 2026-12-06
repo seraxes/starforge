@@ -1,5 +1,5 @@
 /**
- * Host shim — account door lives in `@starforge/module-payments`.
+ * Host shim — account door lives in `@seraxes/module-payments`.
  *
  * Callers and Core retention use `@/modules/payments/api.server` only.
  * Do not import the package store or schema.
@@ -21,11 +21,11 @@ export {
   exportOwnPaymentsRecord,
   hideOwnedPaymentsContent,
   purgeOwnPaymentsRecord,
-} from '@starforge/module-payments/api.server'
+} from '@seraxes/module-payments/api.server'
 export type {
   AccountExportPayload,
   AccountHideResult,
   AccountPurgeResult,
   AccountDoorRefuseReason,
   PaymentsAccountTableName,
-} from '@starforge/module-payments/api.server'
+} from '@seraxes/module-payments/api.server'

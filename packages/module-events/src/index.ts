@@ -1,5 +1,5 @@
 /**
- * @starforge/module-events — optional Events pack.
+ * @seraxes/module-events — optional Events pack.
  * Schema stays in the host (`src/modules/events/schema.ts`). Forms, Media,
  * and the rich editor stay in the core tree behind their public doors.
  * Payments, Profiles, and Maps are packages reached only through

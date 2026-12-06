@@ -1,5 +1,5 @@
 /**
- * @starforge/module-onboarding — optional Onboarding pack.
+ * @seraxes/module-onboarding — optional Onboarding pack.
  * Schema stays in the host (`src/modules/onboarding/schema.ts`). Forms,
  * Media, Email Manager, and Profiles stay behind their public doors.
  * Documents and Fleet are optional edges via their api.server doors.

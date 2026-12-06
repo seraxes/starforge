@@ -12,7 +12,7 @@ import { after, describe, it } from 'node:test'
 import { eq, inArray } from 'drizzle-orm'
 
 import { db } from '@/core/db'
-import { createEventRegistration } from '@starforge/module-events/registrations'
+import { createEventRegistration } from '@seraxes/module-events/registrations'
 import { sfEventRegistrations, sfEvents } from '@/modules/events/schema'
 import { sfSubPeriods, sfSubPlans } from '@/modules/subscriptions/schema'
 

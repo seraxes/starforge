@@ -130,7 +130,7 @@ Phases: **Done** = on `main`; **P1** = next product/platform depth; **P2** = har
 | `registerModule` + particles + notice-bar example | Extend without forking core | Done |
 | Site Settings module toggles (runtime) | Hide UI + skip public render | Done |
 | `starforge.modules.json` allowlist + generated registry | No deadweight — toggles alone are not enough | **P1 (clear next)** |
-| `@starforge/module-*` + `modules:sync` (GitHub Packages) | Lean vs ASN image flavors | P2 |
+| `@seraxes/module-*` + `modules:sync` (GitHub Packages) | Lean vs ASN image flavors | P2 |
 | Core event hooks (user.created, page.published) | Modules react without editing core | P2 |
 
 ### Security / ops

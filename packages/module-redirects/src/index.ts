@@ -1,5 +1,5 @@
 /**
- * @starforge/module-redirects — optional URL redirects engine.
+ * @seraxes/module-redirects — optional URL redirects engine.
  * Table schema stays in the host (`src/modules/redirects/schema.ts`).
  */
 export {

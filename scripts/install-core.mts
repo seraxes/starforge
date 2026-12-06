@@ -2,7 +2,7 @@
  * Linux installer core step CLI (I2).
  *
  * After a passing preflight:
- * 1. Download @starforge/core from GitHub Packages (not git clone).
+ * 1. Download @seraxes/core from GitHub Packages (not git clone).
  * 2. Unpack into the target directory (Consent is inside the package).
  * 3. Run npm ci as the starforge user (refuses root).
  * 4. Write /etc/starforge/starforge.env once (mode 640); a second run leaves secrets alone.
@@ -170,7 +170,7 @@ function ensureNpmrc(targetDir: string): void {
   const npmrcPath = path.join(targetDir, '.npmrc')
   const lines = [
     'legacy-peer-deps=true',
-    `@starforge:registry=${GITHUB_PACKAGES_REGISTRY}`,
+    `@seraxes:registry=${GITHUB_PACKAGES_REGISTRY}`,
     `//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}`,
     '',
   ]
@@ -208,7 +208,7 @@ function downloadCoreTarball(opts: {
       path.join(npmDir, '.npmrc'),
       [
         'legacy-peer-deps=true',
-        `@starforge:registry=${GITHUB_PACKAGES_REGISTRY}`,
+        `@seraxes:registry=${GITHUB_PACKAGES_REGISTRY}`,
         '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}',
         '',
       ].join('\n'),

@@ -1,4 +1,4 @@
 /**
- * Re-export for any lingering deep imports. Prefer `@starforge/module-notice-bar`.
+ * Re-export for any lingering deep imports. Prefer `@seraxes/module-notice-bar`.
  */
-export { NoticeBar } from '@starforge/module-notice-bar'
+export { NoticeBar } from '@seraxes/module-notice-bar'

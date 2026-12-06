@@ -1,5 +1,5 @@
 /**
- * @starforge/module-lexical-editor — optional Payload Lexical stack.
+ * @seraxes/module-lexical-editor — optional Payload Lexical stack.
  * TipTap (`product:rich-editor`) stays the default body editor.
  * Does not delete stored Lexical JSON when this pack is off.
  */

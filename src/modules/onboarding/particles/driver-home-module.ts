@@ -1,4 +1,4 @@
 /**
- * Host shim — particle implementation lives in `@starforge/module-onboarding`.
+ * Host shim — particle implementation lives in `@seraxes/module-onboarding`.
  */
-export { driverHomeModule } from '@starforge/module-onboarding/particles/driver-home-module'
+export { driverHomeModule } from '@seraxes/module-onboarding/particles/driver-home-module'

@@ -1,4 +1,4 @@
-# `@starforge/module-pwa`
+# `@seraxes/module-pwa`
 
 Optional Progressive Web App pack for Starforge: installable Web App Manifest, admin knobs, and Serwist service-worker registration.
 

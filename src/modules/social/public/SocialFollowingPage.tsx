@@ -1,4 +1,4 @@
 /**
- * Host shim — page lives in `@starforge/module-social`.
+ * Host shim — page lives in `@seraxes/module-social`.
  */
-export { default, generateMetadata } from '@starforge/module-social/public/SocialFollowingPage'
+export { default, generateMetadata } from '@seraxes/module-social/public/SocialFollowingPage'

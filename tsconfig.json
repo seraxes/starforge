@@ -26,106 +26,106 @@
       "@/*": [
         "./src/*"
       ],
-      "@starforge/module-notice-bar": [
+      "@seraxes/module-notice-bar": [
         "./packages/module-notice-bar/src/index.ts"
       ],
-      "@starforge/module-notice-bar/*": [
+      "@seraxes/module-notice-bar/*": [
         "./packages/module-notice-bar/src/*"
       ],
-      "@starforge/module-consent": [
+      "@seraxes/module-consent": [
         "./packages/module-consent/src/index.ts"
       ],
-      "@starforge/module-consent/*": [
+      "@seraxes/module-consent/*": [
         "./packages/module-consent/src/*"
       ],
-      "@starforge/module-audit": [
+      "@seraxes/module-audit": [
         "./packages/module-audit/src/index.ts"
       ],
-      "@starforge/module-audit/*": [
+      "@seraxes/module-audit/*": [
         "./packages/module-audit/src/*"
       ],
-      "@starforge/module-lexical-editor": [
+      "@seraxes/module-lexical-editor": [
         "./packages/module-lexical-editor/src/index.ts"
       ],
-      "@starforge/module-lexical-editor/*": [
+      "@seraxes/module-lexical-editor/*": [
         "./packages/module-lexical-editor/src/*"
       ],
-      "@starforge/module-search": [
+      "@seraxes/module-search": [
         "./packages/module-search/src/index.ts"
       ],
-      "@starforge/module-search/*": [
+      "@seraxes/module-search/*": [
         "./packages/module-search/src/*"
       ],
-      "@starforge/module-redirects": [
+      "@seraxes/module-redirects": [
         "./packages/module-redirects/src/index.ts"
       ],
-      "@starforge/module-redirects/*": [
+      "@seraxes/module-redirects/*": [
         "./packages/module-redirects/src/*"
       ],
-      "@starforge/module-pwa": [
+      "@seraxes/module-pwa": [
         "./packages/module-pwa/src/index.ts"
       ],
-      "@starforge/module-pwa/*": [
+      "@seraxes/module-pwa/*": [
         "./packages/module-pwa/src/*"
       ],
-      "@starforge/module-maps": [
+      "@seraxes/module-maps": [
         "./packages/module-maps/src/index.ts"
       ],
-      "@starforge/module-maps/*": [
+      "@seraxes/module-maps/*": [
         "./packages/module-maps/src/*"
       ],
-      "@starforge/module-documents": [
+      "@seraxes/module-documents": [
         "./packages/module-documents/src/index.ts"
       ],
-      "@starforge/module-documents/*": [
+      "@seraxes/module-documents/*": [
         "./packages/module-documents/src/*"
       ],
-      "@starforge/module-profiles": [
+      "@seraxes/module-profiles": [
         "./packages/module-profiles/src/index.ts"
       ],
-      "@starforge/module-profiles/*": [
+      "@seraxes/module-profiles/*": [
         "./packages/module-profiles/src/*"
       ],
-      "@starforge/module-payments": [
+      "@seraxes/module-payments": [
         "./packages/module-payments/src/index.ts"
       ],
-      "@starforge/module-payments/*": [
+      "@seraxes/module-payments/*": [
         "./packages/module-payments/src/*"
       ],
-      "@starforge/module-subscriptions": [
+      "@seraxes/module-subscriptions": [
         "./packages/module-subscriptions/src/index.ts"
       ],
-      "@starforge/module-subscriptions/*": [
+      "@seraxes/module-subscriptions/*": [
         "./packages/module-subscriptions/src/*"
       ],
-      "@starforge/module-onboarding": [
+      "@seraxes/module-onboarding": [
         "./packages/module-onboarding/src/index.ts"
       ],
-      "@starforge/module-onboarding/*": [
+      "@seraxes/module-onboarding/*": [
         "./packages/module-onboarding/src/*"
       ],
-      "@starforge/module-events": [
+      "@seraxes/module-events": [
         "./packages/module-events/src/index.ts"
       ],
-      "@starforge/module-events/*": [
+      "@seraxes/module-events/*": [
         "./packages/module-events/src/*"
       ],
-      "@starforge/module-marketplace": [
+      "@seraxes/module-marketplace": [
         "./packages/module-marketplace/src/index.ts"
       ],
-      "@starforge/module-marketplace/*": [
+      "@seraxes/module-marketplace/*": [
         "./packages/module-marketplace/src/*"
       ],
-      "@starforge/module-social": [
+      "@seraxes/module-social": [
         "./packages/module-social/src/index.ts"
       ],
-      "@starforge/module-social/*": [
+      "@seraxes/module-social/*": [
         "./packages/module-social/src/*"
       ],
-      "@starforge/module-ads": [
+      "@seraxes/module-ads": [
         "./packages/module-ads/src/index.ts"
       ],
-      "@starforge/module-ads/*": [
+      "@seraxes/module-ads/*": [
         "./packages/module-ads/src/*"
       ]
     },

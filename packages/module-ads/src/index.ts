@@ -1,5 +1,5 @@
 /**
- * @starforge/module-ads — optional Ads pack.
+ * @seraxes/module-ads — optional Ads pack.
  * Schema stays in the host (`src/modules/ads/schema.ts`). Email Manager and
  * Forms stay in the core tree behind their public doors. Social, Subscriptions,
  * and Payments are packages reached only through `@/modules/social/api`,

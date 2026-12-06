@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-subscriptions`.
+ * Host shim — server door lives in `@seraxes/module-subscriptions`.
  *
  *   import { hasEntitlement, resolveAudience } from '@/modules/subscriptions/api'
  *
@@ -72,7 +72,7 @@ export {
   resyncUserSubscriptionGroups,
   syncGroupsOnActivate,
   syncGroupsOnPeriodEnd,
-} from '@starforge/module-subscriptions/api'
+} from '@seraxes/module-subscriptions/api'
 export type {
   AudienceResolve,
   CheckoutMode,
@@ -86,5 +86,5 @@ export type {
   SubscriptionsModuleSettings,
   StartSubscriptionCheckoutInput,
   StartSubscriptionCheckoutResult,
-} from '@starforge/module-subscriptions/api'
+} from '@seraxes/module-subscriptions/api'
 

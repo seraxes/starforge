@@ -1,4 +1,4 @@
 /**
- * Host shim — process boot lives in `@starforge/module-profiles`.
+ * Host shim — process boot lives in `@seraxes/module-profiles`.
  */
-export { bootProfiles } from '@starforge/module-profiles/boot'
+export { bootProfiles } from '@seraxes/module-profiles/boot'

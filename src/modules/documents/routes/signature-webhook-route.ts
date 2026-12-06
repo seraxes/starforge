@@ -1,4 +1,4 @@
 /**
- * Host shim — webhook route lives in `@starforge/module-documents`.
+ * Host shim — webhook route lives in `@seraxes/module-documents`.
  */
-export { POST, runtime } from '@starforge/module-documents/routes/signature-webhook-route'
+export { POST, runtime } from '@seraxes/module-documents/routes/signature-webhook-route'

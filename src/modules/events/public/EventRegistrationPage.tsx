@@ -1,4 +1,4 @@
 /**
- * Host shim — page lives in `@starforge/module-events`.
+ * Host shim — page lives in `@seraxes/module-events`.
  */
-export { default, generateMetadata } from '@starforge/module-events/public/EventRegistrationPage'
+export { default, generateMetadata } from '@seraxes/module-events/public/EventRegistrationPage'

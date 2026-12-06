@@ -53,7 +53,7 @@ assert.match(manifest, /path: 'profiles'/)
 assert.match(manifest, /path: 'profiles\/settings'/)
 assert.match(manifest, /path: 'profiles\/\[userId\]'/)
 assert.match(manifest, /requires:\s*\['product:media', 'product:forms'\]/)
-assert.match(manifest, /@starforge\/module-profiles/)
+assert.match(manifest, /@seraxes\/module-profiles/)
 
 const schema = read('src/modules/profiles/schema.ts')
 assert.match(schema, /sf_profiles|sfProfiles/)
@@ -67,11 +67,11 @@ assert.match(api, /export async function getPersonaByHandle/)
 assert.match(api, /getAgeYearsForEligibility/)
 
 const hostApi = read('src/modules/profiles/api.server.ts')
-assert.match(hostApi, /@starforge\/module-profiles\/api\.server/)
+assert.match(hostApi, /@seraxes\/module-profiles\/api\.server/)
 
 const allowlist = read('starforge.modules.json')
 assert.match(allowlist, /product:profiles/)
-assert.match(allowlist, /@starforge\/module-profiles/)
+assert.match(allowlist, /@seraxes\/module-profiles/)
 
 const registry = read('src/generated/module-registry.ts')
 assert.match(registry, /product:profiles/)

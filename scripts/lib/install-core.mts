@@ -3,7 +3,7 @@
  *
  * Pure checks and planners: callers inject download, extract, and npm runners.
  * Does not run the module wizard, migrate, seed, build, systemd, or nginx.
- * Does not git clone. Consent stays inside @starforge/core — not a second download.
+ * Does not git clone. Consent stays inside @seraxes/core — not a second download.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -237,7 +237,7 @@ export function assertNoForbiddenEnvEntries(
   return assertEnvKeysAllowed(Object.keys(values))
 }
 
-export function planCoreUnpack(packageName = '@starforge/core'): CoreUnpackPlan {
+export function planCoreUnpack(packageName = '@seraxes/core'): CoreUnpackPlan {
   return {
     method: 'npm-pack-extract',
     packageName,

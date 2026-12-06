@@ -1,4 +1,4 @@
 /**
- * Host shim — admin page lives in `@starforge/module-onboarding`.
+ * Host shim — admin page lives in `@seraxes/module-onboarding`.
  */
-export { default, metadata } from '@starforge/module-onboarding/admin/OnboardingSettingsPage'
+export { default, metadata } from '@seraxes/module-onboarding/admin/OnboardingSettingsPage'

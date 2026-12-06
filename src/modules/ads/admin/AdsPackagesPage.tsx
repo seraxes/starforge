@@ -1,4 +1,4 @@
 /**
- * Host shim — page lives in `@starforge/module-ads`.
+ * Host shim — page lives in `@seraxes/module-ads`.
  */
-export { default, metadata } from '@starforge/module-ads/admin/AdsPackagesPage'
+export { default, metadata } from '@seraxes/module-ads/admin/AdsPackagesPage'

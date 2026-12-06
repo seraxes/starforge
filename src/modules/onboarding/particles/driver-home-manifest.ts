@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * driver-home particle — requires product:onboarding.
- * Implementation lives in `@starforge/module-onboarding` (same package, not a second pack).
+ * Implementation lives in `@seraxes/module-onboarding` (same package, not a second pack).
  */
 export default defineStarforgeModule({
   id: 'driver-home',

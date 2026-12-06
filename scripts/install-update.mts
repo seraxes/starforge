@@ -2,7 +2,7 @@
  * Linux installer update CLI (I5).
  *
  * From the install directory:
- * 1. Download @starforge/core first. Failed download leaves the service running.
+ * 1. Download @seraxes/core first. Failed download leaves the service running.
  * 2. Only after download succeeds: stop service, unpack, npm ci as starforge,
  *    modules:sync, db:migrate, npm run build, start service.
  *
@@ -153,7 +153,7 @@ function ensureNpmrc(targetDir: string): void {
   const npmrcPath = path.join(targetDir, '.npmrc')
   const lines = [
     'legacy-peer-deps=true',
-    `@starforge:registry=${GITHUB_PACKAGES_REGISTRY}`,
+    `@seraxes:registry=${GITHUB_PACKAGES_REGISTRY}`,
     `//npm.pkg.github.com/:_authToken=\${NODE_AUTH_TOKEN}`,
     '',
   ]
@@ -186,7 +186,7 @@ function downloadCoreTarball(opts: {
       path.join(npmDir, '.npmrc'),
       [
         'legacy-peer-deps=true',
-        `@starforge:registry=${GITHUB_PACKAGES_REGISTRY}`,
+        `@seraxes:registry=${GITHUB_PACKAGES_REGISTRY}`,
         '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}',
         '',
       ].join('\n'),

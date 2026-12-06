@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:redirects — URL redirects admin + Node proxy lookup.
- * Implementation lives in `@starforge/module-redirects`; schema stays here.
+ * Implementation lives in `@seraxes/module-redirects`; schema stays here.
  */
 export default defineStarforgeModule({
   id: 'product:redirects',

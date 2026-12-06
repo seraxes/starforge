@@ -8,7 +8,7 @@ Status: shipped
 
 Shared Starforge commerce: cart, checkout, VAT-proof orders/invoices, offline + online gateways. See [.cursor/rules/sf-payments-module.mdc](../../../.cursor/rules/sf-payments-module.mdc), [payments-cart-plan.md](../../../docs/project-context/docs/payments-cart-plan.md), [payments-merchant-plan.md](../../../docs/project-context/docs/payments-merchant-plan.md). Admin UI must clone Events/Layouts shell (`page-settings-panel`, `gantry-layouts-nav`) — see `sf-ui-design.mdc`.
 
-Implementation lives in [`@starforge/module-payments`](../../../packages/module-payments/README.md). This folder keeps the thin manifest, `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, admin pages, `CheckoutPage`, webhook route, dashboard widget/stats). Local install: `file:packages/module-payments` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Email Manager stays in the core tree (`requires` only). Gateway adapters, the fiscal port, and `register-online` stay in `src/core/payments` — not in the package.
+Implementation lives in [`@seraxes/module-payments`](../../../packages/module-payments/README.md). This folder keeps the thin manifest, `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, admin pages, `CheckoutPage`, webhook route, dashboard widget/stats). Local install: `file:packages/module-payments` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Email Manager stays in the core tree (`requires` only). Gateway adapters, the fiscal port, and `register-online` stay in `src/core/payments` — not in the package.
 
 ## Owns
 

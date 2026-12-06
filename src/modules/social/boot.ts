@@ -1,4 +1,4 @@
 /**
- * Host shim — process boot lives in `@starforge/module-social`.
+ * Host shim — process boot lives in `@seraxes/module-social`.
  */
-export { bootSocial } from '@starforge/module-social/boot'
+export { bootSocial } from '@seraxes/module-social/boot'

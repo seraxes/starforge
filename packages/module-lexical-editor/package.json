@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-lexical-editor",
+  "name": "@seraxes/module-lexical-editor",
   "version": "0.1.0",
   "description": "Starforge optional Payload Lexical editor pack (legacy / opt-in; TipTap is default)",
   "license": "MIT",

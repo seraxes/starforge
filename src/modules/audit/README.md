@@ -8,7 +8,7 @@ Status: built-default-off
 
 Optional company audit **reader**. Filtered UI at `/admin/audit` when this pack is on. CSV export at `/api/admin/audit/export`. Policy for which day-to-day admin actions get logged (pages, events, media deletes, form changes, staff mark-paid) alongside Core. **Does not own** the log table or writer — Core `sf_admin_audit` and `recordAdminAudit` are the only table and writer. Do not add a second audit table. Host security rows (role, group, disable, CMS access, module on/off, redirects, environment save, ACL level changes) record even when this pack is off. Rows are action keys and target ids; environment saves stay a fixed fact with no key names or values. Payment “audit reason” text stays on the order, not in this log. Door: `audit-log` → `AuditLogPanel`. `defaultEnabled: false`.
 
-Implementation lives in [`@starforge/module-audit`](../../../packages/module-audit/README.md). This folder keeps the thin manifest and host shims that re-export the package (`admin/AuditLogPanel`, `routes/export-route`, `query`). Local install: `file:packages/module-audit` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
+Implementation lives in [`@seraxes/module-audit`](../../../packages/module-audit/README.md). This folder keeps the thin manifest and host shims that re-export the package (`admin/AuditLogPanel`, `routes/export-route`, `query`). Local install: `file:packages/module-audit` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
 
 ## Consumes
 

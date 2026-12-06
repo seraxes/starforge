@@ -1,4 +1,4 @@
 /**
- * Host shim — admin page lives in `@starforge/module-subscriptions`.
+ * Host shim — admin page lives in `@seraxes/module-subscriptions`.
  */
-export { default, metadata } from '@starforge/module-subscriptions/admin/SubscriptionsUpgradesPage'
+export { default, metadata } from '@seraxes/module-subscriptions/admin/SubscriptionsUpgradesPage'

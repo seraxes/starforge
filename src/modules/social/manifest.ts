@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:social — member feed, friends, groups, pages, stories.
- * Implementation lives in `@starforge/module-social`. This host file is the
+ * Implementation lives in `@seraxes/module-social`. This host file is the
  * thin manifest for `manifest-index` (schema / CSS / messages stay here).
  * Slice 4: home feed, text composer, member route, social-friends particle, Social + People nav.
  * Slice 5: MediaPicker attachments on posts (many images or one video).

@@ -1,4 +1,4 @@
 /**
- * Host shim — process boot lives in `@starforge/module-marketplace`.
+ * Host shim — process boot lives in `@seraxes/module-marketplace`.
  */
-export { bootMarketplace } from '@starforge/module-marketplace/boot'
+export { bootMarketplace } from '@seraxes/module-marketplace/boot'

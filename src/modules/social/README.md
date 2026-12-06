@@ -2,7 +2,7 @@
 
 Layer: advanced
 
-Status: shipped as **`@starforge/module-social`**. Host keeps thin manifests (product + social-* particles), schema, messages (for codegen), pack CSS, and public-door / page / particle shims. Media, Forms, the rich editor, and Email Manager stay in the core tree behind their doors. Profiles, Events, and Subscriptions are packages reached only through `@/modules/profiles/api.server`, `@/modules/events/api`, and `@/modules/subscriptions/api`. Never call `getMailer()`.
+Status: shipped as **`@seraxes/module-social`**. Host keeps thin manifests (product + social-* particles), schema, messages (for codegen), pack CSS, and public-door / page / particle shims. Media, Forms, the rich editor, and Email Manager stay in the core tree behind their doors. Profiles, Events, and Subscriptions are packages reached only through `@/modules/profiles/api.server`, `@/modules/events/api`, and `@/modules/subscriptions/api`. Never call `getMailer()`.
 
 built-default-off (`defaultEnabled: false`; in scope to finish — [2026-11-22-social-built-parked](../../../docs/project-context/docs/decisions/2026-11-22-social-built-parked.md); not parked)
 
@@ -10,7 +10,7 @@ Member social feed under `/feed`. Live video belongs to this pack. There is no `
 
 Requires: `product:profiles`, `product:media`, `product:rich-editor`, `product:forms`, `product:email-manager`. `optionalRequires`: `form`, `product:subscriptions`, `product:events`, `product:pages`.
 
-Tables: `sf_social_*`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core. Particles ship inside `@starforge/module-social` — not extra packages.
+Tables: `sf_social_*`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core. Particles ship inside `@seraxes/module-social` — not extra packages.
 
 ## Owns
 

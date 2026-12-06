@@ -88,7 +88,7 @@ npm run modules:wizard
 npm run modules:sync
 ```
 
-Three layers: **sync** (which `@starforge/module-*` packages are installed) → **generate** (registry codegen) → **Site Settings → Modules** (runtime on/off). Details: [module-install-packages](./module-install-packages.md).
+Three layers: **sync** (which `@seraxes/module-*` packages are installed) → **generate** (registry codegen) → **Site Settings → Modules** (runtime on/off). Details: [module-install-packages](./module-install-packages.md).
 
 ## Phase E — Run Starforge locally
 

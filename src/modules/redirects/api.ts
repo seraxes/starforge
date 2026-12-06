@@ -5,7 +5,7 @@
  * listed in `requires`) use this file. Core and `src/proxy.ts` do not —
  * they run the generated `runProxyHooks` chain.
  *
- * Implementation lives in `@starforge/module-redirects`.
+ * Implementation lives in `@seraxes/module-redirects`.
  */
 import 'server-only'
 
@@ -24,7 +24,7 @@ export {
   resolveRedirectDestination,
   REDIRECT_STATUS_CODES,
   isRedirectStatusCode,
-} from '@starforge/module-redirects'
+} from '@seraxes/module-redirects'
 export type {
   CreateRedirectInput,
   ImportRedirectsResult,
@@ -32,4 +32,4 @@ export type {
   RedirectLookupHit,
   RedirectRecord,
   RedirectStatusCode,
-} from '@starforge/module-redirects'
+} from '@seraxes/module-redirects'

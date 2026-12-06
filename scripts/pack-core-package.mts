@@ -285,7 +285,7 @@ function tryPublish(stagingRoot: string): 'published' | 'skipped' {
   }
   const npmrc = [
     'legacy-peer-deps=true',
-    '@starforge:registry=https://npm.pkg.github.com',
+    '@seraxes:registry=https://npm.pkg.github.com',
     '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}',
     '',
   ].join('\n')

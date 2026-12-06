@@ -1,5 +1,5 @@
 /**
- * @starforge/module-payments — optional Payments pack.
+ * @seraxes/module-payments — optional Payments pack.
  * Schema stays in the host (`src/modules/payments/schema.ts`). Email Manager
  * stays in the core tree (`requires` only). Gateway / fiscal adapters stay in
  * `src/core/payments`. Message packs stay under `src/modules/payments/messages`

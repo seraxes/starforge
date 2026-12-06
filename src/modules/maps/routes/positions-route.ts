@@ -1,4 +1,4 @@
 /**
- * Host shim — positions route lives in `@starforge/module-maps`.
+ * Host shim — positions route lives in `@seraxes/module-maps`.
  */
-export { GET, dynamic } from '@starforge/module-maps/routes/positions-route'
+export { GET, dynamic } from '@seraxes/module-maps/routes/positions-route'

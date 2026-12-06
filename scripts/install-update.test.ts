@@ -273,13 +273,13 @@ describe('install-update argv', () => {
       '--npm-auth-file',
       '/etc/starforge/npm-token',
       '--core-package',
-      '@starforge/core',
+      '@seraxes/core',
     ])
     assert.equal(parsed.ok, true)
     assert.equal(parsed.targetDir, '/var/www/starforge')
     assert.equal(parsed.envFilePath, '/etc/starforge/starforge.env')
     assert.equal(parsed.npmAuthFilePath, '/etc/starforge/npm-token')
-    assert.equal(parsed.corePackage, '@starforge/core')
+    assert.equal(parsed.corePackage, '@seraxes/core')
   })
 
   it('fail: token/password argv flags are refused', () => {

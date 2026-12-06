@@ -27,7 +27,7 @@ Stronger Starforge approach:
 
 | Mechanism | Effect |
 |-----------|--------|
-| **Monorepo packages** `@starforge/module-*` | Module lives in its own package; app only depends on what you install |
+| **Monorepo packages** `@seraxes/module-*` | Module lives in its own package; app only depends on what you install |
 | **`starforge.modules.json` / env `SF_MODULES=notice,layout-core`** | Build reads allowlist; codegen writes `src/generated/module-registry.ts` that only imports enabled packages |
 | **Docker/image flavors** | `Dockerfile.core` vs `Dockerfile.asn` install different package sets |
 | **CI matrix** | `core` build fails if ASN package imported |
@@ -63,7 +63,7 @@ Disabled at install time → not in `node_modules` / not in bundle → no deadwe
 
 - **P0:** Site Settings Modules UI lists the full installed product catalog (above) with on/off; gate nav/palette/public; required modules marked non-disableable. **Done.**
 - **P1:** Generated registry + dynamic import boundaries per module entry. **Done** (`modules:generate` + presets / lean flavor).
-- **P2:** Split `@starforge/module-*` packages + `modules:sync` allowlist so unused packages are not installed in lean images. **In progress** — see [module-install-packages](./module-install-packages.md); first packs: `@starforge/module-notice-bar`, `@starforge/module-consent`.
+- **P2:** Split `@seraxes/module-*` packages + `modules:sync` allowlist so unused packages are not installed in lean images. **In progress** — see [module-install-packages](./module-install-packages.md); first packs: `@seraxes/module-notice-bar`, `@seraxes/module-consent`.
 - **P3:** `npm run modules:wizard` interactive allowlist → sync. **Done** (script shipped).
 
 ## Private module registry (own server)

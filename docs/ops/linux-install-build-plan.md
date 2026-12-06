@@ -10,7 +10,7 @@ Do not write `install.sh` before the package slices and the core package are don
 
 ## What this builds
 
-1. Each optional module becomes a published `@starforge/module-*` package. Particles of that module go inside it.
+1. Each optional module becomes a published `@seraxes/module-*` package. Particles of that module go inside it.
 2. CI publishes a core package: the default pack only, with Consent inside it. No optional-module source.
 3. `install.sh` downloads that core package, then the optional packages the operator chose.
 
@@ -25,32 +25,32 @@ Every package slice does the same thing:
 - The package may import `@/core` and `@/core/<port>`. Another pack is reached only through `@/modules/<id>/api` or `api.server`.
 - Add a `registryPackages` row. `npm run modules:sync` with `STARFORGE_MODULE_SOURCE=registry` installs it only when the id is allowlisted.
 - Publish to `https://npm.pkg.github.com`.
-- Do not add `@starforge/core-sdk`. Do not add a row to `scripts/module-boundary-allowlist.json`.
+- Do not add `@seraxes/core-sdk`. Do not add a row to `scripts/module-boundary-allowlist.json`.
 
 Migrations stay in `src/core/db/migrations` for these slices. A pack does not get its own migration runner here.
 
 ## Package slices
 
-Default-pack code stays in the core package: Media, Forms, Pages, Email Manager, the rich editor, and Consent. Consent is already `@starforge/module-consent` and is bundled with `file:packages/module-consent`. It is not published as a download of its own.
+Default-pack code stays in the core package: Media, Forms, Pages, Email Manager, the rich editor, and Consent. Consent is already `@seraxes/module-consent` and is bundled with `file:packages/module-consent`. It is not published as a download of its own.
 
 | Slice | Module | After |
 | --- | --- | --- |
-| P1 | Audit | Done — `@starforge/module-audit` |
-| P2 | Lexical editor | Done — `@starforge/module-lexical-editor` |
-| P3 | Search | Done — `@starforge/module-search` |
-| P4 | Redirects | Done — `@starforge/module-redirects` |
-| P5 | PWA | Done — `@starforge/module-pwa` (Media stays in the core tree) |
-| P6 | Maps | Done — `@starforge/module-maps` (Media stays in the core tree) |
-| P7 | Documents | Done — `@starforge/module-documents` (Media stays in the core tree) |
-| P8 | Profiles | Done — `@starforge/module-profiles` (Media and Forms stay in the core tree) |
-| P9 | Payments | Done — `@starforge/module-payments` (Email Manager stays in the core tree) |
-| P10 | Subscriptions | Done — `@starforge/module-subscriptions` (Payments, Profiles) |
-| P11 | Onboarding | Done — `@starforge/module-onboarding` (Profiles; Fleet optional edge) |
-| P12 | Events, including its particles | Done — `@starforge/module-events` (Payments, Profiles, Maps) |
-| P13 | Marketplace | Done — `@starforge/module-marketplace` (Payments, Profiles) |
-| P14 | Social, including its particles | Done — `@starforge/module-social` |
-| P15 | Ads | Done — `@starforge/module-ads` (Social, Subscriptions, Payments) |
-| P16 | Notice bar | Done — `@starforge/module-notice-bar` (already extracted; local `file:` package; GitHub Packages publish waits on `NODE_AUTH_TOKEN`) |
+| P1 | Audit | Done — `@seraxes/module-audit` |
+| P2 | Lexical editor | Done — `@seraxes/module-lexical-editor` |
+| P3 | Search | Done — `@seraxes/module-search` |
+| P4 | Redirects | Done — `@seraxes/module-redirects` |
+| P5 | PWA | Done — `@seraxes/module-pwa` (Media stays in the core tree) |
+| P6 | Maps | Done — `@seraxes/module-maps` (Media stays in the core tree) |
+| P7 | Documents | Done — `@seraxes/module-documents` (Media stays in the core tree) |
+| P8 | Profiles | Done — `@seraxes/module-profiles` (Media and Forms stay in the core tree) |
+| P9 | Payments | Done — `@seraxes/module-payments` (Email Manager stays in the core tree) |
+| P10 | Subscriptions | Done — `@seraxes/module-subscriptions` (Payments, Profiles) |
+| P11 | Onboarding | Done — `@seraxes/module-onboarding` (Profiles; Fleet optional edge) |
+| P12 | Events, including its particles | Done — `@seraxes/module-events` (Payments, Profiles, Maps) |
+| P13 | Marketplace | Done — `@seraxes/module-marketplace` (Payments, Profiles) |
+| P14 | Social, including its particles | Done — `@seraxes/module-social` |
+| P15 | Ads | Done — `@seraxes/module-ads` (Social, Subscriptions, Payments) |
+| P16 | Notice bar | Done — `@seraxes/module-notice-bar` (already extracted; local `file:` package; GitHub Packages publish waits on `NODE_AUTH_TOKEN`) |
 
 P1 is the pilot. Later slices copy it. One module per chat.
 
@@ -58,7 +58,7 @@ P1 is the pilot. Later slices copy it. One module per chat.
 
 | Slice | Done when |
 | --- | --- |
-| C1 | Done — `npm run pack:core` builds `@starforge/core` (default pack + Consent as `file:packages/module-consent`). Optional P1–P16 trees and unpackaged PrimeOne packs are omitted from the artifact. CI uploads the versioned tarball; publish to `https://npm.pkg.github.com` runs only when `NODE_AUTH_TOKEN` is set. A clean unpack builds without `git clone`. Local monorepo still uses `file:` packages and is not switched to `STARFORGE_MODULE_SOURCE=registry`. |
+| C1 | Done — `npm run pack:core` builds `@seraxes/core` (default pack + Consent as `file:packages/module-consent`). Optional P1–P16 trees and unpackaged PrimeOne packs are omitted from the artifact. CI uploads the versioned tarball; publish to `https://npm.pkg.github.com` runs only when `NODE_AUTH_TOKEN` is set. A clean unpack builds without `git clone`. Local monorepo still uses `file:` packages and is not switched to `STARFORGE_MODULE_SOURCE=registry`. |
 
 C1 starts after P16.
 
@@ -69,10 +69,10 @@ Logic lives in `scripts/*.mts` with a thin `install.sh`. Tests cover success and
 | Slice | Done when |
 | --- | --- |
 | I1 | Done — Preflight. Node `^22.23.4` or `>=24.22.1` passes, including newer releases in that range. Node 23 fails. Postgres 16+, Redis 7+, nginx 1.18+, and 8 GB free RAM are checked. Every failed row is reported, then the script stops. Git is not required. Rules live in `scripts/lib/install-preflight.mts`; `install.sh` only calls `scripts/install-preflight.mts`. |
-| I2 | Done — Download/unpack `@starforge/core` into the current directory (no `git clone`; Consent stays inside the package). `npm ci` runs as `starforge` and refuses root. `/etc/starforge/starforge.env` is written once, mode `640`; a second run leaves the three secrets unchanged. `NODE_AUTH_TOKEN` lives in a root-only npm auth file; token and owner password are not process arguments and are not keys in `starforge.env`. Rules in `scripts/lib/install-core.mts`; `install.sh` calls preflight then `scripts/install-core.mts`. |
+| I2 | Done — Download/unpack `@seraxes/core` into the current directory (no `git clone`; Consent stays inside the package). `npm ci` runs as `starforge` and refuses root. `/etc/starforge/starforge.env` is written once, mode `640`; a second run leaves the three secrets unchanged. `NODE_AUTH_TOKEN` lives in a root-only npm auth file; token and owner password are not process arguments and are not keys in `starforge.env`. Rules in `scripts/lib/install-core.mts`; `install.sh` calls preflight then `scripts/install-core.mts`. |
 | I3 | Done — Wizard cannot turn off the default pack (Core, Media, Forms, Pages, Email Manager, rich editor, Consent). Optional modules install from GitHub Packages with `STARFORGE_MODULE_SOURCE=registry`; an off module is not downloaded; Consent stays `file:` inside the core package. Env file is exported for `db:migrate` and `build` (`NEXT_PUBLIC_APP_URL` at build). Migrate does not create a `payload` schema (drops a leftover if present). Owner via Better Auth `signUpEmail` with `STARFORGE_SEEDING=1` for that process only; no `npm run seed`, no `STARFORGE_ALLOW_PRODUCTION_SEED`. Second run skips a second owner and does not replace the three secrets. Rules in `scripts/lib/install-configure.mts`; `install.sh` calls preflight → core → `scripts/install-configure.mts`. |
 | I4 | Done — systemd unit uses the absolute Node path (not `npm run start`). nginx proxies to `127.0.0.1:3000` with `client_max_body_size 12m` and `Host` / `X-Real-IP` / `X-Forwarded-*`. Certificate files are checked before an HTTPS site is written; missing certs stop unfinished. Local `/api/health` is checked before the public `https://` URL; finished only when both return `"ok":true`. Second run does not replace the three secrets. Rules in `scripts/lib/install-service.mts`; `install.sh` calls preflight → core → configure → `scripts/install-service.mts`. |
-| I5 | Done — `install.sh update` downloads the new `@starforge/core` package before stopping the service. A failed download leaves the site up. After a successful download: stop, unpack, `npm ci` as `starforge`, `modules:sync`, `db:migrate`, `npm run build`, start. Env and `media/` are unchanged; the three secrets stay the same; no git; no seed; no second owner; no rollback command. Rules in `scripts/lib/install-update.mts`; `install.sh update` only calls `scripts/install-update.mts`. |
+| I5 | Done — `install.sh update` downloads the new `@seraxes/core` package before stopping the service. A failed download leaves the site up. After a successful download: stop, unpack, `npm ci` as `starforge`, `modules:sync`, `db:migrate`, `npm run build`, start. Env and `media/` are unchanged; the three secrets stay the same; no git; no seed; no second owner; no rollback command. Rules in `scripts/lib/install-update.mts`; `install.sh update` only calls `scripts/install-update.mts`. |
 
 I1 starts after C1.
 

@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-payments",
+  "name": "@seraxes/module-payments",
   "version": "0.1.0",
   "description": "Starforge optional Payments pack — cart, checkout, orders, VAT invoices, coupons, merchants",
   "license": "MIT",

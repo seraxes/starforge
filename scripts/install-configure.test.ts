@@ -101,13 +101,13 @@ describe('install-configure optional module omitted when off', () => {
     assert.equal(sync.plan?.moduleSource, 'registry')
 
     const downloadNames = new Set(sync.plan!.toDownload.map((r) => r.name))
-    assert.ok(downloadNames.has('@starforge/module-audit'))
-    assert.ok(!downloadNames.has('@starforge/module-social'))
+    assert.ok(downloadNames.has('@seraxes/module-audit'))
+    assert.ok(!downloadNames.has('@seraxes/module-social'))
     assert.ok(!downloadNames.has(CONSENT_PACKAGE_NAME))
 
     const omitted = sync.plan!.omitted
     assert.ok(omitted.some((r) => r.id === 'product:social'))
-    assert.ok(omitted.some((r) => r.name === '@starforge/module-events'))
+    assert.ok(omitted.some((r) => r.name === '@seraxes/module-events'))
     assert.ok(!omitted.some((r) => r.id === 'product:audit'))
   })
 
@@ -127,7 +127,7 @@ describe('install-configure optional module omitted when off', () => {
       false,
     )
     assert.equal(registryPackageUsesFileSource(CONSENT_MODULE_ID, CONSENT_PACKAGE_NAME), true)
-    assert.equal(registryPackageUsesFileSource('product:audit', '@starforge/module-audit'), false)
+    assert.equal(registryPackageUsesFileSource('product:audit', '@seraxes/module-audit'), false)
   })
 
   it('pass: optional catalog covers omitted packages and excludes Consent', () => {
@@ -288,7 +288,7 @@ describe('install-configure second run does not create another owner', () => {
     )
     assert.equal(
       built.allowlist?.registryPackages['product:audit']?.name,
-      '@starforge/module-audit',
+      '@seraxes/module-audit',
     )
     assert.equal(built.allowlist?.registryPackages['product:social'], undefined)
   })

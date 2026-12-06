@@ -1,5 +1,5 @@
 /**
- * @starforge/module-marketplace — optional Marketplace pack.
+ * @seraxes/module-marketplace — optional Marketplace pack.
  * Schema stays in the host (`src/modules/marketplace/schema.ts`). Media and
  * Email Manager stay in the core tree behind their public doors. Payments and
  * Profiles are packages reached only through `@/modules/payments/api` and

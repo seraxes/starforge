@@ -1,5 +1,5 @@
 /**
- * Host shim — particle editors live in `@starforge/module-social`.
+ * Host shim — particle editors live in `@seraxes/module-social`.
  */
 export {
   SocialFriendsParticleEditor,
@@ -11,4 +11,4 @@ export {
   SocialIntroParticleEditor,
   SocialMemberFriendsParticleEditor,
   SocialMemberAlbumsParticleEditor,
-} from '@starforge/module-social/admin/social-particle-editors'
+} from '@seraxes/module-social/admin/social-particle-editors'

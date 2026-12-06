@@ -1,4 +1,4 @@
-# `@starforge/module-marketplace`
+# `@seraxes/module-marketplace`
 
 Optional Marketplace pack for Starforge: classifieds categories, listings, saves, inquiries/offers, ratings, optional listing fee, dashboard counts, and Social feed share.
 

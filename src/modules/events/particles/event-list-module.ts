@@ -1,4 +1,4 @@
 /**
- * Host shim — particle implementation lives in `@starforge/module-events`.
+ * Host shim — particle implementation lives in `@seraxes/module-events`.
  */
-export { eventListModule } from '@starforge/module-events/particles/event-list-module'
+export { eventListModule } from '@seraxes/module-events/particles/event-list-module'

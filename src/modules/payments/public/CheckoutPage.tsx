@@ -1,4 +1,4 @@
 /**
- * Host shim — public checkout lives in `@starforge/module-payments`.
+ * Host shim — public checkout lives in `@seraxes/module-payments`.
  */
-export { default, generateMetadata } from '@starforge/module-payments/public/CheckoutPage'
+export { default, generateMetadata } from '@seraxes/module-payments/public/CheckoutPage'

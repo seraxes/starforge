@@ -1,4 +1,4 @@
 /**
- * Host shim — public plans page lives in `@starforge/module-subscriptions`.
+ * Host shim — public plans page lives in `@seraxes/module-subscriptions`.
  */
-export { default, generateMetadata } from '@starforge/module-subscriptions/public/SubscriptionsPublicPlansPage'
+export { default, generateMetadata } from '@seraxes/module-subscriptions/public/SubscriptionsPublicPlansPage'

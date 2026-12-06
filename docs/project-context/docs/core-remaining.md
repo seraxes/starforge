@@ -78,7 +78,7 @@ Do **not** treat as Core leftovers (focus guard + prefs):
 | LLM / MediaAnalysis vendor ports | Paper until a consumer Module. MapProvider already shipped with `product:maps`. |
 | Queues (BullMQ), webhooks, in-app notifications | On demand. i18n P0–P3 already shipped. |
 | Video / ffmpeg; rich Media ACL / HEIC | Media pipeline “later” |
-| Module Packages P2 (`@starforge/module-*`) | Nice-to-have |
+| Module Packages P2 (`@seraxes/module-*`) | Nice-to-have |
 | Tailwind + shadcn polish | Explicitly deferred |
 
 ---

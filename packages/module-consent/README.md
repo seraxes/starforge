@@ -1,4 +1,4 @@
-# `@starforge/module-consent`
+# `@seraxes/module-consent`
 
 Cookie consent banner, choices panel, and `sf-consent` preference helpers for Starforge.
 

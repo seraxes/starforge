@@ -1,4 +1,4 @@
 /**
- * Host shim — admin page lives in `@starforge/module-redirects`.
+ * Host shim — admin page lives in `@seraxes/module-redirects`.
  */
-export { default, metadata, dynamic } from '@starforge/module-redirects'
+export { default, metadata, dynamic } from '@seraxes/module-redirects'

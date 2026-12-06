@@ -1,4 +1,4 @@
 /**
- * Host shim — registrants export route lives in `@starforge/module-events`.
+ * Host shim — registrants export route lives in `@seraxes/module-events`.
  */
-export { GET, dynamic } from '@starforge/module-events/routes/registrants-export-route'
+export { GET, dynamic } from '@seraxes/module-events/routes/registrants-export-route'

@@ -1,4 +1,4 @@
-# `@starforge/module-notice-bar`
+# `@seraxes/module-notice-bar`
 
 Dismissible Header notice-bar particle for Starforge.
 

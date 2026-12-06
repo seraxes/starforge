@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * subscription-plans particle — requires product:subscriptions.
- * Implementation lives in `@starforge/module-subscriptions` (same package, not a second pack).
+ * Implementation lives in `@seraxes/module-subscriptions` (same package, not a second pack).
  */
 export default defineStarforgeModule({
   id: 'subscription-plans',

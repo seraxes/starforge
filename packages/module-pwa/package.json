@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-pwa",
+  "name": "@seraxes/module-pwa",
   "version": "0.1.0",
   "description": "Starforge optional Progressive Web App — Web App Manifest + Serwist registration",
   "license": "MIT",

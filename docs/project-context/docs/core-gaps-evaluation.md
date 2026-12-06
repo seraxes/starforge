@@ -65,7 +65,7 @@ Prioritized — finish before Events / Maps / Chat / Shop (focus guard).
 - Form dual-schema cleanup (JSON Schema read-only / drop legacy inline fields path)
 - Consent category UI; redirect CSV import; cache redirect lookup at volume
 - Tailwind + shadcn polish (explicitly deferred in preferences)
-- Module Packages P2 (`@starforge/module-*` / `modules:sync`)
+- Module Packages P2 (`@seraxes/module-*` / `modules:sync`)
 - Doc hygiene: refresh [core-modules-inventory](./core-modules-inventory.md) (Redis/CSP/search/consent/migrations rows drift)
 - Finish open admin chrome polish (SF-179/180) before calling Payload “seamless”
 

@@ -1,4 +1,4 @@
 /**
- * Host shim — public page lives in `@starforge/module-onboarding`.
+ * Host shim — public page lives in `@seraxes/module-onboarding`.
  */
-export { default, metadata } from '@starforge/module-onboarding/public/AccountOnboardingPage'
+export { default, metadata } from '@seraxes/module-onboarding/public/AccountOnboardingPage'

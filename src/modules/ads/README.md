@@ -2,7 +2,7 @@
 
 Layer: advanced
 
-Status: shipped as **`@starforge/module-ads`**. Host keeps thin manifest, schema, and public-door / admin page shims. Email Manager and Forms stay in the core tree. Social, Subscriptions, and Payments are packages reached only through `@/modules/social/api`, `@/modules/subscriptions/api`, and `@/modules/payments/api`. Never call `getMailer()`. Catalog + admin (`defaultEnabled: false`; slice 2 — [ads-pack-plan](../../../docs/project-context/docs/ads-pack-plan.md)).
+Status: shipped as **`@seraxes/module-ads`**. Host keeps thin manifest, schema, and public-door / admin page shims. Email Manager and Forms stay in the core tree. Social, Subscriptions, and Payments are packages reached only through `@/modules/social/api`, `@/modules/subscriptions/api`, and `@/modules/payments/api`. Never call `getMailer()`. Catalog + admin (`defaultEnabled: false`; slice 2 — [ads-pack-plan](../../../docs/project-context/docs/ads-pack-plan.md)).
 
 Ad packages, credit balances, placements, and campaigns. Payments moves money. Social owns the feed surface the ad appears on. Forms owns intake schemas. Email Manager owns mail. Media owns creative files. Subscriptions gates who may buy (`advertisement` subjects).
 
@@ -31,7 +31,7 @@ Schema stays in this host folder for the Drizzle glob; the package imports it an
 
 ## Public door
 
-Door ids: `ads-api` → `@/modules/ads/api`, `ads-api-server` → `@/modules/ads/api.server` (host shims re-export `@starforge/module-ads`).
+Door ids: `ads-api` → `@/modules/ads/api`, `ads-api-server` → `@/modules/ads/api.server` (host shims re-export `@seraxes/module-ads`).
 
 ```ts
 import { ADS_MODULE_ID } from '@/modules/ads/api'

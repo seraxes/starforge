@@ -1,4 +1,4 @@
-# `@starforge/module-documents`
+# `@seraxes/module-documents`
 
 Optional Documents pack for Starforge: fail-closed door, subject links, templates, render, Core signature send/webhook, and company-contract (in-app) flows.
 

@@ -1,4 +1,4 @@
 /**
- * Host shim — particle implementation lives in `@starforge/module-notice-bar`.
+ * Host shim — particle implementation lives in `@seraxes/module-notice-bar`.
  */
-export { NoticeBar, noticeBarModule } from '@starforge/module-notice-bar'
+export { NoticeBar, noticeBarModule } from '@seraxes/module-notice-bar'

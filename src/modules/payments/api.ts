@@ -1,5 +1,5 @@
 /**
- * Host shim — client/server commerce door lives in `@starforge/module-payments`.
+ * Host shim — client/server commerce door lives in `@seraxes/module-payments`.
  *
  *   import { createCart, addCartLine, startCheckout } from '@/modules/payments/api'
  *
@@ -72,7 +72,7 @@ export {
   minorToMajor,
   computeMoneyLine,
   sumMoneyLines,
-} from '@starforge/module-payments/api'
+} from '@seraxes/module-payments/api'
 export type {
   PaymentConsumerHook,
   PaymentConsumerHookContext,
@@ -98,4 +98,4 @@ export type {
   CouponRecord,
   SaveCouponInput,
   RecurringRecord,
-} from '@starforge/module-payments/api'
+} from '@seraxes/module-payments/api'

@@ -1,4 +1,4 @@
-# `@starforge/module-payments`
+# `@seraxes/module-payments`
 
 Optional Payments pack for Starforge: cart, checkout, VAT-proof orders/invoices, coupons, merchants, and consumer fulfillment hooks.
 

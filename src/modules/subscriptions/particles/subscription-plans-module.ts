@@ -1,4 +1,4 @@
 /**
- * Host shim — particle implementation lives in `@starforge/module-subscriptions`.
+ * Host shim — particle implementation lives in `@seraxes/module-subscriptions`.
  */
-export { subscriptionPlansModule } from '@starforge/module-subscriptions/particles/subscription-plans-module'
+export { subscriptionPlansModule } from '@seraxes/module-subscriptions/particles/subscription-plans-module'

@@ -1,7 +1,7 @@
 /**
- * Host shim — banner lives in `@starforge/module-consent`.
+ * Host shim — banner lives in `@seraxes/module-consent`.
  */
 export {
   ConsentBanner,
   type ConsentBannerProps,
-} from '@starforge/module-consent'
+} from '@seraxes/module-consent'

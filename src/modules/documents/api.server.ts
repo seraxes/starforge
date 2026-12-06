@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-documents`.
+ * Host shim — server door lives in `@seraxes/module-documents`.
  *
  * Callers (Onboarding, Resources, …) import `@/modules/documents/api.server`
  * only. Do not import the package store or schema.
@@ -33,7 +33,7 @@ export {
   signCompanyContractThroughDoor,
   countersignCompanyContractThroughDoor,
   voidCompanyContractThroughDoor,
-} from '@starforge/module-documents/api.server'
+} from '@seraxes/module-documents/api.server'
 export type {
   DocumentsDoorResult,
   BindDocumentMediaInput,
@@ -51,4 +51,4 @@ export type {
   SignCompanyContractInput,
   VoidCompanyContractInput,
   CompanyContractResult,
-} from '@starforge/module-documents/api.server'
+} from '@seraxes/module-documents/api.server'

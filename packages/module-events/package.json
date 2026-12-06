@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-events",
+  "name": "@seraxes/module-events",
   "version": "0.1.0",
   "description": "Starforge optional Events pack — venues, registration, ticket tiers, and event-* particles",
   "license": "MIT",

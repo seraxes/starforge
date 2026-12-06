@@ -1,4 +1,4 @@
 /**
- * Host shim — admin page lives in `@starforge/module-payments`.
+ * Host shim — admin page lives in `@seraxes/module-payments`.
  */
-export { default, metadata } from '@starforge/module-payments/admin/PaymentsOverviewPage'
+export { default, metadata } from '@seraxes/module-payments/admin/PaymentsOverviewPage'

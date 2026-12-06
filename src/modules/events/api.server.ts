@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-events`.
+ * Host shim — server door lives in `@seraxes/module-events`.
  *
  *   import { ensureEventsMapCatalog, ensureEventsFormHooks } from '@/modules/events/api.server'
  */
@@ -16,4 +16,4 @@ export {
   buildEventIcs,
   viewerPassesEventPassword,
   viewerPassesEventVisibility,
-} from '@starforge/module-events/api.server'
+} from '@seraxes/module-events/api.server'

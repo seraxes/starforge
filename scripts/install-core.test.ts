@@ -59,7 +59,7 @@ function validEnvValues(overrides: Partial<StarforgeEnvValues> = {}): StarforgeE
 }
 
 describe('install-core unpack without git clone', () => {
-  it('pass: plan downloads @starforge/core via npm-pack-extract, not git clone', () => {
+  it('pass: plan downloads @seraxes/core via npm-pack-extract, not git clone', () => {
     const plan = planCoreUnpack()
     assert.equal(plan.method, 'npm-pack-extract')
     assert.equal(plan.packageName, CORE_PACKAGE_NAME)

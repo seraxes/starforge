@@ -1,5 +1,5 @@
 /**
- * Host shim — client door lives in `@starforge/module-documents`.
+ * Host shim — client door lives in `@seraxes/module-documents`.
  *
  *   import { DOCUMENTS_MODULE_ID, runDocumentsDoor } from '@/modules/documents/api'
  *
@@ -10,4 +10,4 @@ export {
   DOCUMENTS_MODULE_ID,
   runDocumentsDoor,
   type DocumentsDoorResult,
-} from '@starforge/module-documents/api'
+} from '@seraxes/module-documents/api'

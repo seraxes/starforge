@@ -8,7 +8,7 @@ Status: shipped
 
 Member **persona / identity** layer. Every other pack stores `userId` and resolves identity through `@/modules/profiles/api.server` — never copies names or avatars.
 
-Implementation lives in [`@starforge/module-profiles`](../../../packages/module-profiles/README.md). This folder keeps the thin manifest, `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, `boot`, admin pages, `AccountProfilePage`, `PublicProfilePage`). Local install: `file:packages/module-profiles` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Media and Forms stay in the core tree (`requires` only). Maps is already `@starforge/module-maps`; Profiles may call `@/modules/maps/api` and must not import Maps internals.
+Implementation lives in [`@seraxes/module-profiles`](../../../packages/module-profiles/README.md). This folder keeps the thin manifest, `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, `boot`, admin pages, `AccountProfilePage`, `PublicProfilePage`). Local install: `file:packages/module-profiles` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Media and Forms stay in the core tree (`requires` only). Maps is already `@seraxes/module-maps`; Profiles may call `@/modules/maps/api` and must not import Maps internals.
 
 ## Owns
 

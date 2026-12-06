@@ -4,7 +4,7 @@
  * so a clean unpack is default-pack + Consent only.
  */
 
-export const CORE_PACKAGE_NAME = '@starforge/core'
+export const CORE_PACKAGE_NAME = '@seraxes/core'
 
 /** Folder ids under `src/modules` / `packages/module-*` omitted from the core package. */
 export const OMITTED_MODULE_FOLDER_IDS = [
@@ -41,24 +41,24 @@ export const KEPT_MODULE_FOLDER_IDS = [
   'rich-editor',
 ] as const
 
-/** npm package names for optional `@starforge/module-*` (Consent stays). */
+/** npm package names for optional `@seraxes/module-*` (Consent stays). */
 export const OMITTED_NPM_PACKAGE_NAMES = [
-  '@starforge/module-ads',
-  '@starforge/module-audit',
-  '@starforge/module-documents',
-  '@starforge/module-events',
-  '@starforge/module-lexical-editor',
-  '@starforge/module-maps',
-  '@starforge/module-marketplace',
-  '@starforge/module-notice-bar',
-  '@starforge/module-onboarding',
-  '@starforge/module-payments',
-  '@starforge/module-profiles',
-  '@starforge/module-pwa',
-  '@starforge/module-redirects',
-  '@starforge/module-search',
-  '@starforge/module-social',
-  '@starforge/module-subscriptions',
+  '@seraxes/module-ads',
+  '@seraxes/module-audit',
+  '@seraxes/module-documents',
+  '@seraxes/module-events',
+  '@seraxes/module-lexical-editor',
+  '@seraxes/module-maps',
+  '@seraxes/module-marketplace',
+  '@seraxes/module-notice-bar',
+  '@seraxes/module-onboarding',
+  '@seraxes/module-payments',
+  '@seraxes/module-profiles',
+  '@seraxes/module-pwa',
+  '@seraxes/module-redirects',
+  '@seraxes/module-search',
+  '@seraxes/module-social',
+  '@seraxes/module-subscriptions',
 ] as const
 
 /**
@@ -130,7 +130,7 @@ export function slimPackageJson(
   for (const name of OMITTED_NPM_PACKAGE_NAMES) {
     delete deps[name]
   }
-  deps['@starforge/module-consent'] = 'file:packages/module-consent'
+  deps['@seraxes/module-consent'] = 'file:packages/module-consent'
 
   return {
     ...pkg,
@@ -172,8 +172,8 @@ export function slimPackageJson(
 export function slimTsconfigPaths(tsconfig: TsconfigLike): TsconfigLike {
   const paths = { ...(tsconfig.compilerOptions?.paths ?? {}) }
   for (const key of Object.keys(paths)) {
-    if (key === '@starforge/module-consent' || key === '@starforge/module-consent/*') continue
-    if (key.startsWith('@starforge/module-')) {
+    if (key === '@seraxes/module-consent' || key === '@seraxes/module-consent/*') continue
+    if (key.startsWith('@seraxes/module-')) {
       delete paths[key]
     }
   }
@@ -192,7 +192,7 @@ export function slimTsconfigPaths(tsconfig: TsconfigLike): TsconfigLike {
 }
 
 export function slimTranspilePackages(packages: string[]): string[] {
-  return packages.filter((name) => name === '@starforge/module-consent')
+  return packages.filter((name) => name === '@seraxes/module-consent')
 }
 
 export function buildCoreStarforgeModulesJson(version: string): Record<string, unknown> {
@@ -207,7 +207,7 @@ export function buildCoreStarforgeModulesJson(version: string): Record<string, u
     modules: [...DEFAULT_PACK_MODULE_IDS],
     registryPackages: {
       'product:consent': {
-        name: '@starforge/module-consent',
+        name: '@seraxes/module-consent',
         version,
         localPath: 'packages/module-consent',
       },
@@ -265,7 +265,7 @@ export function rewriteNextConfigTranspile(source: string): string {
     throw new Error('[pack:core] next.config.ts transpilePackages array not found')
   }
   const replacement = `transpilePackages: [
-    '@starforge/module-consent',
+    '@seraxes/module-consent',
   `
   return `${source.slice(0, start)}${replacement}${source.slice(close)}`
 }

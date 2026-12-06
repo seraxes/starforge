@@ -1,4 +1,4 @@
 /**
- * Host shim — dashboard widget lives in `@starforge/module-events`.
+ * Host shim — dashboard widget lives in `@seraxes/module-events`.
  */
-export { EventsUpcomingWidget } from '@starforge/module-events/dashboard/EventsUpcomingWidget'
+export { EventsUpcomingWidget } from '@seraxes/module-events/dashboard/EventsUpcomingWidget'

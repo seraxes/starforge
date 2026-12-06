@@ -1,4 +1,4 @@
-# `@starforge/module-lexical-editor`
+# `@seraxes/module-lexical-editor`
 
 Optional Payload Lexical editor pack for Starforge. TipTap (`product:rich-editor`) stays the default body editor.
 

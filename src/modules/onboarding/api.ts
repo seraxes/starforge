@@ -1,5 +1,5 @@
 /**
- * Host shim — client door lives in `@starforge/module-onboarding`.
+ * Host shim — client door lives in `@seraxes/module-onboarding`.
  *
  *   import { ONBOARDING_MODULE_ID, runOnboardingDoor } from '@/modules/onboarding/api'
  *
@@ -50,7 +50,7 @@ export {
   presenceOnlyValidUntil,
   validUntilState,
   DEFAULT_ONBOARDING_MODULE_SETTINGS,
-} from '@starforge/module-onboarding/api'
+} from '@seraxes/module-onboarding/api'
 export type {
   OnboardingDoorResult,
   OnboardingEventKind,
@@ -77,4 +77,4 @@ export type {
   OnboardingTagRecord,
   OnboardingTrainingReportRecord,
   OnboardingWorkerRow,
-} from '@starforge/module-onboarding/api'
+} from '@seraxes/module-onboarding/api'

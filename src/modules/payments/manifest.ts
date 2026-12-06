@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:payments — shared cart, checkout, orders, VAT invoices, gateway orchestration.
- * Implementation lives in `@starforge/module-payments`; schema and messages stay here.
+ * Implementation lives in `@seraxes/module-payments`; schema and messages stay here.
  * Consumers (Events, Shop, Subscriptions, Ads) call `@/modules/payments/api` only.
  * Email via Email Manager (stays in the core tree); gateways via Core `src/core/payments`.
  * Account doors: exportOwnPaymentsRecord / hideOwnedPaymentsContent / purgeOwnPaymentsRecord

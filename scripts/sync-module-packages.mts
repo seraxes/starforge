@@ -4,7 +4,7 @@
  *
  * STARFORGE_MODULE_SOURCE=file|registry (default: file)
  *   file     → "file:<localPath>" (monorepo)
- *   registry → "@starforge/module-*: <version>" from GitHub Packages
+ *   registry → "@seraxes/module-*: <version>" from GitHub Packages
  *
  * Usage: npm run modules:sync
  */
@@ -42,11 +42,11 @@ function depSpec(
   spec: RegistryPackageSpec,
   source: 'file' | 'registry',
 ): string {
-  // Consent ships inside @starforge/core — never re-download from the registry.
+  // Consent ships inside @seraxes/core — never re-download from the registry.
   const keepFile =
     source === 'file' ||
     id === 'product:consent' ||
-    spec.name === '@starforge/module-consent'
+    spec.name === '@seraxes/module-consent'
   if (!keepFile) {
     return spec.version.startsWith('^') || spec.version.startsWith('~')
       ? spec.version
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
     }
   }
 
-  // Also drop any @starforge/module-* that appears in knownPackageNames but…
+  // Also drop any @seraxes/module-* that appears in knownPackageNames but…
   // (already handled via registry map)
 
   // Add / update allowlisted packaged modules.
@@ -132,9 +132,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // Drop orphaned @starforge/module-* not in registryPackages (safety).
+  // Drop orphaned @seraxes/module-* not in registryPackages (safety).
   for (const name of Object.keys(deps)) {
-    if (!name.startsWith('@starforge/module-')) continue
+    if (!name.startsWith('@seraxes/module-')) continue
     if (knownPackageNames.has(name)) continue
     console.log(`[modules:sync] remove orphan ${name}`)
     delete deps[name]

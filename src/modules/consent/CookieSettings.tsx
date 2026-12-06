@@ -1,7 +1,7 @@
 /**
- * Host shim — reopen control lives in `@starforge/module-consent`.
+ * Host shim — reopen control lives in `@seraxes/module-consent`.
  */
 export {
   CookieSettings,
   type CookieSettingsProps,
-} from '@starforge/module-consent'
+} from '@seraxes/module-consent'

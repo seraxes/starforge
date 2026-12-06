@@ -1,4 +1,4 @@
-# `@starforge/module-search`
+# `@seraxes/module-search`
 
 Optional public search pack for Starforge: `/search` page, results UI, and the layout `search` particle.
 

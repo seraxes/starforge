@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-marketplace`.
+ * Host shim — server door lives in `@seraxes/module-marketplace`.
  *
  *   import { MARKETPLACE_MODULE_ID, runMarketplaceDoor } from '@/modules/marketplace/api.server'
  */
@@ -19,7 +19,7 @@ export {
   exportOwnMarketplaceRecord,
   hideOwnedMarketplaceContent,
   purgeOwnMarketplaceRecord,
-} from '@starforge/module-marketplace/api.server'
+} from '@seraxes/module-marketplace/api.server'
 export type {
   MarketplaceDoorResult,
   StartListingFeeCheckoutInput,
@@ -27,4 +27,4 @@ export type {
   AccountExportPayload,
   AccountHideResult,
   AccountPurgeResult,
-} from '@starforge/module-marketplace/api.server'
+} from '@seraxes/module-marketplace/api.server'

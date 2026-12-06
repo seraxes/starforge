@@ -1,4 +1,4 @@
-# `@starforge/module-events`
+# `@seraxes/module-events`
 
 Optional Events pack for Starforge: venues, registration, ticket tiers, parties, and the **event-*** particles (list, upcoming, calendar, featured, mini-calendar, detail, countdown) in one package.
 

@@ -1,5 +1,5 @@
 /**
- * Host shim — implementation lives in `@starforge/module-audit`.
+ * Host shim — implementation lives in `@seraxes/module-audit`.
  */
 export {
   AuditLogPanel,
@@ -7,4 +7,4 @@ export {
   dynamic,
   auditFilterQuery,
   auditQueryFromSearch,
-} from '@starforge/module-audit'
+} from '@seraxes/module-audit'

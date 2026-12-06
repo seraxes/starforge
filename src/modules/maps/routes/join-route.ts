@@ -1,4 +1,4 @@
 /**
- * Host shim — join route lives in `@starforge/module-maps`.
+ * Host shim — join route lives in `@seraxes/module-maps`.
  */
-export { POST, dynamic } from '@starforge/module-maps/routes/join-route'
+export { POST, dynamic } from '@seraxes/module-maps/routes/join-route'

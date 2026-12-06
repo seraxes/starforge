@@ -1,4 +1,4 @@
 /**
- * Host shim — ICS route lives in `@starforge/module-events`.
+ * Host shim — ICS route lives in `@seraxes/module-events`.
  */
-export { GET } from '@starforge/module-events/routes/ics-route'
+export { GET } from '@seraxes/module-events/routes/ics-route'

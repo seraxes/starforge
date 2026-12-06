@@ -1,5 +1,5 @@
 /**
- * Host shim — server door lives in `@starforge/module-ads`.
+ * Host shim — server door lives in `@seraxes/module-ads`.
  *
  *   import { listPackages, findPackageById } from '@/modules/ads/api.server'
  */
@@ -17,11 +17,11 @@ export {
   listCampaigns,
   listPackages,
   listPlacements,
-} from '@starforge/module-ads/api.server'
+} from '@seraxes/module-ads/api.server'
 export type {
   AdsCampaignRecord,
   AdsCreditBalanceRecord,
   AdsPackageRecord,
   AdsPlacementRecord,
   CampaignStatus,
-} from '@starforge/module-ads/api.server'
+} from '@seraxes/module-ads/api.server'

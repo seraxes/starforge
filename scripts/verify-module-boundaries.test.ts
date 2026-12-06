@@ -46,7 +46,7 @@ describe('verify-module-boundaries', () => {
       assert.ok(hits[0]?.reasons.includes('forbidden-layer'))
       assert.ok(hits[0]?.reasons.includes('private-internal'))
       assert.ok(hits[0]?.reasons.includes('undeclared'))
-      // Events implementation lives in `@starforge/module-events`; the host
+      // Events implementation lives in `@seraxes/module-events`; the host
       // tree no longer carries the Events → Maps edges that closed this cycle.
       const others = report.violations.filter((hit) => !hit.from.includes('__boundary-probe'))
       for (const hit of others) {

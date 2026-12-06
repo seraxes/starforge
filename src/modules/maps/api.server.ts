@@ -1,7 +1,7 @@
 /**
  * product:maps server door.
  *
- * Implementation lives in `@starforge/module-maps`. EventLiveMap stays on
+ * Implementation lives in `@seraxes/module-maps`. EventLiveMap stays on
  * `@/modules/maps` — a static re-export here would load the Leaflet client
  * graph for every server-door import.
  */
@@ -30,11 +30,11 @@ export {
   registerRoomRosterSeeder,
   seedRoomRosterFromEvent,
   replaceRoomRoster,
-} from '@starforge/module-maps/api.server'
+} from '@seraxes/module-maps/api.server'
 export type {
   EventCatalog,
   RoomRosterSeedResult,
   RoomRosterSeeder,
   RosterRow,
   RoomRosterTeam,
-} from '@starforge/module-maps/api.server'
+} from '@seraxes/module-maps/api.server'

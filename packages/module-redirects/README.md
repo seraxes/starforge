@@ -1,4 +1,4 @@
-# `@starforge/module-redirects`
+# `@seraxes/module-redirects`
 
 Optional URL redirects pack for Starforge: admin CRUD, CSV import, and the Node proxy lookup hook.
 

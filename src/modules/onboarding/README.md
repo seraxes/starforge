@@ -2,11 +2,11 @@
 
 Layer: advanced
 
-Status: shipped as **`@starforge/module-onboarding`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / particle shims. Forms, Media, Email Manager, and Profiles stay in the core tree behind their doors. Documents and Fleet are optional edges via `@/modules/documents/api.server` and `@/modules/fleet/api.server` only. Never copy Forms answers into Onboarding tables. Never call `getMailer()`.
+Status: shipped as **`@seraxes/module-onboarding`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / particle shims. Forms, Media, Email Manager, and Profiles stay in the core tree behind their doors. Documents and Fleet are optional edges via `@/modules/documents/api.server` and `@/modules/fleet/api.server` only. Never copy Forms answers into Onboarding tables. Never call `getMailer()`.
 
 Class: advanced — domain product. Hard `requires`: Forms, Media, Email Manager, Profiles. `optionalRequires`: Documents, Fleet. `defaultEnabled: false`.
 
-The **driver-home** particle ships inside the same package (not a second `@starforge` pack).
+The **driver-home** particle ships inside the same package (not a second `@seraxes` pack).
 
 Onboarding admin chrome matches Events (workers, person card, statuses, settings, training — cards, fields, bottom-right actions, `admin-control-row` filters). Public Onboarding skin (apply + driver home) uses the active skin tokens via `onboarding.css` / `manifest.styles`. Requests remains open. Design: [onboarding-pack-plan](../../../docs/project-context/docs/onboarding-pack-plan.md). Coding slices: [onboarding-build-spec](../../../docs/project-context/docs/onboarding-build-spec.md). Remaining open work: [onboarding-remaining-plan](../../../docs/project-context/docs/onboarding-remaining-plan.md).
 
@@ -55,7 +55,7 @@ Driver-home particle (`driver-home`) is in tree.
 
 ## Public door
 
-`@/modules/onboarding/api` and `@/modules/onboarding/api.server` (host shims → `@starforge/module-onboarding`). Door ids: `onboarding-api`, `onboarding-api-server`. Other packs must not import the package store or schema.
+`@/modules/onboarding/api` and `@/modules/onboarding/api.server` (host shims → `@seraxes/module-onboarding`). Door ids: `onboarding-api`, `onboarding-api-server`. Other packs must not import the package store or schema.
 
 Server exports (pack off → `runOnboardingDoor` returns `disabled` and does not run the work):
 

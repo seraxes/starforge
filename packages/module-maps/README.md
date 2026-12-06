@@ -1,4 +1,4 @@
-# `@starforge/module-maps`
+# `@seraxes/module-maps`
 
 Optional Maps / TacMap pack for Starforge: venue pins (`map` particle), closed live rooms (`live-map` particle), admin rooms UI, and Join / Leave / GPS ingest routes.
 

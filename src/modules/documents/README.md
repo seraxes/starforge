@@ -6,7 +6,7 @@ Class: advanced — domain product. Hard `requires`: Media. Does not `require` O
 
 Status: slices 1–6 in tree (`defaultEnabled: false`). Design: [documents-pack-plan](../../../docs/project-context/docs/documents-pack-plan.md). Coding slices: [documents-build-spec](../../../docs/project-context/docs/documents-build-spec.md). Signing: [2026-11-27-documents-signing](../../../docs/project-context/docs/decisions/2026-11-27-documents-signing.md).
 
-Implementation lives in [`@starforge/module-documents`](../../../packages/module-documents/README.md). This folder keeps the thin manifest, `schema.ts`, and host shims that re-export the package (`api`, `api.server`, `admin/DocumentsAdminPage`, `routes/signature-webhook-route`). Local install: `file:packages/module-documents` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Media stays in the core tree. The Core signature port stays in `src/core/signatures` (DocuSign first) — not moved into the package.
+Implementation lives in [`@seraxes/module-documents`](../../../packages/module-documents/README.md). This folder keeps the thin manifest, `schema.ts`, and host shims that re-export the package (`api`, `api.server`, `admin/DocumentsAdminPage`, `routes/signature-webhook-route`). Local install: `file:packages/module-documents` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Media stays in the core tree. The Core signature port stays in `src/core/signatures` (DocuSign first) — not moved into the package.
 
 ## Owns
 

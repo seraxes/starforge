@@ -1,5 +1,5 @@
 {
-  "name": "@starforge/module-audit",
+  "name": "@seraxes/module-audit",
   "version": "0.1.0",
   "description": "Starforge optional audit log reader, CSV export, and company activity filters",
   "license": "MIT",

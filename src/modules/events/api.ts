@@ -1,5 +1,5 @@
 /**
- * Host shim — door lives in `@starforge/module-events`.
+ * Host shim — door lives in `@seraxes/module-events`.
  *
  *   import { listEventsForHost, resolveSocialEventHost } from '@/modules/events/api'
  *
@@ -22,9 +22,9 @@ export {
   listEventsForHost,
   viewerMayAccessEventConversation,
   viewerMayModerateEventConversation,
-} from '@starforge/module-events/api'
+} from '@seraxes/module-events/api'
 export type {
   EventHostKind,
   EventHostRef,
   EventRecord,
-} from '@starforge/module-events/api'
+} from '@seraxes/module-events/api'

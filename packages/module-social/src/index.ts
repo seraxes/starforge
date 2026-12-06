@@ -1,5 +1,5 @@
 /**
- * @starforge/module-social — optional Social pack.
+ * @seraxes/module-social — optional Social pack.
  * Schema stays in the host (`src/modules/social/schema.ts`). Media, Forms,
  * the rich editor, and Email Manager stay in the core tree behind their public
  * doors. Profiles, Events, and Subscriptions are packages reached only through

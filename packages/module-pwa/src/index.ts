@@ -1,5 +1,5 @@
 /**
- * @starforge/module-pwa — optional Progressive Web App (manifest + SW register).
+ * @seraxes/module-pwa — optional Progressive Web App (manifest + SW register).
  * Serwist build stays in the host (`next.config.ts`, `src/sw.ts`).
  * Media stays in the core tree; this pack reaches it through `@/modules/media/api`.
  */

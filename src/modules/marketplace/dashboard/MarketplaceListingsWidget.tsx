@@ -1,7 +1,7 @@
 /**
- * Host shim — dashboard widget lives in `@starforge/module-marketplace`.
+ * Host shim — dashboard widget lives in `@seraxes/module-marketplace`.
  */
 export {
   MarketplaceListingsWidget,
   default,
-} from '@starforge/module-marketplace/dashboard/MarketplaceListingsWidget'
+} from '@seraxes/module-marketplace/dashboard/MarketplaceListingsWidget'

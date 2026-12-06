@@ -245,7 +245,7 @@ jobs:
           node-version: '22'
           cache: npm
           registry-url: https://npm.pkg.github.com
-          scope: '@starforge'
+          scope: '@seraxes'
       - run: npm ci
       - name: Pack core package (default pack only) and verify unpack build
         env:

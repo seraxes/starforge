@@ -14,13 +14,13 @@ Sources: [deploy](./deploy.md), [production-env-checklist](./production-env-chec
 
 Do not write `install.sh` until this is true.
 
-Each optional module is a published `@starforge/module-*` package on GitHub Packages. Audit is the first extraction. The next pack waits until every pack it `requires` is either in the default pack or already published. Social waits until Profiles is a package. Forms, the rich editor, Email Manager, and Media are already in the default pack.
+Each optional module is a published `@seraxes/module-*` package on GitHub Packages. Audit is the first extraction. The next pack waits until every pack it `requires` is either in the default pack or already published. Social waits until Profiles is a package. Forms, the rich editor, Email Manager, and Media are already in the default pack.
 
-A particle ships inside the module it belongs to. Event particles go in Events. Social particles go in Social. The form particle stays with Forms. Cookie settings stay with Consent. Notice bar has no module of its own and is already `@starforge/module-notice-bar`. Menu, logo, page content, and the other host particles stay in Core.
+A particle ships inside the module it belongs to. Event particles go in Events. Social particles go in Social. The form particle stays with Forms. Cookie settings stay with Consent. Notice bar has no module of its own and is already `@seraxes/module-notice-bar`. Menu, logo, page content, and the other host particles stay in Core.
 
 The pattern is notice bar. Implementation lives in `packages/module-<id>`. Core keeps a thin manifest. `starforge.modules.json` gets a `registryPackages` row. `src/modules/manifest-index.ts` must not import that pack's implementation. Publish to `https://npm.pkg.github.com`.
 
-A module package may import Core the same way an in-repo module does: `@/core` and `@/core/<port>`. Another pack is reached only through `@/modules/<id>/api` or `api.server`. These packages run inside this app, and the app build resolves `@/`. There is no second `@starforge/core-sdk`. Notice bar does not import Core because it does not need a port. Audit and the later packs do, and they use the ports that already exist.
+A module package may import Core the same way an in-repo module does: `@/core` and `@/core/<port>`. Another pack is reached only through `@/modules/<id>/api` or `api.server`. These packages run inside this app, and the app build resolves `@/`. There is no second `@seraxes/core-sdk`. Notice bar does not import Core because it does not need a port. Audit and the later packs do, and they use the ports that already exist.
 
 The server never clones this git repository. Not a full clone, and not a shallow clone. The core download is a published package that contains the default pack and no optional-module source. Cloning the repository would still download those folders, so the installer does not do it.
 
@@ -68,7 +68,7 @@ The operator may add these. A chosen module pulls in each module it `requires`.
 
 Events, Social, Payments, Subscriptions, Maps, Profiles, Marketplace, Onboarding, Documents, Ads, Search, Redirects, PWA, Audit, Lexical, notice bar.
 
-`npm run modules:wizard` writes `starforge.modules.json` and runs `modules:sync`. The default pack stays selected. The operator toggles only optional modules. Sync installs the chosen `@starforge/module-*` packages from GitHub Packages (`STARFORGE_MODULE_SOURCE=registry`). An install that leaves a module off does not download it.
+`npm run modules:wizard` writes `starforge.modules.json` and runs `modules:sync`. The default pack stays selected. The operator toggles only optional modules. Sync installs the chosen `@seraxes/module-*` packages from GitHub Packages (`STARFORGE_MODULE_SOURCE=registry`). An install that leaves a module off does not download it.
 
 ## Layout
 

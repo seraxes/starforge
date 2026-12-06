@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:documents — templates, subject links, render, signing, company contract.
- * Implementation lives in `@starforge/module-documents`; schema stays here.
+ * Implementation lives in `@seraxes/module-documents`; schema stays here.
  * Plan: docs/project-context/docs/documents-build-spec.md
  */
 export default defineStarforgeModule({

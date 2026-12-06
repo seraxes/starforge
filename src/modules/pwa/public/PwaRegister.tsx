@@ -1,4 +1,4 @@
 /**
- * Host shim — public shell bodyEnd lives in `@starforge/module-pwa`.
+ * Host shim — public shell bodyEnd lives in `@seraxes/module-pwa`.
  */
-export { default } from '@starforge/module-pwa/public/PwaRegister'
+export { default } from '@seraxes/module-pwa/public/PwaRegister'

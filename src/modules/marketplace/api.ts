@@ -1,5 +1,5 @@
 /**
- * Host shim — door lives in `@starforge/module-marketplace`.
+ * Host shim — door lives in `@seraxes/module-marketplace`.
  *
  *   import { MARKETPLACE_MODULE_ID, runMarketplaceDoor } from '@/modules/marketplace/api'
  *
@@ -10,5 +10,5 @@
 export {
   MARKETPLACE_MODULE_ID,
   runMarketplaceDoor,
-} from '@starforge/module-marketplace/api'
-export type { MarketplaceDoorResult } from '@starforge/module-marketplace/api'
+} from '@seraxes/module-marketplace/api'
+export type { MarketplaceDoorResult } from '@seraxes/module-marketplace/api'

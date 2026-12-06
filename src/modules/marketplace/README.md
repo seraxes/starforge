@@ -2,7 +2,7 @@
 
 Layer: advanced
 
-Status: shipped as **`@starforge/module-marketplace`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / dashboard shims. Media and Email Manager stay in the core tree behind their doors. Payments and Profiles are packages reached only through `@/modules/payments/api` and `@/modules/profiles/api.server`. Social and Subscriptions are optional edges — Social stays behind its public door; call Subscriptions through `@/modules/subscriptions/api`. Never call `getMailer()`.
+Status: shipped as **`@seraxes/module-marketplace`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / dashboard shims. Media and Email Manager stay in the core tree behind their doors. Payments and Profiles are packages reached only through `@/modules/payments/api` and `@/modules/profiles/api.server`. Social and Subscriptions are optional edges — Social stays behind its public door; call Subscriptions through `@/modules/subscriptions/api`. Never call `getMailer()`.
 
 Class: advanced — domain product. Hard `requires`: Payments, Profiles, Media, Email Manager. `optionalRequires`: Social, Subscriptions.
 
@@ -49,7 +49,7 @@ Tables: `sf_marketplace_*`. Schema stays in this host folder for the Drizzle glo
 
 ## Public door
 
-`@/modules/marketplace/api` and `@/modules/marketplace/api.server` (host shims → `@starforge/module-marketplace`). Door ids: `marketplace-api`, `marketplace-api-server`. Export: `runMarketplaceDoor`. Off → `{ ok: false, reason: 'disabled' }` and `work` does not run. Public pages and member writes gate through the door. Server door also re-exports listing-fee checkout helpers. Other packs must not import the package store or schema.
+`@/modules/marketplace/api` and `@/modules/marketplace/api.server` (host shims → `@seraxes/module-marketplace`). Door ids: `marketplace-api`, `marketplace-api-server`. Export: `runMarketplaceDoor`. Off → `{ ok: false, reason: 'disabled' }` and `work` does not run. Public pages and member writes gate through the door. Server door also re-exports listing-fee checkout helpers. Other packs must not import the package store or schema.
 
 ## Public surfaces
 

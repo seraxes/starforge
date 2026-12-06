@@ -1,4 +1,4 @@
-# `@starforge/module-social`
+# `@seraxes/module-social`
 
 Optional Social pack for Starforge: member feed, friends, follows, groups, pages, stories, albums, and the **social-*** particles (friends, groups, pages, albums, stories, header, intro, member-friends, member-albums) in one package.
 

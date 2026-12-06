@@ -10,7 +10,7 @@ Status: in progress
 
 Map particle + Core `MapProvider` (leaflet-osm) + closed live rooms (event map records). Product plan: [maps-product-plan](../../../docs/project-context/docs/maps-product-plan.md). Shipped rooms: [maps-live-tactical](../../../docs/project-context/docs/maps-live-tactical.md).
 
-Implementation lives in [`@starforge/module-maps`](../../../packages/module-maps/README.md). This folder keeps the thin manifests (`product:maps`, `map`, `live-map`), `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, `index`, `live-map-module`, admin pages, live routes). Particles ship inside the same package — not separate packages. Local install: `file:packages/module-maps` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
+Implementation lives in [`@seraxes/module-maps`](../../../packages/module-maps/README.md). This folder keeps the thin manifests (`product:maps`, `map`, `live-map`), `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, `index`, `live-map-module`, admin pages, live routes). Particles ship inside the same package — not separate packages. Local install: `file:packages/module-maps` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
 
 ## Owns
 

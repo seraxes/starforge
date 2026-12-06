@@ -1,4 +1,4 @@
-# `@starforge/module-audit`
+# `@seraxes/module-audit`
 
 Optional company audit **reader** for Starforge: filtered UI, CSV export, and the extra activity rows gated by `product:audit`.
 
