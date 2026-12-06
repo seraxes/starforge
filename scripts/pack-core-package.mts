@@ -57,6 +57,7 @@ const COPY_ROOT_FILES = [
   'drizzle.config.ts',
   'bootstrap.sh',
   'eslint.config.mjs',
+  'INSTALL.md',
   'install.sh',
   'next.config.ts',
   'package-lock.json',

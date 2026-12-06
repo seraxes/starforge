@@ -29,7 +29,6 @@ import {
 } from './lib/install-core.mts'
 import {
   DEFAULT_PACK_MODULE_IDS,
-  INSTALLER_OPTIONAL_MODULE_IDS,
   buildAllowlistForSelection,
   planBuildStep,
   planEnvExportForNpmSteps,
@@ -41,6 +40,12 @@ import {
   planWizardSelection,
   parseInstallConfigureArgs,
 } from './lib/install-configure.mts'
+import {
+  INSTALL_FORM_FIELD_ID,
+  buildInstallFormFields,
+  listInstallFormCheckboxModuleIds,
+  requireInstallFormField,
+} from './lib/install-form.mts'
 
 function fail(message: string): never {
   console.error(`FAIL  install-configure: ${message}`)
@@ -236,10 +241,13 @@ async function promptOptionalModules(current: Set<string>): Promise<string[]> {
   )
   console.log('\nToggle optional packs (Enter = keep default Y/n shown):\n')
 
+  const optionalIds = listInstallFormCheckboxModuleIds(
+    buildInstallFormFields({ npmAuthFileExists: true }),
+  )
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   const chosen: string[] = []
   try {
-    for (const id of INSTALLER_OPTIONAL_MODULE_IDS) {
+    for (const id of optionalIds) {
       const on = current.has(id)
       const hint = on ? 'Y/n' : 'y/N'
       const answer = (await rl.question(`  [${hint}] ${id}: `)).trim().toLowerCase()
@@ -423,8 +431,15 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     ''
   let ownerName = parsed.ownerName?.trim() || ''
 
-  if (!ownerEmail) ownerEmail = (await promptLine('Owner email: ')).trim()
-  if (!ownerName) ownerName = (await promptLine('Owner name: ')).trim()
+  const ownerFields = buildInstallFormFields({ npmAuthFileExists: true })
+  const ownerPrompt = (id: string) => requireInstallFormField(ownerFields, id).terminalPrompt
+
+  if (!ownerEmail) {
+    ownerEmail = (await promptLine(ownerPrompt(INSTALL_FORM_FIELD_ID.ownerEmail))).trim()
+  }
+  if (!ownerName) {
+    ownerName = (await promptLine(ownerPrompt(INSTALL_FORM_FIELD_ID.ownerName))).trim()
+  }
 
   let password = ''
   let confirm = ''
@@ -433,9 +448,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     password = process.env.SF_INSTALL_OWNER_PASSWORD
     confirm = process.env.SF_INSTALL_OWNER_PASSWORD_CONFIRM ?? password
   } else if (process.stdin.isTTY) {
-    password = (await promptLine('Owner password (blank = generate): ', true)).trim()
+    password = (
+      await promptLine(ownerPrompt(INSTALL_FORM_FIELD_ID.ownerPassword), true)
+    ).trim()
     if (password) {
-      confirm = (await promptLine('Confirm password: ', true)).trim()
+      confirm = (
+        await promptLine(ownerPrompt(INSTALL_FORM_FIELD_ID.confirmPassword), true)
+      ).trim()
     }
   }
 

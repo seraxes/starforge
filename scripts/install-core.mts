@@ -54,6 +54,11 @@ import {
   type InstallSecrets,
   type StarforgeEnvValues,
 } from './lib/install-core.mts'
+import {
+  INSTALL_FORM_FIELD_ID,
+  buildInstallFormFields,
+  requireInstallFormField,
+} from './lib/install-form.mts'
 
 function fail(message: string): never {
   console.error(`FAIL  install-core: ${message}`)
@@ -422,18 +427,22 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   let redisUrl = parsed.redisUrl?.trim() || ''
   let ownerEmail = parsed.ownerEmail?.trim() || ''
 
-  if (!siteUrl) siteUrl = (await promptLine('Site URL (https://…): ')).trim()
+  let token = readNpmTokenFromFile(npmAuthFilePath)
+  const formFields = buildInstallFormFields({ npmAuthFileExists: Boolean(token) })
+  const formPrompt = (id: string) => requireInstallFormField(formFields, id).terminalPrompt
+
+  if (!siteUrl) siteUrl = (await promptLine(formPrompt(INSTALL_FORM_FIELD_ID.siteUrl))).trim()
   if (!databaseUrl) {
-    databaseUrl = (await promptLine('DATABASE_URL: ')).trim()
+    databaseUrl = (await promptLine(formPrompt(INSTALL_FORM_FIELD_ID.databaseUrl))).trim()
   }
-  if (!redisUrl) redisUrl = (await promptLine('REDIS_URL: ')).trim()
+  if (!redisUrl) redisUrl = (await promptLine(formPrompt(INSTALL_FORM_FIELD_ID.redisUrl))).trim()
   if (!ownerEmail) {
-    ownerEmail = (await promptLine('Owner email: ')).trim()
+    ownerEmail = (await promptLine(formPrompt(INSTALL_FORM_FIELD_ID.ownerEmail))).trim()
   }
 
-  let token = readNpmTokenFromFile(npmAuthFilePath)
   if (!token) {
-    token = (await promptLine('GitHub Packages token (NODE_AUTH_TOKEN): ', true)).trim()
+    const tokenField = requireInstallFormField(formFields, INSTALL_FORM_FIELD_ID.githubToken)
+    token = (await promptLine(tokenField.terminalPrompt, true)).trim()
     if (!token) fail('GitHub Packages token is required to download the core package')
     writeNpmTokenFile(npmAuthFilePath, token)
     log(`Stored npm auth token in ${npmAuthFilePath} (mode ${NPM_AUTH_FILE_MODE.toString(8)}, root-only)`)

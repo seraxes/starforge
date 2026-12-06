@@ -5,7 +5,9 @@
  * 1. Write starforge.service (User=starforge / nologin; absolute Node; NODE_ENV=production;
  *    Restart=on-failure; listen 127.0.0.1:3000 — not npm run start).
  * 2. Start the unit (systemd is already on the server).
- * 3. Check TLS cert/key files; if missing, stop unfinished (no HTTPS site written).
+ * 3. Read ssl_certificate paths from the existing nginx server block for the site
+ *    hostname. No matching block, or those files not on disk → stop unfinished
+ *    (the domain is not set up). Do not prompt for paths.
  * 4. Write nginx site (proxy headers + client_max_body_size 12m) and reload.
  * 5. GET local /api/health must return "ok":true before the public https URL.
  *    Finished only when the public URL also returns "ok":true.
@@ -14,8 +16,10 @@
  * Does not implement install.sh update.
  *
  * Usage:
- *   npx tsx scripts/install-service.mts --tls-cert /path/fullchain.pem --tls-key /path/privkey.pem
+ *   npx tsx scripts/install-service.mts
  *   bash install.sh   # thin wrapper: preflight → core → configure → this script
+ *
+ * Certificate paths come from the live nginx config (resolveTlsPathsFromNginxConfig).
  */
 
 import { spawnSync } from 'node:child_process'
@@ -29,7 +33,6 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
 
 import {
   DEFAULT_ENV_FILE_PATH,
@@ -42,17 +45,18 @@ import {
   DEFAULT_NGINX_SITE_AVAILABLE,
   DEFAULT_NGINX_SITE_ENABLED,
   DEFAULT_SYSTEMD_UNIT_PATH,
+  DOMAIN_NOT_SET_UP_DETAIL,
   SERVICE_USER_SHELL,
   assertDoesNotSetSecureCookiesZero,
   buildNginxSite,
   buildSystemdUnit,
-  defaultTlsPathsForSiteUrl,
   evaluateInstallFinished,
   healthBodyIsOk,
   parseInstallServiceArgs,
   planHealthCheckSequence,
-  planHttpsNginxWrite,
+  planNginxCertsForInstall,
   planSecondServiceRun,
+  resolveTlsPathsFromNginxConfig,
 } from './lib/install-service.mts'
 
 function fail(message: string): never {
@@ -84,18 +88,8 @@ function runCapture(
   return { ok: status === 0, stdout, stderr, status }
 }
 
-async function promptLine(question: string): Promise<string> {
-  if (!process.stdin.isTTY) {
-    fail(`Missing required value (${question.trim()}) and stdin is not a TTY`)
-  }
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
-  try {
-    return await new Promise<string>((resolve) => {
-      rl.question(question, (answer) => resolve(answer))
-    })
-  } finally {
-    rl.close()
-  }
+function readExistingNginxConfig(): string {
+  return runCapture('nginx', ['-T']).stdout
 }
 
 function resolveAbsoluteNodePath(explicit?: string): string {
@@ -352,38 +346,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     skipStart: parsed.skipStart,
   })
 
-  let certPath = parsed.tlsCert?.trim() || ''
-  let keyPath = parsed.tlsKey?.trim() || ''
-  if (!certPath || !keyPath) {
-    const defaults = defaultTlsPathsForSiteUrl(siteUrl)
-    if (defaults.ok && defaults.certPath && defaults.keyPath) {
-      certPath = certPath || defaults.certPath
-      keyPath = keyPath || defaults.keyPath
-      log(`TLS paths defaulted for ${defaults.hostname}: cert=${certPath}`)
-    }
-  }
-  if (!certPath || !keyPath) {
-    if (process.stdin.isTTY) {
-      if (!certPath) certPath = (await promptLine('TLS certificate path (fullchain.pem): ')).trim()
-      if (!keyPath) keyPath = (await promptLine('TLS private key path (privkey.pem): ')).trim()
-    }
-  }
-  if (!certPath || !keyPath) {
-    fail(
-      'TLS certificate and key paths are required (--tls-cert / --tls-key). Install is not finished.',
-    )
-  }
-
-  const httpsPlan = planHttpsNginxWrite({
-    certPath,
-    keyPath,
-    certExists: existsSync(certPath),
-    keyExists: existsSync(keyPath),
-  })
-  if (!httpsPlan.ok || httpsPlan.action !== 'write') {
-    fail(httpsPlan.detail)
-  }
-
   let hostname: string
   try {
     hostname = new URL(siteUrl).hostname
@@ -391,10 +353,21 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     fail(`Invalid site URL: ${siteUrl}`)
   }
 
+  const nginxConfigText = readExistingNginxConfig()
+  const resolved = resolveTlsPathsFromNginxConfig(nginxConfigText, hostname)
+  const certs = planNginxCertsForInstall({
+    resolved,
+    pathExists: existsSync,
+  })
+  if (!certs.ok || certs.action !== 'write' || !certs.certPath || !certs.keyPath) {
+    fail(certs.detail || DOMAIN_NOT_SET_UP_DETAIL)
+  }
+  log(`TLS paths from nginx for ${hostname}: cert=${certs.certPath}`)
+
   const nginxBuilt = buildNginxSite({
     serverName: hostname,
-    certPath,
-    keyPath,
+    certPath: certs.certPath,
+    keyPath: certs.keyPath,
   })
   if (!nginxBuilt.ok || !nginxBuilt.plan) fail(nginxBuilt.detail)
 

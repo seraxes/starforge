@@ -3,7 +3,8 @@
  *
  * After configure (I3):
  * 1. Write and start starforge.service (absolute Node path; not npm run start).
- * 2. Check TLS certificate files before writing an HTTPS nginx site.
+ * 2. Take ssl_certificate paths from the hostname's existing nginx server block.
+ *    No matching block, or those files not on disk → stop unfinished (domain is not set up).
  * 3. Proxy to 127.0.0.1:3000 with Host / X-Real-IP / X-Forwarded-* and 12m body size.
  * 4. Require local /api/health ok before the public https URL; finished only when both ok.
  *
@@ -276,30 +277,229 @@ export function planHttpsNginxWrite(opts: {
   }
 }
 
-export function defaultTlsPathsForSiteUrl(siteUrl: string): InstallResult & {
+/** Operator-facing stop when the live nginx site does not already serve this hostname. */
+export const DOMAIN_NOT_SET_UP_DETAIL =
+  'The domain is not set up. Install is not finished.'
+
+export type NginxTlsResolution = InstallResult & {
+  /** False when this run must stay unfinished. Omitted when paths were found. */
+  finished?: false
   certPath?: string
   keyPath?: string
-  hostname?: string
-} {
-  const trimmed = siteUrl.trim()
-  if (!trimmed) return { ok: false, detail: 'Site URL is required for default TLS paths' }
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'https:') {
-      return { ok: false, detail: `Site URL must be https:// (got ${trimmed})` }
-    }
-    const hostname = parsed.hostname
-    if (!hostname) return { ok: false, detail: 'Site URL has no hostname' }
+}
+
+export type NginxCertPlan = NginxTlsResolution & {
+  action: 'write' | 'stop'
+}
+
+/**
+ * Read ssl_certificate and ssl_certificate_key from the server block whose
+ * server_name includes hostname. Pure: config text in, paths out. Does not
+ * invent Let's Encrypt paths and does not touch the disk.
+ */
+export function resolveTlsPathsFromNginxConfig(
+  configText: string,
+  hostname: string,
+): NginxTlsResolution {
+  const host = normalizeNginxHostname(hostname)
+  if (!host) {
+    return { ok: false, finished: false, detail: DOMAIN_NOT_SET_UP_DETAIL }
+  }
+
+  for (const body of extractNginxServerBlockBodies(configText)) {
+    const names = nginxServerNameTokens(body)
+    const matches = names.some((name) => normalizeNginxHostname(name) === host)
+    if (!matches) continue
+    const certPath = firstNginxDirective(body, 'ssl_certificate')
+    const keyPath = firstNginxDirective(body, 'ssl_certificate_key')
+    if (!certPath || !keyPath) continue
     return {
       ok: true,
-      detail: 'Default TLS paths from site hostname',
-      hostname,
-      certPath: `/etc/letsencrypt/live/${hostname}/fullchain.pem`,
-      keyPath: `/etc/letsencrypt/live/${hostname}/privkey.pem`,
+      detail: 'TLS paths from the nginx server block for this hostname',
+      certPath,
+      keyPath,
     }
-  } catch {
-    return { ok: false, detail: `Site URL is not valid (${trimmed})` }
   }
+
+  return { ok: false, finished: false, detail: DOMAIN_NOT_SET_UP_DETAIL }
+}
+
+/**
+ * Resolver plus on-disk check. Missing block or missing files both stop
+ * unfinished with the same "domain is not set up" detail.
+ */
+export function planNginxCertsForInstall(opts: {
+  resolved: NginxTlsResolution
+  pathExists: (filePath: string) => boolean
+}): NginxCertPlan {
+  if (!opts.resolved.ok || !opts.resolved.certPath || !opts.resolved.keyPath) {
+    return {
+      ok: false,
+      action: 'stop',
+      finished: false,
+      detail: DOMAIN_NOT_SET_UP_DETAIL,
+    }
+  }
+  if (!opts.pathExists(opts.resolved.certPath) || !opts.pathExists(opts.resolved.keyPath)) {
+    return {
+      ok: false,
+      action: 'stop',
+      finished: false,
+      detail: DOMAIN_NOT_SET_UP_DETAIL,
+      certPath: opts.resolved.certPath,
+      keyPath: opts.resolved.keyPath,
+    }
+  }
+  return {
+    ok: true,
+    action: 'write',
+    detail: opts.resolved.detail,
+    certPath: opts.resolved.certPath,
+    keyPath: opts.resolved.keyPath,
+  }
+}
+
+function normalizeNginxHostname(hostname: string): string {
+  return hostname.trim().replace(/\.$/, '').toLowerCase()
+}
+
+function stripNginxComments(configText: string): string {
+  let out = ''
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < configText.length; i++) {
+    const ch = configText[i] ?? ''
+    if (quote) {
+      out += ch
+      if (ch === '\\') {
+        const next = configText[i + 1]
+        if (next !== undefined) {
+          out += next
+          i += 1
+        }
+        continue
+      }
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      out += ch
+      continue
+    }
+    if (ch === '#') {
+      while (i + 1 < configText.length && configText[i + 1] !== '\n') i += 1
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
+function isNginxServerKeywordAt(text: string, index: number): boolean {
+  if (text.slice(index, index + 6).toLowerCase() !== 'server') return false
+  const prev = index === 0 ? '' : (text[index - 1] ?? '')
+  if (prev && /[\w.]/.test(prev)) return false
+  const next = text[index + 6] ?? ''
+  if (next && /[\w.]/.test(next)) return false
+  return true
+}
+
+function readNginxBraceBody(text: string, openBraceIndex: number): string | null {
+  if (text[openBraceIndex] !== '{') return null
+  let depth = 0
+  let quote: '"' | "'" | null = null
+  for (let i = openBraceIndex; i < text.length; i++) {
+    const ch = text[i] ?? ''
+    if (quote) {
+      if (ch === '\\') {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
+    if (ch === '{') depth += 1
+    else if (ch === '}') {
+      depth -= 1
+      if (depth === 0) return text.slice(openBraceIndex + 1, i)
+    }
+  }
+  return null
+}
+
+function extractNginxServerBlockBodies(configText: string): string[] {
+  const text = stripNginxComments(configText)
+  const bodies: string[] = []
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] ?? ''
+    if (quote) {
+      if (ch === '\\') {
+        i += 1
+        continue
+      }
+      if (ch === quote) quote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      continue
+    }
+    if (!isNginxServerKeywordAt(text, i)) continue
+    let j = i + 'server'.length
+    while (j < text.length && /\s/.test(text[j] ?? '')) j += 1
+    if (text[j] !== '{') continue
+    const body = readNginxBraceBody(text, j)
+    if (body == null) break
+    bodies.push(body)
+    i = j + body.length
+  }
+  return bodies
+}
+
+function splitNginxArgs(chunk: string): string[] {
+  const args: string[] = []
+  let i = 0
+  while (i < chunk.length) {
+    while (i < chunk.length && /\s/.test(chunk[i] ?? '')) i += 1
+    if (i >= chunk.length) break
+    const q = chunk[i]
+    if (q === '"' || q === "'") {
+      const end = chunk.indexOf(q, i + 1)
+      if (end === -1) {
+        args.push(chunk.slice(i + 1))
+        break
+      }
+      args.push(chunk.slice(i + 1, end))
+      i = end + 1
+      continue
+    }
+    const start = i
+    while (i < chunk.length && !/\s/.test(chunk[i] ?? '')) i += 1
+    args.push(chunk.slice(start, i))
+  }
+  return args
+}
+
+function nginxServerNameTokens(body: string): string[] {
+  const re = /(?:^|[^\w.-])server_name\s+([^;]+);/gi
+  const tokens: string[] = []
+  for (const match of body.matchAll(re)) {
+    tokens.push(...splitNginxArgs(match[1] ?? ''))
+  }
+  return tokens.filter((token) => token && token !== '_')
+}
+
+function firstNginxDirective(body: string, name: string): string | null {
+  const re = new RegExp(`(?:^|[^\\w.-])${name}\\s+([^;]+);`, 'i')
+  const match = body.match(re)
+  if (!match) return null
+  const value = splitNginxArgs(match[1] ?? '')[0]?.trim() ?? ''
+  return value || null
 }
 
 /**
@@ -545,8 +745,6 @@ export function parseInstallServiceArgs(argv: readonly string[]): InstallResult 
   targetDir?: string
   envFilePath?: string
   nodePath?: string
-  tlsCert?: string
-  tlsKey?: string
   siteUrl?: string
   unitPath?: string
   nginxSitePath?: string
@@ -556,8 +754,6 @@ export function parseInstallServiceArgs(argv: readonly string[]): InstallResult 
     targetDir?: string
     envFilePath?: string
     nodePath?: string
-    tlsCert?: string
-    tlsKey?: string
     siteUrl?: string
     unitPath?: string
     nginxSitePath?: string
@@ -596,16 +792,6 @@ export function parseInstallServiceArgs(argv: readonly string[]): InstallResult 
     const nodePath = take('node-path')
     if (nodePath !== undefined) {
       out.nodePath = nodePath
-      continue
-    }
-    const tlsCert = take('tls-cert')
-    if (tlsCert !== undefined) {
-      out.tlsCert = tlsCert
-      continue
-    }
-    const tlsKey = take('tls-key')
-    if (tlsKey !== undefined) {
-      out.tlsKey = tlsKey
       continue
     }
     const siteUrl = take('site-url')

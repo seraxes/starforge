@@ -25,7 +25,9 @@ import {
   nginxConfigHasClientMaxBodySize,
   planHealthCheckSequence,
   planHttpsNginxWrite,
+  planNginxCertsForInstall,
   planSecondServiceRun,
+  resolveTlsPathsFromNginxConfig,
   systemdUnitUsesAbsoluteNode,
   systemdUnitUsesNpmStart,
 } from './lib/install-service.mts'
@@ -115,6 +117,107 @@ describe('install-service nginx proxy settings and 12m body size', () => {
     const check = assertNginxProxyHeaders(bad)
     assert.equal(check.ok, false)
     assert.match(check.detail, /X-Real-IP/)
+  })
+})
+
+const LIVE_NGINX_CONFIG = `
+# configuration file /etc/nginx/sites-enabled/forge:
+# server {
+#   server_name forge.example.com;
+#   ssl_certificate /wrong/commented.pem;
+#   ssl_certificate_key /wrong/commented.key;
+# }
+
+server {
+  listen 80;
+  server_name forge.example.com;
+  return 301 https://$host$request_uri;
+}
+
+server {
+  listen 443 ssl;
+  server_name other.example.com;
+  ssl_certificate /etc/letsencrypt/live/other.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/other.example.com/privkey.pem;
+}
+
+server {
+  listen 443 ssl http2;
+  server_name Forge.Example.com www.forge.example.com;
+  ssl_certificate "/etc/letsencrypt/live/forge.example.com/fullchain.pem";
+  ssl_certificate_key '/etc/letsencrypt/live/forge.example.com/privkey.pem';
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+  }
+}
+`
+
+describe('install-service resolves TLS paths from the existing nginx site', () => {
+  it('pass: the hostname server block supplies the cert paths', () => {
+    const resolved = resolveTlsPathsFromNginxConfig(LIVE_NGINX_CONFIG, 'forge.example.com')
+    assert.equal(resolved.ok, true)
+    assert.equal(resolved.finished, undefined)
+    assert.equal(
+      resolved.certPath,
+      '/etc/letsencrypt/live/forge.example.com/fullchain.pem',
+    )
+    assert.equal(
+      resolved.keyPath,
+      '/etc/letsencrypt/live/forge.example.com/privkey.pem',
+    )
+
+    const mixedCase = resolveTlsPathsFromNginxConfig(LIVE_NGINX_CONFIG, 'Forge.Example.com')
+    assert.equal(mixedCase.ok, true)
+    assert.equal(mixedCase.certPath, resolved.certPath)
+    assert.equal(mixedCase.keyPath, resolved.keyPath)
+
+    const site = buildNginxSite({
+      serverName: 'forge.example.com',
+      certPath: resolved.certPath ?? '',
+      keyPath: resolved.keyPath ?? '',
+    })
+    assert.equal(site.ok, true)
+    assert.match(
+      site.plan?.configText ?? '',
+      /ssl_certificate \/etc\/letsencrypt\/live\/forge\.example\.com\/fullchain\.pem;/,
+    )
+    assert.match(
+      site.plan?.configText ?? '',
+      /ssl_certificate_key \/etc\/letsencrypt\/live\/forge\.example\.com\/privkey\.pem;/,
+    )
+    assert.match(site.plan?.configText ?? '', /proxy_pass http:\/\/127\.0\.0\.1:3000/)
+    assert.equal(nginxConfigHasClientMaxBodySize(site.plan?.configText ?? '', '12m'), true)
+    assert.equal(assertNginxProxyHeaders(site.plan?.configText ?? '').ok, true)
+  })
+
+  it('fail: hostname absent or missing cert files leave the install unfinished', () => {
+    const absent = resolveTlsPathsFromNginxConfig(LIVE_NGINX_CONFIG, 'missing.example.com')
+    assert.equal(absent.ok, false)
+    assert.equal(absent.finished, false)
+    assert.equal(absent.certPath, undefined)
+    assert.match(absent.detail, /domain is not set up/i)
+    assert.match(absent.detail, /not finished/i)
+
+    const absentPlan = planNginxCertsForInstall({
+      resolved: absent,
+      pathExists: () => true,
+    })
+    assert.equal(absentPlan.ok, false)
+    assert.equal(absentPlan.action, 'stop')
+    assert.equal(absentPlan.finished, false)
+    assert.match(absentPlan.detail, /domain is not set up/i)
+
+    const resolved = resolveTlsPathsFromNginxConfig(LIVE_NGINX_CONFIG, 'forge.example.com')
+    assert.equal(resolved.ok, true)
+    const missingFiles = planNginxCertsForInstall({
+      resolved,
+      pathExists: () => false,
+    })
+    assert.equal(missingFiles.ok, false)
+    assert.equal(missingFiles.action, 'stop')
+    assert.equal(missingFiles.finished, false)
+    assert.match(missingFiles.detail, /domain is not set up/i)
+    assert.match(missingFiles.detail, /not finished/i)
   })
 })
 

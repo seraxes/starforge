@@ -42,6 +42,11 @@ import {
   unpackStepsUseGitClone,
 } from './lib/install-core.mts'
 import {
+  INSTALL_FORM_FIELD_ID,
+  buildInstallFormFields,
+  requireInstallFormField,
+} from './lib/install-form.mts'
+import {
   SYSTEMD_UNIT_NAME,
   assertUpdateDoesNotRunSeed,
   assertUpdateHasNoGit,
@@ -410,7 +415,11 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
 
   let token = readNpmTokenFromFile(npmAuthFilePath)
   if (!token) {
-    token = (await promptLine('GitHub Packages token (NODE_AUTH_TOKEN): ', true)).trim()
+    const tokenField = requireInstallFormField(
+      buildInstallFormFields({ npmAuthFileExists: false }),
+      INSTALL_FORM_FIELD_ID.githubToken,
+    )
+    token = (await promptLine(tokenField.terminalPrompt, true)).trim()
     if (!token) fail('GitHub Packages token is required to download the core package')
   } else {
     log(`Using npm auth token from ${npmAuthFilePath}`)

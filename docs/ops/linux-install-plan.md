@@ -6,7 +6,7 @@ last_verified: 2026-12-05
 
 Spec. Work order: [linux-install-build-plan](./linux-install-build-plan.md). Installer I1–I5 are in tree: `install.sh` (no args) runs preflight → core → configure → service; `install.sh update` downloads before stop (`scripts/lib/install-update.mts`).
 
-The installer downloads the default pack, then adds only the optional modules the operator chose. It does not install Node, Postgres, Redis, or nginx. It checks them and stops when one is missing or too old.
+The installer downloads the default pack, then adds only the optional modules the operator chose. It does not install Node, Postgres, Redis, or nginx. It checks them and stops when one is missing or too old. It also requires the nginx site and a live HTTPS domain before it runs. A server whose domain is not live is a later upgrade. Accepted: [2026-12-06-installer-requires-live-domain](../project-context/docs/decisions/2026-12-06-installer-requires-live-domain.md).
 
 Sources: [deploy](./deploy.md), [production-env-checklist](./production-env-checklist.md), [module-install-packages](../project-context/docs/module-install-packages.md), [architecture-current](../project-context/docs/architecture-current.md). The script calls the commands CI already runs: `npm ci`, `npm run db:migrate`, `npm run build`, `npm run start`.
 
@@ -133,14 +133,14 @@ The recovery secret is added to the env file in the auth slice that teaches the 
 - The GitHub token is not an argument, not part of a URL, and not a key in `starforge.env`. It stays in a root-only file used for npm.
 - The owner password is not an argument.
 - Do not create a `payload` schema. Migrate drops one if an old database still has it.
-- Check that certificate files exist before writing an HTTPS nginx site. If they are missing, say so and stop. That run is not finished.
+- Read `ssl_certificate` and `ssl_certificate_key` from the existing nginx server block for the site hostname. If no block matches, or those files are not on disk, say the domain is not set up and stop. That run is not finished. Do not ask for paths.
 - After start, check `http://127.0.0.1:3000/api/health` first. The install is finished only when the public `https://` URL also returns `"ok":true`.
 - Update downloads the new core package before it stops the running service. If that download fails, the old site stays up.
 
 ## Install order
 
 1. Preflight. Report every failed row, then stop.
-2. Questions, or the same values as flags: site URL, Postgres admin URL or an existing `DATABASE_URL`, Redis URL, owner name, email, and password, GitHub Packages token, existing TLS certificate paths when they already exist.
+2. Questions, or the same values as flags: site URL, Postgres admin URL or an existing `DATABASE_URL`, Redis URL, owner name, email, and password, and the GitHub Packages token when `/etc/starforge/npm-token` is missing. Certificate paths are not questions.
 3. Download the published core package and unpack it into the current directory. Do not clone the git repository.
 4. `npm ci`, so the wizard can run.
 5. Module wizard for optional modules only. The default pack stays on. The wizard writes the allowlist and runs `modules:sync`, which installs the chosen packages.
@@ -150,9 +150,9 @@ The recovery secret is added to the env file in the auth slice that teaches the 
 9. Create the owner account.
 10. `npm run build` with that same file loaded.
 11. Install and start `starforge.service`.
-12. Write the nginx site and reload nginx. Proxy to `127.0.0.1:3000`. Set `Host`, `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto`. Set `client_max_body_size 12m` to match `experimental.serverActions.bodySizeLimit` in `next.config.ts`.
-13. TLS. Production boot requires `https://` unless `STARFORGE_SECURE_COOKIES=0`. This installer does not set that escape. Certificate files are checked before the HTTPS site is written. If they are missing, the script says so and stops.
-14. `GET http://127.0.0.1:3000/api/health` returns `"ok":true`, then the public `https://` URL does too. Print that URL. The owner signs in with the account from step 9. A failed public check does not mark the install finished. Run `install.sh` again in the same directory after the certificate or DNS is fixed.
+12. Read `ssl_certificate` and `ssl_certificate_key` from the existing nginx server block for the site hostname. If no block matches, or those files are not on disk, say the domain is not set up and stop unfinished. Do not prompt for paths.
+13. Write the nginx site with those paths and reload nginx. Proxy to `127.0.0.1:3000`. Set `Host`, `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto`. Set `client_max_body_size 12m` to match `experimental.serverActions.bodySizeLimit` in `next.config.ts`. Production boot requires `https://` unless `STARFORGE_SECURE_COOKIES=0`. This installer does not set that escape.
+14. `GET http://127.0.0.1:3000/api/health` returns `"ok":true`, then the public `https://` URL does too. Print that URL. The owner signs in with the account from step 9. A failed public check does not mark the install finished. Run `install.sh` again in the same directory after the nginx site or DNS is fixed.
 
 Background jobs stay inside that one Node process. There is no second worker.
 
@@ -168,6 +168,7 @@ Download the new core package first. If that download fails, do not stop the run
 
 ## Later
 
+- Browser installer on a server whose domain is not live. The in-tree browser installer requires the live domain. Plan: [browser-installer-plan](./browser-installer-plan.md).
 - Docker as the installer.
 - Caddy beside nginx.
 - Creating the private network or tunnel to a Postgres on another server. The installer accepts that `DATABASE_URL`. It does not open the port or build the tunnel.

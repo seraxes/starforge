@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # One file to copy onto the server. Downloads @seraxes/core (no git clone),
-# then runs that package's install.sh.
+# then runs that package's install.sh — or the browser gate when --browser.
 set -euo pipefail
 
 TOKEN_FILE="${STARFORGE_NPM_TOKEN_FILE:-/etc/starforge/npm-token}"
 TARGET="$(pwd)"
+
+BROWSER=0
+PASS_ARGS=()
+for arg in "$@"; do
+  if [[ "$arg" == "--browser" ]]; then
+    BROWSER=1
+  else
+    PASS_ARGS+=("$arg")
+  fi
+done
 
 if ! command -v node >/dev/null 2>&1; then
   echo "FAIL  node: Node.js not found on PATH" >&2
@@ -62,4 +72,20 @@ if [[ ! -f "$TARGET/install.sh" ]]; then
   exit 1
 fi
 
-exec bash "$TARGET/install.sh" "$@"
+if [[ "$BROWSER" -eq 1 ]]; then
+  STARTER="$TARGET/scripts/install-browser.mts"
+  if [[ ! -f "$STARTER" ]]; then
+    echo "FAIL  unpack: core package has no scripts/install-browser.mts" >&2
+    exit 1
+  fi
+  # Thin starter only — do not exec install.sh (no preflight / npm ci / migrate / systemd).
+  if [[ -x "$TARGET/node_modules/.bin/tsx" ]]; then
+    exec "$TARGET/node_modules/.bin/tsx" "$STARTER" --root "$TARGET" "${PASS_ARGS[@]}"
+  fi
+  if command -v tsx >/dev/null 2>&1; then
+    exec tsx "$STARTER" --root "$TARGET" "${PASS_ARGS[@]}"
+  fi
+  exec node --experimental-strip-types --no-warnings=ExperimentalWarning "$STARTER" --root "$TARGET" "${PASS_ARGS[@]}"
+fi
+
+exec bash "$TARGET/install.sh" "${PASS_ARGS[@]}"
