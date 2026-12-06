@@ -1,17 +1,4 @@
 /**
- * product:profiles process boot.
- * Idempotent. Returns immediately when Profiles is toggled off.
+ * Host shim — process boot lives in `@starforge/module-profiles`.
  */
-import { isCatalogBootEnabled } from '@/core/modules/module-boot'
-
-export async function bootProfiles(): Promise<void> {
-  try {
-    const { MODULE_IDS } = await import('@/core/settings')
-    if (!(await isCatalogBootEnabled(MODULE_IDS.profiles))) return
-    const { ensureProfileFormSeeded } = await import('./profile-form')
-    await ensureProfileFormSeeded()
-  } catch (error) {
-    console.error('[profiles] boot failed', error)
-    /* pack missing / migrate pending */
-  }
-}
+export { bootProfiles } from '@starforge/module-profiles/boot'

@@ -1,0 +1,35 @@
+{
+  "name": "@starforge/module-ads",
+  "version": "0.1.0",
+  "description": "Starforge optional Ads pack — ad packages, placements, and campaigns",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./admin/AdsPackagesPage": "./src/admin/AdsPackagesPage.tsx",
+    "./admin/AdsPlacementsPage": "./src/admin/AdsPlacementsPage.tsx",
+    "./admin/AdsCampaignsPage": "./src/admin/AdsCampaignsPage.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-ads"
+  }
+}

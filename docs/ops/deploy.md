@@ -31,7 +31,7 @@ CI smoke starts the server with `npm run start`, then curls `http://127.0.0.1:30
 
 ## Host / process manager
 
-Planned, not built. Spec: [linux-install-plan](./linux-install-plan.md). Work order: [linux-install-build-plan](./linux-install-build-plan.md). Packages first, then a published core package, then `install.sh`. The server does not clone the git repository. Docker as a full installer stays later.
+Spec: [linux-install-plan](./linux-install-plan.md). Work order: [linux-install-build-plan](./linux-install-build-plan.md). Optional modules P1–P16 and core package C1 (`npm run pack:core` → `@starforge/core`) are in tree; installer I1–I5 are done (`install.sh` and `install.sh update`). The server does not clone the git repository. Docker as a full installer stays later.
 
 ## Rollback
 

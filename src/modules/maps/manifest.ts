@@ -2,6 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:maps — TacMap (Tactical Maps): venue pins + closed live rooms + MapProvider.
+ * Implementation lives in `@starforge/module-maps`; schema and messages stay here.
  */
 export default defineStarforgeModule({
   id: 'product:maps',

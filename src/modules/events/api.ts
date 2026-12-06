@@ -1,17 +1,13 @@
-import 'server-only'
-
 /**
- * product:events public door for consumers (Social hosted calendars, etc.).
+ * Host shim — door lives in `@starforge/module-events`.
  *
- *   import {
- *     listEventsForHost,
- *     resolveSocialEventHost,
- *     buildHostedEventCreateHref,
- *   } from '@/modules/events/api'
+ *   import { listEventsForHost, resolveSocialEventHost } from '@/modules/events/api'
  *
- * Boot / Maps catalog / ICS stay on `@/modules/events/api.server`.
- * The event editor stays `/admin/events` — consumers list and link create here.
+ * Server boot / Maps / ICS stay on `@/modules/events/api.server`.
+ * Other packs must call this path only — not the package store or schema.
  */
+
+import 'server-only'
 
 export {
   EVENT_HOST_KINDS,
@@ -21,16 +17,14 @@ export {
   isEventHostKind,
   parseEventHost,
   resolveSocialEventHost,
-} from './host'
-export type { EventHostKind, EventHostRef } from './host'
-
-export {
   createEvent,
   findEventById,
   listEventsForHost,
-} from './store'
-export type { EventRecord } from './types'
-export {
   viewerMayAccessEventConversation,
   viewerMayModerateEventConversation,
-} from './conversation-access'
+} from '@starforge/module-events/api'
+export type {
+  EventHostKind,
+  EventHostRef,
+  EventRecord,
+} from '@starforge/module-events/api'

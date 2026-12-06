@@ -22,7 +22,25 @@ const withSerwist = withSerwistInit({
 
 const nextConfig: NextConfig = {
   // Local / GitHub Packages module packs (TypeScript source consumed via transpile).
-  transpilePackages: ['@starforge/module-notice-bar', '@starforge/module-consent'],
+  transpilePackages: [
+    '@starforge/module-notice-bar',
+    '@starforge/module-consent',
+    '@starforge/module-audit',
+    '@starforge/module-lexical-editor',
+    '@starforge/module-search',
+    '@starforge/module-redirects',
+    '@starforge/module-pwa',
+    '@starforge/module-maps',
+    '@starforge/module-documents',
+    '@starforge/module-profiles',
+    '@starforge/module-payments',
+    '@starforge/module-subscriptions',
+    '@starforge/module-onboarding',
+    '@starforge/module-events',
+    '@starforge/module-marketplace',
+    '@starforge/module-social',
+    '@starforge/module-ads',
+  ],
   // Avoid auto-writing AGENTS.md into the repo on every `next dev`.
   agentRules: false,
   // Allow opening the app as 127.0.0.1 during local Windows/macOS testing.

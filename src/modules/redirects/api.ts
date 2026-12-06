@@ -5,8 +5,7 @@
  * listed in `requires`) use this file. Core and `src/proxy.ts` do not —
  * they run the generated `runProxyHooks` chain.
  *
- * The admin client in this pack imports `./actions` and `./types` so the
- * server store stays off the client graph.
+ * Implementation lives in `@starforge/module-redirects`.
  */
 import 'server-only'
 
@@ -19,21 +18,18 @@ export {
   listRedirects,
   lookupEnabledRedirect,
   updateRedirect,
-} from './store'
-export type {
-  CreateRedirectInput,
-  ImportRedirectsResult,
-  UpdateRedirectInput,
-} from './store'
-export {
   normalizeRedirectFromPath,
   normalizeRedirectToPath,
   resolveLocaleAwareRedirectPath,
   resolveRedirectDestination,
-} from './paths'
-export { REDIRECT_STATUS_CODES, isRedirectStatusCode } from './types'
+  REDIRECT_STATUS_CODES,
+  isRedirectStatusCode,
+} from '@starforge/module-redirects'
 export type {
+  CreateRedirectInput,
+  ImportRedirectsResult,
+  UpdateRedirectInput,
   RedirectLookupHit,
   RedirectRecord,
   RedirectStatusCode,
-} from './types'
+} from '@starforge/module-redirects'

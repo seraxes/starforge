@@ -46,7 +46,7 @@ const eslintConfig = [
     },
   },
   {
-    ignores: ['.next/'],
+    ignores: ['.next/', 'dist/'],
   },
 ]
 

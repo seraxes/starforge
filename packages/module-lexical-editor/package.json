@@ -1,0 +1,33 @@
+{
+  "name": "@starforge/module-lexical-editor",
+  "version": "0.1.0",
+  "description": "Starforge optional Payload Lexical editor pack (legacy / opt-in; TipTap is default)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pagesLexical": "./src/pagesLexical.ts",
+    "./enabled": "./src/enabled.ts",
+    "./admin/LexicalEditorSettingsPage": "./src/admin/LexicalEditorSettingsPage.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "@payloadcms/richtext-lexical": "^3.0.0",
+    "next": ">=15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-lexical-editor"
+  }
+}

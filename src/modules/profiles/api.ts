@@ -1,21 +1,16 @@
 /**
- * product:profiles client door.
+ * Host shim — client door lives in `@starforge/module-profiles`.
  *
  *   import { ProfileEditor } from '@/modules/profiles/api'
  *
- * Server reads stay in `api.server`. This file does not import `server-only`.
- * Admin account pages pass `saveProfileAdminAction` / `setProfileStatusAction`
- * into client editors from a Server Component.
- *
- * Pure account doors (in-memory / unit tests) live here; DB paths stay on api.server.
+ * Server reads stay on `@/modules/profiles/api.server`.
  */
 
-export { ProfileEditor } from './components/ProfileEditor'
-export { AccountNav } from './public/AccountNav'
-export type { AccountNavTab } from './public/AccountNav'
-export { saveProfileAdminAction, setProfileStatusAction } from './actions'
-export type { Persona, ProfilesActionState } from './types'
 export {
+  ProfileEditor,
+  AccountNav,
+  saveProfileAdminAction,
+  setProfileStatusAction,
   PROFILES_ACCOUNT_REGISTRY,
   PROFILES_ACCOUNT_TABLE_NAMES,
   createAccountMemory,
@@ -24,11 +19,14 @@ export {
   listRegisteredProfilesAccountTables,
   listSfProfilesTablesFromSchemaSource,
   purgeOwnProfilesRecord,
-} from './account'
+} from '@starforge/module-profiles/api'
 export type {
+  AccountNavTab,
+  Persona,
+  ProfilesActionState,
   AccountExportPayload,
   AccountHideResult,
   AccountPurgeResult,
   ProfilesAccountBag,
   ProfilesAccountTableName,
-} from './account'
+} from '@starforge/module-profiles/api'

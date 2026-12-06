@@ -1,0 +1,40 @@
+{
+  "name": "@starforge/module-maps",
+  "version": "0.1.0",
+  "description": "Starforge optional TacMap — venue pins, closed live rooms, map and live-map particles",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./admin/MapsLiveRoomsPage": "./src/admin/MapsLiveRoomsPage.tsx",
+    "./admin/MapsLiveRoomEditPage": "./src/admin/MapsLiveRoomEditPage.tsx",
+    "./routes/join-route": "./src/routes/join-route.ts",
+    "./routes/leave-route": "./src/routes/leave-route.ts",
+    "./routes/positions-route": "./src/routes/positions-route.ts",
+    "./routes/ingest-route": "./src/routes/ingest-route.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "leaflet": ">=1.9.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-maps"
+  }
+}

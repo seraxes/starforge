@@ -1,6 +1,11 @@
 {
   "compilerOptions": {
-    "lib": ["DOM", "DOM.Iterable", "ES2022", "webworker"],
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ES2022",
+      "webworker"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -12,13 +17,117 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
-    "plugins": [{ "name": "next" }],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "paths": {
-      "@/*": ["./src/*"],
-      "@starforge/module-notice-bar": ["./packages/module-notice-bar/src/index.ts"],
-      "@starforge/module-notice-bar/*": ["./packages/module-notice-bar/src/*"],
-      "@starforge/module-consent": ["./packages/module-consent/src/index.ts"],
-      "@starforge/module-consent/*": ["./packages/module-consent/src/*"]
+      "@/*": [
+        "./src/*"
+      ],
+      "@starforge/module-notice-bar": [
+        "./packages/module-notice-bar/src/index.ts"
+      ],
+      "@starforge/module-notice-bar/*": [
+        "./packages/module-notice-bar/src/*"
+      ],
+      "@starforge/module-consent": [
+        "./packages/module-consent/src/index.ts"
+      ],
+      "@starforge/module-consent/*": [
+        "./packages/module-consent/src/*"
+      ],
+      "@starforge/module-audit": [
+        "./packages/module-audit/src/index.ts"
+      ],
+      "@starforge/module-audit/*": [
+        "./packages/module-audit/src/*"
+      ],
+      "@starforge/module-lexical-editor": [
+        "./packages/module-lexical-editor/src/index.ts"
+      ],
+      "@starforge/module-lexical-editor/*": [
+        "./packages/module-lexical-editor/src/*"
+      ],
+      "@starforge/module-search": [
+        "./packages/module-search/src/index.ts"
+      ],
+      "@starforge/module-search/*": [
+        "./packages/module-search/src/*"
+      ],
+      "@starforge/module-redirects": [
+        "./packages/module-redirects/src/index.ts"
+      ],
+      "@starforge/module-redirects/*": [
+        "./packages/module-redirects/src/*"
+      ],
+      "@starforge/module-pwa": [
+        "./packages/module-pwa/src/index.ts"
+      ],
+      "@starforge/module-pwa/*": [
+        "./packages/module-pwa/src/*"
+      ],
+      "@starforge/module-maps": [
+        "./packages/module-maps/src/index.ts"
+      ],
+      "@starforge/module-maps/*": [
+        "./packages/module-maps/src/*"
+      ],
+      "@starforge/module-documents": [
+        "./packages/module-documents/src/index.ts"
+      ],
+      "@starforge/module-documents/*": [
+        "./packages/module-documents/src/*"
+      ],
+      "@starforge/module-profiles": [
+        "./packages/module-profiles/src/index.ts"
+      ],
+      "@starforge/module-profiles/*": [
+        "./packages/module-profiles/src/*"
+      ],
+      "@starforge/module-payments": [
+        "./packages/module-payments/src/index.ts"
+      ],
+      "@starforge/module-payments/*": [
+        "./packages/module-payments/src/*"
+      ],
+      "@starforge/module-subscriptions": [
+        "./packages/module-subscriptions/src/index.ts"
+      ],
+      "@starforge/module-subscriptions/*": [
+        "./packages/module-subscriptions/src/*"
+      ],
+      "@starforge/module-onboarding": [
+        "./packages/module-onboarding/src/index.ts"
+      ],
+      "@starforge/module-onboarding/*": [
+        "./packages/module-onboarding/src/*"
+      ],
+      "@starforge/module-events": [
+        "./packages/module-events/src/index.ts"
+      ],
+      "@starforge/module-events/*": [
+        "./packages/module-events/src/*"
+      ],
+      "@starforge/module-marketplace": [
+        "./packages/module-marketplace/src/index.ts"
+      ],
+      "@starforge/module-marketplace/*": [
+        "./packages/module-marketplace/src/*"
+      ],
+      "@starforge/module-social": [
+        "./packages/module-social/src/index.ts"
+      ],
+      "@starforge/module-social/*": [
+        "./packages/module-social/src/*"
+      ],
+      "@starforge/module-ads": [
+        "./packages/module-ads/src/index.ts"
+      ],
+      "@starforge/module-ads/*": [
+        "./packages/module-ads/src/*"
+      ]
     },
     "target": "ES2022"
   },
@@ -32,6 +141,7 @@
   "exclude": [
     "node_modules",
     "apps",
+    "dist",
     "public/sw.js"
   ]
 }

@@ -1,10 +1,10 @@
 ---
 kind: reference
-last_verified: 2026-11-22
+last_verified: 2026-12-06
 ---
 # Module install: Core + GitHub Packages
 
-**Target (2026-11-10):** the installer is this flow. A site download contains the host plus the packs that were chosen. Unchosen modules are not on disk. See [architecture-current](./architecture-current.md). Today `modules:sync` only adds or removes `@starforge/module-*` dependencies, and only notice-bar and consent are real packages. Engines that still live in `src/core` (Forms, media, redirects, editors, search, payments, maps) are downloaded with every install.
+**Target (2026-11-10):** the installer is this flow. A site download contains the host plus the packs that were chosen. Unchosen modules are not on disk. See [architecture-current](./architecture-current.md). The published core package is `@starforge/core` (`npm run pack:core`): default pack only (Core, Media, Forms, Pages, Email Manager, rich editor, Consent as `file:packages/module-consent`). Optional packs are separate `@starforge/module-*` packages. TipTap (`product:rich-editor`) stays in the core tree; Lexical is the optional package.
 
 How Starforge stays modular at **install time** without conflating that with runtime toggles.
 
@@ -20,11 +20,13 @@ Architecture placement (Core host, base modules, advanced modules, Hero) is [sf-
 
 Mental model for operators:
 
-1. Clone / image **Starforge Core**
-2. Choose modules (edit JSON or `npm run modules:wizard`)
-3. Sync pulls **only** those packages
+1. Download **`@starforge/core`** (not a git clone) and unpack it
+2. Choose optional modules (edit JSON or `npm run modules:wizard`)
+3. Sync pulls **only** those packages from GitHub Packages
 4. Migrate, seed, run
 5. Optionally disable an installed module in Site Settings without a rebuild
+
+Local monorepo development keeps every `packages/module-*` on `file:` and does **not** set `STARFORGE_MODULE_SOURCE=registry`.
 
 ## Why GitHub Packages (not git-clone per module)
 
@@ -67,6 +69,21 @@ Override for one run: `SF_MODULES=id1,id2,... npm run modules:generate`.
 | --- | --- | --- |
 | `notice-bar` | `@starforge/module-notice-bar` | Self-contained particle UI |
 | `product:consent` | `@starforge/module-consent` | Banner + cookie helpers; app keeps thin `ConsentShell` host adapter |
+| `product:audit` | `@starforge/module-audit` | Reader + CSV export; Core keeps `sf_admin_audit` / `recordAdminAudit`; thin host shims under `src/modules/audit` |
+| `product:lexical-editor` | `@starforge/module-lexical-editor` | Optional Payload Lexical stack; TipTap stays default in core; thin host shims under `src/modules/lexical-editor`; does not delete stored Lexical JSON when off |
+| `product:search` | `@starforge/module-search` | Public `/search` + `search` particle in one package; Core keeps `src/core/content/search*`; thin host shims under `src/modules/search` |
+| `product:redirects` | `@starforge/module-redirects` | Admin CRUD + CSV + proxy hook; host keeps `schema.ts` for Drizzle glob and thin shims under `src/modules/redirects`; migrations stay in Core |
+| `product:pwa` | `@starforge/module-pwa` | Manifest + SW register + admin knobs; host keeps `next.config.ts` / `src/sw.ts` Serwist wiring and thin shims under `src/modules/pwa`; Media stays in the core tree; migrations stay in Core |
+| `product:maps` | `@starforge/module-maps` | Venue pins + live rooms + `map` / `live-map` particles in one package; host keeps `schema.ts`, `messages/*.json`, and thin shims under `src/modules/maps`; Media stays in the core tree; migrations stay in Core |
+| `product:documents` | `@starforge/module-documents` | Templates, subject links, render, signing door, company contract; host keeps `schema.ts` and thin shims under `src/modules/documents`; Media and Core signature port stay in the core tree; migrations stay in Core |
+| `product:profiles` | `@starforge/module-profiles` | Member persona, privacy, account doors, public `/u/[handle]`; host keeps `schema.ts`, `messages/*.json`, and thin shims under `src/modules/profiles`; Media and Forms stay in the core tree; Maps pin via `@/modules/maps/api` only; migrations stay in Core |
+| `product:payments` | `@starforge/module-payments` | Cart, checkout, orders, invoices, coupons, merchants; host keeps `schema.ts`, `messages/*.json`, and thin shims under `src/modules/payments`; Email Manager stays in the core tree; gateway/fiscal adapters stay in `src/core/payments`; migrations stay in Core |
+| `product:subscriptions` | `@starforge/module-subscriptions` | Plans, periods, entitlements + `subscription-plans` particle in one package; host keeps `schema.ts`, `messages/*.json`, and thin shims under `src/modules/subscriptions`; Payments / Email Manager / Forms / Profiles stay behind their public doors; migrations stay in Core |
+| `product:onboarding` | `@starforge/module-onboarding` | Recruiting workflow + training + `driver-home` particle in one package; host keeps `schema.ts`, pack CSS, and thin shims under `src/modules/onboarding`; Forms / Media / Email Manager stay in the core tree; Profiles via `@starforge/module-profiles`; Documents / Fleet optional via `api.server` only; migrations stay in Core |
+| `product:events` | `@starforge/module-events` | Venues, registration, ticket tiers + `event-*` particles in one package; host keeps `schema.ts`, `messages/*.json`, pack CSS, and thin shims under `src/modules/events`; Forms / Media / rich editor stay in the core tree; Payments / Profiles / Maps via their `@/modules/<id>/api` doors only; migrations stay in Core |
+| `product:marketplace` | `@starforge/module-marketplace` | Classifieds listings, fees, Social feed share; host keeps `schema.ts`, `messages/*.json`, pack CSS, and thin shims under `src/modules/marketplace`; Media / Email Manager stay in the core tree; Payments / Profiles via their `@/modules/<id>/api` doors only; Social / Subscriptions optional; migrations stay in Core |
+| `product:social` | `@starforge/module-social` | Member feed, friends, groups, pages, stories, albums + `social-*` particles in one package; host keeps `schema.ts`, `messages/*.json`, pack CSS, and thin shims under `src/modules/social`; Media / Forms / rich editor / Email Manager stay in the core tree; Profiles / Events / Subscriptions via their `@/modules/<id>/api` doors only; migrations stay in Core |
+| `product:ads` | `@starforge/module-ads` | Ad packages, placements, and campaigns; host keeps `schema.ts` and thin shims under `src/modules/ads`; Email Manager / Forms stay in the core tree; Social / Subscriptions / Payments via their `@/modules/<id>/api` doors only; no cart/checkout/coupon tables here; migrations stay in Core |
 
 ## Requires (install + runtime)
 

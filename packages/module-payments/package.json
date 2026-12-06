@@ -1,0 +1,46 @@
+{
+  "name": "@starforge/module-payments",
+  "version": "0.1.0",
+  "description": "Starforge optional Payments pack — cart, checkout, orders, VAT invoices, coupons, merchants",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./admin/PaymentsOverviewPage": "./src/admin/PaymentsOverviewPage.tsx",
+    "./admin/PaymentsOrdersPage": "./src/admin/PaymentsOrdersPage.tsx",
+    "./admin/PaymentsOrderDetailPage": "./src/admin/PaymentsOrderDetailPage.tsx",
+    "./admin/PaymentsInvoicesPage": "./src/admin/PaymentsInvoicesPage.tsx",
+    "./admin/PaymentsCouponsPage": "./src/admin/PaymentsCouponsPage.tsx",
+    "./admin/PaymentsSettingsPage": "./src/admin/PaymentsSettingsPage.tsx",
+    "./admin/PaymentsMerchantPage": "./src/admin/PaymentsMerchantPage.tsx",
+    "./admin/PaymentsMerchantsPage": "./src/admin/PaymentsMerchantsPage.tsx",
+    "./admin/PaymentsMerchantEditPage": "./src/admin/PaymentsMerchantEditPage.tsx",
+    "./public/CheckoutPage": "./src/public/CheckoutPage.tsx",
+    "./routes/webhook-route": "./src/routes/webhook-route.ts",
+    "./dashboard/SalesBySourceWidget": "./src/dashboard/SalesBySourceWidget.tsx",
+    "./dashboard/sales-stats": "./src/dashboard/sales-stats.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-payments"
+  }
+}

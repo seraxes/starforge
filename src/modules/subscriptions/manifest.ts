@@ -2,6 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:subscriptions — plans, periods, entitlements.
+ * Implementation lives in `@starforge/module-subscriptions`; schema and messages stay here.
  * Payments charges + snapshots; this pack owns catalog and grants.
  */
 export default defineStarforgeModule({

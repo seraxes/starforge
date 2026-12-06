@@ -2,11 +2,13 @@
 
 Layer: advanced
 
-Status: shipped
+Status: shipped as **`@starforge/module-events`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / route / particle shims. Forms, Media, and the rich editor stay in the core tree behind their doors. Payments, Profiles, and Maps are packages reached only through `@/modules/payments/api`, `@/modules/profiles/api.server`, and `@/modules/maps/api`. Social stays behind its public door. Never call `getMailer()`.
 
-Events + venues + registration + ticket tiers + parties. Requires: `product:forms`, `product:media`, `product:rich-editor`, `product:payments`, `product:profiles`, `product:maps`. `optionalRequires`: `product:email-manager`, `form`.
+The **event-*** particles (list, upcoming, calendar, featured, mini-calendar, detail, countdown) ship inside the same package (not extra `@starforge` packs).
 
-Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf_event_ticket_tiers`, `sf_event_registrations`.
+Events + venues + registration + ticket tiers + parties. Requires: `product:forms`, `product:media`, `product:rich-editor`, `product:payments`, `product:profiles`, `product:maps`. `optionalRequires`: `product:email-manager`, `form`, `product:social`.
+
+Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf_event_ticket_tiers`, `sf_event_registrations`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core.
 
 ## Owns
 
@@ -48,7 +50,7 @@ Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf
 - **Require approval** (per event, off by default): a signup that would be `registered` lands as `pending` and holds the seat until an admin sets it registered (Registrants → Approve, or the status field). Paid tiers still hold as `pending_payment` until paid, then `pending` when the gate is on. Waitlist join and FIFO promote to `registered` stay as they are. `product:events/registered`, the attendee reminder, and the door QR wait until `registered`. Organizers get `organizer-notify` while the row is pending.
 - **Registration emails (Email Manager):** seeds + `emitEmailTrigger` for `product:events/registered`, `waitlist-promoted`, `organizer-notify` (event managers), `attendee-reminder` (JobRunner ~24h before `startsAt`), and `registrant-cancelled`. Signup stays one-to-few; admin **Email registrants** on the Registrants toolbar queues a paced broadcast (`enqueueEmailBroadcast`, `sourceKey` `events:<eventId>`) for `registered` rows only — never `getMailer()` from Events.
 - ICS download; View ACL + listed / access password; ticket types per-event (shortDescription blurb)
-- **Paid tickets (closed loop):** priced tiers hold as `pending_payment`, hand off to Payments `/[locale]/checkout/[orderId]` (gateway redirect or offline instructions). Form submit and one-click Register both return that same-origin path. On paid → `registered`, or `pending` when the event requires approval; on fail/expire/refund → `cancelled`. Checkout start failure cancels the hold. Free / waitlisted tiers stay immediate. See [`payment-bridge.ts`](./payment-bridge.ts).
+- **Paid tickets (closed loop):** priced tiers hold as `pending_payment`, hand off to Payments `/[locale]/checkout/[orderId]` (gateway redirect or offline instructions). Form submit and one-click Register both return that same-origin path. On paid → `registered`, or `pending` when the event requires approval; on fail/expire/refund → `cancelled`. Checkout start failure cancels the hold. Free / waitlisted tiers stay immediate. See [`payment-bridge.ts`](../../../packages/module-events/src/payment-bridge.ts).
 - **Abandoned online checkout:** a JobRunner sweep (`events.abandoned-checkout-sweep`, when Events boot runs and about once a minute) asks Payments to expire Barion / Stripe / PayPal orders still open after `checkoutTtlMinutes`. The existing payment hook then cancels that `pending_payment` row and promotes the waitlist. Pay at entrance, cash, and bank transfer stay `awaiting_offline` until staff mark them paid. A hold that never received an order id is cancelled the same way after that TTL. Paid orders are left as they are. **While Events is toggled off, boot does not arm the sweep** (`__sfEventsAbandonedCheckoutSweep` stays unset). Seats already stuck in `pending_payment` stay stuck until Events is enabled and the process boots again. Turning Events off does not release those holds, and it does not start a sweep that would.
 - **Registrant CSV export** (admin): one event via `/api/admin/events/registrants/export?eventId=` — same list/statuses as Registrants (`registered` / `pending` / `waitlisted` / `pending_payment` / `cancelled`); columns name, email, ticket type, guests, status, paid amount (Payments order gross when `paymentOrderId` is set)
 
@@ -140,7 +142,7 @@ Slot kinds are choosable: **Ticket type**, **Booking type**, **Faction**, plus n
 
 ### Payments (consume — system-wide)
 
-Paid tickets consume shared **`product:payments`** via [`payment-bridge.ts`](./payment-bridge.ts) — not an Events checkout UI. Buyer handoff is Payments public checkout. Receipts: Email Manager `product:payments/*`. Seat confirmation mail: `product:events/registered` after paid (or immediately for free/waitlist; after admin approval when that gate is on). **Coupons:** Payments owns codes (`/admin/payments/coupons`); Events only collects/forwards `couponCode` on registration / quick-register — never apply discounts in `quoteTierMajor`. See [payments-cart-plan](../../../docs/project-context/docs/payments-cart-plan.md) and `sf-payments-module`.
+Paid tickets consume shared **`product:payments`** via [`payment-bridge.ts`](../../../packages/module-events/src/payment-bridge.ts) — not an Events checkout UI. Buyer handoff is Payments public checkout. Receipts: Email Manager `product:payments/*`. Seat confirmation mail: `product:events/registered` after paid (or immediately for free/waitlist; after admin approval when that gate is on). **Coupons:** Payments owns codes (`/admin/payments/coupons`); Events only collects/forwards `couponCode` on registration / quick-register — never apply discounts in `quoteTierMajor`. See [payments-cart-plan](../../../docs/project-context/docs/payments-cart-plan.md) and `sf-payments-module`.
 
 ### Schema migrations
 

@@ -9,9 +9,9 @@ import 'dotenv/config'
 import { eq } from 'drizzle-orm'
 
 import { db, sfUsers } from '@/core/db'
-import { createComment } from '@/modules/social/comments-store'
-import { acceptFriendship, requestFriendshipNotifying } from '@/modules/social/friends-store'
-import { createPost } from '@/modules/social/posts-store'
+import { createComment } from '@starforge/module-social/comments-store'
+import { acceptFriendship, requestFriendshipNotifying } from '@starforge/module-social/friends-store'
+import { createPost } from '@starforge/module-social/posts-store'
 
 const DEMO_EMAIL = 'demo@starforge.local'
 const ADMIN_EMAIL = 'admin@starforge.local'

@@ -2,6 +2,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:pwa — Progressive Web App (installable manifest + Serwist SW).
+ * Implementation lives in `@starforge/module-pwa`.
+ * Serwist build stays in the host (`next.config.ts`, `src/sw.ts`).
  * v0: installability only; no offline shell / push / install CTA particle.
  */
 export default defineStarforgeModule({

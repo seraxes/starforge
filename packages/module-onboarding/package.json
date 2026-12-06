@@ -1,0 +1,41 @@
+{
+  "name": "@starforge/module-onboarding",
+  "version": "0.1.0",
+  "description": "Starforge optional Onboarding pack — recruiting workflow, training, driver-home particle",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./admin/OnboardingWorkersPage": "./src/admin/OnboardingWorkersPage.tsx",
+    "./admin/OnboardingStatusesPage": "./src/admin/OnboardingStatusesPage.tsx",
+    "./admin/OnboardingTrainingPage": "./src/admin/OnboardingTrainingPage.tsx",
+    "./admin/OnboardingSettingsPage": "./src/admin/OnboardingSettingsPage.tsx",
+    "./admin/OnboardingPersonPage": "./src/admin/OnboardingPersonPage.tsx",
+    "./public/OnboardingApplyPage": "./src/public/OnboardingApplyPage.tsx",
+    "./public/AccountOnboardingPage": "./src/public/AccountOnboardingPage.tsx",
+    "./particles/driver-home-module": "./src/particles/driver-home-module.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-onboarding"
+  }
+}

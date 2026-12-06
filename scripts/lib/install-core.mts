@@ -1,0 +1,560 @@
+/**
+ * Linux installer core download / npm ci / env rules (I2).
+ *
+ * Pure checks and planners: callers inject download, extract, and npm runners.
+ * Does not run the module wizard, migrate, seed, build, systemd, or nginx.
+ * Does not git clone. Consent stays inside @starforge/core — not a second download.
+ */
+
+import { randomBytes } from 'node:crypto'
+import path from 'node:path'
+
+export { CORE_PACKAGE_NAME } from './pack-core-package.mts'
+
+export const GITHUB_PACKAGES_REGISTRY = 'https://npm.pkg.github.com'
+export const STARFORGE_SERVICE_USER = 'starforge'
+export const DEFAULT_ENV_FILE_PATH = '/etc/starforge/starforge.env'
+/** Root-only file holding the GitHub Packages token for npm (not a process arg). */
+export const DEFAULT_NPM_AUTH_FILE_PATH = '/etc/starforge/npm-token'
+export const ENV_FILE_MODE = 0o640
+export const NPM_AUTH_FILE_MODE = 0o600
+export const MIN_SIGNING_SECRET_LENGTH = 32
+export const TRUSTED_PROXY_HOPS = '1'
+
+/** Keys written into /etc/starforge/starforge.env — nothing else. */
+export const STARFORGE_ENV_KEYS = [
+  'DATABASE_URL',
+  'REDIS_URL',
+  'PAYLOAD_SECRET',
+  'BETTER_AUTH_SECRET',
+  'SF_PAY_CREDENTIALS_KEY',
+  'BETTER_AUTH_URL',
+  'NEXT_PUBLIC_APP_URL',
+  'STARFORGE_TRUSTED_PROXY_HOPS',
+  'STARFORGE_ADMIN_EMAILS',
+  'STARFORGE_DEVELOPER_ADMIN_EMAILS',
+] as const
+
+export type StarforgeEnvKey = (typeof STARFORGE_ENV_KEYS)[number]
+
+/**
+ * Must never appear in starforge.env.
+ * NODE_AUTH_TOKEN stays in the root-only npm auth file; owner password is never persisted here.
+ */
+export const FORBIDDEN_STARFORGE_ENV_KEYS = [
+  'NODE_AUTH_TOKEN',
+  'GITHUB_TOKEN',
+  'OWNER_PASSWORD',
+  'STARFORGE_OWNER_PASSWORD',
+  'PASSWORD',
+] as const
+
+/** Explicitly left unset by the installer (I2). */
+export const UNSET_INSTALL_ENV_KEYS = [
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASS',
+  'SMTP_SECURE',
+  'RESEND_API_KEY',
+  'S3_ENDPOINT',
+  'S3_BUCKET',
+  'S3_ACCESS_KEY_ID',
+  'S3_SECRET_ACCESS_KEY',
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'FACEBOOK_CLIENT_ID',
+  'FACEBOOK_CLIENT_SECRET',
+  'APPLE_CLIENT_ID',
+  'APPLE_TEAM_ID',
+  'APPLE_KEY_ID',
+  'APPLE_PRIVATE_KEY',
+  'STARFORGE_ENV_EDITOR',
+  'STARFORGE_ALLOW_PRODUCTION_SEED',
+  'STARFORGE_CONTENT_CACHE',
+] as const
+
+export type InstallResult = {
+  ok: boolean
+  detail: string
+}
+
+export type InstallSecrets = {
+  payloadSecret: string
+  betterAuthSecret: string
+  payCredentialsKey: string
+}
+
+export type StarforgeEnvValues = {
+  DATABASE_URL: string
+  REDIS_URL: string
+  PAYLOAD_SECRET: string
+  BETTER_AUTH_SECRET: string
+  SF_PAY_CREDENTIALS_KEY: string
+  BETTER_AUTH_URL: string
+  NEXT_PUBLIC_APP_URL: string
+  STARFORGE_TRUSTED_PROXY_HOPS: string
+  STARFORGE_ADMIN_EMAILS: string
+  STARFORGE_DEVELOPER_ADMIN_EMAILS: string
+}
+
+export type EnvWritePlan =
+  | { action: 'write'; values: StarforgeEnvValues; mode: typeof ENV_FILE_MODE }
+  | { action: 'skip'; reason: string; existing: StarforgeEnvValues }
+
+export type CoreUnpackPlan = {
+  method: 'npm-pack-extract'
+  packageName: string
+  registry: string
+  /** Always false — the server never clones this repository. */
+  gitClone: false
+  /** Consent is inside the core package; no separate download. */
+  separateConsentDownload: false
+}
+
+export type NpmCiGate = InstallResult & {
+  user: string
+}
+
+const PLACEHOLDER_EXACT = new Set([
+  'dev-only-change-me-to-a-long-random-string',
+  'dev-only-better-auth-secret-change-me',
+  'dev-only-payments-credentials-key',
+])
+
+export function isPlaceholderSecret(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  if (PLACEHOLDER_EXACT.has(trimmed)) return true
+  const lower = trimmed.toLowerCase()
+  return lower.includes('dev-only') || lower.includes('change-me')
+}
+
+export function generateInstallSecret(byteLength = 32): string {
+  return randomBytes(byteLength).toString('base64url')
+}
+
+export function assertSecretsValid(secrets: InstallSecrets): InstallResult {
+  const { payloadSecret, betterAuthSecret, payCredentialsKey } = secrets
+  if (!payloadSecret.trim()) {
+    return { ok: false, detail: 'PAYLOAD_SECRET must not be empty' }
+  }
+  if (!betterAuthSecret.trim()) {
+    return { ok: false, detail: 'BETTER_AUTH_SECRET must not be empty' }
+  }
+  if (!payCredentialsKey.trim()) {
+    return { ok: false, detail: 'SF_PAY_CREDENTIALS_KEY must not be empty' }
+  }
+  if (payloadSecret.length < MIN_SIGNING_SECRET_LENGTH) {
+    return {
+      ok: false,
+      detail: `PAYLOAD_SECRET must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`,
+    }
+  }
+  if (betterAuthSecret.length < MIN_SIGNING_SECRET_LENGTH) {
+    return {
+      ok: false,
+      detail: `BETTER_AUTH_SECRET must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`,
+    }
+  }
+  if (isPlaceholderSecret(payloadSecret)) {
+    return { ok: false, detail: 'PAYLOAD_SECRET looks like a placeholder' }
+  }
+  if (isPlaceholderSecret(betterAuthSecret)) {
+    return { ok: false, detail: 'BETTER_AUTH_SECRET looks like a placeholder' }
+  }
+  if (isPlaceholderSecret(payCredentialsKey)) {
+    return { ok: false, detail: 'SF_PAY_CREDENTIALS_KEY looks like a placeholder' }
+  }
+  if (
+    payloadSecret === betterAuthSecret ||
+    payloadSecret === payCredentialsKey ||
+    betterAuthSecret === payCredentialsKey
+  ) {
+    return { ok: false, detail: 'The three secrets must differ from each other' }
+  }
+  return { ok: true, detail: 'Secrets are distinct, long enough, and not placeholders' }
+}
+
+export function normalizeSiteUrl(raw: string): InstallResult & { url?: string } {
+  const trimmed = raw.trim().replace(/\/+$/, '')
+  if (!trimmed) {
+    return { ok: false, detail: 'Site URL is required' }
+  }
+  if (!/^https:\/\//i.test(trimmed)) {
+    return { ok: false, detail: `Site URL must be https:// (got ${trimmed})` }
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, detail: `Site URL must be https:// (got ${trimmed})` }
+    }
+    // Token / password must not ride in the URL.
+    if (parsed.username || parsed.password) {
+      return {
+        ok: false,
+        detail: 'Site URL must not embed credentials (token/password are not part of a URL)',
+      }
+    }
+  } catch {
+    return { ok: false, detail: `Site URL is not a valid URL (${trimmed})` }
+  }
+  return { ok: true, detail: 'Site URL ok', url: trimmed }
+}
+
+export function assertEnvKeysAllowed(
+  keys: Iterable<string>,
+): InstallResult & { forbidden?: string[] } {
+  const forbidden: string[] = []
+  const forbid = new Set(
+    FORBIDDEN_STARFORGE_ENV_KEYS.map((k) => k.toUpperCase()),
+  )
+  for (const key of keys) {
+    const upper = key.trim().toUpperCase()
+    if (!upper) continue
+    if (forbid.has(upper)) {
+      forbidden.push(key.trim())
+      continue
+    }
+    // Catch password-ish keys even if not in the fixed list.
+    if (upper.includes('PASSWORD') || upper === 'NODE_AUTH_TOKEN') {
+      forbidden.push(key.trim())
+    }
+  }
+  if (forbidden.length > 0) {
+    return {
+      ok: false,
+      detail: `starforge.env must not store ${forbidden.join(', ')}`,
+      forbidden,
+    }
+  }
+  return { ok: true, detail: 'Env keys are allowed' }
+}
+
+export function assertNoForbiddenEnvEntries(
+  values: Record<string, string>,
+): InstallResult {
+  return assertEnvKeysAllowed(Object.keys(values))
+}
+
+export function planCoreUnpack(packageName = '@starforge/core'): CoreUnpackPlan {
+  return {
+    method: 'npm-pack-extract',
+    packageName,
+    registry: GITHUB_PACKAGES_REGISTRY,
+    gitClone: false,
+    separateConsentDownload: false,
+  }
+}
+
+/**
+ * Steps to unpack an npm-pack tarball into targetDir.
+ * Never includes git clone.
+ */
+export function buildUnpackSteps(opts: {
+  tarballPath: string
+  targetDir: string
+  extractDir: string
+}): { kind: string; args: string[] }[] {
+  const pkgDir = path.join(opts.extractDir, 'package')
+  return [
+    { kind: 'mkdir', args: [opts.extractDir] },
+    { kind: 'tar-extract', args: [opts.tarballPath, opts.extractDir] },
+    { kind: 'copy-tree', args: [pkgDir, opts.targetDir] },
+  ]
+}
+
+export function unpackStepsUseGitClone(
+  steps: readonly { kind: string; args: string[] }[],
+): boolean {
+  for (const step of steps) {
+    if (step.kind === 'git-clone') return true
+    if (step.kind === 'exec') {
+      const joined = step.args.join(' ')
+      if (/\bgit\s+clone\b/i.test(joined)) return true
+    }
+  }
+  return false
+}
+
+/**
+ * npm ci must run as the starforge service user — never as root.
+ * The installer process may be root; the npm step itself must drop privileges.
+ */
+export function assertNpmCiUser(user: string): NpmCiGate {
+  const trimmed = user.trim()
+  if (!trimmed || trimmed === 'root' || trimmed === '0') {
+    return {
+      ok: false,
+      user: trimmed || '(empty)',
+      detail: 'npm ci must run as starforge, not root',
+    }
+  }
+  if (trimmed !== STARFORGE_SERVICE_USER) {
+    return {
+      ok: false,
+      user: trimmed,
+      detail: `npm ci must run as ${STARFORGE_SERVICE_USER} (got ${trimmed})`,
+    }
+  }
+  return {
+    ok: true,
+    user: trimmed,
+    detail: `npm ci will run as ${STARFORGE_SERVICE_USER}`,
+  }
+}
+
+export function parseEnvFile(contents: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const rawLine of contents.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const key = line.slice(0, eq).trim()
+    let value = line.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    out[key] = value
+  }
+  return out
+}
+
+export function formatEnvFile(values: StarforgeEnvValues): string {
+  const keyCheck = assertEnvKeysAllowed(Object.keys(values))
+  if (!keyCheck.ok) {
+    throw new Error(keyCheck.detail)
+  }
+  const lines: string[] = [
+    '# Starforge production env — written by the Linux installer (I2).',
+    '# Do not put NODE_AUTH_TOKEN or the owner password in this file.',
+    '',
+  ]
+  for (const key of STARFORGE_ENV_KEYS) {
+    lines.push(`${key}=${values[key]}`)
+  }
+  lines.push('')
+  return lines.join('\n')
+}
+
+export function buildStarforgeEnvValues(input: {
+  databaseUrl: string
+  redisUrl: string
+  siteUrl: string
+  ownerEmail: string
+  secrets: InstallSecrets
+}): InstallResult & { values?: StarforgeEnvValues } {
+  const site = normalizeSiteUrl(input.siteUrl)
+  if (!site.ok || !site.url) return { ok: false, detail: site.detail }
+
+  const databaseUrl = input.databaseUrl.trim()
+  if (!databaseUrl) {
+    return { ok: false, detail: 'DATABASE_URL is required' }
+  }
+  const redisUrl = input.redisUrl.trim()
+  if (!redisUrl) {
+    return { ok: false, detail: 'REDIS_URL is required' }
+  }
+  const ownerEmail = input.ownerEmail.trim()
+  if (!ownerEmail || !ownerEmail.includes('@')) {
+    return { ok: false, detail: 'Owner email is required' }
+  }
+
+  const secretCheck = assertSecretsValid(input.secrets)
+  if (!secretCheck.ok) return { ok: false, detail: secretCheck.detail }
+
+  const values: StarforgeEnvValues = {
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: redisUrl,
+    PAYLOAD_SECRET: input.secrets.payloadSecret,
+    BETTER_AUTH_SECRET: input.secrets.betterAuthSecret,
+    SF_PAY_CREDENTIALS_KEY: input.secrets.payCredentialsKey,
+    BETTER_AUTH_URL: site.url,
+    NEXT_PUBLIC_APP_URL: site.url,
+    STARFORGE_TRUSTED_PROXY_HOPS: TRUSTED_PROXY_HOPS,
+    STARFORGE_ADMIN_EMAILS: ownerEmail,
+    STARFORGE_DEVELOPER_ADMIN_EMAILS: ownerEmail,
+  }
+
+  const forbidden = assertNoForbiddenEnvEntries(values)
+  if (!forbidden.ok) return { ok: false, detail: forbidden.detail }
+
+  return { ok: true, detail: 'Env values ready', values }
+}
+
+/**
+ * First run writes the env file. A second run leaves it (and the three secrets) unchanged.
+ */
+export function planEnvWrite(opts: {
+  envFileExists: boolean
+  existingContents?: string
+  nextValues: StarforgeEnvValues
+}): InstallResult & { plan?: EnvWritePlan } {
+  const forbiddenNext = assertNoForbiddenEnvEntries(opts.nextValues)
+  if (!forbiddenNext.ok) {
+    return { ok: false, detail: forbiddenNext.detail }
+  }
+
+  if (opts.envFileExists) {
+    const existing = parseEnvFile(opts.existingContents ?? '')
+    const forbiddenExisting = assertEnvKeysAllowed(Object.keys(existing))
+    if (!forbiddenExisting.ok) {
+      return { ok: false, detail: forbiddenExisting.detail }
+    }
+    const required: StarforgeEnvValues = {
+      DATABASE_URL: existing.DATABASE_URL ?? '',
+      REDIS_URL: existing.REDIS_URL ?? '',
+      PAYLOAD_SECRET: existing.PAYLOAD_SECRET ?? '',
+      BETTER_AUTH_SECRET: existing.BETTER_AUTH_SECRET ?? '',
+      SF_PAY_CREDENTIALS_KEY: existing.SF_PAY_CREDENTIALS_KEY ?? '',
+      BETTER_AUTH_URL: existing.BETTER_AUTH_URL ?? '',
+      NEXT_PUBLIC_APP_URL: existing.NEXT_PUBLIC_APP_URL ?? '',
+      STARFORGE_TRUSTED_PROXY_HOPS:
+        existing.STARFORGE_TRUSTED_PROXY_HOPS ?? TRUSTED_PROXY_HOPS,
+      STARFORGE_ADMIN_EMAILS: existing.STARFORGE_ADMIN_EMAILS ?? '',
+      STARFORGE_DEVELOPER_ADMIN_EMAILS:
+        existing.STARFORGE_DEVELOPER_ADMIN_EMAILS ?? '',
+    }
+    return {
+      ok: true,
+      detail: 'Env file already exists — leaving secrets and file unchanged',
+      plan: {
+        action: 'skip',
+        reason: 'env file already exists',
+        existing: required,
+      },
+    }
+  }
+
+  return {
+    ok: true,
+    detail: 'Env file will be written once',
+    plan: {
+      action: 'write',
+      values: opts.nextValues,
+      mode: ENV_FILE_MODE,
+    },
+  }
+}
+
+export function readSecretsFromEnvValues(values: StarforgeEnvValues): InstallSecrets {
+  return {
+    payloadSecret: values.PAYLOAD_SECRET,
+    betterAuthSecret: values.BETTER_AUTH_SECRET,
+    payCredentialsKey: values.SF_PAY_CREDENTIALS_KEY,
+  }
+}
+
+/**
+ * Reject argv shapes that would put the GitHub token or owner password on the process command line.
+ */
+export function assertArgvHasNoSecrets(argv: readonly string[]): InstallResult {
+  for (const arg of argv) {
+    const lower = arg.toLowerCase()
+    if (
+      lower.startsWith('--token') ||
+      lower.startsWith('--node-auth-token') ||
+      lower.startsWith('--github-token') ||
+      lower.startsWith('--password') ||
+      lower.startsWith('--owner-password')
+    ) {
+      return {
+        ok: false,
+        detail:
+          'NODE_AUTH_TOKEN and the owner password are not process arguments (use the npm auth file / interactive prompt)',
+      }
+    }
+  }
+  return { ok: true, detail: 'Argv has no token/password flags' }
+}
+
+export function parseInstallCoreArgs(argv: readonly string[]): InstallResult & {
+  siteUrl?: string
+  databaseUrl?: string
+  redisUrl?: string
+  ownerEmail?: string
+  targetDir?: string
+  envFilePath?: string
+  npmAuthFilePath?: string
+  corePackage?: string
+} {
+  const secretArgv = assertArgvHasNoSecrets(argv)
+  if (!secretArgv.ok) return { ok: false, detail: secretArgv.detail }
+
+  const out: {
+    siteUrl?: string
+    databaseUrl?: string
+    redisUrl?: string
+    ownerEmail?: string
+    targetDir?: string
+    envFilePath?: string
+    npmAuthFilePath?: string
+    corePackage?: string
+  } = {}
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    const take = (name: string): string | undefined => {
+      if (arg === `--${name}`) {
+        const next = argv[i + 1]
+        if (next === undefined || next.startsWith('--')) return undefined
+        i += 1
+        return next
+      }
+      if (arg.startsWith(`--${name}=`)) {
+        return arg.slice(`--${name}=`.length)
+      }
+      return undefined
+    }
+
+    const siteUrl = take('site-url')
+    if (siteUrl !== undefined) {
+      out.siteUrl = siteUrl
+      continue
+    }
+    const databaseUrl = take('database-url')
+    if (databaseUrl !== undefined) {
+      out.databaseUrl = databaseUrl
+      continue
+    }
+    const redisUrl = take('redis-url')
+    if (redisUrl !== undefined) {
+      out.redisUrl = redisUrl
+      continue
+    }
+    const ownerEmail = take('owner-email')
+    if (ownerEmail !== undefined) {
+      out.ownerEmail = ownerEmail
+      continue
+    }
+    const targetDir = take('target-dir')
+    if (targetDir !== undefined) {
+      out.targetDir = targetDir
+      continue
+    }
+    const envFilePath = take('env-file')
+    if (envFilePath !== undefined) {
+      out.envFilePath = envFilePath
+      continue
+    }
+    const npmAuthFilePath = take('npm-auth-file')
+    if (npmAuthFilePath !== undefined) {
+      out.npmAuthFilePath = npmAuthFilePath
+      continue
+    }
+    const corePackage = take('core-package')
+    if (corePackage !== undefined) {
+      out.corePackage = corePackage
+      continue
+    }
+    if (arg.startsWith('-')) {
+      return { ok: false, detail: `Unknown flag: ${arg}` }
+    }
+  }
+
+  return { ok: true, detail: 'Args parsed', ...out }
+}

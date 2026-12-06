@@ -1,10 +1,12 @@
-import 'server-only'
-
 /**
- * product:subscriptions public API.
+ * Host shim — server door lives in `@starforge/module-subscriptions`.
  *
  *   import { hasEntitlement, resolveAudience } from '@/modules/subscriptions/api'
+ *
+ * Other packs must call this path only — not the package store or schema.
  */
+
+import 'server-only'
 
 export {
   CHECKOUT_MODES,
@@ -18,26 +20,8 @@ export {
   isCheckoutMode,
   isPlanBillingPeriod,
   normalizeBillingIntervalCount,
-} from './types'
-export type {
-  AudienceResolve,
-  CheckoutMode,
-  EntitlementKey,
-  PeriodStatus,
-  PlanBillingPeriod,
-  PlanSubject,
-  SubscriptionPeriodRecord,
-  SubscriptionPlanRecord,
-  SubscriptionSeatRecord,
-  SubscriptionsModuleSettings,
-} from './types'
-
-export {
   loadSubscriptionsModuleSettings,
   saveSubscriptionsModuleSettings,
-} from './settings'
-
-export {
   activateFreePlan,
   activateOrExtendPeriod,
   addBillingPeriod,
@@ -70,44 +54,37 @@ export {
   updatePeriodWindow,
   updatePlan,
   userHasUsedTrial,
-} from './store'
-
-export {
   SUBSCRIPTIONS_PAYMENT_HOOK,
   ensureSubscriptionsPaymentHook,
   ensureSubscriptionsPaymentHookReady,
   startSubscriptionCheckout,
-} from './payment-bridge'
-export type {
-  StartSubscriptionCheckoutInput,
-  StartSubscriptionCheckoutResult,
-} from './payment-bridge'
-
-export {
   SUBSCRIPTIONS_EXPIRY_JOB,
   SUBSCRIPTIONS_REMINDER_DAYS,
   ensureSubscriptionsExpiryJob,
   sweepExpiredSubscriptionPeriods,
-} from './expiry'
-
-export {
   DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID,
   ensureSubscriptionRegistrationFormSeeded,
   loadSubscriptionRegistrationFields,
-} from './registration-form'
-
-export {
   loadSubscriptionPlanLocaleMaps,
   persistSubscriptionPlanLocales,
-} from './plan-locales'
-
-export {
   ensureSubscriptionsEmailStartersSeeded,
   seedSubscriptionsEmailStarters,
-} from './email-starters'
-
-export {
   resyncUserSubscriptionGroups,
   syncGroupsOnActivate,
   syncGroupsOnPeriodEnd,
-} from './group-sync'
+} from '@starforge/module-subscriptions/api'
+export type {
+  AudienceResolve,
+  CheckoutMode,
+  EntitlementKey,
+  PeriodStatus,
+  PlanBillingPeriod,
+  PlanSubject,
+  SubscriptionPeriodRecord,
+  SubscriptionPlanRecord,
+  SubscriptionSeatRecord,
+  SubscriptionsModuleSettings,
+  StartSubscriptionCheckoutInput,
+  StartSubscriptionCheckoutResult,
+} from '@starforge/module-subscriptions/api'
+

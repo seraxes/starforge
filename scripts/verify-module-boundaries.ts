@@ -38,7 +38,7 @@
  * - Dynamic `import()` whose argument is not a string literal.
  * - Re-exports: the checker does not open the target file.
  * - Symbol-level types: `import type` is classified by the module path only.
- * - `@starforge/module-*` package names (consent and notice-bar packages).
+ * - `@starforge/module-*` package names (consent, notice-bar, audit, lexical-editor, search, redirects, pwa, maps, documents, profiles, payments packages).
  * - `src/generated/**` (codegen loaders; Core is supposed to import those files).
  *
  * Usage:

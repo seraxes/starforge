@@ -37,10 +37,21 @@ function moduleSource(): 'file' | 'registry' {
   return raw === 'registry' ? 'registry' : 'file'
 }
 
-function depSpec(spec: RegistryPackageSpec, source: 'file' | 'registry'): string {
-  if (source === 'registry') return spec.version.startsWith('^') || spec.version.startsWith('~')
-    ? spec.version
-    : spec.version
+function depSpec(
+  id: string,
+  spec: RegistryPackageSpec,
+  source: 'file' | 'registry',
+): string {
+  // Consent ships inside @starforge/core — never re-download from the registry.
+  const keepFile =
+    source === 'file' ||
+    id === 'product:consent' ||
+    spec.name === '@starforge/module-consent'
+  if (!keepFile) {
+    return spec.version.startsWith('^') || spec.version.startsWith('~')
+      ? spec.version
+      : spec.version
+  }
   const rel = spec.localPath.replace(/\\/g, '/')
   return `file:${rel}`
 }
@@ -112,7 +123,7 @@ async function main(): Promise<void> {
         )
       }
     }
-    const next = depSpec(spec, source)
+    const next = depSpec(id, spec, source)
     if (deps[spec.name] !== next) {
       console.log(`[modules:sync] set ${spec.name} → ${next}`)
       deps[spec.name] = next

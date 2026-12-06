@@ -1,10 +1,7 @@
-import React from 'react'
-
-import { SalesBySourceCard } from '../admin/SalesBySourceCard'
-
-/** Dashboard card — same body as Payments → Overview. */
-export async function SalesBySourceWidget() {
-  return <SalesBySourceCard />
-}
-
-export default SalesBySourceWidget
+/**
+ * Host shim — dashboard widget lives in `@starforge/module-payments`.
+ */
+export {
+  SalesBySourceWidget,
+  default,
+} from '@starforge/module-payments/dashboard/SalesBySourceWidget'

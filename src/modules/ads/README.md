@@ -2,7 +2,7 @@
 
 Layer: advanced
 
-Status: catalog + admin (`defaultEnabled: false`; slice 2 — [ads-pack-plan](../../../docs/project-context/docs/ads-pack-plan.md))
+Status: shipped as **`@starforge/module-ads`**. Host keeps thin manifest, schema, and public-door / admin page shims. Email Manager and Forms stay in the core tree. Social, Subscriptions, and Payments are packages reached only through `@/modules/social/api`, `@/modules/subscriptions/api`, and `@/modules/payments/api`. Never call `getMailer()`. Catalog + admin (`defaultEnabled: false`; slice 2 — [ads-pack-plan](../../../docs/project-context/docs/ads-pack-plan.md)).
 
 Ad packages, credit balances, placements, and campaigns. Payments moves money. Social owns the feed surface the ad appears on. Forms owns intake schemas. Email Manager owns mail. Media owns creative files. Subscriptions gates who may buy (`advertisement` subjects).
 
@@ -17,19 +17,21 @@ Hard `requires`: `product:social`, `product:email-manager`, `product:forms`, `pr
 - Admin `/admin/ads` (packages, placements, campaigns)
 - ACL area `admin.ads` (view / edit / manage)
 
+Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core. No cart, checkout, or coupon tables here — Payments charges.
+
 ## Consumes
 
-- **`product:payments`** — cart, coupons, invoices; line `sourceModule=ads` + paid / expire / refund hooks (**not in this slice**)
+- **`product:payments`** — cart, coupons, invoices; line `sourceModule=ads` + paid / expire / refund hooks (**not in this slice**); call only `@/modules/payments/api`
 - **`product:social`** — publish / take-down of the member-visible ad card via `@/modules/social/api.server` (**not in this slice**); no parallel Ads feed
 - **`product:email-manager`** — `emitEmailTrigger` + starters; never `getMailer()` (**later**)
 - **`product:forms`** — advertiser intake definition id; Forms owns field schemas (**later**)
-- **`product:subscriptions`** — `hasEntitlement` / `resolveAudience` for advertisement subjects (**later**)
+- **`product:subscriptions`** — `hasEntitlement` / `resolveAudience` for advertisement subjects via `@/modules/subscriptions/api` (**later**)
 - **`product:media`** (`optionalRequires`) — creatives via MediaPicker / `mediaId`; bytes stay in Media
 - **Core ACL** — `admin.ads`; staff bypass additive per `sf-staff-bypass`
 
 ## Public door
 
-Door ids: `ads-api` → `@/modules/ads/api`, `ads-api-server` → `@/modules/ads/api.server`.
+Door ids: `ads-api` → `@/modules/ads/api`, `ads-api-server` → `@/modules/ads/api.server` (host shims re-export `@starforge/module-ads`).
 
 ```ts
 import { ADS_MODULE_ID } from '@/modules/ads/api'
@@ -37,7 +39,7 @@ import { ADS_MODULE_ID } from '@/modules/ads/api'
 import { listPackages, findPackageById } from '@/modules/ads/api.server'
 ```
 
-Server door exports package / placement / campaign / credit reads. No checkout or Social publish exports yet. Cross-pack callers use this door only; private `store` / `schema` / `actions` stay inside the pack.
+Server door exports package / placement / campaign / credit reads. No checkout or Social publish exports yet. Cross-pack callers use this door only; private `store` / `schema` / `actions` stay inside the pack (do not import the package store or schema from another pack).
 
 ## Admin
 
@@ -65,4 +67,4 @@ None in this slice. Planned: `registerPaymentConsumerHook` (`ads.*`) from pack b
 
 ## Tests
 
-Registered in `test:unit`: `src/modules/ads/catalog.test.ts` — package create validation success + failure (empty title, negative price); placement key validation.
+Registered in `test:unit`: `packages/module-ads/src/catalog.test.ts` — package create validation success + failure (empty title, negative price); placement key validation.

@@ -2,11 +2,15 @@
 
 Layer: advanced
 
-Status: built-default-off (`defaultEnabled: false`; in scope to finish — [2026-11-22-social-built-parked](../../../docs/project-context/docs/decisions/2026-11-22-social-built-parked.md); not parked)
+Status: shipped as **`@starforge/module-social`**. Host keeps thin manifests (product + social-* particles), schema, messages (for codegen), pack CSS, and public-door / page / particle shims. Media, Forms, the rich editor, and Email Manager stay in the core tree behind their doors. Profiles, Events, and Subscriptions are packages reached only through `@/modules/profiles/api.server`, `@/modules/events/api`, and `@/modules/subscriptions/api`. Never call `getMailer()`.
+
+built-default-off (`defaultEnabled: false`; in scope to finish — [2026-11-22-social-built-parked](../../../docs/project-context/docs/decisions/2026-11-22-social-built-parked.md); not parked)
 
 Member social feed under `/feed`. Live video belongs to this pack. There is no `product:stream` ([2026-11-26-chat-shop-stream](../../../docs/project-context/docs/decisions/2026-11-26-chat-shop-stream.md)). Do not reuse the builtin particle id `social` (footer links).
 
-Requires: `product:profiles`, `product:media`, `product:rich-editor`, `product:forms`, `product:email-manager`. `optionalRequires`: `form`, `product:subscriptions`, `product:events`.
+Requires: `product:profiles`, `product:media`, `product:rich-editor`, `product:forms`, `product:email-manager`. `optionalRequires`: `form`, `product:subscriptions`, `product:events`, `product:pages`.
+
+Tables: `sf_social_*`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core. Particles ship inside `@starforge/module-social` — not extra packages.
 
 ## Owns
 
@@ -207,4 +211,4 @@ Member profile particles: [social-member-profile-action-plan](../../../docs/proj
 
 ## Tests
 
-`src/modules/social/door.test.ts`, `friends.test.ts`, `posts.test.ts`, `feed.test.ts`, `feed-query.test.ts`, `media.test.ts`, `media-serve.test.ts`, `reactions.test.ts`, `people.test.ts`, `comments.test.ts`, `host-conversation.test.ts`, `reports.test.ts`, `moderation.test.ts`, `account.test.ts`, `activity.test.ts`, `challenge.test.ts`, `groups.test.ts`, `group-tools.test.ts`, `pages.test.ts`, `stories.test.ts`, `albums.test.ts`, `share-links.test.ts`, `follows.test.ts`, `mentions-tags-saves.test.ts`, `polls-checkin.test.ts`, `discover.test.ts`, `reaction-catalog.test.ts`, `short-video.test.ts`, `pack-settings.test.ts`, `composer-feed-settings.test.ts`, `stage.test.ts`, `people-reactions-reports-settings.test.ts`, `groups-pages-settings.test.ts`, `media-admin-settings.test.ts`, `rate-limit.test.ts`, `boot.test.ts`, `member-profile.test.ts`, `member-layout-view.test.ts`, `particles/social-header-config.test.ts`, `particles/social-intro-config.test.ts`, `particles/social-member-friends-config.test.ts`, `particles/social-member-albums-config.test.ts` (all in `test:unit`)
+Package tests under `packages/module-social/src/` (registered in `test:unit`): `door.test.ts`, `friends.test.ts`, `posts.test.ts`, `feed.test.ts`, `feed-query.test.ts`, `media.test.ts`, `media-serve.test.ts`, `reactions.test.ts`, `people.test.ts`, `comments.test.ts`, `host-conversation.test.ts`, `reports.test.ts`, `moderation.test.ts`, `account.test.ts`, `activity.test.ts`, `challenge.test.ts`, `groups.test.ts`, `group-tools.test.ts`, `pages.test.ts`, `stories.test.ts`, `albums.test.ts`, `share-links.test.ts`, `follows.test.ts`, `mentions-tags-saves.test.ts`, `polls-checkin.test.ts`, `discover.test.ts`, `reaction-catalog.test.ts`, `short-video.test.ts`, `pack-settings.test.ts`, `composer-feed-settings.test.ts`, `stage.test.ts`, `people-reactions-reports-settings.test.ts`, `groups-pages-settings.test.ts`, `media-admin-settings.test.ts`, `rate-limit.test.ts`, `boot.test.ts`, `member-profile.test.ts`, `member-layout-view.test.ts`, `particles/social-*-config.test.ts`, `particles/social-particle-scope.test.ts`. Host-only: `src/modules/social/messages-parity.test.ts`.

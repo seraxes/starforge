@@ -68,7 +68,7 @@ const publicSlug = read('src/app/(frontend)/(public)/[locale]/[slug]/page.tsx')
 assert.match(publicSlug, /getPublishedPageBySlug\([^,]+,\s*locale\)/)
 const preview = read('src/app/(frontend)/(public)/[locale]/preview/[slug]/page.tsx')
 assert.match(preview, /getDraftPageBySlug\([^,]+,\s*locale\)/)
-const searchPage = read('src/modules/search/public/SearchPage.tsx')
+const searchPage = read('packages/module-search/src/public/SearchPage.tsx')
 assert.match(searchPage, /searchPublishedPages\(query,\s*locale\)/)
 console.log('public loaders pass locale: ok')
 

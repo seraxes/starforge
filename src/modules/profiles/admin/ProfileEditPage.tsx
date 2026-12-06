@@ -1,17 +1,4 @@
-import { redirect } from 'next/navigation'
-
-export const metadata = {
-  title: 'Edit profile — Starforge',
-  description: 'Redirects to Users → account Profile pane.',
-}
-
-type Params = Promise<{ userId: string }>
-
 /**
- * Profile edit moved onto the Core Users detail page (Profile pane).
+ * Host shim — admin page lives in `@starforge/module-profiles`.
  */
-export default async function ProfileEditPage({ params }: { params: Params }) {
-  const { userId } = await params
-  const id = (userId || '').trim()
-  redirect(id ? `/admin/users/${id}#profile` : '/admin/users')
-}
+export { default, metadata } from '@starforge/module-profiles/admin/ProfileEditPage'

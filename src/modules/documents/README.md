@@ -6,6 +6,8 @@ Class: advanced — domain product. Hard `requires`: Media. Does not `require` O
 
 Status: slices 1–6 in tree (`defaultEnabled: false`). Design: [documents-pack-plan](../../../docs/project-context/docs/documents-pack-plan.md). Coding slices: [documents-build-spec](../../../docs/project-context/docs/documents-build-spec.md). Signing: [2026-11-27-documents-signing](../../../docs/project-context/docs/decisions/2026-11-27-documents-signing.md).
 
+Implementation lives in [`@starforge/module-documents`](../../../packages/module-documents/README.md). This folder keeps the thin manifest, `schema.ts`, and host shims that re-export the package (`api`, `api.server`, `admin/DocumentsAdminPage`, `routes/signature-webhook-route`). Local install: `file:packages/module-documents` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Media stays in the core tree. The Core signature port stays in `src/core/signatures` (DocuSign first) — not moved into the package.
+
 ## Owns
 
 - Fail-closed door (`runDocumentsDoor`)
@@ -22,9 +24,9 @@ Status: slices 1–6 in tree (`defaultEnabled: false`). Design: [documents-pack-
 
 ## Consumes
 
-- **media** — bytes always; this pack stores `mediaId`. No documents library.
+- **media** — bytes always; this pack stores `mediaId`. No documents library. Media stays in the core tree (`requires` only).
 - **Core ACL** — `admin.documents` (view / edit / manage). Staff: `viewer.isAppAdmin` or `viewerMayAccessAdminResource(viewer, 'admin.documents', 'edit')`. App admin bypasses (`sf-staff-bypass`).
-- **Core signature port** — `src/core/signatures/<id>.ts` registered from `register-online.ts` (DocuSign first). Site secrets in the env overlay. Not used for the company contract.
+- **Core signature port** — `src/core/signatures/<id>.ts` registered from `register-online.ts` (DocuSign first). Site secrets in the env overlay. Not used for the company contract. Stays in Core — not in this package.
 - Callers: **onboarding**, **fleet** (via this public door only)
 - **email-manager** if this pack sends its own mail (`emitEmailTrigger`)
 
@@ -53,4 +55,4 @@ None. Signature adapters boot when `@/core/signatures` (or `register-online`) is
 
 ## Schema
 
-`sf_documents_links`, `sf_documents_templates`, and `sf_documents_signature_receipts` in this pack’s `schema.ts` only. Plain text subject / media / template / envelope / event / submission / signature ids. No foreign keys to other packs. No file bytes.
+`sf_documents_links`, `sf_documents_templates`, and `sf_documents_signature_receipts` in this pack’s host `schema.ts` only (Drizzle glob). The package imports that schema; it does not declare the tables again. Plain text subject / media / template / envelope / event / submission / signature ids. No foreign keys to other packs. No file bytes.

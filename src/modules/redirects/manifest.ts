@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:redirects — URL redirects admin + Node proxy lookup.
- * Engine, `sf_redirects`, and the proxy hook live in this pack (M3).
+ * Implementation lives in `@starforge/module-redirects`; schema stays here.
  */
 export default defineStarforgeModule({
   id: 'product:redirects',

@@ -1,0 +1,45 @@
+{
+  "name": "@starforge/module-marketplace",
+  "version": "0.1.0",
+  "description": "Starforge optional Marketplace pack — classifieds, listings, fees, and Social feed share",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./boot": "./src/boot.ts",
+    "./admin/MarketplaceCategoriesPage": "./src/admin/MarketplaceCategoriesPage.tsx",
+    "./admin/MarketplaceListingsPage": "./src/admin/MarketplaceListingsPage.tsx",
+    "./admin/MarketplaceListingEditPage": "./src/admin/MarketplaceListingEditPage.tsx",
+    "./admin/MarketplaceSettingsPage": "./src/admin/MarketplaceSettingsPage.tsx",
+    "./public/MarketplaceBrowsePage": "./src/public/MarketplaceBrowsePage.tsx",
+    "./public/MarketplaceNewPage": "./src/public/MarketplaceNewPage.tsx",
+    "./public/MarketplaceYouPage": "./src/public/MarketplaceYouPage.tsx",
+    "./public/MarketplaceDetailPage": "./src/public/MarketplaceDetailPage.tsx",
+    "./public/MarketplaceEditPage": "./src/public/MarketplaceEditPage.tsx",
+    "./dashboard/MarketplaceListingsWidget": "./src/dashboard/MarketplaceListingsWidget.tsx",
+    "./dashboard/marketplace-stats": "./src/dashboard/marketplace-stats.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-marketplace"
+  }
+}

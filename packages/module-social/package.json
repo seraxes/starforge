@@ -1,0 +1,67 @@
+{
+  "name": "@starforge/module-social",
+  "version": "0.1.0",
+  "description": "Starforge optional Social pack — feed, friends, groups, pages, stories, albums, and social-* particles",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./boot": "./src/boot.ts",
+    "./admin/social-particle-editors": "./src/admin/social-particle-editors.tsx",
+    "./admin/SocialSettingsPage": "./src/admin/SocialSettingsPage.tsx",
+    "./admin/SocialPeopleSettingsPage": "./src/admin/SocialPeopleSettingsPage.tsx",
+    "./admin/SocialGroupsSettingsPage": "./src/admin/SocialGroupsSettingsPage.tsx",
+    "./admin/SocialPagesSettingsPage": "./src/admin/SocialPagesSettingsPage.tsx",
+    "./admin/SocialMediaSettingsPage": "./src/admin/SocialMediaSettingsPage.tsx",
+    "./admin/SocialPendingPage": "./src/admin/SocialPendingPage.tsx",
+    "./admin/SocialReportsPage": "./src/admin/SocialReportsPage.tsx",
+    "./public/SocialHomeFeedPage": "./src/public/SocialHomeFeedPage.tsx",
+    "./public/SocialPeoplePage": "./src/public/SocialPeoplePage.tsx",
+    "./public/SocialGroupsPage": "./src/public/SocialGroupsPage.tsx",
+    "./public/SocialGroupPage": "./src/public/SocialGroupPage.tsx",
+    "./public/SocialPagesPage": "./src/public/SocialPagesPage.tsx",
+    "./public/SocialPagePage": "./src/public/SocialPagePage.tsx",
+    "./public/SocialStoriesPage": "./src/public/SocialStoriesPage.tsx",
+    "./public/SocialFollowingPage": "./src/public/SocialFollowingPage.tsx",
+    "./public/SocialDiscoverPage": "./src/public/SocialDiscoverPage.tsx",
+    "./public/SocialShortVideoPage": "./src/public/SocialShortVideoPage.tsx",
+    "./public/SocialSavedPage": "./src/public/SocialSavedPage.tsx",
+    "./public/SocialTagFeedPage": "./src/public/SocialTagFeedPage.tsx",
+    "./public/SocialRequestsStubPage": "./src/public/SocialRequestsStubPage.tsx",
+    "./public/SocialPostPermalinkPage": "./src/public/SocialPostPermalinkPage.tsx",
+    "./public/SocialMemberFeedReservedPage": "./src/public/SocialMemberFeedReservedPage.tsx",
+    "./public/SocialMemberFeedPage": "./src/public/SocialMemberFeedPage.tsx",
+    "./particles/social-albums-module": "./src/particles/social-albums-module.ts",
+    "./particles/social-friends-module": "./src/particles/social-friends-module.ts",
+    "./particles/social-groups-module": "./src/particles/social-groups-module.ts",
+    "./particles/social-header-module": "./src/particles/social-header-module.ts",
+    "./particles/social-intro-module": "./src/particles/social-intro-module.ts",
+    "./particles/social-member-friends-module": "./src/particles/social-member-friends-module.ts",
+    "./particles/social-member-albums-module": "./src/particles/social-member-albums-module.ts",
+    "./particles/social-pages-module": "./src/particles/social-pages-module.ts",
+    "./particles/social-stories-module": "./src/particles/social-stories-module.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-social"
+  }
+}

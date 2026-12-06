@@ -10,6 +10,8 @@ Status: in progress
 
 Map particle + Core `MapProvider` (leaflet-osm) + closed live rooms (event map records). Product plan: [maps-product-plan](../../../docs/project-context/docs/maps-product-plan.md). Shipped rooms: [maps-live-tactical](../../../docs/project-context/docs/maps-live-tactical.md).
 
+Implementation lives in [`@starforge/module-maps`](../../../packages/module-maps/README.md). This folder keeps the thin manifests (`product:maps`, `map`, `live-map`), `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, `index`, `live-map-module`, admin pages, live routes). Particles ship inside the same package — not separate packages. Local install: `file:packages/module-maps` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`).
+
 ## Owns
 
 - Map particle, event live rooms (closed roster), and the room engine: rooms, admins, teams, roster, point/KML overlays; writes `sf_map_*` only — `sf_map_rooms`, `sf_map_room_admins`, `sf_map_teams`, `sf_map_team_members`, `sf_map_sessions`, `sf_map_positions`, `sf_map_overlays`
@@ -24,7 +26,7 @@ Map particle + Core `MapProvider` (leaflet-osm) + closed live rooms (event map r
 
 ## Consumes
 
-- **`product:media`** (hard `requires`) — overlays / assets as needed
+- **`product:media`** (hard `requires`) — overlays / assets as needed; Media stays in the core tree
 - Core `MapProvider` / `src/core/maps` (`getMapProvider`, Nominatim geocode)
 - Event catalog slot when Events has registered one (`listPublishedVenues`); RealtimePort team channels
 - Capacitor shell is Hero — not a module require
@@ -56,4 +58,4 @@ None in this pack. Events `bootEvents` → `ensureEventsMapCatalog` registers th
 
 ## Tests
 
-`src/modules/maps/channels.test.ts`, `src/modules/maps/event-catalog.test.ts`
+`packages/module-maps/src/channels.test.ts`, `packages/module-maps/src/event-catalog.test.ts`, `src/modules/maps/messages-parity.test.ts`

@@ -1,10 +1,7 @@
 /**
- * product:ads public door (client-safe surface).
+ * Host shim — public door lives in `@starforge/module-ads`.
  *
  *   import { ADS_MODULE_ID } from '@/modules/ads/api'
- *
- * Server catalog reads live on `@/modules/ads/api.server`.
- * Checkout / Social publish land in later slices.
  */
 
-export { ADS_MODULE_ID } from './ids'
+export { ADS_MODULE_ID } from '@starforge/module-ads/api'

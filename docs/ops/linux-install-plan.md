@@ -4,7 +4,7 @@ last_verified: 2026-12-05
 ---
 # Linux installer
 
-Spec. No `install.sh` exists yet. Work order: [linux-install-build-plan](./linux-install-build-plan.md). Build the packages first, then the core package, then the installer.
+Spec. Work order: [linux-install-build-plan](./linux-install-build-plan.md). Installer I1–I5 are in tree: `install.sh` (no args) runs preflight → core → configure → service; `install.sh update` downloads before stop (`scripts/lib/install-update.mts`).
 
 The installer downloads the default pack, then adds only the optional modules the operator chose. It does not install Node, Postgres, Redis, or nginx. It checks them and stops when one is missing or too old.
 

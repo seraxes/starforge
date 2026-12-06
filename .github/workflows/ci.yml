@@ -231,3 +231,30 @@ jobs:
         run: |
           npm run modules:generate
           npm run build
+
+  core-package:
+    name: core-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: '@starforge'
+      - run: npm ci
+      - name: Pack core package (default pack only) and verify unpack build
+        env:
+          # Publish only when this secret is already configured; otherwise artifact stays local.
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+        run: npm run pack:core -- --verify
+      - name: Upload core package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: starforge-core-package
+          path: dist/core-package/*.tgz
+          if-no-files-found: error

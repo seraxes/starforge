@@ -1,0 +1,187 @@
+/**
+ * Linux installer preflight CLI (I1).
+ *
+ * Gathers host probes and runs scripts/lib/install-preflight.mts rules.
+ * Does not install or upgrade Node, Postgres, Redis, or nginx.
+ * Prints every failed row, then exits non-zero.
+ *
+ * Usage:
+ *   npx tsx scripts/install-preflight.mts
+ *   bash install.sh   # thin wrapper
+ */
+
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import os from 'node:os'
+
+import {
+  formatPreflightReport,
+  runPreflight,
+  type NginxProbe,
+  type PostgresProbe,
+  type PreflightProbes,
+  type RamProbe,
+  type RedisProbe,
+} from './lib/install-preflight.mts'
+
+function runCapture(
+  command: string,
+  args: string[],
+): { ok: boolean; stdout: string; stderr: string; status: number | null } {
+  const result = spawnSync(command, args, {
+    encoding: 'utf8',
+    shell: false,
+    env: process.env,
+  })
+  if (result.error) {
+    return { ok: false, stdout: '', stderr: result.error.message, status: null }
+  }
+  const stdout = typeof result.stdout === 'string' ? result.stdout : ''
+  const stderr = typeof result.stderr === 'string' ? result.stderr : ''
+  const status = typeof result.status === 'number' ? result.status : null
+  return { ok: status === 0, stdout, stderr, status }
+}
+
+function firstLine(text: string): string {
+  return text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? ''
+}
+
+function probePostgres(): PostgresProbe | null {
+  const versionResult = runCapture('psql', [
+    '-h',
+    '127.0.0.1',
+    '-Atqc',
+    'SHOW server_version;',
+  ])
+  if (!versionResult.ok) return null
+  const version = firstLine(versionResult.stdout)
+  if (!version) return null
+
+  const listenResult = runCapture('psql', [
+    '-h',
+    '127.0.0.1',
+    '-Atqc',
+    'SHOW listen_addresses;',
+  ])
+  const listenRaw = listenResult.ok ? firstLine(listenResult.stdout) : ''
+  const listenAddresses = listenRaw
+    ? listenRaw.split(',').map((part) => part.trim()).filter(Boolean)
+    : []
+
+  return {
+    version,
+    acceptsConnection: true,
+    listenAddresses,
+  }
+}
+
+function probeRedis(): RedisProbe | null {
+  const pingResult = runCapture('redis-cli', ['-h', '127.0.0.1', 'ping'])
+  if (!pingResult.ok && !pingResult.stdout.trim() && !pingResult.stderr.trim()) {
+    return null
+  }
+  const ping = firstLine(pingResult.stdout) || firstLine(pingResult.stderr)
+
+  const infoResult = runCapture('redis-cli', ['-h', '127.0.0.1', 'INFO', 'server'])
+  if (!infoResult.ok && !infoResult.stdout.includes('redis_version')) {
+    if (!ping) return null
+  }
+  const versionMatch = infoResult.stdout.match(/redis_version:(\S+)/)
+  const version = versionMatch?.[1] ?? ''
+
+  const bindResult = runCapture('redis-cli', ['-h', '127.0.0.1', 'CONFIG', 'GET', 'bind'])
+  const bindAddresses: string[] = []
+  if (bindResult.ok) {
+    const lines = bindResult.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+    // CONFIG GET bind → ["bind", "127.0.0.1 -::1"] (line or RESP-ish plain)
+    if (lines.length >= 2 && lines[0] === 'bind') {
+      bindAddresses.push(
+        ...lines[1].split(/\s+/).map((part) => part.trim()).filter(Boolean),
+      )
+    } else if (lines.length === 1) {
+      bindAddresses.push(
+        ...lines[0].split(/\s+/).map((part) => part.trim()).filter(Boolean),
+      )
+    }
+  }
+
+  if (!version && ping !== 'PONG') return null
+  return {
+    version: version || '0.0.0',
+    ping: ping || '',
+    bindAddresses,
+  }
+}
+
+function probeNginx(): NginxProbe | null {
+  const versionResult = runCapture('nginx', ['-v'])
+  // nginx -v writes to stderr
+  const versionText = `${versionResult.stderr}\n${versionResult.stdout}`
+  const versionMatch = versionText.match(/nginx\/(\d+\.\d+\.\d+)/i)
+  const binaryRuns =
+    Boolean(versionMatch) ||
+    versionResult.status === 0 ||
+    /nginx\//i.test(versionText)
+  if (!binaryRuns && versionResult.status === null && !versionText.trim()) {
+    return null
+  }
+  const version = versionMatch?.[1] ?? '0.0.0'
+
+  const active = runCapture('systemctl', ['is-active', 'nginx'])
+  let serviceUp = firstLine(active.stdout) === 'active'
+  if (!serviceUp) {
+    const service = runCapture('service', ['nginx', 'status'])
+    serviceUp = service.ok || /is running|active:\s*active/i.test(service.stdout + service.stderr)
+  }
+
+  return {
+    version,
+    binaryRuns: Boolean(versionMatch),
+    serviceUp,
+  }
+}
+
+function probeRam(): RamProbe | null {
+  try {
+    const meminfo = readFileSync('/proc/meminfo', 'utf8')
+    const match = meminfo.match(/^MemAvailable:\s+(\d+)\s+kB/m)
+    if (match) {
+      return { freeBytes: Number(match[1]) * 1024 }
+    }
+  } catch {
+    // Non-Linux or unreadable; fall through.
+  }
+  const free = os.freemem()
+  if (!Number.isFinite(free) || free < 0) return null
+  return { freeBytes: free }
+}
+
+export function gatherHostProbes(): PreflightProbes {
+  return {
+    node: { version: process.version },
+    postgres: probePostgres(),
+    redis: probeRedis(),
+    nginx: probeNginx(),
+    ram: probeRam(),
+  }
+}
+
+export function main(argv: string[] = process.argv.slice(2)): number {
+  void argv
+  const report = runPreflight(gatherHostProbes())
+  console.log(formatPreflightReport(report))
+  return report.ok ? 0 : 1
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  (process.argv[1].endsWith('install-preflight.mts') ||
+    process.argv[1].endsWith('install-preflight.ts') ||
+    process.argv[1].includes('install-preflight'))
+
+if (isDirectRun) {
+  process.exit(main())
+}

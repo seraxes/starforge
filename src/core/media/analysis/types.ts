@@ -17,7 +17,7 @@ export type MediaAnalysisResult = {
     alt?: string
     tagIds?: string[]
     categoryIds?: string[]
-    purpose?: 'logo' | 'photo' | 'other'
+    purpose?: 'logo' | 'photo' | 'other' | 'sticker'
   }
 }
 
@@ -26,7 +26,7 @@ export type MediaAnalyzerInput = {
   mime: string
   /** Local path, buffer, or signed URL — adapter chooses; Core resolves from storage. */
   source: { buffer?: Buffer; url?: string; path?: string }
-  purpose?: 'logo' | 'photo' | 'other'
+  purpose?: 'logo' | 'photo' | 'other' | 'sticker'
   /** Which analyzers to run (allowlist); empty = Site Settings default set. */
   hooks?: string[]
 }

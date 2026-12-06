@@ -2,6 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:profiles — member persona / identity layer.
+ * Implementation lives in `@starforge/module-profiles`; schema and messages stay here.
  *
  * One `sf_profiles` row per account (handle, display name, avatar, cover, bio,
  * location, privacy per field). Every other pack (Events, Marketplace, Social…)

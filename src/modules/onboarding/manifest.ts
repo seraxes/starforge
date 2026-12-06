@@ -1,8 +1,9 @@
 import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
- * product:onboarding — slice 6: Documents bridge for training PDF render.
- * `optionalRequires` includes product:fleet (station list after Fleet slice 2).
+ * product:onboarding — recruiting workflow until an active driver.
+ * Implementation lives in `@starforge/module-onboarding`; schema, messages, and
+ * pack CSS stay here. The driver-home particle ships in the same package.
  * Plan: docs/project-context/docs/onboarding-build-spec.md
  */
 export default defineStarforgeModule({

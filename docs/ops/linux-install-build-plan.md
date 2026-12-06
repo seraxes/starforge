@@ -1,6 +1,6 @@
 ---
 kind: plan
-last_verified: 2026-12-05
+last_verified: 2026-12-06
 ---
 # Linux installer — build plan
 
@@ -35,22 +35,22 @@ Default-pack code stays in the core package: Media, Forms, Pages, Email Manager,
 
 | Slice | Module | After |
 | --- | --- | --- |
-| P1 | Audit | — |
-| P2 | Lexical editor | — |
-| P3 | Search | — |
-| P4 | Redirects | — |
-| P5 | PWA | Media, already in the default pack |
-| P6 | Maps | Media |
-| P7 | Documents | Media |
-| P8 | Profiles | Media, Forms |
-| P9 | Payments | Email Manager |
-| P10 | Subscriptions | Payments, Profiles |
-| P11 | Onboarding | Profiles. Fleet stays an optional edge, not a blocker |
-| P12 | Events, including its particles | Payments, Profiles, Maps |
-| P13 | Marketplace | Payments, Profiles |
-| P14 | Social, including its particles | Profiles |
-| P15 | Ads | Social, Subscriptions, Payments |
-| P16 | Notice bar | Already extracted. Publish the existing package. Do not move it again |
+| P1 | Audit | Done — `@starforge/module-audit` |
+| P2 | Lexical editor | Done — `@starforge/module-lexical-editor` |
+| P3 | Search | Done — `@starforge/module-search` |
+| P4 | Redirects | Done — `@starforge/module-redirects` |
+| P5 | PWA | Done — `@starforge/module-pwa` (Media stays in the core tree) |
+| P6 | Maps | Done — `@starforge/module-maps` (Media stays in the core tree) |
+| P7 | Documents | Done — `@starforge/module-documents` (Media stays in the core tree) |
+| P8 | Profiles | Done — `@starforge/module-profiles` (Media and Forms stay in the core tree) |
+| P9 | Payments | Done — `@starforge/module-payments` (Email Manager stays in the core tree) |
+| P10 | Subscriptions | Done — `@starforge/module-subscriptions` (Payments, Profiles) |
+| P11 | Onboarding | Done — `@starforge/module-onboarding` (Profiles; Fleet optional edge) |
+| P12 | Events, including its particles | Done — `@starforge/module-events` (Payments, Profiles, Maps) |
+| P13 | Marketplace | Done — `@starforge/module-marketplace` (Payments, Profiles) |
+| P14 | Social, including its particles | Done — `@starforge/module-social` |
+| P15 | Ads | Done — `@starforge/module-ads` (Social, Subscriptions, Payments) |
+| P16 | Notice bar | Done — `@starforge/module-notice-bar` (already extracted; local `file:` package; GitHub Packages publish waits on `NODE_AUTH_TOKEN`) |
 
 P1 is the pilot. Later slices copy it. One module per chat.
 
@@ -58,7 +58,7 @@ P1 is the pilot. Later slices copy it. One module per chat.
 
 | Slice | Done when |
 | --- | --- |
-| C1 | CI builds a core package that contains the default pack and Consent, and does not contain the optional modules from P1–P16. A clean unpack has no `src/modules/social`, `src/modules/events`, or the other optional trees. The package is versioned and published. Downloading it does not use `git clone`. |
+| C1 | Done — `npm run pack:core` builds `@starforge/core` (default pack + Consent as `file:packages/module-consent`). Optional P1–P16 trees and unpackaged PrimeOne packs are omitted from the artifact. CI uploads the versioned tarball; publish to `https://npm.pkg.github.com` runs only when `NODE_AUTH_TOKEN` is set. A clean unpack builds without `git clone`. Local monorepo still uses `file:` packages and is not switched to `STARFORGE_MODULE_SOURCE=registry`. |
 
 C1 starts after P16.
 
@@ -68,11 +68,11 @@ Logic lives in `scripts/*.mts` with a thin `install.sh`. Tests cover success and
 
 | Slice | Done when |
 | --- | --- |
-| I1 | Preflight. Node `^22.23.4` or `>=24.22.1` passes, including newer releases in that range. Node 23 fails. Postgres 16+, Redis 7+, nginx 1.18+, and 8 GB free RAM are checked. Every failed row is reported, then the script stops. Git is not required. |
-| I2 | Download and unpack the core package into the current directory. `npm ci` runs as `starforge`, not root. The env file is written once, mode `640`, and a second run does not replace the three secrets. The GitHub token and the owner password are not process arguments and are not keys in `starforge.env`. |
-| I3 | The wizard cannot turn off the default pack. Optional modules install from the registry. `db:migrate` does not create a `payload` schema. Build and migrate both see the env file. The owner account is created through signup with `STARFORGE_SEEDING=1`. `npm run seed` is not run. |
-| I4 | systemd unit uses the absolute Node path. nginx proxies to `127.0.0.1:3000` with `client_max_body_size 12m` and `X-Real-IP`. Certificate files are checked before an HTTPS site is written. Local `/api/health` is checked before the public `https://` URL. A missing certificate stops the run unfinished. |
-| I5 | `install.sh update` downloads the new core package before stopping the service. A failed download leaves the site up. Env and `media/` are unchanged. |
+| I1 | Done — Preflight. Node `^22.23.4` or `>=24.22.1` passes, including newer releases in that range. Node 23 fails. Postgres 16+, Redis 7+, nginx 1.18+, and 8 GB free RAM are checked. Every failed row is reported, then the script stops. Git is not required. Rules live in `scripts/lib/install-preflight.mts`; `install.sh` only calls `scripts/install-preflight.mts`. |
+| I2 | Done — Download/unpack `@starforge/core` into the current directory (no `git clone`; Consent stays inside the package). `npm ci` runs as `starforge` and refuses root. `/etc/starforge/starforge.env` is written once, mode `640`; a second run leaves the three secrets unchanged. `NODE_AUTH_TOKEN` lives in a root-only npm auth file; token and owner password are not process arguments and are not keys in `starforge.env`. Rules in `scripts/lib/install-core.mts`; `install.sh` calls preflight then `scripts/install-core.mts`. |
+| I3 | Done — Wizard cannot turn off the default pack (Core, Media, Forms, Pages, Email Manager, rich editor, Consent). Optional modules install from GitHub Packages with `STARFORGE_MODULE_SOURCE=registry`; an off module is not downloaded; Consent stays `file:` inside the core package. Env file is exported for `db:migrate` and `build` (`NEXT_PUBLIC_APP_URL` at build). Migrate does not create a `payload` schema (drops a leftover if present). Owner via Better Auth `signUpEmail` with `STARFORGE_SEEDING=1` for that process only; no `npm run seed`, no `STARFORGE_ALLOW_PRODUCTION_SEED`. Second run skips a second owner and does not replace the three secrets. Rules in `scripts/lib/install-configure.mts`; `install.sh` calls preflight → core → `scripts/install-configure.mts`. |
+| I4 | Done — systemd unit uses the absolute Node path (not `npm run start`). nginx proxies to `127.0.0.1:3000` with `client_max_body_size 12m` and `Host` / `X-Real-IP` / `X-Forwarded-*`. Certificate files are checked before an HTTPS site is written; missing certs stop unfinished. Local `/api/health` is checked before the public `https://` URL; finished only when both return `"ok":true`. Second run does not replace the three secrets. Rules in `scripts/lib/install-service.mts`; `install.sh` calls preflight → core → configure → `scripts/install-service.mts`. |
+| I5 | Done — `install.sh update` downloads the new `@starforge/core` package before stopping the service. A failed download leaves the site up. After a successful download: stop, unpack, `npm ci` as `starforge`, `modules:sync`, `db:migrate`, `npm run build`, start. Env and `media/` are unchanged; the three secrets stay the same; no git; no seed; no second owner; no rollback command. Rules in `scripts/lib/install-update.mts`; `install.sh update` only calls `scripts/install-update.mts`. |
 
 I1 starts after C1.
 

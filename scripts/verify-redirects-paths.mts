@@ -6,7 +6,7 @@ import {
   normalizeRedirectFromPath,
   normalizeRedirectToPath,
   resolveRedirectDestination,
-} from '../src/modules/redirects/paths.ts'
+} from '../packages/module-redirects/src/paths.ts'
 
 function assert(cond: unknown, message: string): asserts cond {
   if (!cond) {

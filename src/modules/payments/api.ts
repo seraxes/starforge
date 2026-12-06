@@ -1,22 +1,18 @@
-import 'server-only'
-
 /**
- * product:payments public API (design-module-boundary §6).
+ * Host shim — client/server commerce door lives in `@starforge/module-payments`.
  *
  *   import { createCart, addCartLine, startCheckout } from '@/modules/payments/api'
  *
- * Do not invent a second cart / gateway UI in consumer modules.
+ * Account doors stay on `@/modules/payments/api.server`.
  */
+
+import 'server-only'
 
 export {
   CONSUMER_SOURCE_DOCS,
   getPaymentConsumerHook,
   registerPaymentConsumerHook,
   runPaymentConsumerHook,
-} from './consumer-hooks'
-export type { PaymentConsumerHook, PaymentConsumerHookContext } from './consumer-hooks'
-
-export {
   addCartLine,
   applyProviderPaymentResult,
   resolveProviderForProviderRef,
@@ -35,25 +31,12 @@ export {
   savePaymentsSettings,
   startCheckout,
   verifyAndCaptureOrder,
-} from './store'
-export type {
-  OrderCheckoutState,
-  OrderGrossSnapshot,
-  RequestOrderRefundInput,
-  RequestOrderRefundResult,
-} from './store'
-
-export {
   assertMayCollect,
   assertMayManageMerchant,
   grantCollectCapability,
   hasCollectCapability,
   isCollectCapabilityResolverRegistered,
   registerCollectCapabilityResolver,
-} from './entitlement'
-export type { CollectCapabilityResolver } from './entitlement'
-
-export {
   createMerchantByEmail,
   ensureMerchantForUser,
   findUserByEmail,
@@ -64,38 +47,15 @@ export {
   listOfferedMerchantMethods,
   updateMerchantProfile,
   upsertMerchantCredential,
-} from './merchant-store'
-export type { CredentialPublic, MerchantAdminRow, MerchantRecord } from './merchant-store'
-
-export { isCheckoutPaymentMethod, listMerchantPaymentMethods } from './merchant-methods'
-
-export { PAYMENT_SOURCE_TYPES } from './types'
-export type {
-  BuyerInfo,
-  CartLineInput,
-  MarkPaidInput,
-  OrderStatus,
-  PaymentsSettings,
-  StartCheckoutInput,
-  StartCheckoutResult,
-} from './types'
-
-export {
+  isCheckoutPaymentMethod,
+  listMerchantPaymentMethods,
+  PAYMENT_SOURCE_TYPES,
   applyCouponToLines,
   computeCouponDiscountMinor,
   formatCouponDiscountInput,
   lineMatchesCouponScope,
   normalizeCouponCode,
   parseCouponDiscountInput,
-} from './coupon-rules'
-export type {
-  AppliedCoupon,
-  CouponDiscount,
-  CouponDiscountMode,
-  CouponLineInput,
-  CouponRecord,
-} from './coupon-rules'
-export {
   createCoupon,
   deleteCoupon,
   findCouponByCode,
@@ -104,20 +64,38 @@ export {
   resolveCouponForCheckout,
   setCouponActive,
   updateCoupon,
-} from './coupons'
-export type { SaveCouponInput } from './coupons'
-
-export {
   cancelRecurring,
   createRecurring,
   findRecurringById,
-} from './recurring'
-export type { RecurringRecord } from './recurring'
-
-export {
   formatMoneyMinor,
   majorToMinor,
   minorToMajor,
   computeMoneyLine,
   sumMoneyLines,
-} from '@/core/payments'
+} from '@starforge/module-payments/api'
+export type {
+  PaymentConsumerHook,
+  PaymentConsumerHookContext,
+  OrderCheckoutState,
+  OrderGrossSnapshot,
+  RequestOrderRefundInput,
+  RequestOrderRefundResult,
+  CollectCapabilityResolver,
+  CredentialPublic,
+  MerchantAdminRow,
+  MerchantRecord,
+  BuyerInfo,
+  CartLineInput,
+  MarkPaidInput,
+  OrderStatus,
+  PaymentsSettings,
+  StartCheckoutInput,
+  StartCheckoutResult,
+  AppliedCoupon,
+  CouponDiscount,
+  CouponDiscountMode,
+  CouponLineInput,
+  CouponRecord,
+  SaveCouponInput,
+  RecurringRecord,
+} from '@starforge/module-payments/api'

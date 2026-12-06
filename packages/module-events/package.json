@@ -1,0 +1,60 @@
+{
+  "name": "@starforge/module-events",
+  "version": "0.1.0",
+  "description": "Starforge optional Events pack — venues, registration, ticket tiers, and event-* particles",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./boot": "./src/boot.ts",
+    "./admin/EventsListPage": "./src/admin/EventsListPage.tsx",
+    "./admin/EventsCategoriesPage": "./src/admin/EventsCategoriesPage.tsx",
+    "./admin/EventsVenuesPage": "./src/admin/EventsVenuesPage.tsx",
+    "./admin/EventsPartiesPage": "./src/admin/EventsPartiesPage.tsx",
+    "./admin/EventsTiersPage": "./src/admin/EventsTiersPage.tsx",
+    "./admin/EventsRegistrantsPage": "./src/admin/EventsRegistrantsPage.tsx",
+    "./admin/EventsCheckInPage": "./src/admin/EventsCheckInPage.tsx",
+    "./admin/EventsSettingsPage": "./src/admin/EventsSettingsPage.tsx",
+    "./admin/EventEditPage": "./src/admin/EventEditPage.tsx",
+    "./admin/events-particle-editors": "./src/admin/events-particle-editors.tsx",
+    "./public/EventsHubPage": "./src/public/EventsHubPage.tsx",
+    "./public/EventDetailPage": "./src/public/EventDetailPage.tsx",
+    "./public/EventRegistrationPage": "./src/public/EventRegistrationPage.tsx",
+    "./public/EventTicketPage": "./src/public/EventTicketPage.tsx",
+    "./public/AccountEventsPage": "./src/public/AccountEventsPage.tsx",
+    "./routes/ics-route": "./src/routes/ics-route.ts",
+    "./routes/registrants-export-route": "./src/routes/registrants-export-route.ts",
+    "./dashboard/EventsUpcomingWidget": "./src/dashboard/EventsUpcomingWidget.tsx",
+    "./dashboard/events-stats": "./src/dashboard/events-stats.ts",
+    "./particles/event-list-module": "./src/particles/event-list-module.ts",
+    "./particles/event-upcoming-module": "./src/particles/event-upcoming-module.ts",
+    "./particles/event-calendar-module": "./src/particles/event-calendar-module.ts",
+    "./particles/event-featured-module": "./src/particles/event-featured-module.ts",
+    "./particles/event-mini-calendar-module": "./src/particles/event-mini-calendar-module.ts",
+    "./particles/event-detail-module": "./src/particles/event-detail-module.ts",
+    "./particles/event-countdown-module": "./src/particles/event-countdown-module.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-events"
+  }
+}

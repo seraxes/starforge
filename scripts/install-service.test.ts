@@ -1,0 +1,224 @@
+/**
+ * Installer service step unit tests (I4).
+ * Injected plans/values — no live systemd, nginx, or health HTTP.
+ */
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import path from 'node:path'
+
+import {
+  MIN_SIGNING_SECRET_LENGTH,
+  formatEnvFile,
+  type StarforgeEnvValues,
+} from './lib/install-core.mts'
+import {
+  CLIENT_MAX_BODY_SIZE,
+  LOCAL_HEALTH_URL,
+  STARFORGE_SERVICE_USER,
+  assertAbsoluteNodePath,
+  assertDoesNotSetSecureCookiesZero,
+  assertNginxProxyHeaders,
+  buildNginxSite,
+  buildSystemdUnit,
+  evaluateInstallFinished,
+  healthBodyIsOk,
+  nginxConfigHasClientMaxBodySize,
+  planHealthCheckSequence,
+  planHttpsNginxWrite,
+  planSecondServiceRun,
+  systemdUnitUsesAbsoluteNode,
+  systemdUnitUsesNpmStart,
+} from './lib/install-service.mts'
+
+const ABS_NODE = path.sep === '\\' ? 'C:\\Program Files\\nodejs\\node.exe' : '/usr/bin/node'
+const ABS_INSTALL =
+  path.sep === '\\' ? 'C:\\var\\www\\starforge' : '/var/www/starforge'
+
+function validEnvValues(overrides: Partial<StarforgeEnvValues> = {}): StarforgeEnvValues {
+  return {
+    DATABASE_URL: 'postgresql://starforge:starforge@127.0.0.1:5432/starforge',
+    REDIS_URL: 'redis://127.0.0.1:6379',
+    PAYLOAD_SECRET: 'a'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-payload',
+    BETTER_AUTH_SECRET: 'b'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-better',
+    SF_PAY_CREDENTIALS_KEY: 'c'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-paycred',
+    BETTER_AUTH_URL: 'https://example.com',
+    NEXT_PUBLIC_APP_URL: 'https://example.com',
+    STARFORGE_TRUSTED_PROXY_HOPS: '1',
+    STARFORGE_ADMIN_EMAILS: 'owner@example.com',
+    STARFORGE_DEVELOPER_ADMIN_EMAILS: 'owner@example.com',
+    ...overrides,
+  }
+}
+
+describe('install-service systemd unit uses absolute Node path', () => {
+  it('pass: ExecStart uses the absolute Node binary and next start (not npm)', () => {
+    const planned = buildSystemdUnit({
+      nodePath: ABS_NODE,
+      installDir: ABS_INSTALL,
+    })
+    assert.equal(planned.ok, true)
+    assert.ok(planned.plan)
+    assert.equal(planned.plan.user, STARFORGE_SERVICE_USER)
+    assert.equal(planned.plan.nodeEnv, 'production')
+    assert.equal(planned.plan.restart, 'on-failure')
+    assert.equal(planned.plan.usesNpmRunStart, false)
+    assert.equal(planned.plan.listenHost, '127.0.0.1')
+    assert.equal(planned.plan.listenPort, 3000)
+    assert.equal(planned.plan.workingDirectory, ABS_INSTALL)
+    assert.ok(planned.plan.unitText.includes(`User=${STARFORGE_SERVICE_USER}`))
+    assert.ok(planned.plan.unitText.includes('Environment=NODE_ENV=production'))
+    assert.ok(planned.plan.unitText.includes('Restart=on-failure'))
+    assert.ok(planned.plan.unitText.includes('-H 127.0.0.1'))
+    assert.ok(planned.plan.unitText.includes('-p 3000'))
+    assert.equal(systemdUnitUsesNpmStart(planned.plan.unitText), false)
+    assert.equal(systemdUnitUsesAbsoluteNode(planned.plan.unitText, ABS_NODE), true)
+    assert.ok(planned.plan.execStart.startsWith(ABS_NODE))
+    assert.ok(!/\bnpm\s+run\s+start\b/i.test(planned.plan.execStart))
+  })
+
+  it('fail: relative Node path is refused', () => {
+    assert.equal(assertAbsoluteNodePath('node').ok, false)
+    assert.equal(assertAbsoluteNodePath('./node').ok, false)
+    const planned = buildSystemdUnit({
+      nodePath: 'node',
+      installDir: ABS_INSTALL,
+    })
+    assert.equal(planned.ok, false)
+    assert.match(planned.detail, /absolute/i)
+  })
+})
+
+describe('install-service nginx proxy settings and 12m body size', () => {
+  it('pass: site proxies to 127.0.0.1:3000 with required headers and 12m body size', () => {
+    const planned = buildNginxSite({
+      serverName: 'example.com',
+      certPath: '/etc/letsencrypt/live/example.com/fullchain.pem',
+      keyPath: '/etc/letsencrypt/live/example.com/privkey.pem',
+    })
+    assert.equal(planned.ok, true)
+    assert.ok(planned.plan)
+    assert.equal(planned.plan.upstream, 'http://127.0.0.1:3000')
+    assert.equal(planned.plan.clientMaxBodySize, CLIENT_MAX_BODY_SIZE)
+    assert.deepEqual(
+      [...planned.plan.proxyHeaders],
+      ['Host', 'X-Real-IP', 'X-Forwarded-For', 'X-Forwarded-Proto'],
+    )
+    assert.equal(assertNginxProxyHeaders(planned.plan.configText).ok, true)
+    assert.equal(nginxConfigHasClientMaxBodySize(planned.plan.configText, '12m'), true)
+    assert.ok(planned.plan.configText.includes('proxy_pass http://127.0.0.1:3000'))
+    assert.ok(planned.plan.configText.includes('proxy_set_header X-Real-IP'))
+    assert.ok(planned.plan.configText.includes('client_max_body_size 12m'))
+  })
+
+  it('fail: config missing X-Real-IP is refused by header assert', () => {
+    const bad = 'proxy_set_header Host $host;\nproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;'
+    const check = assertNginxProxyHeaders(bad)
+    assert.equal(check.ok, false)
+    assert.match(check.detail, /X-Real-IP/)
+  })
+})
+
+describe('install-service refuses HTTPS site without certificate files', () => {
+  it('pass: both files present → write', () => {
+    const planned = planHttpsNginxWrite({
+      certPath: '/etc/ssl/certs/starforge.pem',
+      keyPath: '/etc/ssl/private/starforge.key',
+      certExists: true,
+      keyExists: true,
+    })
+    assert.equal(planned.ok, true)
+    assert.equal(planned.action, 'write')
+  })
+
+  it('fail: missing cert or key stops unfinished and lists what is missing', () => {
+    const missingCert = planHttpsNginxWrite({
+      certPath: '/missing/fullchain.pem',
+      keyPath: '/present/privkey.pem',
+      certExists: false,
+      keyExists: true,
+    })
+    assert.equal(missingCert.ok, false)
+    assert.equal(missingCert.action, 'stop')
+    assert.ok(missingCert.missing?.includes('/missing/fullchain.pem'))
+    assert.match(missingCert.detail, /not finished/i)
+
+    const missingBoth = planHttpsNginxWrite({
+      certPath: '/a/fullchain.pem',
+      keyPath: '/b/privkey.pem',
+      certExists: false,
+      keyExists: false,
+    })
+    assert.equal(missingBoth.ok, false)
+    assert.equal(missingBoth.missing?.length, 2)
+    assert.match(missingBoth.detail, /missing/i)
+  })
+})
+
+describe('install-service local health before public URL', () => {
+  it('pass: sequence orders local then public; finished only when both ok', () => {
+    const seq = planHealthCheckSequence('https://example.com')
+    assert.equal(seq.ok, true)
+    assert.deepEqual(seq.plan?.ordered, ['local', 'public'])
+    assert.equal(seq.plan?.localUrl, LOCAL_HEALTH_URL)
+    assert.equal(seq.plan?.publicUrl, 'https://example.com/api/health')
+    assert.equal(seq.plan?.finishedOnlyIfPublicOk, true)
+
+    assert.equal(healthBodyIsOk('{"ok":true,"service":"starforge-core"}'), true)
+    assert.equal(healthBodyIsOk('{"ok":false}'), false)
+
+    const both = evaluateInstallFinished({ localOk: true, publicOk: true })
+    assert.equal(both.finished, true)
+    assert.equal(both.checkedPublic, true)
+  })
+
+  it('fail: local failure skips finishing via public; public failure leaves install unfinished', () => {
+    const localFail = evaluateInstallFinished({ localOk: false, publicOk: true })
+    assert.equal(localFail.finished, false)
+    assert.equal(localFail.checkedPublic, false)
+    assert.match(localFail.detail, /Local/i)
+
+    const publicFail = evaluateInstallFinished({ localOk: true, publicOk: false })
+    assert.equal(publicFail.finished, false)
+    assert.equal(publicFail.checkedPublic, true)
+    assert.match(publicFail.detail, /not finished/i)
+
+    const badUrl = planHealthCheckSequence('http://example.com')
+    assert.equal(badUrl.ok, false)
+  })
+})
+
+describe('install-service second run does not replace the three secrets', () => {
+  it('pass: second run keeps prior secrets and does not set STARFORGE_SECURE_COOKIES=0', () => {
+    const first = validEnvValues({
+      PAYLOAD_SECRET: 'first-payload-secret-value-32chars!!',
+      BETTER_AUTH_SECRET: 'first-better-auth-secret-32chars!!!',
+      SF_PAY_CREDENTIALS_KEY: 'first-pay-credentials-key-32chars!!!!',
+    })
+    const existingBody = formatEnvFile(first)
+    const next = validEnvValues({
+      PAYLOAD_SECRET: 'second-payload-secret-value-32chars!',
+      BETTER_AUTH_SECRET: 'second-better-auth-secret-32chars!!',
+      SF_PAY_CREDENTIALS_KEY: 'second-pay-credentials-key-32chars!!!',
+    })
+
+    const second = planSecondServiceRun({
+      envFileExists: true,
+      existingContents: existingBody,
+      nextValues: next,
+    })
+    assert.equal(second.replacesSecrets, false)
+    assert.equal(second.setsSecureCookiesZero, false)
+    assert.equal(second.continuesAfterCertsExist, true)
+    assert.equal(second.envAction, 'skip')
+    assert.equal(second.keptSecrets?.payloadSecret, first.PAYLOAD_SECRET)
+    assert.equal(second.keptSecrets?.betterAuthSecret, first.BETTER_AUTH_SECRET)
+    assert.equal(second.keptSecrets?.payCredentialsKey, first.SF_PAY_CREDENTIALS_KEY)
+    assert.notEqual(second.keptSecrets?.payloadSecret, next.PAYLOAD_SECRET)
+
+    assert.equal(assertDoesNotSetSecureCookiesZero(existingBody).ok, true)
+    assert.equal(
+      assertDoesNotSetSecureCookiesZero(`${existingBody}\nSTARFORGE_SECURE_COOKIES=0\n`).ok,
+      false,
+    )
+  })
+})

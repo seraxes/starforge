@@ -1,12 +1,13 @@
 /**
- * product:documents public door (client-safe surface).
+ * Host shim — client door lives in `@starforge/module-documents`.
  *
  *   import { DOCUMENTS_MODULE_ID, runDocumentsDoor } from '@/modules/documents/api'
  *
- * Server reads / writes (list, bind, render, send, webhook) stay on
- * `@/modules/documents/api.server`.
+ * Server reads / writes stay on `@/modules/documents/api.server`.
  */
 
-export { DOCUMENTS_MODULE_ID } from './ids'
-export { runDocumentsDoor } from './door'
-export type { DocumentsDoorResult } from './door'
+export {
+  DOCUMENTS_MODULE_ID,
+  runDocumentsDoor,
+  type DocumentsDoorResult,
+} from '@starforge/module-documents/api'

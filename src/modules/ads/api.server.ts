@@ -1,28 +1,15 @@
 /**
- * product:ads server door.
+ * Host shim — server door lives in `@starforge/module-ads`.
  *
  *   import { listPackages, findPackageById } from '@/modules/ads/api.server'
- *
- * Checkout, fulfillment hooks, and Social publish land in later slices.
  */
 
 import 'server-only'
 
-export { ADS_MODULE_ID } from './ids'
-
 export {
+  ADS_MODULE_ID,
   CAMPAIGN_STATUSES,
   isCampaignStatus,
-} from './types'
-export type {
-  AdsCampaignRecord,
-  AdsCreditBalanceRecord,
-  AdsPackageRecord,
-  AdsPlacementRecord,
-  CampaignStatus,
-} from './types'
-
-export {
   findCampaignById,
   findCreditBalanceByBuyer,
   findPackageById,
@@ -30,4 +17,11 @@ export {
   listCampaigns,
   listPackages,
   listPlacements,
-} from './store'
+} from '@starforge/module-ads/api.server'
+export type {
+  AdsCampaignRecord,
+  AdsCreditBalanceRecord,
+  AdsPackageRecord,
+  AdsPlacementRecord,
+  CampaignStatus,
+} from '@starforge/module-ads/api.server'

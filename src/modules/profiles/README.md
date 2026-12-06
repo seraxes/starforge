@@ -8,6 +8,8 @@ Status: shipped
 
 Member **persona / identity** layer. Every other pack stores `userId` and resolves identity through `@/modules/profiles/api.server` — never copies names or avatars.
 
+Implementation lives in [`@starforge/module-profiles`](../../../packages/module-profiles/README.md). This folder keeps the thin manifest, `schema.ts`, `messages/*.json`, and host shims that re-export the package (`api`, `api.server`, `boot`, admin pages, `AccountProfilePage`, `PublicProfilePage`). Local install: `file:packages/module-profiles` via `starforge.modules.json` → `npm run modules:sync`. Migrations stay in Core (`src/core/db/migrations`). Media and Forms stay in the core tree (`requires` only). Maps is already `@starforge/module-maps`; Profiles may call `@/modules/maps/api` and must not import Maps internals.
+
 ## Owns
 
 One `sf_profiles` row per account. Field registry (`fields.ts`) for privacy, Persona projection, and special widgets; site-wide **default visibility** (Profiles Settings); locked display name, handle, avatar; `avatar_frame` / `cover_frame`; `ensureProfileFormSeeded` / `bootProfiles`; member editor, public `/u/[handle]`, and admin profile surfaces.
@@ -26,9 +28,9 @@ Migrations: `0014_profiles_member_media`, `0015_profile_image_frames`.
 
 ## Consumes
 
-- **`product:media`** — MemberMediaPicker / MediaPicker, ImageFrameEditor / FramedImage, member upload ledger
-- **`product:forms`** — protected definition `profile`
-- **`product:maps`** (`optionalRequires`) — map pin field when Maps is on
+- **`product:media`** — MemberMediaPicker / MediaPicker, ImageFrameEditor / FramedImage, member upload ledger (stays in the core tree)
+- **`product:forms`** — protected definition `profile` (stays in the core tree)
+- **`product:maps`** (`optionalRequires`) — map pin field when Maps is on (`@/modules/maps/api` only)
 
 ## Public door
 
@@ -77,6 +79,6 @@ import { getPersonas, getPersona, personaMediaSrc } from '@/modules/profiles/api
 
 ## Tests
 
-`src/modules/profiles/fields.test.ts`, `src/modules/profiles/hero-profile-fields.test.tsx`, `src/modules/profiles/messages-parity.test.ts`, `src/modules/profiles/profile-form-config.test.ts`, `src/modules/profiles/account.test.ts` (all in `test:unit`)
+`packages/module-profiles/src/fields.test.ts`, `packages/module-profiles/src/hero-profile-fields.test.tsx`, `src/modules/profiles/messages-parity.test.ts`, `packages/module-profiles/src/profile-form-config.test.ts`, `packages/module-profiles/src/account.test.ts` (all in `test:unit`)
 
 Member chrome: `messages/en.json` + `messages/hu.json` (`product:profiles`). Editor-typed field labels stay on Forms / LocaleInput.
