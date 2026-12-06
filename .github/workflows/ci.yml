@@ -252,6 +252,10 @@ jobs:
           # Publish only when this secret is already configured; otherwise artifact stays local.
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
         run: npm run pack:core -- --verify
+      - name: Publish optional module packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+        run: npm run publish:modules
       - name: Upload core package artifact
         uses: actions/upload-artifact@v4
         with:
