@@ -13,6 +13,8 @@
  */
 
 import { spawnSync } from 'node:child_process'
+
+import { isAlreadyPublished } from './lib/publish-module-packages.mts'
 import {
   cpSync,
   existsSync,
@@ -290,12 +292,23 @@ function tryPublish(stagingRoot: string): 'published' | 'skipped' {
     '',
   ].join('\n')
   writeFileSync(path.join(stagingRoot, '.npmrc'), npmrc, 'utf8')
-  run('npm', ['publish', '--access', 'restricted'], stagingRoot, {
-    ...process.env,
-    NODE_AUTH_TOKEN: token,
+  const result = spawnSync('npm', ['publish', '--access', 'restricted'], {
+    cwd: stagingRoot,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+    env: { ...process.env, NODE_AUTH_TOKEN: token },
   })
-  log(`published ${CORE_PACKAGE_NAME}`)
-  return 'published'
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+  if (output.trim()) console.log(output.trim())
+  if (result.status === 0) {
+    log(`published ${CORE_PACKAGE_NAME}`)
+    return 'published'
+  }
+  if (isAlreadyPublished(output)) {
+    log(`${CORE_PACKAGE_NAME} already published — continuing`)
+    return 'published'
+  }
+  fail(`npm publish --access restricted failed (exit ${result.status})`)
 }
 
 function verifyUnpack(tarballPath: string): void {
