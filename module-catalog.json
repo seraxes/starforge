@@ -1,0 +1,833 @@
+[
+  {
+    "id": "account-menu",
+    "kind": "particle",
+    "label": "Account menu",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "atom:analytics",
+    "kind": "atom",
+    "label": "Analytics",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "atom:custom-css-js",
+    "kind": "atom",
+    "label": "Custom CSS / JS",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "atom:headroom",
+    "kind": "atom",
+    "label": "Sticky / Headroom",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "cookie-settings",
+    "kind": "particle",
+    "label": "Cookie settings",
+    "package": "",
+    "parentPackage": "@seraxes/module-consent",
+    "version": "0.1.0",
+    "requires": [
+      "product:consent"
+    ],
+    "locked": true
+  },
+  {
+    "id": "copyright",
+    "kind": "particle",
+    "label": "Copyright",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "custom",
+    "kind": "particle",
+    "label": "Custom",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "driver-home",
+    "kind": "particle",
+    "label": "Driver home",
+    "package": "",
+    "parentPackage": "@seraxes/module-onboarding",
+    "version": "0.1.0",
+    "requires": [
+      "product:onboarding"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-calendar",
+    "kind": "particle",
+    "label": "Event calendar",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-countdown",
+    "kind": "particle",
+    "label": "Event countdown",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-detail",
+    "kind": "particle",
+    "label": "Event detail",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-featured",
+    "kind": "particle",
+    "label": "Event featured",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-list",
+    "kind": "particle",
+    "label": "Event list",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-mini-calendar",
+    "kind": "particle",
+    "label": "Event mini calendar",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "event-upcoming",
+    "kind": "particle",
+    "label": "Event upcoming",
+    "package": "",
+    "parentPackage": "@seraxes/module-events",
+    "version": "0.1.0",
+    "requires": [
+      "product:events"
+    ],
+    "locked": false
+  },
+  {
+    "id": "form",
+    "kind": "particle",
+    "label": "Form",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:forms"
+    ],
+    "locked": true
+  },
+  {
+    "id": "live-map",
+    "kind": "particle",
+    "label": "TacMap",
+    "package": "",
+    "parentPackage": "@seraxes/module-maps",
+    "version": "0.1.0",
+    "requires": [
+      "product:maps"
+    ],
+    "locked": false
+  },
+  {
+    "id": "locale-switcher",
+    "kind": "particle",
+    "label": "Locale Switcher",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "login",
+    "kind": "particle",
+    "label": "Login / Welcome",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "logo",
+    "kind": "particle",
+    "label": "Logo / Image",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "map",
+    "kind": "particle",
+    "label": "Map",
+    "package": "",
+    "parentPackage": "@seraxes/module-maps",
+    "version": "0.1.0",
+    "requires": [
+      "product:maps"
+    ],
+    "locked": false
+  },
+  {
+    "id": "menu",
+    "kind": "particle",
+    "label": "Menu",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "notice-bar",
+    "kind": "particle",
+    "label": "Notice bar",
+    "package": "@seraxes/module-notice-bar",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": false
+  },
+  {
+    "id": "page-content",
+    "kind": "particle",
+    "label": "Page content",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "platform:better-auth",
+    "kind": "platform",
+    "label": "Better Auth",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "platform:dashboard",
+    "kind": "platform",
+    "label": "Dashboard",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:ads",
+    "kind": "product",
+    "label": "Ads",
+    "package": "@seraxes/module-ads",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:social",
+      "product:email-manager",
+      "product:forms",
+      "product:subscriptions",
+      "product:payments"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:audit",
+    "kind": "product",
+    "label": "Audit log",
+    "package": "@seraxes/module-audit",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": false
+  },
+  {
+    "id": "product:consent",
+    "kind": "product",
+    "label": "Consent",
+    "package": "@seraxes/module-consent",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:documents",
+    "kind": "product",
+    "label": "Documents",
+    "package": "@seraxes/module-documents",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:draft-preview",
+    "kind": "product",
+    "label": "Draft preview",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:email-manager",
+    "kind": "product",
+    "label": "Email Manager",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:rich-editor",
+      "product:media"
+    ],
+    "locked": true
+  },
+  {
+    "id": "product:events",
+    "kind": "product",
+    "label": "Events",
+    "package": "@seraxes/module-events",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:forms",
+      "product:media",
+      "product:rich-editor",
+      "product:payments",
+      "product:profiles",
+      "product:maps"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:fleet",
+    "kind": "product",
+    "label": "Fleet",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.3.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:font-awesome",
+    "kind": "product",
+    "label": "Font Awesome",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:forms",
+    "kind": "product",
+    "label": "Forms",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": true
+  },
+  {
+    "id": "product:inspection",
+    "kind": "product",
+    "label": "Inspection",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:layout-manager",
+    "kind": "product",
+    "label": "Layout manager / Outlines",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:lexical-editor",
+    "kind": "product",
+    "label": "Lexical editor",
+    "package": "@seraxes/module-lexical-editor",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": false
+  },
+  {
+    "id": "product:maps",
+    "kind": "product",
+    "label": "TacMap",
+    "package": "@seraxes/module-maps",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:marketplace",
+    "kind": "product",
+    "label": "Marketplace",
+    "package": "@seraxes/module-marketplace",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:payments",
+      "product:profiles",
+      "product:media",
+      "product:email-manager"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:media",
+    "kind": "product",
+    "label": "Media library",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.3.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:onboarding",
+    "kind": "product",
+    "label": "Onboarding",
+    "package": "@seraxes/module-onboarding",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:forms",
+      "product:media",
+      "product:email-manager",
+      "product:profiles"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:page-settings",
+    "kind": "product",
+    "label": "Page Settings",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:pages",
+    "kind": "product",
+    "label": "Pages",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:rich-editor",
+      "product:media"
+    ],
+    "locked": true
+  },
+  {
+    "id": "product:payments",
+    "kind": "product",
+    "label": "Payments",
+    "package": "@seraxes/module-payments",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:email-manager"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:posts",
+    "kind": "product",
+    "label": "Posts",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:primary-nav",
+    "kind": "product",
+    "label": "Primary nav",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:profiles",
+    "kind": "product",
+    "label": "Profiles",
+    "package": "@seraxes/module-profiles",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:media",
+      "product:forms"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:pwa",
+    "kind": "product",
+    "label": "PWA",
+    "package": "@seraxes/module-pwa",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:redirects",
+    "kind": "product",
+    "label": "Redirects",
+    "package": "@seraxes/module-redirects",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": false
+  },
+  {
+    "id": "product:registration",
+    "kind": "product",
+    "label": "Registration",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "product:resources",
+    "kind": "product",
+    "label": "Resources",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.3.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:rich-editor",
+    "kind": "product",
+    "label": "Rich editor",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.2.0",
+    "requires": [
+      "product:media"
+    ],
+    "locked": true
+  },
+  {
+    "id": "product:search",
+    "kind": "product",
+    "label": "Search",
+    "package": "@seraxes/module-search",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": false
+  },
+  {
+    "id": "product:social",
+    "kind": "product",
+    "label": "Social",
+    "package": "@seraxes/module-social",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:profiles",
+      "product:media",
+      "product:rich-editor",
+      "product:forms",
+      "product:email-manager"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:subscriptions",
+    "kind": "product",
+    "label": "Subscriptions",
+    "package": "@seraxes/module-subscriptions",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:payments",
+      "product:email-manager",
+      "product:forms",
+      "product:profiles"
+    ],
+    "locked": false
+  },
+  {
+    "id": "product:support",
+    "kind": "product",
+    "label": "Support",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.6.0",
+    "requires": [
+      "product:forms",
+      "product:media",
+      "product:email-manager"
+    ],
+    "locked": false
+  },
+  {
+    "id": "search",
+    "kind": "particle",
+    "label": "Search",
+    "package": "",
+    "parentPackage": "@seraxes/module-search",
+    "version": "0.1.0",
+    "requires": [
+      "product:search"
+    ],
+    "locked": false
+  },
+  {
+    "id": "site-header",
+    "kind": "particle",
+    "label": "Site header",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "social",
+    "kind": "particle",
+    "label": "Social",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "social-albums",
+    "kind": "particle",
+    "label": "Social albums",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-friends",
+    "kind": "particle",
+    "label": "Social friends",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-groups",
+    "kind": "particle",
+    "label": "Social groups",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-header",
+    "kind": "particle",
+    "label": "Social header",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-intro",
+    "kind": "particle",
+    "label": "Social intro",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-member-albums",
+    "kind": "particle",
+    "label": "Social member albums",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-member-friends",
+    "kind": "particle",
+    "label": "Social member friends",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-pages",
+    "kind": "particle",
+    "label": "Social pages",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "social-stories",
+    "kind": "particle",
+    "label": "Social stories",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
+    "id": "spacer",
+    "kind": "particle",
+    "label": "Spacer",
+    "package": "",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [],
+    "locked": true
+  },
+  {
+    "id": "subscription-plans",
+    "kind": "particle",
+    "label": "Subscription plans",
+    "package": "",
+    "parentPackage": "@seraxes/module-subscriptions",
+    "version": "0.1.0",
+    "requires": [
+      "product:subscriptions"
+    ],
+    "locked": false
+  }
+]
