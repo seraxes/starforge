@@ -4,8 +4,9 @@
  * After a passing core step (I2):
  * 1. Module wizard for optional modules only (default pack locked).
  * 2. modules:sync with STARFORGE_MODULE_SOURCE=registry (Consent stays file:).
- * 3. Export /etc/starforge/starforge.env for db:migrate and build.
- * 4. Create the owner through Better Auth signUpEmail with STARFORGE_SEEDING=1.
+ * 3. Export /etc/starforge/starforge.env for db:migrate, starter, and build.
+ * 4. npm run starter — default logo, welcome page, and primary menu. Not the demo seed.
+ * 5. Create the owner through Better Auth signUpEmail with STARFORGE_SEEDING=1.
  *
  * Does not run npm run seed. Does not set STARFORGE_ALLOW_PRODUCTION_SEED.
  * Does not install systemd or nginx (I4). Does not write install.sh update.
@@ -33,6 +34,7 @@ import {
 import {
   DEFAULT_PACK_MODULE_IDS,
   buildAllowlistForSelection,
+  planBaseStarterStep,
   planBuildStep,
   planEnvExportForNpmSteps,
   planMigrateStep,
@@ -428,6 +430,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   const migrate = planMigrateStep()
   log(`Running npm run ${migrate.command} (no payload schema create; drop leftover if present)`)
   runAsStarforge('npm', ['run', migrate.command], { cwd: targetDir, env: npmEnv })
+
+  const starter = planBaseStarterStep()
+  if (starter.runsSeed || starter.setsAllowProductionSeed || starter.replacesExistingContent) {
+    fail('Base starter must not run seed, set STARFORGE_ALLOW_PRODUCTION_SEED, or replace existing content')
+  }
+  log(`Running npm run ${starter.command} (logo, welcome page, primary menu; not the demo seed)`)
+  runAsStarforge('npm', ['run', starter.command], { cwd: targetDir, env: npmEnv })
 
   let ownerEmail =
     parsed.ownerEmail?.trim() ||

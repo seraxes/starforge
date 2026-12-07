@@ -2,6 +2,8 @@
 
 Builtin layout particles (Menu, Logo, Site Header, Account menu, Locale Switcher, Copyright, Spacer, Social footer links, Custom, Login, page-content).
 
+The default layout Logo particle uses `/brand/starforge-logo.svg` (`public/brand/starforge-logo.svg`).
+
 ## Owns
 
 ### Public view CSS

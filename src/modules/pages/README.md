@@ -41,6 +41,10 @@ Core does not import this pack. `getPageReads()` and Nav load the `pages-api` do
 
 None.
 
+## Base install
+
+`npm run starter` (the installer, after migrate) creates one published page, slug `home`, title Welcome, when the site has no pages and the Main menu is empty. A later run does not rewrite that page. Demo brochure pages stay on `npm run seed`.
+
 ## Known gaps
 
 - One-shot Payload cutover migration already shipped; leftover Payload schema cleanup is migrate’s job

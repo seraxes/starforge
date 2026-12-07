@@ -19,6 +19,7 @@ import {
   parseInstallConfigureArgs,
   planBuildStep,
   planEnvExportForNpmSteps,
+  planBaseStarterStep,
   planMigrateStep,
   planOwnerSignup,
   planOwnerSignupProcessEnv,
@@ -174,6 +175,13 @@ describe('install-configure migrate and build see the env file', () => {
     assert.equal(build.command, 'build')
     assert.equal(build.requiresEnvFile, true)
     assert.equal(build.requiresNextPublicAppUrl, true)
+
+    const starter = planBaseStarterStep()
+    assert.equal(starter.command, 'starter')
+    assert.equal(starter.requiresEnvFile, true)
+    assert.equal(starter.runsSeed, false)
+    assert.equal(starter.setsAllowProductionSeed, false)
+    assert.equal(starter.replacesExistingContent, false)
   })
 
   it('fail: missing NEXT_PUBLIC_APP_URL is refused before build', () => {

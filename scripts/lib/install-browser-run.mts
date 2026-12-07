@@ -48,6 +48,7 @@ import {
 } from './install-core.mts'
 import {
   buildAllowlistForSelection,
+  planBaseStarterStep,
   planBuildStep,
   planEnvExportForNpmSteps,
   planMigrateStep,
@@ -178,6 +179,12 @@ export type InstallBrowserRunHost = {
     env: Record<string, string>
   }) => void | Promise<void>
   runMigrate: (opts: {
+    cwd: string
+    env: Record<string, string>
+    command: string
+  }) => void | Promise<void>
+  /** Logo, welcome page, primary menu. Not the demo seed. */
+  runStarter: (opts: {
     cwd: string
     env: Record<string, string>
     command: string
@@ -526,7 +533,23 @@ export async function runInstallBrowser(
   )
   if (!migrated.ok) return migrated.result
 
-  // 7. Owner signup (blank password generates; STARFORGE_SEEDING=1 only for that process)
+  // 7. Base starter (logo, welcome page, primary menu). Not the demo seed.
+  const starter = planBaseStarterStep()
+  beginStep('starter', `npm run ${starter.command}`)
+  if (starter.runsSeed || starter.setsAllowProductionSeed || starter.replacesExistingContent) {
+    return failOpen(
+      'Base starter must not run seed, set STARFORGE_ALLOW_PRODUCTION_SEED, or replace existing content',
+    )
+  }
+  const starterEnv = { ...npmEnv }
+  delete starterEnv.STARFORGE_SEEDING
+  delete starterEnv.STARFORGE_ALLOW_PRODUCTION_SEED
+  const starterRun = await attempt(() =>
+    host.runStarter({ cwd: rootDir, env: starterEnv, command: starter.command }),
+  )
+  if (!starterRun.ok) return starterRun.result
+
+  // 8. Owner signup (blank password generates; STARFORGE_SEEDING=1 only for that process)
   beginStep('owner', INSTALL_BROWSER_PROGRESS_LABEL.owner)
   const second = planSecondConfigureRun()
   if (second.createsSecondOwner || second.runsSeed || second.setsAllowProductionSeed) {
@@ -586,7 +609,7 @@ export async function runInstallBrowser(
     }
   }
 
-  // 8. Build
+  // 9. Build
   const build = planBuildStep()
   beginStep('build', `npm run ${build.command}`)
   const builtRun = await attempt(() =>
@@ -1110,6 +1133,9 @@ export function createLiveInstallBrowserHost(opts?: {
       await runAsStarforge('npm', ['run', 'modules:sync'], { cwd, env })
     },
     runMigrate: async ({ cwd, env, command }) => {
+      await runAsStarforge('npm', ['run', command], { cwd, env })
+    },
+    runStarter: async ({ cwd, env, command }) => {
       await runAsStarforge('npm', ['run', command], { cwd, env })
     },
     lookupOwnerEmail: ({ env, email }) => liveLookupOwnerEmail(env, email),

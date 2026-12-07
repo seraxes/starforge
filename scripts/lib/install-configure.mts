@@ -4,10 +4,11 @@
  * After core unpack + /etc/starforge/starforge.env (I2):
  * 1. Module wizard for optional packs only — default pack stays locked.
  * 2. modules:sync with STARFORGE_MODULE_SOURCE=registry (Consent stays file:).
- * 3. Export the env file for db:migrate and build (NEXT_PUBLIC_APP_URL at build).
- * 4. Create the owner through Better Auth signUpEmail with STARFORGE_SEEDING=1.
+ * 3. Export the env file for db:migrate, starter, and build (NEXT_PUBLIC_APP_URL at build).
+ * 4. After migrate, npm run starter (logo, welcome page, primary menu) when the site is empty.
+ * 5. Create the owner through Better Auth signUpEmail with STARFORGE_SEEDING=1.
  *
- * Pure planners — callers inject sync/migrate/build/signup runners.
+ * Pure planners — callers inject sync/migrate/build/starter/signup runners.
  * Does not install systemd or nginx. Does not run npm run seed.
  */
 
@@ -388,6 +389,28 @@ export function planMigrateStep(): MigrateStepPlan {
     command: 'db:migrate',
     createsPayloadSchema: false,
     dropsLeftoverPayloadSchema: true,
+    requiresEnvFile: true,
+  }
+}
+
+/**
+ * Base starter after migrate. Not the demo seed.
+ * Replaces nothing when the site already has pages or a menu (the script is idempotent).
+ */
+export type BaseStarterStepPlan = {
+  command: 'starter'
+  runsSeed: false
+  setsAllowProductionSeed: false
+  replacesExistingContent: false
+  requiresEnvFile: true
+}
+
+export function planBaseStarterStep(): BaseStarterStepPlan {
+  return {
+    command: 'starter',
+    runsSeed: false,
+    setsAllowProductionSeed: false,
+    replacesExistingContent: false,
     requiresEnvFile: true,
   }
 }

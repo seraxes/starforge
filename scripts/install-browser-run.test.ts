@@ -125,6 +125,8 @@ type StubState = {
   writtenNginx: string
   nginxWrites: number
   createOwnerCalls: number
+  starterCalls: number
+  starterSawSeedFlag: boolean
   unpackCalls: number
   writtenSecrets: { payload?: string; betterAuth?: string; pay?: string }
 }
@@ -155,6 +157,15 @@ function createStubHost(state: StubState): InstallBrowserRunHost {
     writeAllowlist: () => {},
     runModulesSync: async () => {},
     runMigrate: async () => {},
+    runStarter: async ({ env, command }) => {
+      state.starterCalls += 1
+      state.starterSawSeedFlag = Boolean(
+        env.STARFORGE_SEEDING || env.STARFORGE_ALLOW_PRODUCTION_SEED,
+      )
+      if (command !== 'starter') {
+        throw new Error(`unexpected starter command ${command}`)
+      }
+    },
     lookupOwnerEmail: async ({ email }) => {
       if (state.ownerEmail && state.ownerEmail.toLowerCase() === email.trim().toLowerCase()) {
         return state.ownerEmail
@@ -223,6 +234,8 @@ describe('install-browser-run planners', () => {
       writtenNginx: '',
       nginxWrites: 0,
       createOwnerCalls: 0,
+      starterCalls: 0,
+      starterSawSeedFlag: false,
       unpackCalls: 0,
       writtenSecrets: {},
     }
@@ -245,6 +258,54 @@ describe('install-browser-run planners', () => {
     assert.ok(state.envContents)
   })
 
+  it('fail: a starter error stops before the owner is created', async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-run-'))
+    writeFileSync(
+      path.join(rootDir, 'package.json'),
+      JSON.stringify({ name: CORE_PACKAGE_NAME }),
+      'utf8',
+    )
+
+    const state: StubState = {
+      envContents: null,
+      npmToken: 'existing-token',
+      ownerEmail: null,
+      certExists: true,
+      keyExists: true,
+      localHealth: true,
+      publicHealth: true,
+      nginxConfig: FORGE_NGINX_CONFIG,
+      writtenNginx: '',
+      nginxWrites: 0,
+      createOwnerCalls: 0,
+      starterCalls: 0,
+      starterSawSeedFlag: false,
+      unpackCalls: 0,
+      writtenSecrets: {},
+    }
+    const host = createStubHost(state)
+    host.pathExists = () => true
+    host.runStarter = async () => {
+      state.starterCalls += 1
+      throw new Error('starter failed: pages door unavailable')
+    }
+
+    const result = await runInstallBrowser(
+      {
+        ...baseRunInput(rootDir, validAnswers({ includeToken: false })),
+        npmAuthFileExists: true,
+      },
+      host,
+    )
+
+    assert.equal(result.ok, false)
+    assert.equal(result.finished, false)
+    assert.match(result.detail, /starter failed/)
+    assert.equal(state.starterCalls, 1)
+    assert.equal(state.createOwnerCalls, 0)
+    assert.equal(state.nginxWrites, 0)
+  })
+
   it('fail: hostname absent from nginx leaves the install unfinished', async () => {
     const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-run-'))
     writeFileSync(
@@ -265,6 +326,8 @@ describe('install-browser-run planners', () => {
       writtenNginx: '',
       nginxWrites: 0,
       createOwnerCalls: 0,
+      starterCalls: 0,
+      starterSawSeedFlag: false,
       unpackCalls: 0,
       writtenSecrets: {},
     }
@@ -307,6 +370,8 @@ describe('install-browser-run planners', () => {
       writtenNginx: '',
       nginxWrites: 0,
       createOwnerCalls: 0,
+      starterCalls: 0,
+      starterSawSeedFlag: false,
       unpackCalls: 0,
       writtenSecrets: {},
     }
@@ -517,6 +582,8 @@ describe('install-browser progress log', () => {
       writtenNginx: '',
       nginxWrites: 0,
       createOwnerCalls: 0,
+      starterCalls: 0,
+      starterSawSeedFlag: false,
       unpackCalls: 0,
       writtenSecrets: {},
     }
@@ -553,12 +620,15 @@ describe('install-browser progress log', () => {
       INSTALL_BROWSER_PROGRESS_LABEL.env,
       INSTALL_BROWSER_PROGRESS_LABEL.modulesSync,
       'npm run db:migrate',
+      'npm run starter',
       INSTALL_BROWSER_PROGRESS_LABEL.owner,
       'npm run build',
       INSTALL_BROWSER_PROGRESS_LABEL.systemd,
       INSTALL_BROWSER_PROGRESS_LABEL.nginx,
       INSTALL_BROWSER_PROGRESS_LABEL.health,
     ])
+    assert.equal(state.starterCalls, 1)
+    assert.equal(state.starterSawSeedFlag, false)
     assert.equal([...last.values()].some((event) => event.state !== 'done'), false)
     const password = result.generatedOwnerPassword ?? ''
     assert.ok(password)
@@ -588,6 +658,8 @@ describe('install-browser progress log', () => {
       writtenNginx: '',
       nginxWrites: 0,
       createOwnerCalls: 0,
+      starterCalls: 0,
+      starterSawSeedFlag: false,
       unpackCalls: 0,
       writtenSecrets: {},
     }

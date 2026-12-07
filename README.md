@@ -46,6 +46,7 @@ Longer first-time steps (Windows volume reset, env notes): [docs/dev/local-setup
 | Script | Purpose |
 | --- | --- |
 | `npm run db:migrate` | Apply Core Drizzle (`sf_*`) migrations |
+| `npm run starter` | Base install: default logo, welcome page, and primary menu when the site is empty. The Linux installer runs this. It is not the demo seed |
 | `npm run seed` | Local demo data (blocked in production without override) |
 | `npm run dev` | Next.js development server |
 | `npm run build` / `npm run start` | Production build and serve |
@@ -60,7 +61,7 @@ More commands and admin URLs: [docs/dev/admin-tour.md](docs/dev/admin-tour.md). 
 
 ## Production warning
 
-- Do **not** run `npm run seed` against production.
+- Do **not** run `npm run seed` against production. The installer uses `npm run starter` for the logo, welcome page, and primary menu.
 - Replace every `dev-only` / `change-me` secret before shared use. Production boot rejects placeholders and requires `SF_PAY_CREDENTIALS_KEY`. See [production-env-checklist](docs/ops/production-env-checklist.md).
 - Use `https://` app URLs (or deliberate `STARFORGE_SECURE_COOKIES=0`). Prefer file-based env over a writable Environment UI in production.
 - Deploy / backup / cutover: [docs/ops/deploy.md](docs/ops/deploy.md).

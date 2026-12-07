@@ -104,7 +104,9 @@ Left unset: SMTP, Resend, S3, OAuth, `STARFORGE_ENV_EDITOR`, `STARFORGE_ALLOW_PR
 
 The first account is the owner. The owner is a normal user with the highest protection, not a shared backdoor login. The installer asks for name, email, and password. The password is entered twice, must be at least 8 characters (`src/core/auth/schemas.ts`), and is never written into the env file. A blank password is generated and printed once on the terminal.
 
-After migrations, a repo script creates that user through Better Auth `signUpEmail`. That one process sets `STARFORGE_SEEDING=1`, the existing bypass when public registration is off. The signup hook then sets `role=admin` and `cmsAccess` because the email is in `STARFORGE_ADMIN_EMAILS`. The same email is written to `STARFORGE_DEVELOPER_ADMIN_EMAILS`. The script does not insert into `sf_users` by hand. It does not run `npm run seed`. Seed is refused when `NODE_ENV=production` unless `STARFORGE_ALLOW_PRODUCTION_SEED=1`, and this installer never sets that.
+After migrations, `npm run starter` writes the base starter when the site is still empty: the default logo, one published welcome page (slug `home`), and the Main menu item Welcome as the site root. That is not `npm run seed`. It creates no users. A later run does not rewrite a page or menu that is already there. `install.sh update` does not run it.
+
+A repo script then creates the owner through Better Auth `signUpEmail`. That one process sets `STARFORGE_SEEDING=1`, the existing bypass when public registration is off. The signup hook then sets `role=admin` and `cmsAccess` because the email is in `STARFORGE_ADMIN_EMAILS`. The same email is written to `STARFORGE_DEVELOPER_ADMIN_EMAILS`. The script does not insert into `sf_users` by hand. It does not run `npm run seed`. Seed is refused when `NODE_ENV=production` unless `STARFORGE_ALLOW_PRODUCTION_SEED=1`, and this installer never sets that.
 
 ## Owner, developer, and admin
 

@@ -893,7 +893,7 @@ export async function resetLayoutToDefaultAction(
   return {
     ok: true,
     message:
-      'Layout reset to default (notice-bar, site-header, page-content, cookie-settings footer).',
+      'Layout reset to default (logo, primary menu, page content, cookie settings).',
   }
 }
 

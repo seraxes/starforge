@@ -36,11 +36,43 @@
           "order": 0,
           "slots": [
             {
+              "id": "navigation-logo",
+              "moduleId": "logo",
+              "width": 22,
+              "enabled": true,
+              "order": 0,
+              "config": {
+                "mode": "image",
+                "mediaId": "",
+                "mediaUrl": "/brand/starforge-logo.svg",
+                "alt": "Starforge",
+                "maxWidth": 180,
+                "maxHeight": 48,
+                "linkUrl": "/",
+                "text": "Starforge"
+              }
+            },
+            {
+              "id": "navigation-menu",
+              "moduleId": "menu",
+              "width": 58,
+              "enabled": true,
+              "order": 1,
+              "config": {
+                "menuId": "",
+                "ariaLabel": "Primary",
+                "orientation": "horizontal"
+              }
+            },
+            {
               "id": "navigation-site-header",
               "moduleId": "site-header",
-              "width": 100,
+              "width": 20,
               "enabled": true,
-              "order": 0
+              "order": 2,
+              "config": {
+                "showBrand": false
+              }
             }
           ]
         },

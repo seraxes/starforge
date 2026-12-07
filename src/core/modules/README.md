@@ -22,6 +22,7 @@ Reference: [docs.gantry.org](https://docs.gantry.org/).
 | Form particle | `src/modules/form/` + engine `src/modules/forms/` · definitions `sf_forms` · submissions `sf_form_submissions` · Admin `/admin/forms` |
 | Layout document (v3) | sections → rows → slots (`moduleId` + `width` %) |
 | Storage | `sf_layouts` JSON · fallback `default-layout.json` |
+| Base install chrome | Navigation row: Logo (`/brand/starforge-logo.svg`) + Menu (Main) + Site header with the brand hidden (locale switcher when two locales are on). `npm run starter` adds the welcome page and the Main menu item when the site is empty |
 | Admin UI | `/admin/layouts` — palette + canvas. Headline power switch sets `enabled: false` and leaves the particle in place |
 | Code editors | CodeMirror 6 (`CodeEditorField`) for Custom HTML/CSS/JS |
 | Public render | `PublicLayoutBody` + `SlotRenderer` |
