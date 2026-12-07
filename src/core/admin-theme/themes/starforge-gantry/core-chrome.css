@@ -3874,6 +3874,90 @@ body:has(.admin-shell) > main {
   align-items: flex-start;
 }
 
+/* Modules install rows: action buttons bottom-right (card actions rule). */
+.admin-shell .settings-modules-row-actions.page-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sf-admin-btn-gap);
+  margin-top: 0.35rem;
+  width: 100%;
+  max-width: 100%;
+  align-self: stretch;
+  box-sizing: border-box;
+}
+
+.admin-shell .settings-modules-row-actions.page-settings-actions > form {
+  display: inline-flex;
+  margin: 0;
+}
+
+/* Already-latest Update: flat grey — not Save orange and not action blue. */
+.admin-shell .settings-modules-row-actions .settings-modules-action-disabled,
+.admin-shell .settings-modules-row-actions button.settings-modules-action-disabled:disabled {
+  background: color-mix(in srgb, var(--sf-admin-panel) 70%, #6b7280) !important;
+  border: 1px solid var(--sf-admin-panel-border) !important;
+  color: color-mix(in srgb, var(--sf-ink) 42%, transparent) !important;
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.admin-shell .settings-modules-core-disclosure {
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--sf-admin-panel-border);
+}
+
+.admin-shell .settings-modules-core-disclosure-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--sf-admin-muted, var(--sf-muted));
+  user-select: none;
+}
+
+.admin-shell .settings-modules-core-disclosure-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-shell .settings-modules-core-disclosure-summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 0.85rem;
+}
+
+.admin-shell .settings-modules-core-disclosure[open] > .settings-modules-core-disclosure-summary::before {
+  content: '▾';
+}
+
+.admin-shell .settings-modules-core-disclosure[open] > .settings-modules-core-disclosure-summary {
+  margin-bottom: 0.4rem;
+}
+
+.admin-shell .settings-modules-core-children {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.admin-shell .settings-modules-row-bundled {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--sf-admin-panel-border) 80%, transparent);
+  background: color-mix(in srgb, var(--sf-admin-panel) 82%, var(--sf-admin-surface));
+  border-radius: 3px;
+  box-shadow: none;
+}
+
 .admin-shell .page-settings-panel {
   border-radius: 3px;
   overflow: hidden;

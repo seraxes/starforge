@@ -1,38 +1,57 @@
 import React from 'react'
 import Link from 'next/link'
 
+import { getAdminSession } from '@/core/auth/admin-session'
+import { userIsAppAdmin } from '@/core/auth/admin'
+import { loadModulesAdminPageData } from '@/core/modules/modules-admin/load'
+import { buildModulesAdminView } from '@/core/modules/modules-admin/view-model'
 import { listNavMenus } from '@/core/nav'
-import { getSiteSettingsLive, listInstalledModuleCatalog } from '@/core/settings'
+import { getSiteSettingsLive } from '@/core/settings'
+
+import { ModulesManager } from './modules-manager'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
   title: 'Settings — Modules — Starforge',
-  description: 'Module on/off list and primary nav menu assignment.',
+  description:
+    'Install, update, or remove modules and Core; primary nav menu assignment.',
 }
 
 export default async function AdminSettingsModulesPage() {
-  // Live row, same source as the admin sidebar. The published cache can still
-  // hold a wiped toggle map; painting that into this autosave form writes it back.
-  const [settings, moduleCatalog, navMenus] = await Promise.all([
+  const [settings, navMenus, session] = await Promise.all([
     getSiteSettingsLive(),
-    Promise.resolve(listInstalledModuleCatalog()),
     listNavMenus(),
+    getAdminSession(),
   ])
+
+  const isAppAdmin = userIsAppAdmin(session?.user)
+  const data = loadModulesAdminPageData()
+  const view = buildModulesAdminView({
+    plan: data.plan,
+    check: data.check,
+    allowlist: data.allowlist,
+  })
 
   return (
     <section className="admin-section">
       <h2>Settings — Modules</h2>
       <p className="lede admin-lede">
-        Installed module on/off and which Navigation menu is the public primary. Admin autosave
-        debounce lives under <Link href="/admin/settings/admin-ux">Admin UX</Link>; registration
-        under <Link href="/admin/settings/auth">Auth & registration</Link>; captcha under{' '}
-        <Link href="/admin/settings/security">Security</Link>. Site name, offline,
-        robots, cookies, and email live under{' '}
-        <Link href="/admin/site-chrome">Chrome</Link>. Also editable in Payload Globals →{' '}
-        <Link href="/cms/admin/globals/site-settings">Site settings</Link>.
+        Installable Core and packs from the last git <code>stable</code> check,
+        plus which Navigation menu is the public primary. Admin autosave debounce
+        lives under <Link href="/admin/settings/admin-ux">Admin UX</Link>;
+        registration under{' '}
+        <Link href="/admin/settings/auth">Auth & registration</Link>; captcha
+        under <Link href="/admin/settings/security">Security</Link>. Site name,
+        offline, robots, cookies, and email live under{' '}
+        <Link href="/admin/site-chrome">Chrome</Link>.
       </p>
+
+      <div className="admin-settings-mosaic">
+        <ModulesManager view={view} isAppAdmin={isAppAdmin} />
+      </div>
+
       <SettingsForm
         siteName={settings.siteName}
         primaryNavMenuId={settings.primaryNavMenuId}
@@ -41,9 +60,6 @@ export default async function AdminSettingsModulesPage() {
           label: m.label,
           itemCount: m.itemCount,
         }))}
-        features={settings.features}
-        moduleCatalog={moduleCatalog}
-        moduleToggles={settings.moduleToggles}
       />
     </section>
   )

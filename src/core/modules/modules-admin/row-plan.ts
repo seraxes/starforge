@@ -1,0 +1,299 @@
+/**
+ * Settings → Modules row planner (M3).
+ *
+ * Pure: last ModulesCheckResult + installed Core version + allowlist +
+ * installed pack versions → one action per row. Does not download, does not
+ * write starforge.modules.json, does not run modules:sync.
+ *
+ * Core is not a catalog id. Update when stable coreVersion is newer than the
+ * installed Core; same version or empty coreVersion → none. Never install,
+ * never remove. No action updates Core and a pack together.
+ *
+ * Pack rows: install | update | remove | none. Install names the id plus its
+ * transitive requires. Remove of a particle drops that id only; the parent
+ * package is named for modules:sync only when no remaining allowlisted id
+ * still uses it. Locked ids, unpackaged ids, and ids still required by another
+ * allowlisted id have no Remove.
+ */
+
+import {
+  closeModuleRequires,
+  requiresEdges,
+  transitiveRequires,
+  type RequiresNode,
+} from '@/core/modules/requires-graph'
+
+import type { ModuleCatalogRow } from './catalog-row'
+import type { ModulesCheckResult } from './check-result'
+
+export const CORE_PACKAGE_NAME = '@seraxes/core' as const
+
+export type ModulesCoreRowPlan = {
+  kind: 'core'
+  packageName: typeof CORE_PACKAGE_NAME
+  action: 'update' | 'none'
+  /** Core never has Remove. */
+  canRemove: false
+  installedVersion: string
+  stableVersion: string
+}
+
+export type ModulesInstallPlan = {
+  /** Id plus transitive hard requires (closeModuleRequires). */
+  ids: string[]
+}
+
+export type ModulesRemovePlan = {
+  id: string
+  /**
+   * `@seraxes/module-*` for modules:sync to drop after this id leaves the
+   * allowlist. Null when a sibling / parent id still uses the package, or
+   * when the id has no package.
+   */
+  packageToRemove: string | null
+}
+
+export type ModulesPackRowPlan = {
+  kind: 'pack'
+  id: string
+  action: 'install' | 'update' | 'remove' | 'none'
+  locked: boolean
+  catalogVersion: string
+  installedVersion: string | null
+  package: string
+  parentPackage: string
+  /** Set when action is install. */
+  install: ModulesInstallPlan | null
+  /** Set when Remove is offered (alone or with update). */
+  remove: ModulesRemovePlan | null
+}
+
+export type ModulesRowsPlan = {
+  core: ModulesCoreRowPlan
+  /** Catalog rows in catalog order (Core is separate, first on the page). */
+  rows: ModulesPackRowPlan[]
+  /** Always false — Core and a pack never share one action. */
+  updatesCoreAndPackTogether: false
+  /** One click is one row; more than one id is refused at apply time. */
+  maxIdsPerClick: 1
+}
+
+export type PlanModulesRowsInput = {
+  check: ModulesCheckResult
+  installedCoreVersion: string
+  allowlist: readonly string[]
+  /**
+   * Installed version keyed by npm package name (`@seraxes/module-*`).
+   * Particles resolve through `package` or `parentPackage`.
+   */
+  installedPackVersions: Readonly<Record<string, string>>
+}
+
+/** npm package name this catalog id uses, or empty when unpackaged. */
+export function packageNameForCatalogRow(row: ModuleCatalogRow): string {
+  const own = row.package.trim()
+  if (own) return own
+  return row.parentPackage.trim()
+}
+
+/**
+ * True when `candidate` is a strictly newer dotted version than `current`.
+ * Empty candidate is never newer. Empty current treats any non-empty candidate
+ * as newer.
+ */
+export function isVersionNewer(candidate: string, current: string): boolean {
+  const left = candidate.trim()
+  const right = current.trim()
+  if (!left) return false
+  if (!right) return true
+  const pa = left.split('.').map((part) => Number.parseInt(part, 10))
+  const pb = right.split('.').map((part) => Number.parseInt(part, 10))
+  const n = Math.max(pa.length, pb.length)
+  for (let i = 0; i < n; i++) {
+    const a = Number.isFinite(pa[i]) ? (pa[i] as number) : 0
+    const b = Number.isFinite(pb[i]) ? (pb[i] as number) : 0
+    if (a > b) return true
+    if (a < b) return false
+  }
+  return false
+}
+
+function catalogAsRequiresNodes(
+  catalog: readonly ModuleCatalogRow[],
+): RequiresNode[] {
+  return catalog.map((row) => ({
+    id: row.id,
+    requires: row.requires,
+  }))
+}
+
+function isRequiredByOtherAllowlisted(
+  id: string,
+  allowlist: ReadonlySet<string>,
+  edges: Map<string, readonly string[]>,
+): boolean {
+  for (const other of allowlist) {
+    if (other === id) continue
+    if (transitiveRequires(other, edges).includes(id)) return true
+  }
+  return false
+}
+
+function planRemoveForId(input: {
+  id: string
+  packageName: string
+  allowlist: ReadonlySet<string>
+  catalogById: Map<string, ModuleCatalogRow>
+}): ModulesRemovePlan {
+  if (!input.packageName) {
+    return { id: input.id, packageToRemove: null }
+  }
+  const remaining = new Set(input.allowlist)
+  remaining.delete(input.id)
+  for (const otherId of remaining) {
+    const other = input.catalogById.get(otherId)
+    if (!other) continue
+    if (packageNameForCatalogRow(other) === input.packageName) {
+      return { id: input.id, packageToRemove: null }
+    }
+  }
+  return { id: input.id, packageToRemove: input.packageName }
+}
+
+function planPackRow(input: {
+  row: ModuleCatalogRow
+  allowlist: ReadonlySet<string>
+  installedPackVersions: Readonly<Record<string, string>>
+  edges: Map<string, readonly string[]>
+  nodes: readonly RequiresNode[]
+  catalogById: Map<string, ModuleCatalogRow>
+}): ModulesPackRowPlan {
+  const { row } = input
+  const packageName = packageNameForCatalogRow(row)
+  const installedVersion = packageName
+    ? (input.installedPackVersions[packageName] ?? null)
+    : null
+  const base: Omit<ModulesPackRowPlan, 'action' | 'install' | 'remove'> = {
+    kind: 'pack',
+    id: row.id,
+    locked: row.locked,
+    catalogVersion: row.version,
+    installedVersion,
+    package: row.package,
+    parentPackage: row.parentPackage,
+  }
+
+  // Locked, or not packaged yet → no action.
+  if (row.locked || !packageName) {
+    return { ...base, action: 'none', install: null, remove: null }
+  }
+
+  const onAllowlist = input.allowlist.has(row.id)
+
+  if (!onAllowlist) {
+    const closed = closeModuleRequires([row.id], input.nodes)
+    return {
+      ...base,
+      action: 'install',
+      install: { ids: closed.ids },
+      remove: null,
+    }
+  }
+
+  const required = isRequiredByOtherAllowlisted(
+    row.id,
+    input.allowlist,
+    input.edges,
+  )
+  const removePlan = required
+    ? null
+    : planRemoveForId({
+        id: row.id,
+        packageName,
+        allowlist: input.allowlist,
+        catalogById: input.catalogById,
+      })
+
+  const catalogNewer = isVersionNewer(row.version, installedVersion ?? '')
+
+  if (catalogNewer) {
+    return {
+      ...base,
+      action: 'update',
+      install: null,
+      remove: removePlan,
+    }
+  }
+
+  if (removePlan) {
+    return {
+      ...base,
+      action: 'remove',
+      install: null,
+      remove: removePlan,
+    }
+  }
+
+  return { ...base, action: 'none', install: null, remove: null }
+}
+
+function planCoreRow(input: {
+  stableVersion: string
+  installedCoreVersion: string
+}): ModulesCoreRowPlan {
+  const stableVersion = input.stableVersion.trim()
+  const installedVersion = input.installedCoreVersion.trim()
+  const action =
+    stableVersion && isVersionNewer(stableVersion, installedVersion)
+      ? 'update'
+      : 'none'
+  return {
+    kind: 'core',
+    packageName: CORE_PACKAGE_NAME,
+    action,
+    canRemove: false,
+    installedVersion,
+    stableVersion,
+  }
+}
+
+/**
+ * Plan Core + every catalog row. Pure — no I/O.
+ */
+export function planModulesRows(input: PlanModulesRowsInput): ModulesRowsPlan {
+  const catalog = input.check.catalog
+  const allowlist = new Set(input.allowlist)
+  const nodes = catalogAsRequiresNodes(catalog)
+  const edges = requiresEdges(nodes)
+  const catalogById = new Map(catalog.map((row) => [row.id, row]))
+
+  const core = planCoreRow({
+    stableVersion: input.check.coreVersion,
+    installedCoreVersion: input.installedCoreVersion,
+  })
+
+  const rows = catalog.map((row) =>
+    planPackRow({
+      row,
+      allowlist,
+      installedPackVersions: input.installedPackVersions,
+      edges,
+      nodes,
+      catalogById,
+    }),
+  )
+
+  return {
+    core,
+    rows,
+    updatesCoreAndPackTogether: false,
+    maxIdsPerClick: 1,
+  }
+}
+
+/**
+ * Apply accepts exactly one id. More than one (or zero) is refused.
+ */
+export function refuseMultiIdModulesClick(ids: readonly string[]): boolean {
+  return ids.length !== 1
+}

@@ -1,0 +1,354 @@
+/**
+ * Presentational Settings → Modules list (M4).
+ * Pure markup from a ModulesAdminView — no server actions, no GitHub.
+ */
+
+import React from 'react'
+
+import { isVersionNewer } from '@/core/modules/modules-admin/row-plan'
+import {
+  modulesKindLabel,
+  type ModulesAdminCoreView,
+  type ModulesAdminPackView,
+  type ModulesAdminView,
+} from '@/core/modules/modules-admin/view-model'
+
+export type ModulesManagerListProps = {
+  view: ModulesAdminView
+  /** App admin (`userIsAppAdmin`) — buttons render only when true. */
+  isAppAdmin: boolean
+  /** When set, Check now / row buttons are disabled (pending submit). */
+  pending?: boolean
+  checkNowFormAction?: (formData: FormData) => void | Promise<void>
+  rowFormAction?: (formData: FormData) => void | Promise<void>
+}
+
+function formatCheckedAt(iso: string, hasChecked: boolean): string {
+  if (!hasChecked) return 'Never'
+  try {
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return iso
+    return d.toLocaleString()
+  } catch {
+    return iso
+  }
+}
+
+function coreUpdateAvailable(core: ModulesAdminCoreView): boolean {
+  return isVersionNewer(core.stableVersion, core.installedVersion)
+}
+
+function packUpdateAvailable(row: ModulesAdminPackView): boolean {
+  if (!row.installed || row.locked || row.unpackaged) return false
+  const installed = row.installedVersion?.trim() ?? ''
+  // Unknown installed version → do not offer a colored Update.
+  if (!installed) return false
+  return isVersionNewer(row.catalogVersion, installed)
+}
+
+function formatCoreVersions(core: ModulesAdminCoreView): string {
+  const installed = core.installedVersion || '—'
+  if (coreUpdateAvailable(core)) {
+    return `Installed ${installed} · available ${core.stableVersion || '—'}`
+  }
+  return `Installed ${installed}`
+}
+
+function formatPackVersions(row: ModulesAdminPackView): string {
+  if (!row.installed) {
+    return `Not installed · catalog ${row.catalogVersion || '—'}`
+  }
+  const installed = row.installedVersion || '—'
+  if (packUpdateAvailable(row)) {
+    return `Installed ${installed} · available ${row.catalogVersion || '—'}`
+  }
+  return `Installed ${installed}`
+}
+
+function RowActionForm({
+  action,
+  modulesAction,
+  moduleId,
+  pending,
+  label,
+  variant,
+  disabled,
+}: {
+  action?: (formData: FormData) => void | Promise<void>
+  modulesAction: string
+  moduleId?: string
+  pending?: boolean
+  label: string
+  variant?: 'save' | 'muted'
+  /** Greyed out — shown when already latest (no submit). */
+  disabled?: boolean
+}) {
+  const className =
+    variant === 'save'
+      ? 'gantry-toolbar-btn gantry-toolbar-btn-save'
+      : variant === 'muted'
+        ? 'gantry-toolbar-btn gantry-toolbar-btn-muted'
+        : 'gantry-toolbar-btn'
+
+  if (disabled || !action) {
+    // Plain disabled control — not Save orange and not action blue.
+    return (
+      <button
+        type="button"
+        className="gantry-toolbar-btn settings-modules-action-disabled"
+        disabled
+        aria-disabled="true"
+        title={disabled ? 'Already the latest version' : undefined}
+        data-modules-update="disabled"
+      >
+        {label}
+      </button>
+    )
+  }
+
+  return (
+    <form action={action}>
+      <input type="hidden" name="modulesAction" value={modulesAction} />
+      {moduleId ? <input type="hidden" name="moduleId" value={moduleId} /> : null}
+      <button type="submit" className={className} disabled={pending}>
+        {label}
+      </button>
+    </form>
+  )
+}
+
+function PackRowMeta({ row }: { row: ModulesAdminPackView }) {
+  return (
+    <span>
+      <strong>{row.label}</strong>
+      <span
+        className={`settings-modules-badge${
+          row.locked || row.unpackaged ? ' settings-modules-badge-muted' : ''
+        }`}
+      >
+        {modulesKindLabel(row.catalogKind)}
+      </span>
+      {row.locked ? (
+        <span className="settings-modules-badge settings-modules-badge-muted">
+          Locked
+        </span>
+      ) : null}
+      {row.unpackaged ? (
+        <span className="settings-modules-badge settings-modules-badge-muted">
+          Built-in
+        </span>
+      ) : null}
+      <code className="settings-modules-id">{row.id}</code>
+      <span className="settings-flag-desc">{formatPackVersions(row)}</span>
+    </span>
+  )
+}
+
+function OptionalPackRow({
+  row,
+  isAppAdmin,
+  pending,
+  rowFormAction,
+}: {
+  row: ModulesAdminPackView
+  isAppAdmin: boolean
+  pending?: boolean
+  rowFormAction?: (formData: FormData) => void | Promise<void>
+}) {
+  const showInstall = row.action === 'install'
+  const updateAvailable = packUpdateAvailable(row)
+  const showUpdate = updateAvailable
+  const showUpdateDisabled =
+    row.installed && !row.locked && !row.unpackaged && !showInstall && !updateAvailable
+  const showRemove = Boolean(row.remove)
+  const showActions =
+    showInstall || showUpdate || showUpdateDisabled || showRemove
+
+  return (
+    <li
+      className="settings-modules-row"
+      data-module-id={row.id}
+      data-action={row.action}
+      data-locked={row.locked ? '1' : '0'}
+    >
+      <div className="settings-modules-row-main">
+        <div className="settings-modules-toggle">
+          <PackRowMeta row={row} />
+        </div>
+        {isAppAdmin && showActions ? (
+          <div className="settings-modules-row-actions page-settings-actions">
+            {showInstall ? (
+              <RowActionForm
+                action={rowFormAction}
+                modulesAction="install"
+                moduleId={row.id}
+                pending={pending}
+                label="Install"
+                variant="save"
+              />
+            ) : null}
+            {showUpdate || showUpdateDisabled ? (
+              <RowActionForm
+                action={rowFormAction}
+                modulesAction="update"
+                moduleId={row.id}
+                pending={pending}
+                label="Update"
+                variant="save"
+                disabled={showUpdateDisabled}
+              />
+            ) : null}
+            {showRemove ? (
+              <RowActionForm
+                action={rowFormAction}
+                modulesAction="remove"
+                moduleId={row.id}
+                pending={pending}
+                label="Remove"
+                variant="muted"
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Core row (with bundled defaults nested) + optional pack rows.
+ * Install / Update / Remove only when `isAppAdmin`.
+ */
+export function ModulesManagerList({
+  view,
+  isAppAdmin,
+  pending,
+  checkNowFormAction,
+  rowFormAction,
+}: ModulesManagerListProps) {
+  return (
+    <article className="page-settings-panel" data-section="modules-install">
+      <header className="page-settings-panel-head">
+        <h3>Modules</h3>
+      </header>
+      <div className="page-settings-panel-body">
+        <p className="settings-hint">
+          Installable software for this instance. The first row is Core (
+          <code>@seraxes/core</code>), with default modules and built-in
+          particles nested under it. Other rows come from the last git{' '}
+          <code>stable</code> check. One click is one row. Install, Update, and
+          Remove ask the host helper on{' '}
+          <code>/run/starforge/host.sock</code> (app admin only).
+        </p>
+
+        <div className="admin-control-row settings-modules-check-row">
+          <span className="settings-hint" data-testid="modules-last-checked">
+            {view.checkError ? (
+              <>
+                Last check error: <strong>{view.checkError}</strong>
+                {view.hasChecked ? (
+                  <>
+                    {' '}
+                    (previous list from{' '}
+                    {formatCheckedAt(view.checkedAt, view.hasChecked)})
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <>
+                Last checked:{' '}
+                <strong>
+                  {formatCheckedAt(view.checkedAt, view.hasChecked)}
+                </strong>
+              </>
+            )}
+          </span>
+          {isAppAdmin && checkNowFormAction ? (
+            <form action={checkNowFormAction}>
+              <button
+                type="submit"
+                className="gantry-toolbar-btn"
+                disabled={pending}
+                data-testid="modules-check-now"
+              >
+                Check now
+              </button>
+            </form>
+          ) : null}
+        </div>
+
+        <ul className="settings-modules-list" data-testid="modules-install-list">
+          <li
+            className="settings-modules-row settings-modules-row-core"
+            data-module-id="core"
+            data-action={view.core.action}
+          >
+            <div className="settings-modules-row-main">
+              <div className="settings-modules-toggle">
+                <span>
+                  <strong>{view.core.label}</strong>
+                  <span className="settings-modules-badge">Core</span>
+                  <code className="settings-modules-id">
+                    {view.core.packageName}
+                  </code>
+                  <span className="settings-flag-desc">
+                    {formatCoreVersions(view.core)}
+                  </span>
+                </span>
+              </div>
+              {isAppAdmin ? (
+                <div className="settings-modules-row-actions page-settings-actions">
+                  <RowActionForm
+                    action={rowFormAction}
+                    modulesAction="core-update"
+                    pending={pending}
+                    label="Update"
+                    variant="save"
+                    disabled={!coreUpdateAvailable(view.core)}
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {view.coreBundled.length > 0 ? (
+              <details
+                className="settings-modules-core-disclosure"
+                data-testid="modules-core-bundled"
+              >
+                <summary className="settings-modules-core-disclosure-summary">
+                  Show core modules / particles ({view.coreBundled.length})
+                </summary>
+                <ul className="settings-modules-core-children">
+                  {view.coreBundled.map((row) => (
+                    <li
+                      key={row.id}
+                      className="settings-modules-row settings-modules-row-bundled"
+                      data-module-id={row.id}
+                      data-action={row.action}
+                      data-locked={row.locked ? '1' : '0'}
+                      data-core-bundled="1"
+                    >
+                      <div className="settings-modules-toggle">
+                        <PackRowMeta row={row} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </li>
+
+          {view.rows.map((row) => (
+            <OptionalPackRow
+              key={row.id}
+              row={row}
+              isAppAdmin={isAppAdmin}
+              pending={pending}
+              rowFormAction={rowFormAction}
+            />
+          ))}
+        </ul>
+      </div>
+    </article>
+  )
+}

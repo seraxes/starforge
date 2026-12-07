@@ -1923,8 +1923,73 @@ button:disabled {
 }
 
 .settings-modules-row-actions {
-  display: block;
-  padding-left: 1.55rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sf-admin-btn-gap, 0.35rem);
+  margin-top: 0.35rem;
+  padding-left: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.settings-modules-row-actions > form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.settings-modules-core-disclosure {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--sf-line);
+}
+
+.settings-modules-core-disclosure-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--sf-muted);
+  user-select: none;
+}
+
+.settings-modules-core-disclosure-summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-modules-core-disclosure-summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 0.85rem;
+  color: var(--sf-muted);
+}
+
+.settings-modules-core-disclosure[open] > .settings-modules-core-disclosure-summary::before {
+  content: '▾';
+}
+
+.settings-modules-core-disclosure[open] > .settings-modules-core-disclosure-summary {
+  margin-bottom: 0.4rem;
+}
+
+.settings-modules-core-children {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.settings-modules-row-bundled {
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--sf-line) 70%, transparent);
+  background: color-mix(in srgb, var(--sf-paper, #fff) 55%, transparent);
 }
 
 .settings-modules-info-link {

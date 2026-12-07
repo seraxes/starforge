@@ -1,10 +1,16 @@
 import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 import nextTypescript from 'eslint-config-next/typescript'
+import reactHooks from 'eslint-plugin-react-hooks'
 
 const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
+    // Flat config requires the plugin on the same object as these rule ids
+    // (next's spread does not always attach for .mts / scripts trees).
+    plugins: {
+      'react-hooks': reactHooks,
+    },
     rules: {
       '@typescript-eslint/ban-ts-comment': 'warn',
       '@typescript-eslint/no-empty-object-type': 'warn',
@@ -46,7 +52,7 @@ const eslintConfig = [
     },
   },
   {
-    ignores: ['.next/', 'dist/'],
+    ignores: ['.next/', 'dist/', '**/*.cjs'],
   },
 ]
 

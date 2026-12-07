@@ -63,6 +63,7 @@ describe('pack-core-package helpers', () => {
     const next = slimPackageJson({ name: 'starforge', version: '0.1.0', private: true }, { version: '0.1.1' })
     const files = Array.isArray(next.files) ? next.files.map(String) : []
     assert.deepEqual(missingCorePackageFiles(files), [])
+    assert.ok(files.includes('module-catalog.json'), 'core package ships module-catalog.json')
     assert.equal(next.version, '0.1.1')
   })
 

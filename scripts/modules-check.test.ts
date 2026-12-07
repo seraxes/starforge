@@ -1,0 +1,284 @@
+/**
+ * Settings → Modules check unit tests (M2).
+ * Injected download and result path — no live GitHub calls.
+ */
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, it } from 'node:test'
+
+import type { ModuleCatalogRow } from './lib/module-catalog.mts'
+import {
+  DEFAULT_MODULES_CHECK_RESULT_PATH,
+  DEFAULT_NPM_AUTH_FILE_PATH,
+  STABLE_MODULE_CATALOG_URL,
+  STABLE_PACKAGE_JSON_URL,
+  mergeModulesCheckResult,
+  parseModulesCheckResultJson,
+  parseStableCatalogBody,
+  parseStableCoreVersion,
+  planModulesCheckArgv,
+  planModulesCheckDailyArgv,
+  planModulesCheckNowArgv,
+  readLocalModulesCheckFiles,
+  runModulesCheck,
+  type ModulesCheckResult,
+} from './lib/modules-check.mts'
+
+function sampleCatalog(label: string): ModuleCatalogRow[] {
+  return [
+    {
+      id: 'product:events',
+      kind: 'product',
+      label,
+      package: '@seraxes/module-events',
+      parentPackage: '',
+      version: '1.0.0',
+      requires: ['product:forms'],
+      locked: false,
+    },
+  ]
+}
+
+function sampleResult(
+  overrides: Partial<ModulesCheckResult> = {},
+): ModulesCheckResult {
+  return {
+    catalog: sampleCatalog('previous'),
+    coreVersion: '0.1.10',
+    checkedAt: '2026-01-01T00:00:00.000Z',
+    error: null,
+    ...overrides,
+  }
+}
+
+describe('modules-check argv (Check now === daily)', () => {
+  it('fails if the Check now argv and the planned daily argv differ', () => {
+    const opts = {
+      nodePath: '/usr/bin/node',
+      workingDirectory: '/var/www/starforge',
+    }
+    const now = planModulesCheckNowArgv(opts)
+    const daily = planModulesCheckDailyArgv(opts)
+    const shared = planModulesCheckArgv(opts)
+
+    assert.deepEqual(
+      now.argv,
+      daily.argv,
+      'Check now and the daily timer must share the same argv',
+    )
+    assert.deepEqual(now.argv, shared.argv)
+    assert.deepEqual(daily.argv, shared.argv)
+    assert.equal(now.changesAllowlist, false)
+    assert.equal(now.runsModulesSync, false)
+    assert.equal(now.downloadsCorePackage, false)
+    assert.equal(now.restartsService, false)
+    assert.equal(daily.runsModulesSync, false)
+    assert.ok(now.argv.includes('scripts/modules-check.mts') || now.argv.some((a) => a.endsWith('modules-check.mts')))
+  })
+})
+
+describe('modules-check failed download keeps previous catalog', () => {
+  it('fail: a failed download keeps the previous catalog and core version and records the error', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-'))
+    const resultPath = path.join(root, 'modules-check-result.json')
+    try {
+      const previous = sampleResult()
+      writeFileSync(resultPath, `${JSON.stringify(previous, null, 2)}\n`, 'utf8')
+
+      const fixedNow = new Date('2026-12-07T12:00:00.000Z')
+      const result = await runModulesCheck({
+        resultPath,
+        token: null,
+        now: () => fixedNow,
+        readPrevious: (p) => parseModulesCheckResultJson(readFileSync(p, 'utf8')),
+        writeResult: (p, next) => {
+          writeFileSync(p, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+        },
+        fetchStable: async () => ({
+          ok: false,
+          error: 'injected download failure',
+        }),
+      })
+
+      assert.equal(result.error, 'injected download failure')
+      assert.equal(result.checkedAt, fixedNow.toISOString())
+      assert.deepEqual(result.catalog, previous.catalog)
+      assert.equal(result.coreVersion, previous.coreVersion)
+
+      const onDisk = parseModulesCheckResultJson(readFileSync(resultPath, 'utf8'))
+      assert.ok(onDisk)
+      assert.deepEqual(onDisk.catalog, previous.catalog)
+      assert.equal(onDisk.coreVersion, '0.1.10')
+      assert.equal(onDisk.error, 'injected download failure')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('modules-check local checkout fallback', () => {
+  it('pass: when stable fails, a local module-catalog.json + package.json succeed', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-local-'))
+    const resultPath = path.join(root, 'modules-check-result.json')
+    const localCatalog = sampleCatalog('local')
+    try {
+      writeFileSync(
+        path.join(root, 'module-catalog.json'),
+        `${JSON.stringify(localCatalog, null, 2)}\n`,
+        'utf8',
+      )
+      writeFileSync(
+        path.join(root, 'package.json'),
+        `${JSON.stringify({ name: 'starforge', version: '0.1.18' }, null, 2)}\n`,
+        'utf8',
+      )
+
+      const fixedNow = new Date('2026-12-07T16:00:00.000Z')
+      const result = await runModulesCheck({
+        resultPath,
+        token: null,
+        now: () => fixedNow,
+        readPrevious: () => null,
+        writeResult: (p, next) => {
+          writeFileSync(p, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+        },
+        fetchStable: async () => ({
+          ok: false,
+          error: 'injected download failure',
+        }),
+        readLocalFallback: () =>
+          readLocalModulesCheckFiles(root, (filePath) => {
+            try {
+              return readFileSync(filePath, 'utf8')
+            } catch {
+              return null
+            }
+          }),
+      })
+
+      assert.equal(result.error, null)
+      assert.equal(result.coreVersion, '0.1.18')
+      assert.deepEqual(result.catalog, localCatalog)
+      assert.equal(result.checkedAt, fixedNow.toISOString())
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: local fallback missing files keeps the download error', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-nolocal-'))
+    const resultPath = path.join(root, 'modules-check-result.json')
+    try {
+      const previous = sampleResult()
+      writeFileSync(resultPath, `${JSON.stringify(previous, null, 2)}\n`, 'utf8')
+
+      const result = await runModulesCheck({
+        resultPath,
+        token: null,
+        now: () => new Date('2026-12-07T16:30:00.000Z'),
+        readPrevious: (p) => parseModulesCheckResultJson(readFileSync(p, 'utf8')),
+        writeResult: (p, next) => {
+          writeFileSync(p, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+        },
+        fetchStable: async () => ({
+          ok: false,
+          error: 'injected download failure',
+        }),
+        readLocalFallback: () =>
+          readLocalModulesCheckFiles(root, () => null),
+      })
+
+      assert.equal(result.error, 'injected download failure')
+      assert.deepEqual(result.catalog, previous.catalog)
+      assert.equal(result.coreVersion, previous.coreVersion)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('modules-check successful download stores time and core version', () => {
+  it('pass: a successful download stores the catalog, time, and core version', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-ok-'))
+    const resultPath = path.join(root, 'modules-check-result.json')
+    try {
+      const fixedNow = new Date('2026-12-07T15:30:00.000Z')
+      const nextCatalog = sampleCatalog('stable')
+      let sawToken: string | null | undefined
+
+      const result = await runModulesCheck({
+        resultPath,
+        token: 'test-token-not-for-github',
+        now: () => fixedNow,
+        readPrevious: () => null,
+        writeResult: (p, next) => {
+          writeFileSync(p, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+        },
+        fetchStable: async (input) => {
+          sawToken = input.token
+          assert.equal(input.catalogUrl, STABLE_MODULE_CATALOG_URL)
+          assert.equal(input.packageJsonUrl, STABLE_PACKAGE_JSON_URL)
+          return {
+            ok: true,
+            catalog: nextCatalog,
+            coreVersion: '0.1.18',
+          }
+        },
+      })
+
+      assert.equal(sawToken, 'test-token-not-for-github')
+      assert.equal(result.error, null)
+      assert.equal(result.checkedAt, fixedNow.toISOString())
+      assert.equal(result.coreVersion, '0.1.18')
+      assert.deepEqual(result.catalog, nextCatalog)
+
+      const onDisk = parseModulesCheckResultJson(readFileSync(resultPath, 'utf8'))
+      assert.ok(onDisk)
+      assert.equal(onDisk.coreVersion, '0.1.18')
+      assert.equal(onDisk.checkedAt, fixedNow.toISOString())
+      assert.equal(onDisk.error, null)
+      assert.deepEqual(onDisk.catalog, nextCatalog)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('modules-check parsers and merge helpers', () => {
+  it('pass: stable catalog body must stay an array', () => {
+    const rows = parseStableCatalogBody(JSON.stringify(sampleCatalog('x')))
+    assert.equal(rows.length, 1)
+    assert.throws(() => parseStableCatalogBody('{"id":"nope"}'), /array/i)
+  })
+
+  it('pass: stable package.json version is the core version on that commit', () => {
+    assert.equal(
+      parseStableCoreVersion(JSON.stringify({ name: 'starforge', version: '0.2.0' })),
+      '0.2.0',
+    )
+    assert.throws(() => parseStableCoreVersion('{}'), /version/i)
+  })
+
+  it('pass: merge on failure keeps previous catalog and core version', () => {
+    const previous = sampleResult()
+    const merged = mergeModulesCheckResult({
+      previous,
+      fetch: { ok: false, error: 'down' },
+      checkedAt: '2026-12-07T18:00:00.000Z',
+    })
+    assert.deepEqual(merged.catalog, previous.catalog)
+    assert.equal(merged.coreVersion, previous.coreVersion)
+    assert.equal(merged.error, 'down')
+    assert.equal(merged.checkedAt, '2026-12-07T18:00:00.000Z')
+  })
+
+  it('pass: default result path and npm-token path stay on the installer layout', () => {
+    assert.equal(
+      DEFAULT_MODULES_CHECK_RESULT_PATH,
+      '/var/lib/starforge/modules-check-result.json',
+    )
+    assert.equal(DEFAULT_NPM_AUTH_FILE_PATH, '/etc/starforge/npm-token')
+  })
+})

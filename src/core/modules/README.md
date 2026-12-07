@@ -12,6 +12,7 @@ Reference: [docs.gantry.org](https://docs.gantry.org/).
 | --- | --- |
 | Register API | `registerModule()` in `registry.ts` |
 | Install allowlist | `starforge.modules.json` + `defineStarforgeModule` manifests → `npm run modules:generate` → `src/generated/module-registry.ts` |
+| Admin install | Settings → Modules lists Core (`@seraxes/core`, Update only, via `install.sh core-update`, no `modules:sync`) and the last git `stable` check. The check runs daily and from Check now. App admin Install / Update / Remove one optional module or particle through `/run/starforge/host.sock` → `install.sh modules apply`. Core and each pack update separately. Remove takes the package off disk when nothing left uses it. Spec: [modules-admin-install-plan](../../../docs/project-context/docs/modules-admin-install-plan.md). Work order: [modules-admin-install-build-plan](../../../docs/project-context/docs/modules-admin-install-build-plan.md). M1–M6 in tree (`src/core/modules/modules-admin/`; daily timer unit `scripts/lib/modules-check-timer.mts`) |
 | Manifest contract | `define-module.ts` + `host-manifests.ts`; packs under `src/modules/<id>/manifest.ts` |
 | Particle boot | `boot.ts` (`ensureModulesRegistered`) — Core imports `@/generated` only |
 | Public shell host | `PublicShellSlots` — Consent (etc.) via generated `publicShellLoaders` |

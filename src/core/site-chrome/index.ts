@@ -39,6 +39,7 @@ export {
   SITE_OFFLINE_RETRY_AFTER_SECONDS,
   isOfflineAllowedPath,
   isOfflineExemptPath,
+  offlineRewriteUrl,
 } from './offline'
 export {
   ensureSiteChromeSeeded,

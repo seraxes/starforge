@@ -113,8 +113,18 @@ const POST_DOWNLOAD_PHASES: readonly UpdatePhase[] = [
   'start-service',
 ] as const
 
+const POST_DOWNLOAD_PHASES_NO_SYNC: readonly UpdatePhase[] = [
+  'stop-service',
+  'unpack-core',
+  'npm-ci',
+  'db-migrate',
+  'build',
+  'start-service',
+] as const
+
 /**
  * Full ordered update plan. Download is always first — before any stop.
+ * Settings → Modules Core Update passes `includeModulesSync: false`.
  */
 export function planUpdateSteps(opts: {
   packageName?: string
@@ -122,9 +132,15 @@ export function planUpdateSteps(opts: {
   extractDir: string
   tarballPath?: string
   serviceUnit?: string
+  /**
+   * `install.sh update` keeps optional packs in sync (default true).
+   * Settings → Modules `core-update` skips `modules:sync` (false).
+   */
+  includeModulesSync?: boolean
 } = { targetDir: '.', extractDir: '/tmp/starforge-update-extract' }): UpdateStep[] {
   const packageName = opts.packageName ?? CORE_PACKAGE_NAME
   const unit = opts.serviceUnit ?? SYSTEMD_UNIT_NAME
+  const includeModulesSync = opts.includeModulesSync !== false
   const unpack = planCoreUnpack(packageName)
   const tarballPath = opts.tarballPath ?? path.join('/tmp', 'starforge-core-update.tgz')
   const unpackSteps = buildUnpackSteps({
@@ -154,17 +170,19 @@ export function planUpdateSteps(opts: {
     })
   }
 
-  steps.push(
-    {
-      phase: 'npm-ci',
-      kind: 'npm-ci',
-      args: ['npm', 'ci'],
-    },
-    {
+  steps.push({
+    phase: 'npm-ci',
+    kind: 'npm-ci',
+    args: ['npm', 'ci'],
+  })
+  if (includeModulesSync) {
+    steps.push({
       phase: 'modules-sync',
       kind: 'npm-run',
       args: ['npm', 'run', 'modules:sync'],
-    },
+    })
+  }
+  steps.push(
     {
       phase: 'db-migrate',
       kind: 'npm-run',
@@ -183,6 +201,39 @@ export function planUpdateSteps(opts: {
   )
 
   return steps
+}
+
+/**
+ * Settings → Modules Core Update: same as `install.sh update` but no
+ * `modules:sync` of optional packs, and no allowlist write.
+ */
+export function planModulesCoreUpdateSteps(opts: {
+  packageName?: string
+  targetDir: string
+  extractDir: string
+  tarballPath?: string
+  serviceUnit?: string
+  /** Stable Core version — recorded on the plan; pack uses npm pack of that name. */
+  stableVersion?: string
+} = { targetDir: '.', extractDir: '/tmp/starforge-update-extract' }): UpdateStep[] {
+  return planUpdateSteps({
+    ...opts,
+    includeModulesSync: false,
+  })
+}
+
+export function planModulesCoreUpdatePostDownload(): UpdatePostDownloadPlan {
+  return {
+    orderedPhases: POST_DOWNLOAD_PHASES_NO_SYNC,
+    npmCiUser: STARFORGE_SERVICE_USER,
+    moduleSource: 'registry',
+    migrateCommand: 'db:migrate',
+    buildCommand: 'build',
+    serviceUnit: SYSTEMD_UNIT_NAME,
+    createsOwner: false,
+    runsSeed: false,
+    hasRollbackCommand: false,
+  }
 }
 
 export function downloadComesBeforeStop(
@@ -366,6 +417,8 @@ export function parseInstallUpdateArgs(argv: readonly string[]): InstallResult &
   envFilePath?: string
   npmAuthFilePath?: string
   corePackage?: string
+  /** Settings → Modules core-update: skip modules:sync of optional packs. */
+  includeModulesSync?: boolean
 } {
   const secretArgv = assertArgvHasNoSecrets(argv)
   if (!secretArgv.ok) return { ok: false, detail: secretArgv.detail }
@@ -375,10 +428,17 @@ export function parseInstallUpdateArgs(argv: readonly string[]): InstallResult &
     envFilePath?: string
     npmAuthFilePath?: string
     corePackage?: string
-  } = {}
+    includeModulesSync?: boolean
+  } = {
+    includeModulesSync: true,
+  }
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
+    if (arg === '--no-modules-sync') {
+      out.includeModulesSync = false
+      continue
+    }
     const take = (name: string): string | undefined => {
       if (arg === `--${name}`) {
         const next = argv[i + 1]

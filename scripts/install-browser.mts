@@ -82,6 +82,8 @@ async function main(): Promise<void> {
   console.log(gatePassword)
 
   let finishTimer: ReturnType<typeof setTimeout> | null = null
+  // Assigned once after runInstall is built; closures capture the binding.
+  // eslint-disable-next-line prefer-const -- forward ref for createServer handler
   let server: Server
   const innerRun = createLiveInstallBrowserRunner({
     beforeServiceStart: () => releaseInstallerPort(server),

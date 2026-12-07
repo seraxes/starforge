@@ -62,6 +62,7 @@ const COPY_ROOT_FILES = [
   'eslint.config.mjs',
   'INSTALL.md',
   'install.sh',
+  'module-catalog.json',
   'next.config.ts',
   'package-lock.json',
   'package.json',

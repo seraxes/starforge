@@ -1,0 +1,104 @@
+/**
+ * Display rows for Settings → Modules (M4).
+ * Joins planModulesRows with catalog label/kind for the list UI.
+ */
+
+import type { ModuleCatalogRow } from './catalog-row'
+import type { ModulesCheckResult } from './check-result'
+import type {
+  ModulesCoreRowPlan,
+  ModulesPackRowPlan,
+  ModulesRowsPlan,
+} from './row-plan'
+
+export type ModulesAdminCoreView = ModulesCoreRowPlan & {
+  label: string
+}
+
+export type ModulesAdminPackView = ModulesPackRowPlan & {
+  catalogKind: string
+  label: string
+  /** True when the id is on the allowlist (installed for this instance). */
+  installed: boolean
+  /** True when the catalog has no package / parent package yet. */
+  unpackaged: boolean
+}
+
+export type ModulesAdminView = {
+  core: ModulesAdminCoreView
+  /**
+   * Default-pack modules and Core host particles/atoms — shown nested under
+   * the Core row (no Install / Update / Remove of their own).
+   */
+  coreBundled: ModulesAdminPackView[]
+  /** Optional installable packs / particles (not part of Core). */
+  rows: ModulesAdminPackView[]
+  checkedAt: string
+  checkError: string | null
+  /** ISO of last check; empty / epoch means never checked. */
+  hasChecked: boolean
+}
+
+/** Locked default pack or unpackaged host particle/atom → belongs under Core. */
+export function isModulesCoreBundledRow(row: ModulesAdminPackView): boolean {
+  return row.locked || row.unpackaged
+}
+
+const KIND_LABEL: Record<string, string> = {
+  platform: 'Platform',
+  product: 'Product',
+  particle: 'Particle',
+  atom: 'Atom',
+}
+
+export function modulesKindLabel(kind: string): string {
+  return KIND_LABEL[kind] ?? kind
+}
+
+export function buildModulesAdminView(input: {
+  plan: ModulesRowsPlan
+  check: ModulesCheckResult
+  allowlist: readonly string[]
+}): ModulesAdminView {
+  const allow = new Set(input.allowlist)
+  const byId = new Map<string, ModuleCatalogRow>(
+    input.check.catalog.map((row) => [row.id, row]),
+  )
+
+  const core: ModulesAdminCoreView = {
+    ...input.plan.core,
+    label: 'Core',
+  }
+
+  const allRows: ModulesAdminPackView[] = input.plan.rows.map((row) => {
+    const cat = byId.get(row.id)
+    const packageName = (row.package || row.parentPackage).trim()
+    return {
+      ...row,
+      catalogKind: cat?.kind ?? '',
+      label: cat?.label ?? row.id,
+      installed: allow.has(row.id),
+      unpackaged: !packageName,
+    }
+  })
+
+  const coreBundled = allRows.filter(isModulesCoreBundledRow)
+  const rows = allRows.filter((row) => !isModulesCoreBundledRow(row))
+
+  const checkedAt = input.check.checkedAt
+  const hasChecked =
+    Boolean(checkedAt) &&
+    checkedAt !== new Date(0).toISOString() &&
+    (input.check.catalog.length > 0 ||
+      Boolean(input.check.coreVersion) ||
+      Boolean(input.check.error))
+
+  return {
+    core,
+    coreBundled,
+    rows,
+    checkedAt,
+    checkError: input.check.error,
+    hasChecked,
+  }
+}

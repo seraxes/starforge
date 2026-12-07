@@ -9,6 +9,27 @@ import { pathnameWithoutLocale } from '@/core/i18n/path'
 
 export const SITE_OFFLINE_PATH = '/site-offline'
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+
+/**
+ * Rewrite target for the offline page.
+ * Behind nginx, `nextUrl` is `https://localhost:<port>` because
+ * `X-Forwarded-Proto` is https and the listener host stays loopback.
+ * Next then proxies that absolute URL. The Node port is plain HTTP, the
+ * TLS handshake fails, and the locked page is a 500. Direct `/site-offline`
+ * never takes that proxy, so it still renders.
+ * Loopback https is downgraded to http. A public https host is unchanged.
+ */
+export function offlineRewriteUrl(nextUrl: URL): URL {
+  const url = new URL(nextUrl.toString())
+  url.pathname = SITE_OFFLINE_PATH
+  url.search = ''
+  if (url.protocol === 'https:' && LOOPBACK_HOSTS.has(url.hostname)) {
+    url.protocol = 'http:'
+  }
+  return url
+}
+
 /** Plumbing URL for client error recovery → active skin 404 outline (not in Navigation). */
 export const SITE_NOT_FOUND_PATH = '/site-not-found'
 

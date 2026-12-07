@@ -22,6 +22,7 @@ import {
   SITE_OFFLINE_RETRY_AFTER_SECONDS,
   getSiteChromeForOfflineGate,
   isOfflineExemptPath,
+  offlineRewriteUrl,
 } from '@/core/site-chrome'
 import { runProxyHooks } from '@/generated/module-registry.server'
 
@@ -190,9 +191,7 @@ async function maybeRewriteOffline(request: NextRequest): Promise<NextResponse |
     const chrome = await getSiteChromeForOfflineGate()
     if (!chrome.offlineEnabled) return null
 
-    const rewriteUrl = request.nextUrl.clone()
-    rewriteUrl.pathname = SITE_OFFLINE_PATH
-    rewriteUrl.search = ''
+    const rewriteUrl = offlineRewriteUrl(request.nextUrl)
     const flight = isAppRouterFlight(request)
     const response = flight
       ? NextResponse.rewrite(rewriteUrl)

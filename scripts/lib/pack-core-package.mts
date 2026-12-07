@@ -192,6 +192,7 @@ export function slimPackageJson(
       'install.sh',
       'npm-shrinkwrap.json',
       'starforge.modules.json',
+      'module-catalog.json',
       'tsconfig.json',
       'next.config.ts',
       'drizzle.config.ts',

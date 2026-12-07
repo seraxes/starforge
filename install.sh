@@ -36,10 +36,25 @@ CORE="$ROOT/scripts/install-core.mts"
 CONFIGURE="$ROOT/scripts/install-configure.mts"
 SERVICE="$ROOT/scripts/install-service.mts"
 UPDATE="$ROOT/scripts/install-update.mts"
+MODULES_APPLY="$ROOT/scripts/modules-apply.mts"
 
 if [[ "${1:-}" == "update" ]]; then
   shift
   run_mts "$UPDATE" "$@"
+  exit $?
+fi
+
+# Settings → Modules Core Update (no modules:sync of optional packs).
+if [[ "${1:-}" == "core-update" ]]; then
+  shift
+  run_mts "$UPDATE" --no-modules-sync "$@"
+  exit $?
+fi
+
+# Settings → Modules pack Install / Update / Remove (one id).
+if [[ "${1:-}" == "modules" && "${2:-}" == "apply" ]]; then
+  shift 2
+  run_mts "$MODULES_APPLY" "$@"
   exit $?
 fi
 

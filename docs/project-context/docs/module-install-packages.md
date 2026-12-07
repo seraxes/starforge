@@ -1,12 +1,12 @@
 ---
 kind: reference
-last_verified: 2026-12-06
+last_verified: 2026-12-07
 ---
 # Module install: Core + GitHub Packages
 
 **Target (2026-11-10):** the installer is this flow. A site download contains the host plus the packs that were chosen. Unchosen modules are not on disk. See [architecture-current](./architecture-current.md). The published core package is `@seraxes/core` (`npm run pack:core`): default pack only (Core, Media, Forms, Pages, Email Manager, rich editor, Consent as `file:packages/module-consent`). Optional packs are separate `@seraxes/module-*` packages. TipTap (`product:rich-editor`) stays in the core tree; Lexical is the optional package.
 
-How Starforge stays modular at **install time** without conflating that with runtime toggles.
+How a chosen pack gets onto disk. Settings → Modules is that door for an app admin ([2026-12-07-modules-admin-install](./decisions/2026-12-07-modules-admin-install.md)). The page in tree still only toggles; the table below is the target.
 
 ## Install mechanism (do not mix with architecture tiers)
 
@@ -16,7 +16,7 @@ Architecture placement (Core host, base modules, advanced modules, Hero) is [sf-
 | --- | --- | --- | --- |
 | **1. Install / sync** | Setup or deploy | `starforge.modules.json` → `npm run modules:sync` | Adds/removes `@seraxes/module-*` deps (GitHub Packages or local `packages/`) so unused packs are not on disk |
 | **2. Generate** | `predev` / `prebuild` | `npm run modules:generate` | Writes `src/generated/module-registry*.ts` with `import()` loaders only for allowlisted ids |
-| **3. Runtime toggle** | Admin | Site Settings → **Modules** | On/off for *installed* packs — nav, palette, public render. Does **not** uninstall code |
+| **3. Admin install** | Admin → Settings → Modules | Last git `stable` check vs installed `@seraxes/core` and this allowlist. The check runs daily and from Check now | Core row: Update only, via `install.sh update`. One optional module or particle: Install, Update, or Remove. Remove drops the id and `modules:sync` removes the package when nothing left uses it. Default pack and core particles have no Remove. Tables stay. No update-everything button |
 
 Mental model for operators:
 
@@ -24,7 +24,7 @@ Mental model for operators:
 2. Choose optional modules (edit JSON or `npm run modules:wizard`)
 3. Sync pulls **only** those packages from GitHub Packages
 4. Migrate, seed, run
-5. Optionally disable an installed module in Site Settings without a rebuild
+5. In Admin → Settings → Modules, Update Core on its own, or Install, Update, or Remove one optional module or particle. Remove rebuilds without that package. The default pack stays. Core Update does not sync optional packs
 
 Local monorepo development keeps every `packages/module-*` on `file:` and does **not** set `STARFORGE_MODULE_SOURCE=registry`.
 
@@ -116,6 +116,8 @@ Not edges: Events does not require Subscriptions (member price falls back). Paym
 
 ## Related
 
+- [modules-admin-install-plan](./modules-admin-install-plan.md) — spec for Settings → Modules
+- [modules-admin-install-build-plan](./modules-admin-install-build-plan.md) — M1–M6
 - [module-toggle-architecture](./module-toggle-architecture.md)
 - [replaceable-modularity-plan](./replaceable-modularity-plan.md)
 - [design-module-boundary](./design-module-boundary.md)

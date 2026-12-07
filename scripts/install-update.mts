@@ -56,6 +56,7 @@ import {
   decideAfterDownloadSuccess,
   mediaPathForTarget,
   parseInstallUpdateArgs,
+  planModulesCoreUpdatePostDownload,
   planUpdatePostDownload,
   planUpdatePreservation,
   planUpdateSteps,
@@ -394,15 +395,20 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   const npmAuthFilePath = parsed.npmAuthFilePath || DEFAULT_NPM_AUTH_FILE_PATH
   const packageName = parsed.corePackage || CORE_PACKAGE_NAME
 
+  const includeModulesSync = parsed.includeModulesSync !== false
   const plannedSteps = planUpdateSteps({
     packageName,
     targetDir,
     extractDir: path.join(tmpdir(), 'starforge-update-plan'),
+    includeModulesSync,
   })
   const noGit = assertUpdateHasNoGit(plannedSteps)
   if (!noGit.ok) fail(noGit.detail)
   const noSeed = assertUpdateDoesNotRunSeed(plannedSteps)
   if (!noSeed.ok) fail(noSeed.detail)
+  if (!includeModulesSync) {
+    log('Settings core-update: skipping modules:sync of optional packs')
+  }
 
   if (!existsSync(envFilePath)) {
     fail(`Update requires existing env file: ${envFilePath}`)
@@ -461,7 +467,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       return 1
     }
 
-    const post = planUpdatePostDownload()
+    const post = includeModulesSync
+      ? planUpdatePostDownload()
+      : planModulesCoreUpdatePostDownload()
     if (post.createsOwner || post.runsSeed || post.hasRollbackCommand) {
       fail('Internal error: update post-download plan violates I5 rules')
     }
@@ -501,8 +509,15 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     log(`Running npm ci as ${STARFORGE_SERVICE_USER}`)
     runAsStarforge('npm', ['ci'], { cwd: targetDir, env: npmEnv })
 
-    log('Running modules:sync')
-    runAsStarforge('npm', ['run', 'modules:sync'], { cwd: targetDir, env: npmEnv })
+    if (includeModulesSync) {
+      log('Running modules:sync')
+      runAsStarforge('npm', ['run', 'modules:sync'], {
+        cwd: targetDir,
+        env: npmEnv,
+      })
+    } else {
+      log('Skipping modules:sync (core-update keeps starforge.modules.json)')
+    }
 
     log('Running db:migrate')
     runAsStarforge('npm', ['run', 'db:migrate'], { cwd: targetDir, env: npmEnv })
@@ -511,7 +526,11 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     runAsStarforge('npm', ['run', 'build'], { cwd: targetDir, env: npmEnv })
 
     startService()
-    log('Update finished (env and media/ unchanged; no seed; no rollback command).')
+    log(
+      includeModulesSync
+        ? 'Update finished (env and media/ unchanged; no seed; no rollback command).'
+        : 'Core update finished (env, media/, and starforge.modules.json unchanged; no modules:sync; no seed).',
+    )
     return 0
   } finally {
     rmSync(packDir, { recursive: true, force: true })
