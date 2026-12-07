@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm'
 import { cache } from 'react'
 
 import { db, SITE_CHROME_ID, sfSiteChrome } from '@/core/db'
-import { DEFAULT_SITE_NAME } from '@/core/settings/defaults'
 
 import { applyAuthEmailVerificationPolicy } from '@/core/auth/email-verification-policy'
 
@@ -129,18 +128,11 @@ async function loadSiteChromeUncached(): Promise<SiteChromeLoadResult> {
     // Table may not exist yet — fall through.
   }
 
-  // Prefer Core site settings name when the chrome row is missing.
-  let siteName = DEFAULT_SITE_CHROME.siteName
-  try {
-    const { getSiteSettings } = await import('@/core/settings')
-    const settings = await getSiteSettings()
-    if (settings.siteName?.trim()) siteName = settings.siteName.trim()
-  } catch {
-    siteName = DEFAULT_SITE_NAME
-  }
-
+  // Publish defaults before any other read. Settings → nav → localization
+  // reads chrome. Calling getSiteSettings while this snapshot is still empty
+  // re-enters loadSiteChromeUncached and never returns.
   const published = publishLiveSiteChrome(
-    { ...DEFAULT_SITE_CHROME, siteName },
+    { ...DEFAULT_SITE_CHROME },
     observedRevision,
   )
   return { chrome: published.chrome, source: 'default', isFallback: true }
@@ -251,15 +243,8 @@ export async function ensureSiteChromeSeeded(): Promise<{
     )
   }
 
-  let siteName = DEFAULT_SITE_CHROME.siteName
-  try {
-    const { getSiteSettings } = await import('@/core/settings')
-    const settings = await getSiteSettings()
-    if (settings.siteName?.trim()) siteName = settings.siteName.trim()
-  } catch {
-    // ignore
-  }
-
-  const chrome = await saveSiteChrome({ ...DEFAULT_SITE_CHROME, siteName })
+  // Same trap as the read fallback: settings → nav → localization → chrome
+  // while no row has been published yet. Write the defaults first.
+  const chrome = await saveSiteChrome({ ...DEFAULT_SITE_CHROME })
   return { created: true, chrome }
 }
