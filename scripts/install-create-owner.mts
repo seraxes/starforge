@@ -1,19 +1,35 @@
 /**
  * One-shot owner signup for the Linux installer (I3).
  *
- * Called by scripts/install-configure.mts with STARFORGE_SEEDING=1 for this
- * process only. Uses Better Auth signUpEmail — does not insert into sf_users
- * by hand, does not run npm run seed, does not set STARFORGE_ALLOW_PRODUCTION_SEED.
+ * Called with STARFORGE_SEEDING=1 for this process only. Uses Better Auth
+ * signUpEmail — does not insert into sf_users by hand, does not run npm run seed,
+ * does not set STARFORGE_ALLOW_PRODUCTION_SEED.
  *
  * Credentials arrive via env (not argv, not starforge.env):
  *   SF_INSTALL_OWNER_NAME, SF_INSTALL_OWNER_EMAIL, SF_INSTALL_OWNER_PASSWORD
+ *
+ * App imports pull `server-only`. tsx resolves that package before a preload
+ * can see the bare specifier, and the package throws. Register a resolve hook
+ * first, then import the app.
  */
 
-import { eq } from 'drizzle-orm'
+import { registerHooks } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { auth } from '../src/core/auth'
-import { db } from '../src/core/db'
-import { sfUsers } from '../src/core/db/schema'
+const shim = pathToFileURL(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), 'server-only-shim.cjs'),
+).href
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'server-only') {
+      return { url: shim, shortCircuit: true }
+    }
+    return nextResolve(specifier, context)
+  },
+})
 
 function fail(message: string): never {
   console.error(`FAIL  install-create-owner: ${message}`)
@@ -35,6 +51,11 @@ async function main(): Promise<void> {
   if (!name) fail('SF_INSTALL_OWNER_NAME is required')
   if (!email || !email.includes('@')) fail('SF_INSTALL_OWNER_EMAIL is required')
   if (password.length < 8) fail('SF_INSTALL_OWNER_PASSWORD must be at least 8 characters')
+
+  const { eq } = await import('drizzle-orm')
+  const { auth } = await import('../src/core/auth')
+  const { db } = await import('../src/core/db')
+  const { sfUsers } = await import('../src/core/db/schema')
 
   const [existing] = await db
     .select({ id: sfUsers.id, email: sfUsers.email })

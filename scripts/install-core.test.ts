@@ -17,6 +17,9 @@ import {
   assertEnvKeysAllowed,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
+  serviceTreeChownArgs,
+  serviceUserRuntimeEnv,
+  ownerSignupArgv,
   assertSecretsValid,
   buildStarforgeEnvValues,
   buildUnpackSteps,
@@ -122,6 +125,47 @@ describe('install-core npm ci refuses root', () => {
     const gate = assertNpmCiUser('ubuntu')
     assert.equal(gate.ok, false)
     assert.match(gate.detail, /starforge/)
+  })
+
+  it('fail: www-data is not the app user', () => {
+    const gate = assertNpmCiUser('www-data')
+    assert.equal(gate.ok, false)
+    assert.match(gate.detail, /starforge/)
+  })
+})
+
+describe('install-core npm runs as starforge in the install directory', () => {
+  it('pass: chown target is starforge and HOME is not root', () => {
+    assert.deepEqual(serviceTreeChownArgs('/var/www/starforge'), [
+      '-R',
+      'starforge:starforge',
+      '/var/www/starforge',
+    ])
+    const env = serviceUserRuntimeEnv({ HOME: '/root', NODE_AUTH_TOKEN: 'x' }, '/var/www/starforge')
+    assert.equal(env.HOME, '/var/www/starforge')
+    assert.equal(env.NODE_AUTH_TOKEN, 'x')
+    assert.match(String(env.npm_config_cache), /starforge[/\\]\.npm$/)
+  })
+
+  it('pass: owner signup runs tsx directly and does not preload CommonJS', () => {
+    const signup = ownerSignupArgv()
+    assert.equal(signup.command, process.execPath)
+    assert.deepEqual(signup.args, [
+      'node_modules/tsx/dist/cli.mjs',
+      'scripts/install-create-owner.mts',
+    ])
+  })
+
+  it('fail: owner signup does not pass a require preload', () => {
+    const signup = ownerSignupArgv()
+    assert.equal(signup.args.includes('--require'), false)
+    assert.equal(signup.args.includes('npx'), false)
+  })
+
+  it('fail: an empty home does not invent a cache path', () => {
+    const env = serviceUserRuntimeEnv({ HOME: '/root' }, '   ')
+    assert.equal(env.HOME, '/root')
+    assert.equal(env.npm_config_cache, undefined)
   })
 })
 

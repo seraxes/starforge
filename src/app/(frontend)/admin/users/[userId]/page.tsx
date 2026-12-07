@@ -2,6 +2,8 @@ import React from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { eq } from 'drizzle-orm'
+import { NextIntlClientProvider } from 'next-intl'
+import { getMessages, setRequestLocale } from 'next-intl/server'
 
 import {
   ensureDefaultUserGroupsSeeded,
@@ -9,9 +11,10 @@ import {
   listUserGroupOptions,
 } from '@/core/acl'
 import { VISITORS_GROUP_ID } from '@/core/acl/nav-access'
+import { emailIsPlatformOwner } from '@/core/auth/developer-admin'
 import { normalizeAppRole } from '@/core/auth/permissions'
 import { db, sfUsers } from '@/core/db'
-import { getEnabledPublicLocaleEntries } from '@/core/i18n/enabled'
+import { getEnabledPublicLocaleEntries, getPublicDefaultLocale } from '@/core/i18n/enabled'
 import { getMapProvider } from '@/core/maps'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
@@ -61,6 +64,7 @@ export default async function AdminUserDetailPage({ params }: { params: Params }
     name: row.name,
     email: row.email,
     role: normalizeAppRole(row.role),
+    owner: emailIsPlatformOwner(row.email),
     cmsAccess: Boolean(row.cmsAccess),
     banned: Boolean(row.banned),
     banReason: row.banReason,
@@ -117,6 +121,7 @@ async function UserProfileSection({ userId, email }: { userId: string; email: st
     cancelHref: string
     includeUserId: boolean
     mapClientConfig: unknown
+    locale?: string
     viewHrefPrefix: string
   }>
   const saveProfileAdminAction = client.saveProfileAdminAction as (
@@ -146,11 +151,14 @@ async function UserProfileSection({ userId, email }: { userId: string; email: st
 
   const site = await getSiteSettings()
   const mapsEnabled = isCatalogModuleEnabled(site, MODULE_IDS.maps)
-  const [record, loaded, locales, mapClientConfig] = await Promise.all([
+  const locale = await getPublicDefaultLocale()
+  setRequestLocale(locale)
+  const [record, loaded, locales, mapClientConfig, messages] = await Promise.all([
     ensureProfile(userId),
     loadProfilesModuleSettings(),
     getEnabledPublicLocaleEntries(),
     mapsEnabled ? getMapProvider().then((p) => p.clientConfig()) : Promise.resolve(null),
+    getMessages(),
   ])
   if (!record) {
     return (
@@ -189,16 +197,19 @@ async function UserProfileSection({ userId, email }: { userId: string; email: st
         handle={record.handle}
         action={setProfileStatusAction}
       />
-      <ProfileEditor
-        model={model}
-        action={saveProfileAdminAction}
-        chrome="admin"
-        imagePicker="library"
-        cancelHref="/admin/users"
-        includeUserId
-        mapClientConfig={mapClientConfig}
-        viewHrefPrefix="/u/"
-      />
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <ProfileEditor
+          model={model}
+          action={saveProfileAdminAction}
+          chrome="admin"
+          imagePicker="library"
+          cancelHref="/admin/users"
+          includeUserId
+          mapClientConfig={mapClientConfig}
+          locale={locale}
+          viewHrefPrefix="/u/"
+        />
+      </NextIntlClientProvider>
     </>
   )
 }

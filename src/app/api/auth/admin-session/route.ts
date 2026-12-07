@@ -12,6 +12,7 @@ import {
   mintAdminSessionCookie,
 } from '@/core/auth/admin-session'
 import { promoteSessionUserIfBootstrapAdmin, userIsAppAdmin } from '@/core/auth/admin'
+import { redirectOnPublicOrigin } from '@/core/auth/base-url'
 import { safeNextPath } from '@/core/auth/safe-next-path'
 
 /**
@@ -20,13 +21,13 @@ import { safeNextPath } from '@/core/auth/safe-next-path'
  */
 export async function GET(request: NextRequest) {
   const next = safeNextPath(request.nextUrl.searchParams.get('next'), '/admin')
-  const loginUrl = new URL('/admin/login', request.url)
+  const loginUrl = redirectOnPublicOrigin('/admin/login', request.url)
   loginUrl.searchParams.set('next', next)
 
   if (hasAdminSessionCookie(request.headers.get('cookie'))) {
     const existing = await getAdminSession()
     if (existing?.user?.id) {
-      return NextResponse.redirect(new URL(next, request.url))
+      return NextResponse.redirect(redirectOnPublicOrigin(next, request.url))
     }
   }
 
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!(await viewerMayEnterAdminShell(viewer))) {
-    const denied = new URL('/', request.url)
+    const denied = redirectOnPublicOrigin('/', request.url)
     denied.searchParams.set('notice', 'admins-only')
     return NextResponse.redirect(denied)
   }
@@ -55,10 +56,10 @@ export async function GET(request: NextRequest) {
     next,
   })
   if (!minted.ok) {
-    const denied = new URL('/', request.url)
+    const denied = redirectOnPublicOrigin('/', request.url)
     denied.searchParams.set('notice', 'admins-only')
     return NextResponse.redirect(denied)
   }
 
-  return NextResponse.redirect(new URL(minted.next, request.url))
+  return NextResponse.redirect(redirectOnPublicOrigin(minted.next, request.url))
 }

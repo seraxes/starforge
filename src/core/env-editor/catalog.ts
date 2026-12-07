@@ -235,7 +235,7 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     key: 'STARFORGE_DEVELOPER_ADMIN_EMAILS',
     label: 'STARFORGE_DEVELOPER_ADMIN_EMAILS',
     description:
-      'Emails allowed as developer-admins. Empty = nobody in production; all app admins locally.',
+      'Developer emails. The first address is the owner. Change the owner only in this file. Empty = nobody in production; all app admins are developers locally, and still no owner.',
     secret: false,
     kind: 'text',
     group: 'admins',

@@ -2,16 +2,17 @@
  * Browser installer starter (B2–B4).
  *
  * Prints a one-time gate password, then listens on 127.0.0.1:3000.
- * Behind the gate, a valid form submit runs the same install planners as
- * install.sh (via createLiveInstallBrowserRunner). Closes only when the
- * run result says finished so starforge.service can take port 3000.
+ * Behind the gate, a valid form submit starts the same install planners as
+ * install.sh (via createLiveInstallBrowserRunner) and returns a progress page.
+ * The open page lists each step as it runs. Closes only when a later response
+ * says finished so starforge.service can take port 3000.
  *
  * Usage (from bootstrap after unpack):
  *   node --experimental-strip-types scripts/install-browser.mts
  *   npx tsx scripts/install-browser.mts
  */
 
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import path from 'node:path'
 
 import {
@@ -22,7 +23,24 @@ import {
   handleInstallBrowserRequest,
   type InstallBrowserHttpRequest,
 } from './lib/install-browser.mts'
-import { createLiveInstallBrowserRunner } from './lib/install-browser-run.mts'
+import { createLiveInstallBrowserRunner, redactInstallProgressText } from './lib/install-browser-run.mts'
+
+function releaseInstallerPort(server: Server): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!server.listening) {
+      resolve()
+      return
+    }
+    server.closeAllConnections()
+    server.close((err) => (err ? reject(err) : resolve()))
+  })
+}
+
+function listenInstaller(server: Server): Promise<void> {
+  return new Promise((resolve) => {
+    server.listen(INSTALL_BROWSER_BIND_PORT, INSTALL_BROWSER_BIND_HOST, () => resolve())
+  })
+}
 
 function rootDirFromArgv(argv: string[]): string {
   for (let i = 0; i < argv.length; i += 1) {
@@ -60,12 +78,30 @@ async function main(): Promise<void> {
   const rootDir = rootDirFromArgv(process.argv.slice(2))
   const gatePassword = generateInstallGatePassword()
   const gate = createInstallBrowserGate({ rootDir, gatePassword })
-  const runInstall = createLiveInstallBrowserRunner()
-
   // Password is printed once on stdout. It is not written to disk, env files, or argv.
   console.log(gatePassword)
 
-  const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+  let finishTimer: ReturnType<typeof setTimeout> | null = null
+  let server: Server
+  const innerRun = createLiveInstallBrowserRunner({
+    beforeServiceStart: () => releaseInstallerPort(server),
+  })
+  const runInstall = async (input: Parameters<typeof innerRun>[0]) => {
+    try {
+      const result = await innerRun(input)
+      if (result.finished) {
+        // The app owns port 3000 now. Leave the progress page; a refresh loads the site.
+        setTimeout(() => process.exit(0), 300)
+      } else if (!server.listening) {
+        await listenInstaller(server)
+      }
+      return result
+    } catch (error) {
+      if (!server.listening) await listenInstaller(server)
+      throw error
+    }
+  }
+  server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     try {
       const body =
         req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH'
@@ -84,17 +120,19 @@ async function main(): Promise<void> {
       res.statusCode = response.status
       res.end(response.body)
 
-      // Close only after the response is sent and the plan says finished.
-      if (response.installFinished) {
-        server.close(() => {
-          process.exit(0)
-        })
+      // Leave the console on screen, then stop so starforge.service can take the port.
+      if (response.installFinished && !finishTimer) {
+        finishTimer = setTimeout(() => {
+          server.close(() => {
+            process.exit(0)
+          })
+        }, 20000)
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       res.statusCode = 500
       res.setHeader('content-type', 'text/plain; charset=utf-8')
-      res.end(`install-browser error: ${detail}`)
+      res.end(`install-browser error: ${redactInstallProgressText(detail, [])}`)
     }
   })
 

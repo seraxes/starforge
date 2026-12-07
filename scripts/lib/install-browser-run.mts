@@ -6,7 +6,7 @@
  * Does not git clone, does not npm run seed, does not install Node/Redis/nginx/Postgres.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawn, type SpawnOptions } from 'node:child_process'
 import {
   chmodSync,
   cpSync,
@@ -32,6 +32,9 @@ import {
   assertArgvHasNoSecrets,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
+  serviceTreeChownArgs,
+  serviceUserRuntimeEnv,
+  ownerSignupArgv,
   buildStarforgeEnvValues,
   buildUnpackSteps,
   formatEnvFile,
@@ -81,6 +84,54 @@ export type InstallBrowserRunInput = {
   npmAuthFilePath?: string
   /** Optional argv snapshot — must never carry token/password flags. */
   argv?: readonly string[]
+  /** Live step log. Labels are command names; callbacks must not receive secrets. */
+  onProgress?: (event: InstallBrowserProgressEvent) => void
+}
+
+/** Operator-facing step line. `running` while the command runs, then `done` or `failed`. */
+export type InstallBrowserProgressState = 'running' | 'done' | 'failed'
+
+export type InstallBrowserProgressEvent = {
+  id: string
+  label: string
+  state: InstallBrowserProgressState
+}
+
+/** Labels shown in the browser log. npm steps name the command that actually runs. */
+export const INSTALL_BROWSER_PROGRESS_LABEL = {
+  preflight: 'preflight',
+  unpack: 'unpack @seraxes/core',
+  npmCi: 'npm ci',
+  env: 'write starforge.env',
+  modulesSync: 'npm run modules:sync',
+  owner: 'create owner',
+  systemd: 'systemctl enable --now starforge.service',
+  nginx: 'nginx',
+  health: 'health check',
+} as const
+
+/**
+ * Strip tokens, URL passwords, and known secret values before a step line or
+ * error is shown. Does not rewrite the success password that the result page
+ * shows once — callers pass that string only on failure details.
+ */
+export function redactInstallProgressText(text: string, secrets: readonly string[]): string {
+  let out = text
+  const unique = [...new Set(secrets.map((value) => value.trim()).filter((value) => value.length >= 6))]
+  unique.sort((a, b) => b.length - a.length)
+  for (const secret of unique) {
+    out = out.split(secret).join('[redacted]')
+  }
+  return out
+    .replace(/ghp_[A-Za-z0-9_]+/g, '[redacted]')
+    .replace(/github_pat_[A-Za-z0-9_]+/g, '[redacted]')
+    .replace(/gho_[A-Za-z0-9_]+/g, '[redacted]')
+    .replace(/(postgres(?:ql)?:\/\/[^:\s/'"<>]+:)[^@\s/'"<>]+@/gi, '$1[redacted]@')
+    .replace(/(rediss?:\/\/[^:\s/'"<>]*:)[^@\s/'"<>]+@/gi, '$1[redacted]@')
+    .replace(
+      /(NODE_AUTH_TOKEN|GITHUB_TOKEN|PAYLOAD_SECRET|BETTER_AUTH_SECRET|SF_PAY_CREDENTIALS_KEY|SF_INSTALL_OWNER_PASSWORD)\s*=\s*\S+/g,
+      '$1=[redacted]',
+    )
 }
 
 export type InstallBrowserRunResult = {
@@ -116,7 +167,7 @@ export type InstallBrowserRunHost = {
     envFilePath: string
     contents: string
     mode: number
-  }) => void
+  }) => void | Promise<void>
   writeAllowlist: (opts: {
     rootDir: string
     selectedIds: string[]
@@ -161,6 +212,11 @@ export type InstallBrowserRunHost = {
     enabledPath: string
   }) => void | Promise<void>
   checkHealth: (url: string) => Promise<boolean>
+  /**
+   * Drop the installer listener before systemd starts `next start` on port 3000.
+   * Without this, the app exits EADDRINUSE and the health check hits the installer page.
+   */
+  prepareServicePort?: () => void | Promise<void>
 }
 
 export type InstallBrowserRunner = (
@@ -181,24 +237,99 @@ export function treeIsAlreadyCorePackage(rootDir: string): boolean {
   }
 }
 
-function failResult(detail: string): InstallBrowserRunResult {
-  return { ok: false, finished: false, detail }
+type ProgressTracker = {
+  noteSecret: (value: string | undefined) => void
+  beginStep: (id: string, label: string) => void
+  finishOpen: () => void
+  failOpen: (
+    detail: string,
+    extra?: Partial<InstallBrowserRunResult>,
+  ) => InstallBrowserRunResult
+  attempt: <T>(
+    fn: () => Promise<T> | T,
+    extra?: Partial<InstallBrowserRunResult>,
+  ) => Promise<{ ok: true; value: T } | { ok: false; result: InstallBrowserRunResult }>
+}
+
+function createProgressTracker(
+  onProgress: InstallBrowserRunInput['onProgress'],
+): ProgressTracker {
+  const secretValues: string[] = []
+  let openStep: { id: string; label: string } | null = null
+
+  const noteSecret = (value: string | undefined) => {
+    const trimmed = (value ?? '').trim()
+    if (trimmed.length >= 6) secretValues.push(trimmed)
+  }
+
+  const beginStep = (id: string, label: string) => {
+    if (openStep) {
+      onProgress?.({ id: openStep.id, label: openStep.label, state: 'done' })
+    }
+    openStep = { id, label }
+    onProgress?.({ id, label, state: 'running' })
+  }
+
+  const finishOpen = () => {
+    if (!openStep) return
+    onProgress?.({ id: openStep.id, label: openStep.label, state: 'done' })
+    openStep = null
+  }
+
+  const failOpen = (
+    detail: string,
+    extra?: Partial<InstallBrowserRunResult>,
+  ): InstallBrowserRunResult => {
+    if (openStep) {
+      onProgress?.({ id: openStep.id, label: openStep.label, state: 'failed' })
+      openStep = null
+    }
+    return {
+      ...extra,
+      ok: false,
+      finished: false,
+      detail: redactInstallProgressText(detail, secretValues),
+    }
+  }
+
+  async function attempt<T>(
+    fn: () => Promise<T> | T,
+    extra?: Partial<InstallBrowserRunResult>,
+  ): Promise<{ ok: true; value: T } | { ok: false; result: InstallBrowserRunResult }> {
+    try {
+      return { ok: true, value: await fn() }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return { ok: false, result: failOpen(message, extra) }
+    }
+  }
+
+  return { noteSecret, beginStep, finishOpen, failOpen, attempt }
+}
+
+function databaseUrlPassword(databaseUrl: string): string {
+  const match = databaseUrl.match(/^[a-z][a-z0-9+.-]*:\/\/[^:/?#]+:([^@/]+)@/i)
+  return match?.[1] ?? ''
 }
 
 /**
  * Run the install sequence using existing planners. Host performs I/O.
+ * Reports each command as it starts and when it finishes. Failure details are
+ * redacted; the generated owner password stays only on the success result.
  */
 export async function runInstallBrowser(
   input: InstallBrowserRunInput,
   host: InstallBrowserRunHost,
 ): Promise<InstallBrowserRunResult> {
+  const progress = createProgressTracker(input.onProgress)
+  const { noteSecret, beginStep, finishOpen, failOpen, attempt } = progress
   const rootDir = path.resolve(input.rootDir)
   const envFilePath = input.envFilePath ?? DEFAULT_ENV_FILE_PATH
   const npmAuthFilePath = input.npmAuthFilePath ?? DEFAULT_NPM_AUTH_FILE_PATH
   const values = input.values
 
   const argvCheck = assertArgvHasNoSecrets(input.argv ?? [])
-  if (!argvCheck.ok) return failResult(argvCheck.detail)
+  if (!argvCheck.ok) return failOpen(argvCheck.detail)
 
   const databaseUrl = (values[INSTALL_FORM_FIELD_ID.databaseUrl] ?? '').trim()
   const redisUrl = (values[INSTALL_FORM_FIELD_ID.redisUrl] ?? '').trim()
@@ -208,60 +339,83 @@ export async function runInstallBrowser(
   const ownerPassword = values[INSTALL_FORM_FIELD_ID.ownerPassword] ?? ''
   const confirmPassword = values[INSTALL_FORM_FIELD_ID.confirmPassword] ?? ''
   const postedToken = (values[INSTALL_FORM_FIELD_ID.githubToken] ?? '').trim()
+  noteSecret(databaseUrl)
+  noteSecret(databaseUrlPassword(databaseUrl))
+  noteSecret(ownerPassword)
+  noteSecret(confirmPassword)
+  noteSecret(postedToken)
 
   // 1. Preflight
-  const probes = await host.gatherPreflightProbes(databaseUrl)
-  const preflight = runPreflight(probes)
+  beginStep('preflight', INSTALL_BROWSER_PROGRESS_LABEL.preflight)
+  const probesAttempt = await attempt(() => host.gatherPreflightProbes(databaseUrl))
+  if (!probesAttempt.ok) return probesAttempt.result
+  const preflight = runPreflight(probesAttempt.value)
   if (!preflight.ok) {
     const detail = preflight.failures.map((row) => `${row.id}: ${row.detail}`).join('; ')
-    return failResult(`Preflight failed — ${detail}`)
+    return failOpen(`Preflight failed — ${detail}`)
   }
 
   // Token file before npm when the form asked for it (npm-token was missing).
-  let token = host.readNpmToken(npmAuthFilePath)
+  let token = ''
+  const tokenRead = await attempt(() => host.readNpmToken(npmAuthFilePath))
+  if (!tokenRead.ok) return tokenRead.result
+  token = tokenRead.value
+  noteSecret(token)
   if (!input.npmAuthFileExists || !token) {
     if (!postedToken && !token) {
-      return failResult('GitHub Packages token is required')
+      return failOpen('GitHub Packages token is required')
     }
     if (postedToken) {
-      host.writeNpmToken(npmAuthFilePath, postedToken)
+      const tokenWrite = await attempt(() => host.writeNpmToken(npmAuthFilePath, postedToken))
+      if (!tokenWrite.ok) return tokenWrite.result
       token = postedToken
+      noteSecret(token)
     }
   }
   if (!token) {
-    return failResult('GitHub Packages token is required')
+    return failOpen('GitHub Packages token is required')
   }
 
   // 2. Unpack only if this tree is not already the package
+  beginStep('unpack', INSTALL_BROWSER_PROGRESS_LABEL.unpack)
   let unpacked = false
   const alreadyPackage = host.isCorePackageTree(rootDir)
   if (!alreadyPackage) {
     const unpackPlan = planCoreUnpack(CORE_PACKAGE_NAME)
     if (unpackPlan.gitClone) {
-      return failResult('Internal error: unpack plan requested git clone')
+      return failOpen('Internal error: unpack plan requested git clone')
     }
     if (unpackPlan.separateConsentDownload) {
-      return failResult('Internal error: unpack plan requested a separate Consent download')
+      return failOpen('Internal error: unpack plan requested a separate Consent download')
     }
-    await host.unpackCorePackage({
-      rootDir,
-      packageName: unpackPlan.packageName,
-      token,
-    })
+    const unpackedAttempt = await attempt(() =>
+      host.unpackCorePackage({
+        rootDir,
+        packageName: unpackPlan.packageName,
+        token,
+      }),
+    )
+    if (!unpackedAttempt.ok) return unpackedAttempt.result
     unpacked = true
   }
 
   // 3. npm ci as starforge — never root
+  beginStep('npm-ci', INSTALL_BROWSER_PROGRESS_LABEL.npmCi)
   const npmUser = assertNpmCiUser(STARFORGE_SERVICE_USER)
-  if (!npmUser.ok) return failResult(npmUser.detail)
-  await host.runNpmCi({ cwd: rootDir, token })
+  if (!npmUser.ok) return failOpen(npmUser.detail)
+  const npmCi = await attempt(() => host.runNpmCi({ cwd: rootDir, token }))
+  if (!npmCi.ok) return npmCi.result
 
   // 4. Write starforge.env once
+  beginStep('env', INSTALL_BROWSER_PROGRESS_LABEL.env)
   const secrets: InstallSecrets = {
     payloadSecret: generateInstallSecret(),
     betterAuthSecret: generateInstallSecret(),
     payCredentialsKey: generateInstallSecret(),
   }
+  noteSecret(secrets.payloadSecret)
+  noteSecret(secrets.betterAuthSecret)
+  noteSecret(secrets.payCredentialsKey)
   const built = buildStarforgeEnvValues({
     databaseUrl,
     redisUrl,
@@ -269,10 +423,10 @@ export async function runInstallBrowser(
     ownerEmail,
     secrets,
   })
-  if (!built.ok || !built.values) return failResult(built.detail)
+  if (!built.ok || !built.values) return failOpen(built.detail)
 
   const forbiddenNext = assertNoForbiddenEnvEntries(built.values)
-  if (!forbiddenNext.ok) return failResult(forbiddenNext.detail)
+  if (!forbiddenNext.ok) return failOpen(forbiddenNext.detail)
 
   const envExists = host.envFileExists(envFilePath)
   const existingContents = envExists ? host.readEnvFile(envFilePath) : undefined
@@ -281,7 +435,7 @@ export async function runInstallBrowser(
     existingContents,
     nextValues: built.values,
   })
-  if (!envPlan.ok || !envPlan.plan) return failResult(envPlan.detail)
+  if (!envPlan.ok || !envPlan.plan) return failOpen(envPlan.detail)
 
   let keptSecrets: InstallSecrets
   let envAction: 'write' | 'skip'
@@ -294,6 +448,9 @@ export async function runInstallBrowser(
       betterAuthSecret: envPlan.plan.existing.BETTER_AUTH_SECRET,
       payCredentialsKey: envPlan.plan.existing.SF_PAY_CREDENTIALS_KEY,
     }
+    noteSecret(keptSecrets.payloadSecret)
+    noteSecret(keptSecrets.betterAuthSecret)
+    noteSecret(keptSecrets.payCredentialsKey)
     envValuesForExport = envPlan.plan.existing
   } else {
     envAction = 'write'
@@ -302,36 +459,43 @@ export async function runInstallBrowser(
     const body = formatEnvFile(envPlan.plan.values)
     const parsed = parseEnvFile(body)
     const forbidden = assertNoForbiddenEnvEntries(parsed)
-    if (!forbidden.ok) return failResult(forbidden.detail)
-    host.writeEnvFile({
-      envFilePath,
-      contents: body,
-      mode: ENV_FILE_MODE,
-    })
+    if (!forbidden.ok) return failOpen(forbidden.detail)
+    const envWrite = await attempt(() =>
+      host.writeEnvFile({
+        envFilePath,
+        contents: body,
+        mode: ENV_FILE_MODE,
+      }),
+    )
+    if (!envWrite.ok) return envWrite.result
   }
 
   // 5. modules:sync from wizard selection (Consent stays file:)
+  beginStep('modules-sync', INSTALL_BROWSER_PROGRESS_LABEL.modulesSync)
   const wizard = planWizardSelection({
     optionalSelected: input.optionalSelected,
   })
-  if (!wizard.ok || !wizard.selected) return failResult(wizard.detail)
+  if (!wizard.ok || !wizard.selected) return failOpen(wizard.detail)
 
   const allowlist = buildAllowlistForSelection({ selectedIds: wizard.selected })
-  if (!allowlist.ok || !allowlist.allowlist) return failResult(allowlist.detail)
+  if (!allowlist.ok || !allowlist.allowlist) return failOpen(allowlist.detail)
 
   const syncPlan = planRegistryModuleSync({
     selectedIds: allowlist.allowlist.modules,
   })
-  if (!syncPlan.ok || !syncPlan.plan) return failResult(syncPlan.detail)
+  if (!syncPlan.ok || !syncPlan.plan) return failOpen(syncPlan.detail)
   if (syncPlan.plan.moduleSource !== 'registry') {
-    return failResult('modules:sync must use STARFORGE_MODULE_SOURCE=registry')
+    return failOpen('modules:sync must use STARFORGE_MODULE_SOURCE=registry')
   }
 
-  host.writeAllowlist({
-    rootDir,
-    selectedIds: allowlist.allowlist.modules,
-    allowlist: allowlist.allowlist,
-  })
+  const allowlistWrite = await attempt(() =>
+    host.writeAllowlist({
+      rootDir,
+      selectedIds: allowlist.allowlist.modules,
+      allowlist: allowlist.allowlist,
+    }),
+  )
+  if (!allowlistWrite.ok) return allowlistWrite.result
 
   const envFileContents =
     envAction === 'skip' && existingContents
@@ -342,36 +506,45 @@ export async function runInstallBrowser(
     processEnv: process.env,
     npmAuthToken: token,
   })
-  if (!exported.ok || !exported.plan) return failResult(exported.detail)
+  if (!exported.ok || !exported.plan) return failOpen(exported.detail)
   if (exported.plan.runsSeed || exported.plan.setsAllowProductionSeed) {
-    return failResult('Configure must not run seed or set STARFORGE_ALLOW_PRODUCTION_SEED')
+    return failOpen('Configure must not run seed or set STARFORGE_ALLOW_PRODUCTION_SEED')
   }
 
   const npmEnv = exported.plan.env
-  await host.runModulesSync({ cwd: rootDir, env: npmEnv })
+  const modulesSync = await attempt(() => host.runModulesSync({ cwd: rootDir, env: npmEnv }))
+  if (!modulesSync.ok) return modulesSync.result
 
   // 6. db:migrate
   const migrate = planMigrateStep()
+  beginStep('migrate', `npm run ${migrate.command}`)
   if (migrate.createsPayloadSchema) {
-    return failResult('Migrate must not create a payload schema')
+    return failOpen('Migrate must not create a payload schema')
   }
-  await host.runMigrate({ cwd: rootDir, env: npmEnv, command: migrate.command })
+  const migrated = await attempt(() =>
+    host.runMigrate({ cwd: rootDir, env: npmEnv, command: migrate.command }),
+  )
+  if (!migrated.ok) return migrated.result
 
   // 7. Owner signup (blank password generates; STARFORGE_SEEDING=1 only for that process)
+  beginStep('owner', INSTALL_BROWSER_PROGRESS_LABEL.owner)
   const second = planSecondConfigureRun()
   if (second.createsSecondOwner || second.runsSeed || second.setsAllowProductionSeed) {
-    return failResult('Second configure run must not create another owner or seed')
+    return failOpen('Second configure run must not create another owner or seed')
   }
 
-  const existingOwner = await host.lookupOwnerEmail({ env: npmEnv, email: ownerEmail })
+  const existingOwnerAttempt = await attempt(() =>
+    host.lookupOwnerEmail({ env: npmEnv, email: ownerEmail }),
+  )
+  if (!existingOwnerAttempt.ok) return existingOwnerAttempt.result
   const ownerPlan = planOwnerSignup({
     email: ownerEmail,
     name: ownerName,
     password: ownerPassword,
     confirmPassword,
-    existingOwnerEmail: existingOwner,
+    existingOwnerEmail: existingOwnerAttempt.value,
   })
-  if (!ownerPlan.ok || !ownerPlan.plan) return failResult(ownerPlan.detail)
+  if (!ownerPlan.ok || !ownerPlan.plan) return failOpen(ownerPlan.detail)
 
   let ownerAction: 'signup' | 'skip'
   let generatedOwnerPassword: string | undefined
@@ -386,24 +559,28 @@ export async function runInstallBrowser(
       ownerPlan.plan.setsAllowProductionSeed ||
       ownerPlan.plan.writesPasswordToEnvFile
     ) {
-      return failResult(
+      return failOpen(
         'Owner signup must use signUpEmail only (no seed, no env password, no production seed flag)',
       )
     }
     const seedingEnv = planOwnerSignupProcessEnv(npmEnv)
     if (seedingEnv.STARFORGE_SEEDING !== '1') {
-      return failResult('Owner signup process must set STARFORGE_SEEDING=1')
+      return failOpen('Owner signup process must set STARFORGE_SEEDING=1')
     }
     if (seedingEnv.STARFORGE_ALLOW_PRODUCTION_SEED) {
-      return failResult('Owner signup must not set STARFORGE_ALLOW_PRODUCTION_SEED')
+      return failOpen('Owner signup must not set STARFORGE_ALLOW_PRODUCTION_SEED')
     }
-    await host.createOwner({
-      cwd: rootDir,
-      env: seedingEnv,
-      name: ownerPlan.plan.name,
-      email: ownerPlan.plan.email,
-      password: ownerPlan.plan.password,
-    })
+    noteSecret(ownerPlan.plan.password)
+    const created = await attempt(() =>
+      host.createOwner({
+        cwd: rootDir,
+        env: seedingEnv,
+        name: ownerPlan.plan.name,
+        email: ownerPlan.plan.email,
+        password: ownerPlan.plan.password,
+      }),
+    )
+    if (!created.ok) return created.result
     if (ownerPlan.printPasswordOnce) {
       generatedOwnerPassword = ownerPlan.plan.password
     }
@@ -411,9 +588,14 @@ export async function runInstallBrowser(
 
   // 8. Build
   const build = planBuildStep()
-  await host.runBuild({ cwd: rootDir, env: npmEnv, command: build.command })
+  beginStep('build', `npm run ${build.command}`)
+  const builtRun = await attempt(() =>
+    host.runBuild({ cwd: rootDir, env: npmEnv, command: build.command }),
+  )
+  if (!builtRun.ok) return builtRun.result
 
   // Service step: leave env alone on a second pass
+  beginStep('systemd', INSTALL_BROWSER_PROGRESS_LABEL.systemd)
   const serviceSecond = planSecondServiceRun({
     envFileExists: true,
     existingContents: envFileContents,
@@ -425,7 +607,7 @@ export async function runInstallBrowser(
     },
   })
   if (serviceSecond.replacesSecrets || serviceSecond.setsSecureCookiesZero) {
-    return failResult('Service step must not replace secrets or set STARFORGE_SECURE_COOKIES=0')
+    return failOpen('Service step must not replace secrets or set STARFORGE_SECURE_COOKIES=0')
   }
   const leaveEnv = planEnvWrite({
     envFileExists: true,
@@ -433,7 +615,7 @@ export async function runInstallBrowser(
     nextValues: envValuesForExport,
   })
   if (!leaveEnv.ok || leaveEnv.plan?.action !== 'skip') {
-    return failResult('Service step must leave starforge.env (and secrets) unchanged')
+    return failOpen('Service step must leave starforge.env (and secrets) unchanged')
   }
 
   // 9. systemd then nginx. Cert paths come from the existing nginx server block.
@@ -444,37 +626,45 @@ export async function runInstallBrowser(
     envFilePath,
     unitPath: DEFAULT_SYSTEMD_UNIT_PATH,
   })
-  if (!unitBuilt.ok || !unitBuilt.plan) return failResult(unitBuilt.detail)
+  if (!unitBuilt.ok || !unitBuilt.plan) return failOpen(unitBuilt.detail)
 
-  await host.writeAndStartSystemd({
-    unitText: unitBuilt.plan.unitText,
-    unitPath: unitBuilt.plan.unitPath,
-  })
+  if (host.prepareServicePort) {
+    const released = await attempt(() => host.prepareServicePort!())
+    if (!released.ok) return released.result
+  }
 
+  const started = await attempt(() =>
+    host.writeAndStartSystemd({
+      unitText: unitBuilt.plan.unitText,
+      unitPath: unitBuilt.plan.unitPath,
+    }),
+  )
+  if (!started.ok) return started.result
+
+  beginStep('nginx', INSTALL_BROWSER_PROGRESS_LABEL.nginx)
   let hostname: string
   try {
     hostname = new URL(siteUrl).hostname
   } catch {
-    return failResult(`Invalid site URL: ${siteUrl}`)
+    return failOpen(`Invalid site URL: ${siteUrl}`)
   }
 
-  const nginxConfigText = await host.readNginxConfig()
-  const resolved = resolveTlsPathsFromNginxConfig(nginxConfigText, hostname)
+  const nginxRead = await attempt(() => host.readNginxConfig())
+  if (!nginxRead.ok) return nginxRead.result
+  const resolved = resolveTlsPathsFromNginxConfig(nginxRead.value, hostname)
   const certs = planNginxCertsForInstall({
     resolved,
     pathExists: host.pathExists,
   })
+  const stepContext = {
+    envAction,
+    ownerAction,
+    unpacked,
+    secrets: keptSecrets,
+    generatedOwnerPassword,
+  }
   if (!certs.ok || certs.action !== 'write' || !certs.certPath || !certs.keyPath) {
-    return {
-      ok: false,
-      finished: false,
-      detail: certs.detail || DOMAIN_NOT_SET_UP_DETAIL,
-      envAction,
-      ownerAction,
-      unpacked,
-      secrets: keptSecrets,
-      generatedOwnerPassword,
-    }
+    return failOpen(certs.detail || DOMAIN_NOT_SET_UP_DETAIL, stepContext)
   }
 
   const nginxBuilt = buildNginxSite({
@@ -482,47 +672,41 @@ export async function runInstallBrowser(
     certPath: certs.certPath,
     keyPath: certs.keyPath,
   })
-  if (!nginxBuilt.ok || !nginxBuilt.plan) return failResult(nginxBuilt.detail)
+  if (!nginxBuilt.ok || !nginxBuilt.plan) return failOpen(nginxBuilt.detail, stepContext)
 
-  await host.writeNginxSite({
-    configText: nginxBuilt.plan.configText,
-    sitePath: DEFAULT_NGINX_SITE_AVAILABLE,
-    enabledPath: DEFAULT_NGINX_SITE_ENABLED,
-  })
+  const nginxWrite = await attempt(
+    () =>
+      host.writeNginxSite({
+        configText: nginxBuilt.plan.configText,
+        sitePath: DEFAULT_NGINX_SITE_AVAILABLE,
+        enabledPath: DEFAULT_NGINX_SITE_ENABLED,
+      }),
+    stepContext,
+  )
+  if (!nginxWrite.ok) return nginxWrite.result
 
+  beginStep('health', INSTALL_BROWSER_PROGRESS_LABEL.health)
   const healthSeq = planHealthCheckSequence(siteUrl)
-  if (!healthSeq.ok || !healthSeq.plan) return failResult(healthSeq.detail)
+  if (!healthSeq.ok || !healthSeq.plan) return failOpen(healthSeq.detail, stepContext)
 
-  const localOk = await host.checkHealth(healthSeq.plan.localUrl)
-  if (!localOk) {
+  const localAttempt = await attempt(() => host.checkHealth(healthSeq.plan.localUrl), stepContext)
+  if (!localAttempt.ok) return localAttempt.result
+  if (!localAttempt.value) {
     const decision = evaluateInstallFinished({ localOk: false, publicOk: false })
-    return {
-      ok: false,
-      finished: false,
-      detail: decision.detail,
-      envAction,
-      ownerAction,
-      unpacked,
-      secrets: keptSecrets,
-      generatedOwnerPassword,
-    }
+    return failOpen(decision.detail, stepContext)
   }
 
-  const publicOk = await host.checkHealth(healthSeq.plan.publicUrl)
-  const decision = evaluateInstallFinished({ localOk: true, publicOk })
+  const publicAttempt = await attempt(
+    () => host.checkHealth(healthSeq.plan.publicUrl),
+    stepContext,
+  )
+  if (!publicAttempt.ok) return publicAttempt.result
+  const decision = evaluateInstallFinished({ localOk: true, publicOk: publicAttempt.value })
   if (!decision.finished) {
-    return {
-      ok: false,
-      finished: false,
-      detail: decision.detail,
-      envAction,
-      ownerAction,
-      unpacked,
-      secrets: keptSecrets,
-      generatedOwnerPassword,
-    }
+    return failOpen(decision.detail, stepContext)
   }
 
+  finishOpen()
   return {
     ok: true,
     finished: true,
@@ -539,26 +723,59 @@ export async function runInstallBrowser(
 
 export { NPM_AUTH_FILE_MODE, ENV_FILE_MODE, DEFAULT_ENV_FILE_PATH, DEFAULT_NPM_AUTH_FILE_PATH }
 
-function runCapture(
+export type InstallCommandCapture = {
+  ok: boolean
+  stdout: string
+  stderr: string
+  status: number | null
+}
+
+/**
+ * Child processes must not use spawnSync. That blocks the installer HTTP
+ * server, so the progress page stays on "waiting for the first command"
+ * until the command exits.
+ */
+export function runCapture(
   command: string,
   args: string[],
   opts: { cwd?: string; env?: NodeJS.ProcessEnv; uid?: number; gid?: number } = {},
-): { ok: boolean; stdout: string; stderr: string; status: number | null } {
-  const result = spawnSync(command, args, {
-    encoding: 'utf8',
-    shell: false,
-    cwd: opts.cwd,
-    env: opts.env ?? process.env,
-    uid: opts.uid,
-    gid: opts.gid,
+): Promise<InstallCommandCapture> {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value: InstallCommandCapture) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const spawnOpts: SpawnOptions = {
+      cwd: opts.cwd,
+      env: opts.env ?? process.env,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+    if (opts.uid !== undefined) spawnOpts.uid = opts.uid
+    if (opts.gid !== undefined) spawnOpts.gid = opts.gid
+    const child = spawn(command, args, spawnOpts)
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      stdout.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      stderr.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.once('error', (error) => {
+      finish({ ok: false, stdout: '', stderr: error.message, status: null })
+    })
+    child.once('close', (status) => {
+      finish({
+        ok: status === 0,
+        stdout: Buffer.concat(stdout).toString('utf8'),
+        stderr: Buffer.concat(stderr).toString('utf8'),
+        status,
+      })
+    })
   })
-  if (result.error) {
-    return { ok: false, stdout: '', stderr: result.error.message, status: null }
-  }
-  const stdout = typeof result.stdout === 'string' ? result.stdout : ''
-  const stderr = typeof result.stderr === 'string' ? result.stderr : ''
-  const status = typeof result.status === 'number' ? result.status : null
-  return { ok: status === 0, stdout, stderr, status }
 }
 
 function readNpmTokenFromFile(authFilePath: string): string {
@@ -589,10 +806,10 @@ function writeNpmTokenFile(authFilePath: string, token: string): void {
   }
 }
 
-function resolveStarforgeIds(): { uid: number; gid: number } | null {
+async function resolveStarforgeIds(): Promise<{ uid: number; gid: number } | null> {
   if (process.platform === 'win32') return null
-  const uidResult = runCapture('id', ['-u', STARFORGE_SERVICE_USER])
-  const gidResult = runCapture('id', ['-g', STARFORGE_SERVICE_USER])
+  const uidResult = await runCapture('id', ['-u', STARFORGE_SERVICE_USER])
+  const gidResult = await runCapture('id', ['-g', STARFORGE_SERVICE_USER])
   if (!uidResult.ok || !gidResult.ok) return null
   const uid = Number(uidResult.stdout.trim())
   const gid = Number(gidResult.stdout.trim())
@@ -628,14 +845,14 @@ function ensureNpmrc(targetDir: string): void {
   )
 }
 
-function runAsStarforge(
+async function runAsStarforge(
   command: string,
   args: string[],
   opts: { cwd: string; env: NodeJS.ProcessEnv },
-): void {
+): Promise<void> {
   const isRoot =
     typeof process.getuid === 'function' ? process.getuid() === 0 : currentNpmUser() === 'root'
-  const ids = resolveStarforgeIds()
+  const ids = await resolveStarforgeIds()
 
   if (isRoot) {
     if (!ids) {
@@ -644,29 +861,37 @@ function runAsStarforge(
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) throw new Error(gate.detail)
 
-    const direct = runCapture(command, args, {
+    const owned = await runCapture('chown', serviceTreeChownArgs(opts.cwd))
+    if (!owned.ok) {
+      throw new Error(
+        `chown ${opts.cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`,
+      )
+    }
+    const env = serviceUserRuntimeEnv(opts.env, opts.cwd)
+
+    const direct = await runCapture(command, args, {
       cwd: opts.cwd,
-      env: opts.env,
+      env,
       uid: ids.uid,
       gid: ids.gid,
     })
     if (direct.ok) return
 
-    const runuser = runCapture(
+    const runuser = await runCapture(
       'runuser',
       ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
-      { cwd: opts.cwd, env: opts.env },
+      { cwd: opts.cwd, env },
     )
     if (runuser.ok) return
 
-    const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
+    const sudo = await runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
       cwd: opts.cwd,
-      env: opts.env,
+      env,
     })
     if (sudo.ok) return
 
     throw new Error(
-      `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${direct.stderr || runuser.stderr || sudo.stderr || direct.stdout}`,
+      `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${commandFailureText(direct.stdout || runuser.stdout || sudo.stdout, direct.stderr || runuser.stderr || sudo.stderr)}`,
     )
   }
 
@@ -679,10 +904,20 @@ function runAsStarforge(
       throw new Error(asStarforge.detail)
     }
   }
-  const result = runCapture(command, args, { cwd: opts.cwd, env: opts.env })
+  const result = await runCapture(command, args, { cwd: opts.cwd, env: opts.env })
   if (!result.ok) {
-    throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr || result.stdout}`)
+    throw new Error(
+      `${command} ${args.join(' ')} failed: ${commandFailureText(result.stdout, result.stderr)}`,
+    )
   }
+}
+
+/** Keep the tail. Typecheck diagnostics are on stdout, after a long Serwist warning on stderr. */
+function commandFailureText(stdout: string, stderr: string): string {
+  const text = [stderr.trim(), stdout.trim()].filter(Boolean).join('\n')
+  const max = 6000
+  if (text.length <= max) return text
+  return text.slice(text.length - max)
 }
 
 async function liveLookupOwnerEmail(
@@ -710,12 +945,12 @@ async function liveLookupOwnerEmail(
   }
 }
 
-async function liveFetchHealth(url: string): Promise<boolean> {
+async function fetchHealthOnce(url: string): Promise<boolean> {
   try {
     const response = await fetch(url, {
       method: 'GET',
       redirect: 'follow',
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(5_000),
     })
     const body = await response.text()
     if (!response.ok) return false
@@ -730,6 +965,12 @@ async function liveFetchHealth(url: string): Promise<boolean> {
   }
 }
 
+async function liveFetchHealth(url: string): Promise<boolean> {
+  const { probeUntilOk } = await import('./install-service.mts')
+  // next start needs the port free, then a few seconds before /api/health answers.
+  return probeUntilOk(() => fetchHealthOnce(url), { tries: 15, gapMs: 2000 })
+}
+
 /**
  * Production host — same side effects as the terminal install CLIs.
  * Unit tests inject stubs instead.
@@ -742,10 +983,10 @@ export function createLiveInstallBrowserHost(opts?: {
       opts?.gatherPreflightProbes ??
       (async (databaseUrl: string) => {
         const { gatherHostProbes } = await import('../install-preflight.mts')
-        return gatherHostProbes(databaseUrl)
+        return await gatherHostProbes(databaseUrl)
       }),
     isCorePackageTree: treeIsAlreadyCorePackage,
-    unpackCorePackage: ({ rootDir, packageName, token }) => {
+    unpackCorePackage: async ({ rootDir, packageName, token }) => {
       const packDir = mkdtempSync(path.join(tmpdir(), 'starforge-browser-pack-'))
       try {
         const npmDir = mkdtempSync(path.join(tmpdir(), 'starforge-browser-npmrc-'))
@@ -760,7 +1001,7 @@ export function createLiveInstallBrowserHost(opts?: {
             ].join('\n'),
             'utf8',
           )
-          const pack = runCapture(
+          const pack = await runCapture(
             'npm',
             ['pack', packageName, `--pack-destination=${packDir}`],
             {
@@ -789,7 +1030,7 @@ export function createLiveInstallBrowserHost(opts?: {
               throw new Error('Refusing to unpack via git clone')
             }
             mkdirSync(rootDir, { recursive: true })
-            const tar = runCapture('tar', ['-xzf', tarballPath, '-C', extractDir])
+            const tar = await runCapture('tar', ['-xzf', tarballPath, '-C', extractDir])
             if (!tar.ok) throw new Error(`tar extract failed: ${tar.stderr || tar.stdout}`)
             const pkgDir = path.join(extractDir, 'package')
             if (!existsSync(pkgDir)) {
@@ -808,9 +1049,9 @@ export function createLiveInstallBrowserHost(opts?: {
     },
     readNpmToken: readNpmTokenFromFile,
     writeNpmToken: writeNpmTokenFile,
-    runNpmCi: ({ cwd, token }) => {
+    runNpmCi: async ({ cwd, token }) => {
       ensureNpmrc(cwd)
-      runAsStarforge('npm', ['ci'], {
+      await runAsStarforge('npm', ['ci'], {
         cwd,
         env: {
           ...process.env,
@@ -821,7 +1062,7 @@ export function createLiveInstallBrowserHost(opts?: {
     },
     envFileExists: (envFilePath) => existsSync(envFilePath),
     readEnvFile: (envFilePath) => readFileSync(envFilePath, 'utf8'),
-    writeEnvFile: ({ envFilePath, contents, mode }) => {
+    writeEnvFile: async ({ envFilePath, contents, mode }) => {
       mkdirSync(path.dirname(envFilePath), { recursive: true })
       writeFileSync(envFilePath, contents, { encoding: 'utf8', mode })
       try {
@@ -830,7 +1071,7 @@ export function createLiveInstallBrowserHost(opts?: {
         // Non-posix.
       }
       if (process.platform !== 'win32') {
-        runCapture('chown', [`root:${STARFORGE_SERVICE_USER}`, envFilePath])
+        await runCapture('chown', [`root:${STARFORGE_SERVICE_USER}`, envFilePath])
       }
     },
     writeAllowlist: ({ rootDir, allowlist }) => {
@@ -865,29 +1106,28 @@ export function createLiveInstallBrowserHost(opts?: {
       }
       writeFileSync(allowlistPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
     },
-    runModulesSync: ({ cwd, env }) => {
-      runAsStarforge('npm', ['run', 'modules:sync'], { cwd, env })
+    runModulesSync: async ({ cwd, env }) => {
+      await runAsStarforge('npm', ['run', 'modules:sync'], { cwd, env })
     },
-    runMigrate: ({ cwd, env, command }) => {
-      runAsStarforge('npm', ['run', command], { cwd, env })
+    runMigrate: async ({ cwd, env, command }) => {
+      await runAsStarforge('npm', ['run', command], { cwd, env })
     },
     lookupOwnerEmail: ({ env, email }) => liveLookupOwnerEmail(env, email),
-    createOwner: ({ cwd, env, name, email, password }) => {
+    createOwner: async ({ cwd, env, name, email, password }) => {
       const childEnv: NodeJS.ProcessEnv = {
         ...env,
         SF_INSTALL_OWNER_NAME: name,
         SF_INSTALL_OWNER_EMAIL: email,
         SF_INSTALL_OWNER_PASSWORD: password,
-        NODE_OPTIONS:
-          `${env.NODE_OPTIONS ?? ''} --no-deprecation --import ./scripts/stub-server-only-loader.mjs`.trim(),
       }
-      runAsStarforge('npx', ['tsx', 'scripts/install-create-owner.mts'], {
+      const signup = ownerSignupArgv()
+      await runAsStarforge(signup.command, signup.args, {
         cwd,
         env: childEnv,
       })
     },
-    runBuild: ({ cwd, env, command }) => {
-      runAsStarforge('npm', ['run', command], { cwd, env })
+    runBuild: async ({ cwd, env, command }) => {
+      await runAsStarforge('npm', ['run', command], { cwd, env })
     },
     resolveAbsoluteNodePath: () => {
       if (process.execPath && path.isAbsolute(process.execPath)) {
@@ -895,15 +1135,15 @@ export function createLiveInstallBrowserHost(opts?: {
       }
       throw new Error('Could not resolve an absolute Node path')
     },
-    writeAndStartSystemd: ({ unitText, unitPath }) => {
+    writeAndStartSystemd: async ({ unitText, unitPath }) => {
       mkdirSync(path.dirname(unitPath), { recursive: true })
       writeFileSync(unitPath, unitText, 'utf8')
       if (process.platform === 'win32') return
-      const reload = runCapture('systemctl', ['daemon-reload'])
+      const reload = await runCapture('systemctl', ['daemon-reload'])
       if (!reload.ok) {
         throw new Error(`systemctl daemon-reload failed: ${reload.stderr || reload.stdout}`)
       }
-      const enable = runCapture('systemctl', ['enable', '--now', 'starforge.service'])
+      const enable = await runCapture('systemctl', ['enable', '--now', 'starforge.service'])
       if (!enable.ok) {
         throw new Error(
           `systemctl enable --now starforge.service failed: ${enable.stderr || enable.stdout}`,
@@ -911,8 +1151,8 @@ export function createLiveInstallBrowserHost(opts?: {
       }
     },
     pathExists: (filePath) => existsSync(filePath),
-    readNginxConfig: () => runCapture('nginx', ['-T']).stdout,
-    writeNginxSite: ({ configText, sitePath, enabledPath }) => {
+    readNginxConfig: async () => (await runCapture('nginx', ['-T'])).stdout,
+    writeNginxSite: async ({ configText, sitePath, enabledPath }) => {
       mkdirSync(path.dirname(sitePath), { recursive: true })
       writeFileSync(sitePath, configText, 'utf8')
       if (process.platform === 'win32') return
@@ -927,13 +1167,13 @@ export function createLiveInstallBrowserHost(opts?: {
           // conf.d-style installs may not use sites-enabled.
         }
       }
-      const test = runCapture('nginx', ['-t'])
+      const test = await runCapture('nginx', ['-t'])
       if (!test.ok) {
         throw new Error(`nginx -t failed: ${test.stderr || test.stdout}`)
       }
-      const reload = runCapture('systemctl', ['reload', 'nginx'])
+      const reload = await runCapture('systemctl', ['reload', 'nginx'])
       if (!reload.ok) {
-        const alt = runCapture('nginx', ['-s', 'reload'])
+        const alt = await runCapture('nginx', ['-s', 'reload'])
         if (!alt.ok) {
           throw new Error(`nginx reload failed: ${reload.stderr || alt.stderr || reload.stdout}`)
         }
@@ -946,7 +1186,9 @@ export function createLiveInstallBrowserHost(opts?: {
 /** Default runner used by the browser starter. */
 export function createLiveInstallBrowserRunner(opts?: {
   gatherPreflightProbes?: InstallBrowserRunHost['gatherPreflightProbes']
+  beforeServiceStart?: () => void | Promise<void>
 }): InstallBrowserRunner {
   const host = createLiveInstallBrowserHost(opts)
+  if (opts?.beforeServiceStart) host.prepareServicePort = opts.beforeServiceStart
   return (input) => runInstallBrowser(input, host)
 }

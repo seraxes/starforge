@@ -25,6 +25,9 @@ import {
   DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
   assertNpmCiUser,
+  serviceTreeChownArgs,
+  serviceUserRuntimeEnv,
+  ownerSignupArgv,
   parseEnvFile,
 } from './lib/install-core.mts'
 import {
@@ -177,9 +180,15 @@ function runAsStarforge(
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) fail(gate.detail)
 
+    const owned = runCapture('chown', serviceTreeChownArgs(opts.cwd))
+    if (!owned.ok) {
+      fail(`chown ${opts.cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`)
+    }
+    const env = serviceUserRuntimeEnv(opts.env, opts.cwd)
+
     const direct = runCapture(command, args, {
       cwd: opts.cwd,
-      env: opts.env,
+      env,
       uid: ids.uid,
       gid: ids.gid,
     })
@@ -188,13 +197,13 @@ function runAsStarforge(
     const runuser = runCapture(
       'runuser',
       ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
-      { cwd: opts.cwd, env: opts.env },
+      { cwd: opts.cwd, env },
     )
     if (runuser.ok) return
 
     const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
       cwd: opts.cwd,
-      env: opts.env,
+      env,
     })
     if (sudo.ok) return
 
@@ -352,15 +361,10 @@ function createOwnerViaSignUpEmail(opts: {
     SF_INSTALL_OWNER_NAME: opts.name,
     SF_INSTALL_OWNER_EMAIL: opts.email,
     SF_INSTALL_OWNER_PASSWORD: opts.password,
-    NODE_OPTIONS:
-      `${seedingEnv.NODE_OPTIONS ?? ''} --no-deprecation --import ./scripts/stub-server-only-loader.mjs`.trim(),
   }
   // Password is env for this one process — never argv, never starforge.env.
-  runAsStarforge(
-    'npx',
-    ['tsx', 'scripts/install-create-owner.mts'],
-    { cwd: opts.targetDir, env: childEnv },
-  )
+  const signup = ownerSignupArgv()
+  runAsStarforge(signup.command, signup.args, { cwd: opts.targetDir, env: childEnv })
 }
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {

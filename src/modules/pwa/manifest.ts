@@ -45,18 +45,18 @@ export default defineStarforgeModule({
       },
     ],
   },
+  // importPath only. A lazy component import typechecks the shim even when
+  // @seraxes/module-pwa is not installed, and next build then fails.
   publicShell: [
     {
       slot: 'head',
       importPath: '@/modules/pwa/public/PwaHead',
       exportName: 'default',
-      component: () => import('./public/PwaHead'),
     },
     {
       slot: 'bodyEnd',
       importPath: '@/modules/pwa/public/PwaRegister',
       exportName: 'default',
-      component: () => import('./public/PwaRegister'),
     },
   ],
   publicRoutes: [

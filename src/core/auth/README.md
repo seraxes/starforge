@@ -74,3 +74,4 @@ Welcome/home embeds a login panel + short note (not in branded hero). Layout par
 - `STARFORGE_TRUSTED_ORIGINS` — optional comma-separated extra origins (Environment catalog); same allowlist as Payload `csrf`
 - `REDIS_URL` — when set, Better Auth uses Redis `secondaryStorage` + `rateLimit.storage: 'secondary-storage'` (`{prefix}:ba:*`); sessions stay in Postgres
 - `STARFORGE_ADMIN_EMAILS` — optional comma-separated emails auto-promoted to `admin` + CMS access
+- `STARFORGE_DEVELOPER_ADMIN_EMAILS` — developer emails. The first address is the owner. The Users screen shows that flag and does not edit it.

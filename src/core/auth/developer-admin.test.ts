@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  emailIsPlatformOwner,
   emptyDeveloperAdminEmailsGrantAllAdmins,
   getDeveloperAdminEmails,
+  getPlatformOwnerEmail,
   userIsDeveloperAdmin,
 } from './developer-admin'
 
@@ -20,6 +22,22 @@ describe('getDeveloperAdminEmails', () => {
   it('returns empty when unset', () => {
     assert.deepEqual(getDeveloperAdminEmails({}), [])
     assert.deepEqual(getDeveloperAdminEmails({ STARFORGE_DEVELOPER_ADMIN_EMAILS: '  ,' }), [])
+  })
+})
+
+describe('platform owner', () => {
+  it('pass: the first developer email is the owner', () => {
+    const env = { STARFORGE_DEVELOPER_ADMIN_EMAILS: ' Ada@Example.com , bob@x.io ' }
+    assert.equal(getPlatformOwnerEmail(env), 'ada@example.com')
+    assert.equal(emailIsPlatformOwner('ada@example.com', env), true)
+    assert.equal(emailIsPlatformOwner(' Ada@Example.com ', env), true)
+  })
+
+  it('fail: a later developer is not the owner, and an empty list names nobody', () => {
+    const env = { STARFORGE_DEVELOPER_ADMIN_EMAILS: 'ada@example.com, bob@x.io' }
+    assert.equal(emailIsPlatformOwner('bob@x.io', env), false)
+    assert.equal(getPlatformOwnerEmail({ STARFORGE_DEVELOPER_ADMIN_EMAILS: '' }), '')
+    assert.equal(emailIsPlatformOwner('ada@example.com', { NODE_ENV: 'development' }), false)
   })
 })
 

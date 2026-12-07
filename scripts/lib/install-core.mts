@@ -13,6 +13,41 @@ export { CORE_PACKAGE_NAME } from './pack-core-package.mts'
 
 export const GITHUB_PACKAGES_REGISTRY = 'https://npm.pkg.github.com'
 export const STARFORGE_SERVICE_USER = 'starforge'
+
+/** `chown -R starforge:starforge <dir>` so npm ci can create node_modules. */
+export function serviceTreeChownArgs(dir: string): string[] {
+  const owner = `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`
+  return ['-R', owner, dir]
+}
+
+/**
+ * npm steps drop from root to starforge. HOME must not stay /root, or the
+ * cache and logs are written where that user cannot go.
+ */
+/**
+ * Owner signup registers its own `server-only` hook. Do not `--require` a
+ * CommonJS preload: under this package that file runs as ESM and `require`
+ * throws before the script starts.
+ */
+export function ownerSignupArgv(): { command: string; args: string[] } {
+  return {
+    command: process.execPath,
+    args: ['node_modules/tsx/dist/cli.mjs', 'scripts/install-create-owner.mts'],
+  }
+}
+
+export function serviceUserRuntimeEnv(
+  base: NodeJS.ProcessEnv,
+  homeDir: string,
+): NodeJS.ProcessEnv {
+  const home = homeDir.trim()
+  if (!home) return { ...base }
+  return {
+    ...base,
+    HOME: home,
+    npm_config_cache: path.join(home, '.npm'),
+  }
+}
 export const DEFAULT_ENV_FILE_PATH = '/etc/starforge/starforge.env'
 /** Root-only file holding the GitHub Packages token for npm (not a process arg). */
 export const DEFAULT_NPM_AUTH_FILE_PATH = '/etc/starforge/npm-token'

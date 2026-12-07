@@ -36,6 +36,8 @@ import {
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
   assertNpmCiUser,
+  serviceTreeChownArgs,
+  serviceUserRuntimeEnv,
   buildUnpackSteps,
   parseEnvFile,
   planCoreUnpack,
@@ -297,9 +299,15 @@ function runAsStarforge(
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) fail(gate.detail)
 
+    const owned = runCapture('chown', serviceTreeChownArgs(opts.cwd))
+    if (!owned.ok) {
+      fail(`chown ${opts.cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`)
+    }
+    const env = serviceUserRuntimeEnv(opts.env, opts.cwd)
+
     const direct = runCapture(command, args, {
       cwd: opts.cwd,
-      env: opts.env,
+      env,
       uid: ids.uid,
       gid: ids.gid,
     })
@@ -308,13 +316,13 @@ function runAsStarforge(
     const runuser = runCapture(
       'runuser',
       ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
-      { cwd: opts.cwd, env: opts.env },
+      { cwd: opts.cwd, env },
     )
     if (runuser.ok) return
 
     const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
       cwd: opts.cwd,
-      env: opts.env,
+      env,
     })
     if (sudo.ok) return
 

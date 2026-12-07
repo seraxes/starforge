@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import {
@@ -8,9 +10,10 @@ import {
   OMITTED_NPM_PACKAGE_NAMES,
   assertManifestIndexOmitsOptionals,
   assertNoOmittedTrees,
-  buildCoreManifestIndexSource,
+  stripUnpublishedHostFromManifestIndex,
   buildCoreStarforgeModulesJson,
   rewriteNextConfigTranspile,
+  missingCorePackageFiles,
   slimPackageJson,
   slimTsconfigPaths,
   slimTranspilePackages,
@@ -54,6 +57,17 @@ describe('pack-core-package helpers', () => {
     ] as const) {
       assert.ok((OMITTED_MODULE_FOLDER_IDS as readonly string[]).includes(id), id)
     }
+  })
+
+  it('slimPackageJson keeps install.sh so bootstrap can unpack the installer', () => {
+    const next = slimPackageJson({ name: 'starforge', version: '0.1.0', private: true }, { version: '0.1.1' })
+    const files = Array.isArray(next.files) ? next.files.map(String) : []
+    assert.deepEqual(missingCorePackageFiles(files), [])
+    assert.equal(next.version, '0.1.1')
+  })
+
+  it('missingCorePackageFiles reports a file list that omits install.sh', () => {
+    assert.deepEqual(missingCorePackageFiles(['scripts', 'src']), ['install.sh'])
   })
 
   it('slimPackageJson drops optional module deps and keeps consent file:', () => {
@@ -136,23 +150,33 @@ describe('pack-core-package helpers', () => {
     assert.ok(!preset.default.includes('product:social'))
   })
 
-  it('core manifest-index source does not import omitted folders', () => {
-    const source = buildCoreManifestIndexSource()
+  it('core manifest-index keeps installer shims and drops unpublished hosts', () => {
+    const source = stripUnpublishedHostFromManifestIndex(`
+import socialManifest from './social/manifest'
+import fleetManifest from './fleet/manifest'
+import adsManifest from './ads/manifest'
+export const ALL_MODULE_MANIFESTS = [
+  socialManifest,
+  fleetManifest,
+  adsManifest,
+]
+`)
     assert.equal(assertManifestIndexOmitsOptionals(source).length, 0)
-    assert.ok(source.includes("./consent/manifest"))
-    assert.ok(source.includes("./forms/manifest"))
-    assert.ok(!source.includes("./social/"))
-    assert.ok(!source.includes("./events/"))
+    assert.ok(source.includes("./social/manifest"))
+    assert.ok(source.includes("./ads/manifest"))
+    assert.ok(!source.includes("./fleet/"))
+    assert.ok(!source.includes("fleetManifest"))
   })
 
   it('assertNoOmittedTrees reports optional paths (failure path)', () => {
     const bad = assertNoOmittedTrees([
       'src/modules/media',
       'src/modules/social',
+      'src/modules/fleet',
       'packages/module-consent',
       'packages/module-events',
     ])
-    assert.deepEqual(bad, ['packages/module-events', 'src/modules/social'])
+    assert.deepEqual(bad, ['packages/module-events', 'src/modules/fleet'])
   })
 
   it('assertNoOmittedTrees accepts default-pack trees (success path)', () => {
@@ -178,8 +202,8 @@ describe('pack-core-package helpers', () => {
 `
     const out = rewriteNextConfigTranspile(input)
     assert.ok(out.includes("'@seraxes/module-consent'"))
-    assert.ok(!out.includes('module-social'))
-    assert.ok(!out.includes('module-notice-bar'))
+    assert.ok(out.includes('module-social'))
+    assert.ok(out.includes('module-notice-bar'))
   })
 
   it('rewriteNextConfigTranspile fails when transpilePackages is missing', () => {
@@ -197,6 +221,15 @@ describe('pack-core-package helpers', () => {
     const out = stripOmittedOptionalRequires(src)
     assert.ok(out.includes('optionalRequires: []'))
     assert.ok(!out.includes('product:social'))
+  })
+
+  it('pass: pwa shell points at importPath and does not import the package shim', () => {
+    const src = readFileSync(
+      path.join(import.meta.dirname, '..', 'src', 'modules', 'pwa', 'manifest.ts'),
+      'utf8',
+    )
+    assert.match(src, /@\/modules\/pwa\/public\/PwaHead/)
+    assert.doesNotMatch(src, /import\('\.\/public\/Pwa/)
   })
 
   it('stripOmittedOptionalRequires keeps in-pack optionals (failure path guard)', () => {

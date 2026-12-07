@@ -30,6 +30,25 @@ export const OMITTED_MODULE_FOLDER_IDS = [
   'support',
 ] as const
 
+/**
+ * Host trees with no published `@seraxes/module-*` package.
+ * These stay out of the core tarball. Installer optional packs keep their
+ * thin `src/modules/<id>` shims so modules:sync can see their manifests.
+ */
+export const UNPUBLISHED_HOST_FOLDERS = [
+  'fleet',
+  'inspection',
+  'resources',
+  'support',
+] as const
+
+export const UNPUBLISHED_ALLOWLIST_IDS = [
+  'product:fleet',
+  'product:inspection',
+  'product:resources',
+  'product:support',
+] as const
+
 /** Kept product / particle folders that stay in the published tree. */
 export const KEPT_MODULE_FOLDER_IDS = [
   'consent',
@@ -122,6 +141,30 @@ export function isOmittedModuleFolder(id: string): boolean {
   return (OMITTED_MODULE_FOLDER_IDS as readonly string[]).includes(id)
 }
 
+/** Paths bootstrap.sh requires inside the published tarball (`package/` prefix omitted). */
+export const CORE_PACKAGE_INSTALLER_PATHS = [
+  'install.sh',
+  'scripts/install-browser.mts',
+  'scripts/lib/install-browser.mts',
+  'scripts/lib/install-browser-run.mts',
+  'scripts/lib/install-form.mts',
+] as const
+
+/**
+ * `files` entries that must be present so npm pack keeps the installer.
+ * Directory entries cover every path under that directory.
+ */
+export function missingCorePackageFiles(files: readonly string[]): string[] {
+  const listed = new Set(files)
+  const missing: string[] = []
+  for (const rel of CORE_PACKAGE_INSTALLER_PATHS) {
+    if (listed.has(rel)) continue
+    const covered = files.some((entry) => rel === entry || rel.startsWith(`${entry}/`))
+    if (!covered) missing.push(rel)
+  }
+  return missing
+}
+
 export function slimPackageJson(
   pkg: PackageJsonLike,
   opts: { version: string },
@@ -146,6 +189,7 @@ export function slimPackageJson(
       'scripts',
       'public',
       'media',
+      'install.sh',
       'npm-shrinkwrap.json',
       'starforge.modules.json',
       'tsconfig.json',
@@ -179,6 +223,13 @@ export function slimTsconfigPaths(tsconfig: TsconfigLike): TsconfigLike {
   }
   const exclude = Array.isArray(tsconfig.exclude) ? [...(tsconfig.exclude as string[])] : []
   for (const row of ['dist', '**/*.test.ts', '**/*.test.tsx', 'scripts/**/*.test.ts'] as const) {
+    if (!exclude.includes(row)) exclude.push(row)
+  }
+  // Optional host shims import `@seraxes/module-*`. Next must not typecheck
+  // them until modules:sync installs the package and generate imports the shim.
+  for (const id of OMITTED_MODULE_FOLDER_IDS) {
+    if ((UNPUBLISHED_HOST_FOLDERS as readonly string[]).includes(id)) continue
+    const row = `src/modules/${id}/**`
     if (!exclude.includes(row)) exclude.push(row)
   }
   return {
@@ -264,8 +315,12 @@ export function rewriteNextConfigTranspile(source: string): string {
   if (open < 0 || close < 0) {
     throw new Error('[pack:core] next.config.ts transpilePackages array not found')
   }
-  const replacement = `transpilePackages: [
+  const names = [
     '@seraxes/module-consent',
+    ...OMITTED_NPM_PACKAGE_NAMES,
+  ]
+  const replacement = `transpilePackages: [
+${names.map((name) => `    '${name}',`).join('\n')}
   `
   return `${source.slice(0, start)}${replacement}${source.slice(close)}`
 }
@@ -275,12 +330,12 @@ export function assertNoOmittedTrees(pathsPresent: string[]): string[] {
   for (const p of pathsPresent) {
     const norm = p.replace(/\\/g, '/')
     for (const id of OMITTED_MODULE_FOLDER_IDS) {
-      if (
-        norm === `src/modules/${id}` ||
-        norm.startsWith(`src/modules/${id}/`) ||
-        norm === `packages/module-${id}` ||
-        norm.startsWith(`packages/module-${id}/`)
-      ) {
+      if (norm === `packages/module-${id}` || norm.startsWith(`packages/module-${id}/`)) {
+        bad.push(norm)
+      }
+    }
+    for (const id of UNPUBLISHED_HOST_FOLDERS) {
+      if (norm === `src/modules/${id}` || norm.startsWith(`src/modules/${id}/`)) {
         bad.push(norm)
       }
     }
@@ -290,12 +345,25 @@ export function assertNoOmittedTrees(pathsPresent: string[]): string[] {
 
 export function assertManifestIndexOmitsOptionals(source: string): string[] {
   const bad: string[] = []
-  for (const id of OMITTED_MODULE_FOLDER_IDS) {
+  for (const id of UNPUBLISHED_HOST_FOLDERS) {
     if (source.includes(`./${id}/`) || source.includes(`'./${id}/`) || source.includes(`"./${id}/`)) {
       bad.push(id)
     }
   }
   return bad
+}
+
+/** Drop unpublished host packs (fleet and friends) from a full manifest-index. */
+export function stripUnpublishedHostFromManifestIndex(source: string): string {
+  const dropNames = ['fleetManifest', 'supportManifest', 'resourcesManifest', 'inspectionManifest']
+  return source
+    .split('\n')
+    .filter((line) => {
+      if (UNPUBLISHED_HOST_FOLDERS.some((id) => line.includes(`./${id}/`))) return false
+      if (dropNames.some((name) => line.includes(name))) return false
+      return true
+    })
+    .join('\n')
 }
 
 /**
@@ -351,8 +419,11 @@ export const OMITTED_MODULE_ALLOWLIST_IDS = [
  * Keeper packs (e.g. Pages → Social) soft-load doors at runtime; the core
  * package must generate without those manifests on disk.
  */
-export function stripOmittedOptionalRequires(source: string): string {
-  const omitted = new Set<string>(OMITTED_MODULE_ALLOWLIST_IDS)
+export function stripOmittedOptionalRequires(
+  source: string,
+  omittedIds: readonly string[] = OMITTED_MODULE_ALLOWLIST_IDS,
+): string {
+  const omitted = new Set<string>(omittedIds)
   return source.replace(
     /optionalRequires:\s*\[([^\]]*)\]/g,
     (full, inner: string) => {

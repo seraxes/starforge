@@ -4,8 +4,11 @@
  * One-time gate password stays in process memory. Requests without a session
  * see only the gate page (admin shell). Correct password sets an in-memory
  * session cookie, then the install form (field model from install-form) is
- * shown. A valid gated submit calls an injected install runner (same planners
- * as install.sh). Invalid answers stay admin-inline-error with no runner call.
+ * shown. A valid gated submit starts the install runner and returns a progress
+ * page in the same response. That page lists each command as it runs (polls
+ * /install-progress, and refreshes if scripting is off). Invalid answers stay
+ * admin-inline-error with no runner call. A failed run keeps the log and
+ * shows admin-inline-error. A finished run shows admin-inline-ok.
  */
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
@@ -25,10 +28,12 @@ import {
   type InstallFormField,
 } from './install-form.mts'
 import type { InstallResult } from './install-core.mts'
-import type {
-  InstallBrowserRunInput,
-  InstallBrowserRunResult,
-  InstallBrowserRunner,
+import {
+  redactInstallProgressText,
+  type InstallBrowserProgressEvent,
+  type InstallBrowserRunInput,
+  type InstallBrowserRunResult,
+  type InstallBrowserRunner,
 } from './install-browser-run.mts'
 
 /** Cookie name for the in-memory install gate session. */
@@ -46,6 +51,9 @@ export const INSTALL_BROWSER_CHROME_CSS =
 
 export const INSTALL_BROWSER_BIND_HOST = '127.0.0.1'
 export const INSTALL_BROWSER_BIND_PORT = 3000
+
+/** Session-gated JSON document the open install page polls. */
+export const INSTALL_BROWSER_PROGRESS_PATH = '/install-progress'
 
 /** Success copy when validation alone succeeds (runner not injected / tests). */
 export const INSTALL_FORM_ACCEPTED_DETAIL = 'Answers accepted.'
@@ -93,6 +101,28 @@ export type InstallBrowserGate = {
    * When omitted at create time, resolved from DEFAULT_NPM_AUTH_FILE_PATH.
    */
   readonly npmAuthFileExists: boolean
+  /** One in-memory install at a time. The open page reads this. */
+  readonly job: { current: InstallBrowserJob | null }
+}
+
+export type InstallBrowserProgressStep = {
+  id: string
+  label: string
+  state: 'running' | 'done' | 'failed'
+}
+
+export type InstallBrowserProgressDocument = {
+  phase: 'idle' | 'running' | 'ok' | 'error'
+  steps: InstallBrowserProgressStep[]
+  detail: string
+}
+
+export type InstallBrowserJob = {
+  phase: 'running' | 'ok' | 'error'
+  steps: InstallBrowserProgressStep[]
+  detail: string
+  values: InstallBrowserFormValues
+  secrets: string[]
 }
 
 export type InstallBrowserFormValues = Record<string, string>
@@ -121,6 +151,7 @@ export function createInstallBrowserGate(opts: {
     sessions: new Set<string>(),
     rootDir: path.resolve(opts.rootDir),
     npmAuthFileExists,
+    job: { current: null },
   }
 }
 
@@ -364,7 +395,7 @@ function renderSaveButton(): string {
   return `<button type="submit" class="gantry-toolbar-btn gantry-toolbar-btn-save">Save</button>`
 }
 
-function renderDocument(title: string, sectionHtml: string): string {
+function renderDocument(title: string, sectionHtml: string, headExtra = ''): string {
   const layoutHref = cssHref(INSTALL_BROWSER_LAYOUT_CSS)
   const chromeHref = cssHref(INSTALL_BROWSER_CHROME_CSS)
   return `<!DOCTYPE html>
@@ -375,6 +406,7 @@ function renderDocument(title: string, sectionHtml: string): string {
 <title>${htmlEscape(title)}</title>
 <link rel="stylesheet" href="${htmlEscape(layoutHref)}">
 <link rel="stylesheet" href="${htmlEscape(chromeHref)}">
+${headExtra}
 </head>
 <body>
 <div class="admin-shell" data-sf-admin-theme="starforge-gantry">
@@ -475,11 +507,247 @@ function fieldChecked(
 /**
  * Install form (B3). Built from buildInstallFormFields — no second module list.
  */
+export function formatInstallProgressLine(step: {
+  state: string
+  label: string
+}): string {
+  const mark = step.state === 'done' ? 'done' : step.state === 'failed' ? 'failed' : 'running'
+  return `${mark} - ${step.label}`
+}
+
+function renderProgressPercent(state: string): string {
+  if (state === 'done') return '100%'
+  if (state === 'running') return '1%'
+  return ''
+}
+
+function renderProgressItem(step: InstallBrowserProgressStep): string {
+  const line = formatInstallProgressLine(step)
+  return `<li data-step-id="${htmlEscape(step.id)}" data-step-state="${htmlEscape(step.state)}"><span class="install-progress-label">${htmlEscape(line)}</span><span class="install-progress-pct">${htmlEscape(renderProgressPercent(step.state))}</span></li>`
+}
+
+function renderProgressList(
+  steps: readonly InstallBrowserProgressStep[],
+  errorDetail = '',
+): string {
+  const items = steps.map((step) => renderProgressItem(step)).join('\n')
+  const error = errorDetail
+    ? `<li class="install-progress-error" data-step-state="failed">${htmlEscape(errorDetail)}</li>`
+    : ''
+  return `<ul id="install-progress-log" aria-live="polite">
+${items}
+${error}
+</ul>`
+}
+
+function renderProgressPanel(
+  steps: readonly InstallBrowserProgressStep[],
+  errorDetail = '',
+): string {
+  return renderPanel('Progress', renderProgressList(steps, errorDetail), true)
+}
+
+function renderProgressScript(): string {
+  const pathJson = JSON.stringify(INSTALL_BROWSER_PROGRESS_PATH)
+  return `<script>
+(function () {
+  var list = document.getElementById('install-progress-log');
+  var status = document.getElementById('install-progress-status');
+  if (!list || !status) return;
+  function mark(state) {
+    if (state === 'done') return 'done';
+    if (state === 'failed') return 'failed';
+    return 'running';
+  }
+  var startedAt = {};
+  var pctTimer = 0;
+  function percentFor(step) {
+    if (step.state === 'done') return '100%';
+    if (step.state !== 'running') return '';
+    var id = step.id || step.label || 'running';
+    if (!startedAt[id]) startedAt[id] = Date.now();
+    var elapsed = Date.now() - startedAt[id];
+    var pct = Math.floor(95 * (1 - Math.exp(-elapsed / 90000)));
+    if (pct < 1) pct = 1;
+    return pct + '%';
+  }
+  function fillStep(li, step) {
+    li.setAttribute('data-step-id', step.id || '');
+    li.setAttribute('data-step-state', step.state || 'running');
+    var label = document.createElement('span');
+    label.className = 'install-progress-label';
+    label.textContent = mark(step.state) + ' - ' + (step.label || '');
+    var pct = document.createElement('span');
+    pct.className = 'install-progress-pct';
+    pct.textContent = percentFor(step);
+    li.appendChild(label);
+    li.appendChild(pct);
+  }
+  function tickPercents() {
+    var rows = list.querySelectorAll('li[data-step-state="running"]');
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var pct = row.querySelector('.install-progress-pct');
+      if (!pct) continue;
+      var id = row.getAttribute('data-step-id') || 'running';
+      pct.textContent = percentFor({ id: id, state: 'running', label: id });
+    }
+  }
+  function render(data) {
+    var steps = data.steps || [];
+    list.replaceChildren();
+    if (steps.length === 0) {
+      list.replaceChildren();
+      var waiting = document.createElement('li');
+      fillStep(waiting, {
+        id: 'waiting',
+        state: 'running',
+        label: 'waiting for the first command',
+      });
+      list.appendChild(waiting);
+    }
+    for (var i = 0; i < steps.length; i++) {
+      var li = document.createElement('li');
+      fillStep(li, steps[i]);
+      list.appendChild(li);
+    }
+    if (data.phase === 'error' && data.detail) {
+      var err = document.createElement('li');
+      err.className = 'install-progress-error';
+      err.setAttribute('data-step-state', 'failed');
+      err.textContent = data.detail;
+      list.appendChild(err);
+    }
+    list.scrollTop = list.scrollHeight;
+    if (!pctTimer) pctTimer = window.setInterval(tickPercents, 400);
+    if (data.phase === 'ok' || data.phase === 'error') {
+      window.clearInterval(pctTimer);
+      pctTimer = 0;
+      status.replaceChildren();
+      var note = document.createElement('p');
+      note.className = data.phase === 'ok' ? 'admin-inline-ok' : 'admin-inline-error';
+      note.setAttribute('role', data.phase === 'ok' ? 'status' : 'alert');
+      note.textContent = data.detail || (data.phase === 'ok' ? 'Install finished.' : 'Install failed.');
+      status.appendChild(note);
+      return;
+    }
+    window.setTimeout(poll, 1000);
+  }
+  function poll() {
+    fetch(${pathJson}, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(render)
+      .catch(function () { window.setTimeout(poll, 2000); });
+  }
+  window.setTimeout(poll, 250);
+})();
+</script>`
+}
+
+/**
+ * Same admin shell as the form. Shown in the Save response while steps run.
+ * Scripting updates the list in place. Without it, the page refreshes itself.
+ */
+const INSTALL_PROGRESS_CONSOLE_STYLE = `<style>
+#install-progress-log {
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 18rem;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 1rem 1.1rem;
+  list-style: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  background: #0e1520;
+  color: #e7eef8;
+  border-radius: 0.4rem;
+}
+#install-progress-log li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  position: relative;
+  white-space: pre-wrap;
+  padding: 0.12rem 0;
+}
+.install-progress-label { min-width: 0; }
+.install-progress-pct {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+#install-progress-log li[data-step-state="done"] { color: #9fd6b2; }
+#install-progress-log li[data-step-state="failed"] { color: #ffb4b4; }
+#install-progress-log li[data-step-state="running"] .install-progress-label {
+  background-image: linear-gradient(
+    100deg,
+    #c9b56a 0%,
+    #f3e3a4 35%,
+    #fffef6 50%,
+    #f3e3a4 65%,
+    #c9b56a 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: install-progress-text 1.6s linear infinite;
+}
+@keyframes install-progress-text {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+#install-progress-log li.install-progress-error {
+  display: block;
+  margin-top: 0.45rem;
+  color: #ff8d8d;
+  background: none;
+  padding-left: 0;
+}
+#install-progress-log li.install-progress-error .install-progress-label {
+  animation: none;
+  color: #ff8d8d;
+  background: none;
+}
+#install-progress-status { margin-top: 0.75rem; }
+</style>`
+
+export function renderInstallProgressPage(opts: {
+  steps: readonly InstallBrowserProgressStep[]
+  phase?: 'running' | 'ok' | 'error'
+  detail?: string
+}): string {
+  const phase = opts.phase ?? 'running'
+  const note =
+    phase === 'ok'
+      ? `<p class="admin-inline-ok" role="status">${htmlEscape(opts.detail || 'Install finished.')}</p>`
+      : phase === 'error'
+        ? `<p class="admin-inline-error" role="alert">${htmlEscape(opts.detail || 'Install failed.')}</p>`
+        : ''
+  const inner = `${INSTALL_PROGRESS_CONSOLE_STYLE}
+<section class="admin-section admin-layouts-full" data-install-progress="${htmlEscape(phase)}">
+<div class="sf-page-editor-head">
+<h2>Starforge install</h2>
+</div>
+<p class="lede admin-lede">The log stays on this page. Finished commands stay above the one that is running.</p>
+<div id="install-progress-status" aria-live="polite">${note}</div>
+<div class="admin-settings-mosaic">
+${renderProgressPanel(opts.steps, phase === 'error' ? opts.detail || 'Install failed.' : '')}
+</div>
+</section>
+${renderProgressScript()}`
+  return renderDocument('Starforge install', inner)
+}
+
 export function renderInstallFormPage(opts: {
   fields: readonly InstallFormField[]
   values?: InstallBrowserFormValues
   error?: string
   ok?: string
+  steps?: readonly InstallBrowserProgressStep[]
 }): string {
   const byId = new Map(opts.fields.map((field) => [field.id, field]))
   const requireField = (id: string): InstallFormField => {
@@ -548,6 +816,10 @@ export function renderInstallFormPage(opts: {
     : opts.ok
       ? `<p class="admin-inline-ok" role="status">${htmlEscape(opts.ok)}</p>\n`
       : ''
+  const progressBlock =
+    opts.steps && opts.steps.length > 0
+      ? `${renderProgressPanel(opts.steps)}\n`
+      : ''
 
   const inner = `<section class="admin-section admin-layouts-full">
 <form method="post" action="/" class="page-settings-form">
@@ -559,7 +831,7 @@ ${renderSaveButton()}
 </div>
 <p class="lede admin-lede">${htmlEscape(INSTALL_FORM_LEDE)}</p>
 ${feedback}<div class="admin-settings-mosaic">
-${renderPanel('Site and database', siteBody.join('\n'))}
+${progressBlock}${renderPanel('Site and database', siteBody.join('\n'))}
 ${renderPanel('Owner', ownerBody)}
 ${renderPanel('Optional modules', moduleBody, true)}
 </div>
@@ -662,6 +934,7 @@ function respondWithInstallForm(
     values?: InstallBrowserFormValues
     error?: string
     ok?: string
+    steps?: readonly InstallBrowserProgressStep[]
     extraHeaders?: Record<string, string>
   } = {},
 ): InstallBrowserHttpResponse {
@@ -672,9 +945,142 @@ function respondWithInstallForm(
       values: opts.values,
       error: opts.error,
       ok: opts.ok,
+      steps: opts.steps,
     }),
     opts.extraHeaders,
   )
+}
+
+function secretsFromPosted(values: InstallBrowserFormValues): string[] {
+  const secrets: string[] = []
+  const add = (value: string | undefined) => {
+    const trimmed = (value ?? '').trim()
+    if (trimmed.length >= 6) secrets.push(trimmed)
+  }
+  add(values[INSTALL_FORM_FIELD_ID.githubToken])
+  add(values[INSTALL_FORM_FIELD_ID.ownerPassword])
+  add(values[INSTALL_FORM_FIELD_ID.confirmPassword])
+  add(values[INSTALL_FORM_FIELD_ID.databaseUrl])
+  const databaseUrl = values[INSTALL_FORM_FIELD_ID.databaseUrl] ?? ''
+  const match = databaseUrl.match(/^[a-z][a-z0-9+.-]*:\/\/[^:/?#]+:([^@/]+)@/i)
+  add(match?.[1])
+  return secrets
+}
+
+function applyProgressEvent(job: InstallBrowserJob, event: InstallBrowserProgressEvent): void {
+  const label = redactInstallProgressText(event.label, job.secrets)
+  const existing = job.steps.find((step) => step.id === event.id)
+  if (existing) {
+    existing.label = label
+    existing.state = event.state
+    return
+  }
+  job.steps.push({ id: event.id, label, state: event.state })
+}
+
+function settleJob(job: InstallBrowserJob, run: InstallBrowserRunResult): void {
+  job.phase = run.ok && run.finished ? 'ok' : 'error'
+  // Success copy includes the one-time owner password. Strip token-shaped
+  // strings only, so that password stays on the result page.
+  job.detail =
+    job.phase === 'ok'
+      ? redactInstallProgressText(run.detail, [])
+      : redactInstallProgressText(run.detail, job.secrets)
+  job.values = valuesForRedisplay(job.values, run)
+  if (job.phase === 'error') {
+    const running = job.steps.find((step) => step.state === 'running')
+    if (running) running.state = 'failed'
+  } else {
+    for (const step of job.steps) {
+      if (step.state === 'running') step.state = 'done'
+    }
+  }
+}
+
+function failJob(job: InstallBrowserJob, detail: string): void {
+  job.phase = 'error'
+  job.detail = redactInstallProgressText(detail, job.secrets)
+  const running = job.steps.find((step) => step.state === 'running')
+  if (running) running.state = 'failed'
+}
+
+export function installBrowserProgressDocument(
+  job: InstallBrowserJob | null,
+): InstallBrowserProgressDocument {
+  if (!job) return { phase: 'idle', steps: [], detail: '' }
+  return {
+    phase: job.phase,
+    steps: job.steps.map((step) => ({ id: step.id, label: step.label, state: step.state })),
+    detail: job.detail,
+  }
+}
+
+function jsonResponse(
+  body: InstallBrowserProgressDocument,
+  installFinished = false,
+): InstallBrowserHttpResponse {
+  return {
+    status: 200,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+    body: JSON.stringify(body),
+    installFinished: installFinished || undefined,
+  }
+}
+
+function respondWithJob(
+  gate: InstallBrowserGate,
+  job: InstallBrowserJob,
+): InstallBrowserHttpResponse {
+  const response = textResponse(
+    job.phase === 'error' ? 400 : 200,
+    renderInstallProgressPage({
+      steps: job.steps,
+      phase: job.phase,
+      detail: job.detail,
+    }),
+  )
+  if (job.phase === 'ok') response.installFinished = true
+  else if (job.phase === 'error') response.installFinished = false
+  return response
+}
+
+function startInstallJob(
+  gate: InstallBrowserGate,
+  input: InstallBrowserRunInput,
+  values: InstallBrowserFormValues,
+  runInstall: InstallBrowserRunner,
+): InstallBrowserJob {
+  const job: InstallBrowserJob = {
+    phase: 'running',
+    steps: [],
+    detail: '',
+    values,
+    secrets: secretsFromPosted(values),
+  }
+  gate.job.current = job
+  // Run until the first await so the response already lists the running step.
+  // Waiting for a later poll left the page on "waiting for the first command"
+  // whenever that poll did not return.
+  try {
+    const pending = runInstall({
+      ...input,
+      onProgress: (event) => applyProgressEvent(job, event),
+    })
+    void Promise.resolve(pending).then(
+      (run) => settleJob(job, run),
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error)
+        failJob(job, message)
+      },
+    )
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    failJob(job, message)
+  }
+  return job
 }
 
 /**
@@ -701,6 +1107,16 @@ export async function handleInstallBrowserRequest(
 
   const session = sessionFromRequest(gate, request)
   if (session) {
+    if (
+      (method === 'GET' || method === 'HEAD') &&
+      pathname === INSTALL_BROWSER_PROGRESS_PATH
+    ) {
+      const doc = installBrowserProgressDocument(gate.job.current)
+      const response = jsonResponse(doc, doc.phase === 'ok')
+      if (method === 'HEAD') return { ...response, body: '' }
+      return response
+    }
+
     if (method === 'POST' && pathname === '/') {
       const contentType = headerValue(request.headers, 'content-type').toLowerCase()
       const posted = parseFormBody(request.body ?? '', contentType)
@@ -722,6 +1138,11 @@ export async function handleInstallBrowserRequest(
         })
       }
 
+      const current = gate.job.current
+      if (current?.phase === 'running' || current?.phase === 'ok') {
+        return respondWithJob(gate, current)
+      }
+
       const runInput: InstallBrowserRunInput = {
         rootDir: gate.rootDir,
         values: result.values,
@@ -729,26 +1150,14 @@ export async function handleInstallBrowserRequest(
         optionalSelected: result.optionalSelected,
         npmAuthFileExists: gate.npmAuthFileExists,
       }
-      const run = await opts.runInstall(runInput)
-      if (!run.ok || !run.finished) {
-        return {
-          ...respondWithInstallForm(gate, {
-            status: 400,
-            values: valuesForRedisplay(result.values, run),
-            error: run.detail,
-          }),
-          installFinished: false,
-        }
-      }
+      const job = startInstallJob(gate, runInput, result.values, opts.runInstall)
+      return respondWithJob(gate, job)
+    }
 
-      return {
-        ...respondWithInstallForm(gate, {
-          status: 200,
-          values: valuesForRedisplay(result.values, run),
-          ok: run.detail,
-        }),
-        installFinished: true,
-      }
+    if (gate.job.current && (method === 'GET' || method === 'HEAD')) {
+      const response = respondWithJob(gate, gate.job.current)
+      if (method === 'HEAD') return { ...response, body: '' }
+      return response
     }
     return respondWithInstallForm(gate)
   }

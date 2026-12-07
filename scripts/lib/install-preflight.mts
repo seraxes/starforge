@@ -11,8 +11,9 @@ export const NODE_ENGINES_RANGE = '^22.23.4 || >=24.22.1'
 export const MIN_POSTGRES_MAJOR = 16
 export const MIN_REDIS_MAJOR = 7
 export const MIN_NGINX_VERSION = '1.18.0'
-/** Matches the install plan: at least 8 GB free for `npm run build` (--max-old-space-size=8000). */
-export const MIN_FREE_RAM_BYTES = 8 * 1024 * 1024 * 1024
+/** Matches the install plan: at least 2 GiB free for `npm run build` (--max-old-space-size=2048). */
+export const MIN_FREE_RAM_BYTES = 2 * 1024 * 1024 * 1024
+export const BUILD_NODE_HEAP_MB = 2048
 
 export type PreflightRowId = 'node' | 'postgres' | 'redis' | 'nginx' | 'ram'
 
@@ -152,7 +153,11 @@ export function isLoopbackOnlyBind(addresses: readonly string[]): boolean {
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean)
   if (parts.length === 0) return false
+  let sawBind = false
   for (const part of parts) {
+    // Redis `bind 127.0.0.1 -::1` means "do not bind ::1".
+    if (part.startsWith('-')) continue
+    sawBind = true
     if (part === '*' || part === '0.0.0.0' || part === '::' || part === '[::]') {
       return false
     }
@@ -161,7 +166,7 @@ export function isLoopbackOnlyBind(addresses: readonly string[]): boolean {
     if (part === 'localhost') continue
     return false
   }
-  return true
+  return sawBind
 }
 
 export function checkNode(probe: NodeProbe | null): PreflightRowResult {
@@ -336,7 +341,7 @@ export function checkRam(probe: RamProbe | null): PreflightRowResult {
     return {
       id: 'ram',
       ok: false,
-      detail: 'Free RAM could not be measured (need at least 8 GB)',
+      detail: 'Free RAM could not be measured (need at least 2 GB)',
     }
   }
   if (probe.freeBytes < MIN_FREE_RAM_BYTES) {
@@ -344,14 +349,14 @@ export function checkRam(probe: RamProbe | null): PreflightRowResult {
     return {
       id: 'ram',
       ok: false,
-      detail: `Free RAM ${freeGiB.toFixed(2)} GiB is under 8 GiB (build uses --max-old-space-size=8000)`,
+      detail: `Free RAM ${freeGiB.toFixed(2)} GiB is under 2 GiB (build uses --max-old-space-size=${BUILD_NODE_HEAP_MB})`,
     }
   }
   const freeGiB = probe.freeBytes / (1024 * 1024 * 1024)
   return {
     id: 'ram',
     ok: true,
-    detail: `Free RAM ${freeGiB.toFixed(2)} GiB meets the 8 GiB floor`,
+    detail: `Free RAM ${freeGiB.toFixed(2)} GiB meets the 2 GiB floor`,
   }
 }
 

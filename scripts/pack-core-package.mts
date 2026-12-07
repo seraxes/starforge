@@ -29,16 +29,19 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+import { normalizeMigrationSqlTree } from './lib/migration-optional-alter.mts'
 import { ROOT } from './lib/module-allowlist.mts'
 import {
   CORE_PACKAGE_NAME,
-  KEPT_MODULE_FOLDER_IDS,
-  OMITTED_MODULE_FOLDER_IDS,
   assertManifestIndexOmitsOptionals,
   assertNoOmittedTrees,
-  buildCoreManifestIndexSource,
+  stripUnpublishedHostFromManifestIndex,
+  UNPUBLISHED_ALLOWLIST_IDS,
+  UNPUBLISHED_HOST_FOLDERS,
   buildCoreStarforgeModulesJson,
   rewriteNextConfigTranspile,
+  CORE_PACKAGE_INSTALLER_PATHS,
+  missingCorePackageFiles,
   slimPackageJson,
   slimTsconfigPaths,
   stripOmittedOptionalRequires,
@@ -131,7 +134,7 @@ function copyFilteredDir(src: string, dest: string, shouldSkip: (relPosix: strin
 function omitSrcModulesFilter(relPosix: string): boolean {
   const parts = relPosix.split('/')
   // scripts/src copy uses different roots; for src/modules/<id>/…
-  if (parts[0] === 'modules' && parts[1] && (OMITTED_MODULE_FOLDER_IDS as readonly string[]).includes(parts[1])) {
+  if (parts[0] === 'modules' && parts[1] && (UNPUBLISHED_HOST_FOLDERS as readonly string[]).includes(parts[1])) {
     return true
   }
   return false
@@ -179,12 +182,25 @@ function stageTree(stagingRoot: string): void {
   // Empty media dir placeholder (uploads live here at runtime; do not ship blobs).
   mkdirSync(path.join(stagingRoot, 'media'), { recursive: true })
   writeFileSync(path.join(stagingRoot, 'media', '.gitkeep'), '', 'utf8')
+
+  const rewritten = normalizeMigrationSqlTree(
+    path.join(stagingRoot, 'src', 'core', 'db', 'migrations'),
+  )
+  if (rewritten.length) {
+    log(`normalized ${rewritten.length} migration file(s) to LF`)
+  }
 }
 
 function rewriteStaging(stagingRoot: string, version: string): void {
   const pkgPath = path.join(stagingRoot, 'package.json')
   const pkg = slimPackageJson(readJson<PackageJsonLike>(pkgPath), { version })
   writeJson(pkgPath, pkg)
+  const missingInstaller = missingCorePackageFiles(
+    Array.isArray(pkg.files) ? pkg.files.filter((entry): entry is string => typeof entry === 'string') : [],
+  )
+  if (missingInstaller.length) {
+    fail(`core package files omit installer paths: ${missingInstaller.join(', ')}`)
+  }
 
   const tsPath = path.join(stagingRoot, 'tsconfig.json')
   writeJson(tsPath, slimTsconfigPaths(readJson<TsconfigLike>(tsPath)))
@@ -195,20 +211,23 @@ function rewriteStaging(stagingRoot: string, version: string): void {
   writeJson(path.join(stagingRoot, 'starforge.modules.json'), buildCoreStarforgeModulesJson(version))
 
   const manifestPath = path.join(stagingRoot, 'src', 'modules', 'manifest-index.ts')
-  const manifestSource = buildCoreManifestIndexSource()
+  const manifestSource = stripUnpublishedHostFromManifestIndex(readFileSync(manifestPath, 'utf8'))
   const badImports = assertManifestIndexOmitsOptionals(manifestSource)
   if (badImports.length) {
-    fail(`core manifest-index still references omitted modules: ${badImports.join(', ')}`)
+    fail(`core manifest-index still references unpublished modules: ${badImports.join(', ')}`)
+  }
+  if (!manifestSource.includes('./social/manifest') || !manifestSource.includes('./ads/manifest')) {
+    fail('core manifest-index is missing optional host shims')
   }
   writeFileSync(manifestPath, manifestSource, 'utf8')
 
-  // Pages (and any other keeper) may declare optionalRequires of packs that are
-  // not on disk in the core package. Strip those so modules:generate can run.
-  for (const folder of KEPT_MODULE_FOLDER_IDS) {
+  // Unpublished packs (fleet and friends) are not on disk. Strip only those
+  // optionalRequires so modules:generate can run. Installer packs stay.
+  for (const folder of readdirSync(path.join(stagingRoot, 'src', 'modules'))) {
     const packManifest = path.join(stagingRoot, 'src', 'modules', folder, 'manifest.ts')
     if (!existsSync(packManifest)) continue
     const before = readFileSync(packManifest, 'utf8')
-    const after = stripOmittedOptionalRequires(before)
+    const after = stripOmittedOptionalRequires(before, UNPUBLISHED_ALLOWLIST_IDS)
     if (after !== before) writeFileSync(packManifest, after, 'utf8')
   }
 }
@@ -279,7 +298,28 @@ function npmPack(stagingRoot: string, version: string): string {
     cpSync(tarballPath, stable)
   }
   log(`artifact ${stable} (${statSync(stable).size} bytes)`)
+  assertTarballHasInstaller(stable)
   return stable
+}
+
+function assertTarballHasInstaller(tarballPath: string): void {
+  const result = spawnSync('tar', ['-tzf', tarballPath], {
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  })
+  if (result.status !== 0) {
+    fail(`tar -tzf failed: ${result.stderr || result.stdout}`)
+  }
+  const names = new Set(
+    (result.stdout || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim().replace(/\\/g, '/').replace(/^\.\//, ''))
+      .filter(Boolean),
+  )
+  const missing = CORE_PACKAGE_INSTALLER_PATHS.filter((rel) => !names.has(`package/${rel}`))
+  if (missing.length) {
+    fail(`tarball missing installer paths: ${missing.join(', ')}`)
+  }
 }
 
 function tryPublish(stagingRoot: string): 'published' | 'skipped' {

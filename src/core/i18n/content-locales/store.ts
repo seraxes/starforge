@@ -59,6 +59,14 @@ async function readJsonFile(filePath: string): Promise<unknown> {
   }
 }
 
+/**
+ * Content-locale JSON lives under data/content-locales, chosen at runtime.
+ * Without the ignore comment, Turbopack traces the whole repo and fails the build.
+ */
+function contentLocaleDataDir(dir: string, scope: string): string {
+  return path.join(/* turbopackIgnore: true */ dir, scope)
+}
+
 async function listJsonFiles(dir: string): Promise<string[]> {
   try {
     const entries = await readdir(dir, { withFileTypes: true })
@@ -87,7 +95,7 @@ export async function loadContentLocaleCatalog(locale: string): Promise<ContentL
   ] as const
   const files = (
     await Promise.all(
-      catalogScopes.map((scope) => listJsonFiles(path.join(root, scope))),
+      catalogScopes.map((scope) => listJsonFiles(contentLocaleDataDir(root, scope))),
     )
   ).flat()
   const catalog: ContentLocaleCatalog = {}
@@ -200,7 +208,7 @@ export async function listContentLocaleFiles(
   const code = sanitizeContentLocaleId(locale) || 'en'
   const out: { scope: ContentLocaleScope; ownerId: string; relativePath: string }[] = []
   for (const scope of CONTENT_LOCALE_SCOPES) {
-    const files = await listJsonFiles(path.join(getContentLocaleDir(code), scope))
+    const files = await listJsonFiles(contentLocaleDataDir(getContentLocaleDir(code), scope))
     for (const filePath of files) {
       const ownerId = path.basename(filePath, '.json')
       out.push({

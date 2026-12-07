@@ -10,7 +10,7 @@
  *   bash install.sh   # thin wrapper
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawn, type SpawnOptions } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import os from 'node:os'
 
@@ -29,19 +29,40 @@ import {
 function runCapture(
   command: string,
   args: string[],
-): { ok: boolean; stdout: string; stderr: string; status: number | null } {
-  const result = spawnSync(command, args, {
-    encoding: 'utf8',
-    shell: false,
-    env: process.env,
+): Promise<{ ok: boolean; stdout: string; stderr: string; status: number | null }> {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value: { ok: boolean; stdout: string; stderr: string; status: number | null }) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const spawnOpts: SpawnOptions = {
+      env: process.env,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+    const child = spawn(command, args, spawnOpts)
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      stdout.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      stderr.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    })
+    child.once('error', (error) => {
+      finish({ ok: false, stdout: '', stderr: error.message, status: null })
+    })
+    child.once('close', (status) => {
+      finish({
+        ok: status === 0,
+        stdout: Buffer.concat(stdout).toString('utf8'),
+        stderr: Buffer.concat(stderr).toString('utf8'),
+        status,
+      })
+    })
   })
-  if (result.error) {
-    return { ok: false, stdout: '', stderr: result.error.message, status: null }
-  }
-  const stdout = typeof result.stdout === 'string' ? result.stdout : ''
-  const stderr = typeof result.stderr === 'string' ? result.stderr : ''
-  const status = typeof result.status === 'number' ? result.status : null
-  return { ok: status === 0, stdout, stderr, status }
 }
 
 function firstLine(text: string): string {
@@ -62,20 +83,20 @@ function databaseUrlFromArgs(argv: string[]): string {
   return fromEnv
 }
 
-function probePostgres(databaseUrl: string): PostgresProbe | null {
+async function probePostgres(databaseUrl: string): Promise<PostgresProbe | null> {
   const host = databaseUrl ? databaseHost(databaseUrl) : '127.0.0.1'
   const remote = Boolean(host && !isLoopbackHost(host))
   const versionArgs = databaseUrl
     ? [databaseUrl, '-Atqc', 'SHOW server_version;']
     : ['-h', '127.0.0.1', '-Atqc', 'SHOW server_version;']
-  const versionResult = runCapture('psql', versionArgs)
+  const versionResult = await runCapture('psql', versionArgs)
   if (!versionResult.ok) return null
   const version = firstLine(versionResult.stdout)
   if (!version) return null
 
   let listenAddresses: string[] = []
   if (!remote) {
-    const listenResult = runCapture('psql', [
+    const listenResult = await runCapture('psql', [
       '-h',
       '127.0.0.1',
       '-Atqc',
@@ -95,21 +116,21 @@ function probePostgres(databaseUrl: string): PostgresProbe | null {
   }
 }
 
-function probeRedis(): RedisProbe | null {
-  const pingResult = runCapture('redis-cli', ['-h', '127.0.0.1', 'ping'])
+async function probeRedis(): Promise<RedisProbe | null> {
+  const pingResult = await runCapture('redis-cli', ['-h', '127.0.0.1', 'ping'])
   if (!pingResult.ok && !pingResult.stdout.trim() && !pingResult.stderr.trim()) {
     return null
   }
   const ping = firstLine(pingResult.stdout) || firstLine(pingResult.stderr)
 
-  const infoResult = runCapture('redis-cli', ['-h', '127.0.0.1', 'INFO', 'server'])
+  const infoResult = await runCapture('redis-cli', ['-h', '127.0.0.1', 'INFO', 'server'])
   if (!infoResult.ok && !infoResult.stdout.includes('redis_version')) {
     if (!ping) return null
   }
   const versionMatch = infoResult.stdout.match(/redis_version:(\S+)/)
   const version = versionMatch?.[1] ?? ''
 
-  const bindResult = runCapture('redis-cli', ['-h', '127.0.0.1', 'CONFIG', 'GET', 'bind'])
+  const bindResult = await runCapture('redis-cli', ['-h', '127.0.0.1', 'CONFIG', 'GET', 'bind'])
   const bindAddresses: string[] = []
   if (bindResult.ok) {
     const lines = bindResult.stdout
@@ -136,8 +157,8 @@ function probeRedis(): RedisProbe | null {
   }
 }
 
-function probeNginx(): NginxProbe | null {
-  const versionResult = runCapture('nginx', ['-v'])
+async function probeNginx(): Promise<NginxProbe | null> {
+  const versionResult = await runCapture('nginx', ['-v'])
   // nginx -v writes to stderr
   const versionText = `${versionResult.stderr}\n${versionResult.stdout}`
   const versionMatch = versionText.match(/nginx\/(\d+\.\d+\.\d+)/i)
@@ -150,10 +171,10 @@ function probeNginx(): NginxProbe | null {
   }
   const version = versionMatch?.[1] ?? '0.0.0'
 
-  const active = runCapture('systemctl', ['is-active', 'nginx'])
+  const active = await runCapture('systemctl', ['is-active', 'nginx'])
   let serviceUp = firstLine(active.stdout) === 'active'
   if (!serviceUp) {
-    const service = runCapture('service', ['nginx', 'status'])
+    const service = await runCapture('service', ['nginx', 'status'])
     serviceUp = service.ok || /is running|active:\s*active/i.test(service.stdout + service.stderr)
   }
 
@@ -179,18 +200,23 @@ function probeRam(): RamProbe | null {
   return { freeBytes: free }
 }
 
-export function gatherHostProbes(databaseUrl = ''): PreflightProbes {
+export async function gatherHostProbes(databaseUrl = ''): Promise<PreflightProbes> {
+  const [postgres, redis, nginx] = await Promise.all([
+    probePostgres(databaseUrl),
+    probeRedis(),
+    probeNginx(),
+  ])
   return {
     node: { version: process.version },
-    postgres: probePostgres(databaseUrl),
-    redis: probeRedis(),
-    nginx: probeNginx(),
+    postgres,
+    redis,
+    nginx,
     ram: probeRam(),
   }
 }
 
-export function main(argv: string[] = process.argv.slice(2)): number {
-  const report = runPreflight(gatherHostProbes(databaseUrlFromArgs(argv)))
+export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
+  const report = runPreflight(await gatherHostProbes(databaseUrlFromArgs(argv)))
   console.log(formatPreflightReport(report))
   return report.ok ? 0 : 1
 }
@@ -202,5 +228,10 @@ const isDirectRun =
     process.argv[1].includes('install-preflight'))
 
 if (isDirectRun) {
-  process.exit(main())
+  main()
+    .then((code) => process.exit(code))
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : error)
+      process.exit(1)
+    })
 }

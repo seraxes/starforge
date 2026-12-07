@@ -531,6 +531,8 @@ export function buildNginxSite(opts: {
     'X-Real-IP',
     'X-Forwarded-For',
     'X-Forwarded-Proto',
+    'X-Forwarded-Host',
+    'X-Forwarded-Port',
   ] as const
 
   const configText = [
@@ -557,6 +559,8 @@ export function buildNginxSite(opts: {
     '    proxy_set_header X-Real-IP $remote_addr;',
     '    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;',
     '    proxy_set_header X-Forwarded-Proto $scheme;',
+    '    proxy_set_header X-Forwarded-Host $host;',
+    '    proxy_set_header X-Forwarded-Port $server_port;',
     '  }',
     '}',
     '',
@@ -589,6 +593,7 @@ export function assertNginxProxyHeaders(configText: string): InstallResult {
     { name: 'X-Real-IP', pattern: /proxy_set_header\s+X-Real-IP\s+/i },
     { name: 'X-Forwarded-For', pattern: /proxy_set_header\s+X-Forwarded-For\s+/i },
     { name: 'X-Forwarded-Proto', pattern: /proxy_set_header\s+X-Forwarded-Proto\s+/i },
+    { name: 'X-Forwarded-Host', pattern: /proxy_set_header\s+X-Forwarded-Host\s+/i },
   ]
   const missing = required.filter((r) => !r.pattern.test(configText)).map((r) => r.name)
   if (missing.length > 0) {
@@ -630,8 +635,22 @@ export function planHealthCheckSequence(publicHttpsUrl: string): InstallResult &
 }
 
 /**
- * Accept `{ "ok": true }` JSON (and tolerant string match).
+ * Retry a health probe. `next start` is not listening for the first few seconds
+ * after the installer releases port 3000.
  */
+export async function probeUntilOk(
+  attempt: () => Promise<boolean>,
+  opts: { tries: number; gapMs: number; sleep?: (ms: number) => Promise<void> },
+): Promise<boolean> {
+  const tries = Math.max(1, opts.tries)
+  const sleep = opts.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)))
+  for (let i = 0; i < tries; i++) {
+    if (await attempt()) return true
+    if (i < tries - 1) await sleep(opts.gapMs)
+  }
+  return false
+}
+
 export function healthBodyIsOk(body: string): boolean {
   const trimmed = body.trim()
   if (!trimmed) return false

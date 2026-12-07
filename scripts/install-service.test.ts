@@ -21,6 +21,7 @@ import {
   buildNginxSite,
   buildSystemdUnit,
   evaluateInstallFinished,
+  probeUntilOk,
   healthBodyIsOk,
   nginxConfigHasClientMaxBodySize,
   planHealthCheckSequence,
@@ -103,7 +104,7 @@ describe('install-service nginx proxy settings and 12m body size', () => {
     assert.equal(planned.plan.clientMaxBodySize, CLIENT_MAX_BODY_SIZE)
     assert.deepEqual(
       [...planned.plan.proxyHeaders],
-      ['Host', 'X-Real-IP', 'X-Forwarded-For', 'X-Forwarded-Proto'],
+      ['Host', 'X-Real-IP', 'X-Forwarded-For', 'X-Forwarded-Proto', 'X-Forwarded-Host', 'X-Forwarded-Port'],
     )
     assert.equal(assertNginxProxyHeaders(planned.plan.configText).ok, true)
     assert.equal(nginxConfigHasClientMaxBodySize(planned.plan.configText, '12m'), true)
@@ -254,6 +255,50 @@ describe('install-service refuses HTTPS site without certificate files', () => {
     assert.equal(missingBoth.ok, false)
     assert.equal(missingBoth.missing?.length, 2)
     assert.match(missingBoth.detail, /missing/i)
+  })
+})
+
+describe('probeUntilOk', () => {
+  it('pass: a later success stops the retries', async () => {
+    const gaps: number[] = []
+    let calls = 0
+    const ok = await probeUntilOk(
+      async () => {
+        calls += 1
+        return calls === 3
+      },
+      {
+        tries: 5,
+        gapMs: 10,
+        sleep: async (ms) => {
+          gaps.push(ms)
+        },
+      },
+    )
+    assert.equal(ok, true)
+    assert.equal(calls, 3)
+    assert.deepEqual(gaps, [10, 10])
+  })
+
+  it('fail: every probe false returns false after the gaps', async () => {
+    let calls = 0
+    let gaps = 0
+    const ok = await probeUntilOk(
+      async () => {
+        calls += 1
+        return false
+      },
+      {
+        tries: 3,
+        gapMs: 5,
+        sleep: async () => {
+          gaps += 1
+        },
+      },
+    )
+    assert.equal(ok, false)
+    assert.equal(calls, 3)
+    assert.equal(gaps, 2)
   })
 })
 

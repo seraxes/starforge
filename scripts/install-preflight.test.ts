@@ -257,15 +257,16 @@ describe('install-preflight nginx', () => {
 })
 
 describe('install-preflight ram', () => {
-  it('pass: free RAM at least 8 GiB', () => {
+  it('pass: free RAM at least 2 GiB', () => {
     assert.equal(checkRam({ freeBytes: MIN_FREE_RAM_BYTES }).ok, true)
     assert.equal(checkRam({ freeBytes: MIN_FREE_RAM_BYTES + 1 }).ok, true)
   })
 
-  it('fail: free RAM under 8 GB', () => {
+  it('fail: free RAM under 2 GiB', () => {
     const row = checkRam({ freeBytes: MIN_FREE_RAM_BYTES - 1 })
     assert.equal(row.ok, false)
-    assert.match(row.detail, /under 8 GiB/)
+    assert.match(row.detail, /under 2 GiB/)
+    assert.match(row.detail, /2048/)
   })
 })
 
@@ -274,6 +275,12 @@ describe('install-preflight bind helper', () => {
     assert.equal(isLoopbackOnlyBind(['127.0.0.1']), true)
     assert.equal(isLoopbackOnlyBind(['localhost']), true)
     assert.equal(isLoopbackOnlyBind(['127.0.0.1', '::1']), true)
+    assert.equal(isLoopbackOnlyBind(['127.0.0.1', '-::1']), true)
+    assert.equal(isLoopbackOnlyBind(['127.0.0.1 -::1']), true)
+  })
+
+  it('loopback-only rejects a Redis bind that excludes every address', () => {
+    assert.equal(isLoopbackOnlyBind(['-::1']), false)
   })
 
   it('loopback-only rejects public binds', () => {

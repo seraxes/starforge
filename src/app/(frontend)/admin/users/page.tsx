@@ -4,6 +4,7 @@ import { and, desc, ilike, inArray, or } from 'drizzle-orm'
 
 import { ensureDefaultUserGroupsSeeded } from '@/core/acl'
 import { db, sfUsers } from '@/core/db'
+import { emailIsPlatformOwner } from '@/core/auth/developer-admin'
 import { normalizeAppRole } from '@/core/auth/permissions'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { UsersAdminTable, type AdminUserRow } from './users-admin-table'
@@ -72,6 +73,7 @@ async function loadUsersCore(q: string): Promise<AdminUserRow[]> {
     name: row.name,
     email: row.email,
     role: normalizeAppRole(row.role),
+    owner: emailIsPlatformOwner(row.email),
     cmsAccess: Boolean(row.cmsAccess),
     banned: Boolean(row.banned),
     banReason: row.banReason,
@@ -129,6 +131,7 @@ async function loadUsersWithProfiles(q: string): Promise<AdminUserRow[]> {
       name: acc?.name || row.userName || row.displayName,
       email: row.email,
       role: normalizeAppRole(row.role),
+      owner: emailIsPlatformOwner(row.email),
       cmsAccess: Boolean(acc?.cmsAccess),
       banned: row.banned,
       banReason: acc?.banReason ?? null,

@@ -42,6 +42,8 @@ import {
   STARFORGE_SERVICE_USER,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
+  serviceTreeChownArgs,
+  serviceUserRuntimeEnv,
   buildStarforgeEnvValues,
   buildUnpackSteps,
   formatEnvFile,
@@ -319,9 +321,15 @@ function runNpmCiAsStarforge(cwd: string, token: string): void {
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) fail(gate.detail)
 
+    const owned = runCapture('chown', serviceTreeChownArgs(cwd))
+    if (!owned.ok) {
+      fail(`chown ${cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`)
+    }
+    const runEnv = serviceUserRuntimeEnv(env, cwd)
+
     const result = runCapture('npm', ['ci'], {
       cwd,
-      env,
+      env: runEnv,
       uid: ids.uid,
       gid: ids.gid,
     })
@@ -330,13 +338,13 @@ function runNpmCiAsStarforge(cwd: string, token: string): void {
     const runuser = runCapture(
       'runuser',
       ['-u', STARFORGE_SERVICE_USER, '--', 'npm', 'ci'],
-      { cwd, env },
+      { cwd, env: runEnv },
     )
     if (runuser.ok) return
 
     const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, 'npm', 'ci'], {
       cwd,
-      env,
+      env: runEnv,
     })
     if (sudo.ok) return
 

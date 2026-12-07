@@ -15,7 +15,6 @@ import {
 } from './lib/install-form.mts'
 import {
   INSTALL_FORM_ACCEPTED_DETAIL,
-  INSTALL_FORM_LEDE,
   INSTALL_GATE_COOKIE,
   INSTALL_GATE_PASSWORD_FIELD,
   collectInstallFormModuleSelection,
@@ -167,24 +166,33 @@ describe('install-browser form validation', () => {
       { runInstall },
     )
 
+    assert.equal(res.status, 200)
+    assert.match(res.body, /data-install-progress="running"/)
+    assert.match(res.body, /admin-section admin-layouts-full/)
+    assert.match(res.body, /admin-sidebar/)
+
+    await new Promise((resolve) => setImmediate(resolve))
     assert.equal(runnerCalls, 1)
     assert.ok(runnerInput)
     assert.equal(runnerInput.rootDir, gate.rootDir)
-    assert.equal(res.status, 200)
-    assert.equal(res.installFinished, true)
-    assert.match(res.body, /admin-inline-ok/)
-    assert.match(res.body, /Install finished/)
-    assert.doesNotMatch(res.body, /admin-inline-error/)
-    assert.doesNotMatch(res.body, /does not run yet/)
-    assert.match(res.body, new RegExp(INSTALL_FORM_LEDE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-    assert.match(res.body, /name="database-url"/)
-    assert.doesNotMatch(res.body, /name="tls-cert"/)
-    assert.doesNotMatch(res.body, /name="tls-key"/)
-    assert.doesNotMatch(res.body, /Certificate paths/)
-    assert.match(res.body, /settings-field settings-flag/)
-    assert.match(res.body, /page-settings-panel/)
-    assert.match(res.body, /admin-settings-mosaic/)
-    assert.match(res.body, /gantry-toolbar-btn-save/)
+
+    const done = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: '/',
+      headers: { cookie },
+    })
+    assert.equal(done.status, 200)
+    assert.equal(done.installFinished, true)
+    assert.match(done.body, /data-install-progress="ok"/)
+    assert.match(done.body, /id="install-progress-log"/)
+    assert.match(done.body, /admin-inline-ok/)
+    assert.match(done.body, /Install finished/)
+    const doneStatus = done.body.match(/id="install-progress-status"[\s\S]*?<\/div>/)?.[0] ?? ''
+    assert.match(doneStatus, /admin-inline-ok/)
+    assert.doesNotMatch(doneStatus, /admin-inline-error/)
+    assert.doesNotMatch(done.body, /does not run yet/)
+    assert.doesNotMatch(done.body, /name="database-url"/)
+    assert.doesNotMatch(done.body, /location\.reload/)
   })
 
   it('fail: gated submit with bad URL redisplays admin-inline-error and does not call the runner', async () => {

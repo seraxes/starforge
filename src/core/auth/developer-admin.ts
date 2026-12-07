@@ -25,6 +25,24 @@ export function getDeveloperAdminEmails(env: EnvLike = process.env): string[] {
     .filter(Boolean)
 }
 
+/**
+ * The first developer email is the owner. Later addresses are developers only.
+ * An empty list names nobody — local “all admins are developers” does not invent an owner.
+ * Change this only in the environment file, not from the Users screen.
+ */
+export function getPlatformOwnerEmail(env: EnvLike = process.env): string {
+  return getDeveloperAdminEmails(env)[0] ?? ''
+}
+
+export function emailIsPlatformOwner(
+  email: string | null | undefined,
+  env: EnvLike = process.env,
+): boolean {
+  const owner = getPlatformOwnerEmail(env)
+  if (!owner) return false
+  return (email ?? '').trim().toLowerCase() === owner
+}
+
 /** Empty allowlist opens to all app admins only when not running as production. */
 export function emptyDeveloperAdminEmailsGrantAllAdmins(
   env: EnvLike = process.env,

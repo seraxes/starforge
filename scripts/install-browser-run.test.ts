@@ -11,15 +11,20 @@ import { describe, it } from 'node:test'
 import { CORE_PACKAGE_NAME, ENV_FILE_MODE, parseEnvFile } from './lib/install-core.mts'
 import { INSTALL_FORM_FIELD_ID } from './lib/install-form.mts'
 import {
+  INSTALL_BROWSER_PROGRESS_PATH,
   INSTALL_GATE_COOKIE,
   INSTALL_GATE_PASSWORD_FIELD,
   createInstallBrowserGate,
   handleInstallBrowserRequest,
 } from './lib/install-browser.mts'
 import {
+  INSTALL_BROWSER_PROGRESS_LABEL,
+  runCapture,
   runInstallBrowser,
   treeIsAlreadyCorePackage,
+  type InstallBrowserProgressEvent,
   type InstallBrowserRunHost,
+  type InstallBrowserRunInput,
   type InstallBrowserRunResult,
   type InstallBrowserRunner,
 } from './lib/install-browser-run.mts'
@@ -388,7 +393,7 @@ describe('install-browser gated submit + runner', () => {
         ownerAction: 'signup',
       }) satisfies InstallBrowserRunResult
 
-    const res = await handleInstallBrowserRequest(
+    const posted = await handleInstallBrowserRequest(
       gate,
       {
         method: 'POST',
@@ -401,13 +406,26 @@ describe('install-browser gated submit + runner', () => {
       },
       { runInstall },
     )
+    assert.equal(posted.status, 200)
+    assert.equal(posted.installFinished, undefined)
+    assert.match(posted.body, /data-install-progress="running"/)
+
+    await new Promise((resolve) => setImmediate(resolve))
+    const res = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: '/',
+      headers: { cookie },
+    })
 
     assert.equal(res.status, 400)
     assert.equal(res.installFinished, false)
+    assert.match(res.body, /id="install-progress-log"/)
     assert.match(res.body, /admin-inline-error/)
     assert.match(res.body, /domain is not set up/i)
     assert.match(res.body, /not finished/i)
-    assert.doesNotMatch(res.body, /admin-inline-ok/)
+    const errorStatus = res.body.match(/id="install-progress-status"[\s\S]*?<\/div>/)?.[0] ?? ''
+    assert.match(errorStatus, /admin-inline-error/)
+    assert.doesNotMatch(errorStatus, /admin-inline-ok/)
   })
 
   it('pass: finished install shows generated password once and marks installFinished', async () => {
@@ -437,7 +455,7 @@ describe('install-browser gated submit + runner', () => {
     })
 
     const posted = validAnswers({ includeToken: false })
-    const res = await handleInstallBrowserRequest(
+    const postedRes = await handleInstallBrowserRequest(
       gate,
       {
         method: 'POST',
@@ -450,20 +468,398 @@ describe('install-browser gated submit + runner', () => {
       },
       { runInstall },
     )
+    assert.equal(postedRes.status, 200)
+    assert.match(postedRes.body, /data-install-progress="running"/)
+
+    await new Promise((resolve) => setImmediate(resolve))
+    const res = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: '/',
+      headers: { cookie },
+    })
 
     assert.equal(res.status, 200)
     assert.equal(res.installFinished, true)
+    assert.match(res.body, /data-install-progress="ok"/)
+    assert.match(res.body, /id="install-progress-log"/)
     assert.match(res.body, /admin-inline-ok/)
     assert.match(res.body, new RegExp(generated))
-    // Password must not be put back into the password input.
-    assert.doesNotMatch(
-      res.body,
-      new RegExp(`name="${INSTALL_FORM_FIELD_ID.ownerPassword}"[^>]*value="${generated}"`),
-    )
-    assert.match(
-      res.body,
-      new RegExp(`name="${INSTALL_FORM_FIELD_ID.ownerPassword}" value=""`),
-    )
+    assert.doesNotMatch(res.body, new RegExp(`name="${INSTALL_FORM_FIELD_ID.ownerPassword}"`))
     assert.equal(ENV_FILE_MODE, 0o640)
+  })
+})
+
+function lastProgressById(
+  events: InstallBrowserProgressEvent[],
+): Map<string, InstallBrowserProgressEvent> {
+  const last = new Map<string, InstallBrowserProgressEvent>()
+  for (const event of events) last.set(event.id, event)
+  return last
+}
+
+describe('install-browser progress log', () => {
+  it('pass: a finished run reports each command, then marks it done', async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-run-'))
+    writeFileSync(
+      path.join(rootDir, 'package.json'),
+      JSON.stringify({ name: CORE_PACKAGE_NAME }),
+      'utf8',
+    )
+    const state: StubState = {
+      envContents: null,
+      npmToken: 'existing-token',
+      ownerEmail: null,
+      certExists: true,
+      keyExists: true,
+      localHealth: true,
+      publicHealth: true,
+      nginxConfig: FORGE_NGINX_CONFIG,
+      writtenNginx: '',
+      nginxWrites: 0,
+      createOwnerCalls: 0,
+      unpackCalls: 0,
+      writtenSecrets: {},
+    }
+    const host = createStubHost(state)
+    host.pathExists = () => true
+    const portOrder: string[] = []
+    const startService = host.writeAndStartSystemd
+    host.prepareServicePort = async () => {
+      portOrder.push('release')
+    }
+    host.writeAndStartSystemd = async (opts) => {
+      portOrder.push('start')
+      await startService(opts)
+    }
+    const events: InstallBrowserProgressEvent[] = []
+    const result = await runInstallBrowser(
+      {
+        ...baseRunInput(rootDir, validAnswers({ includeToken: false })),
+        npmAuthFileExists: true,
+        onProgress: (event) => events.push({ ...event }),
+      },
+      host,
+    )
+
+    assert.equal(result.ok, true)
+    assert.equal(result.finished, true)
+    assert.deepEqual(portOrder, ['release', 'start'])
+    const last = lastProgressById(events)
+    const doneLabels = [...last.values()].filter((event) => event.state === 'done').map((event) => event.label)
+    assert.deepEqual(doneLabels, [
+      INSTALL_BROWSER_PROGRESS_LABEL.preflight,
+      INSTALL_BROWSER_PROGRESS_LABEL.unpack,
+      INSTALL_BROWSER_PROGRESS_LABEL.npmCi,
+      INSTALL_BROWSER_PROGRESS_LABEL.env,
+      INSTALL_BROWSER_PROGRESS_LABEL.modulesSync,
+      'npm run db:migrate',
+      INSTALL_BROWSER_PROGRESS_LABEL.owner,
+      'npm run build',
+      INSTALL_BROWSER_PROGRESS_LABEL.systemd,
+      INSTALL_BROWSER_PROGRESS_LABEL.nginx,
+      INSTALL_BROWSER_PROGRESS_LABEL.health,
+    ])
+    assert.equal([...last.values()].some((event) => event.state !== 'done'), false)
+    const password = result.generatedOwnerPassword ?? ''
+    assert.ok(password)
+    for (const event of events) {
+      assert.equal(event.label.includes(password), false)
+      assert.equal(event.label.includes('existing-token'), false)
+    }
+  })
+
+  it('fail: npm ci stops the log on that step and redacts secrets from the error', async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-run-'))
+    writeFileSync(
+      path.join(rootDir, 'package.json'),
+      JSON.stringify({ name: CORE_PACKAGE_NAME }),
+      'utf8',
+    )
+    const answers = validAnswers({ includeToken: true })
+    const state: StubState = {
+      envContents: null,
+      npmToken: '',
+      ownerEmail: null,
+      certExists: true,
+      keyExists: true,
+      localHealth: true,
+      publicHealth: true,
+      nginxConfig: FORGE_NGINX_CONFIG,
+      writtenNginx: '',
+      nginxWrites: 0,
+      createOwnerCalls: 0,
+      unpackCalls: 0,
+      writtenSecrets: {},
+    }
+    const host = createStubHost(state)
+    host.runNpmCi = async () => {
+      throw new Error(
+        `npm ci failed: NODE_AUTH_TOKEN=${answers[INSTALL_FORM_FIELD_ID.githubToken]} ${answers[INSTALL_FORM_FIELD_ID.databaseUrl]}`,
+      )
+    }
+    const events: InstallBrowserProgressEvent[] = []
+    const result = await runInstallBrowser(
+      {
+        ...baseRunInput(rootDir, answers),
+        onProgress: (event) => events.push({ ...event }),
+      },
+      host,
+    )
+
+    assert.equal(result.ok, false)
+    assert.equal(result.finished, false)
+    assert.match(result.detail, /npm ci failed/)
+    assert.equal(result.detail.includes('ghp_test_token_not_real'), false)
+    assert.equal(result.detail.includes('secret@'), false)
+    assert.equal(result.detail.includes(answers[INSTALL_FORM_FIELD_ID.databaseUrl]!), false)
+    const last = lastProgressById(events)
+    assert.equal(last.get('npm-ci')?.state, 'failed')
+    assert.equal(last.get('npm-ci')?.label, INSTALL_BROWSER_PROGRESS_LABEL.npmCi)
+    assert.equal(last.get('preflight')?.state, 'done')
+    assert.equal(last.has('modules-sync'), false)
+    assert.equal(last.has('migrate'), false)
+    assert.equal(last.has('build'), false)
+    for (const event of events) {
+      assert.equal(event.label.includes('ghp_test_token_not_real'), false)
+      assert.equal(event.label.includes('secret@'), false)
+    }
+  })
+
+  it('pass: the open page lists the running command and keeps finished ones', async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-form-'))
+    const gate = createInstallBrowserGate({
+      rootDir,
+      gatePassword: GATE_PASSWORD,
+      npmAuthFileExists: true,
+    })
+    const gateRes = await handleInstallBrowserRequest(gate, {
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `${INSTALL_GATE_PASSWORD_FIELD}=${encodeURIComponent(GATE_PASSWORD)}`,
+    })
+    const cookie = cookieFromSetCookie(gateRes.headers['set-cookie'])
+    let release: (result: InstallBrowserRunResult) => void = () => {}
+    let seen: InstallBrowserRunInput | null = null
+    const runInstall: InstallBrowserRunner = (input) => {
+      seen = input
+      input.onProgress?.({ id: 'npm-ci', label: 'npm ci', state: 'done' })
+      input.onProgress?.({
+        id: 'modules-sync',
+        label: 'npm run modules:sync',
+        state: 'running',
+      })
+      return new Promise((resolve) => {
+        release = resolve
+      })
+    }
+
+    const posted = await handleInstallBrowserRequest(
+      gate,
+      {
+        method: 'POST',
+        url: '/',
+        headers: {
+          cookie,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: encodeForm(validAnswers({ includeToken: false })),
+      },
+      { runInstall },
+    )
+
+    assert.ok(seen)
+    assert.equal(posted.status, 200)
+    assert.equal(posted.installFinished, undefined)
+    assert.match(posted.body, /admin-section admin-layouts-full/)
+    assert.match(posted.body, /admin-sidebar/)
+    assert.match(posted.body, /page-settings-panel/)
+    assert.match(posted.body, /id="install-progress-log"/)
+    assert.match(posted.body, /done - npm ci/)
+    assert.match(posted.body, /running - npm run modules:sync/)
+    assert.doesNotMatch(posted.body, /location\.reload/)
+    assert.doesNotMatch(posted.body, /http-equiv="refresh"/)
+    const runningStatus = posted.body.match(/id="install-progress-status"[\s\S]*?<\/div>/)?.[0] ?? ''
+    assert.doesNotMatch(runningStatus, /admin-inline-error/)
+    assert.doesNotMatch(posted.body, /<progress/)
+
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.ok(seen)
+    const started = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: '/',
+      headers: { cookie },
+    })
+    assert.match(started.body, /done - npm ci/)
+    assert.match(started.body, /100%/)
+    assert.match(started.body, /running - npm run modules:sync/)
+    assert.match(started.body, /install-progress-text/)
+
+    const live = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: INSTALL_BROWSER_PROGRESS_PATH,
+      headers: { cookie },
+    })
+    const liveDoc = JSON.parse(live.body) as {
+      phase: string
+      steps: { label: string; state: string }[]
+      detail: string
+    }
+    assert.equal(liveDoc.phase, 'running')
+    assert.equal(liveDoc.steps[0]?.state, 'done')
+    assert.equal(liveDoc.steps[0]?.label, 'npm ci')
+    assert.equal(liveDoc.steps[1]?.state, 'running')
+    assert.equal(liveDoc.steps[1]?.label, 'npm run modules:sync')
+    assert.equal(live.installFinished, undefined)
+
+    release({
+      ok: true,
+      finished: true,
+      detail: 'Install finished.',
+      envAction: 'write',
+      ownerAction: 'signup',
+    })
+    await Promise.resolve()
+
+    const status = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: INSTALL_BROWSER_PROGRESS_PATH,
+      headers: { cookie },
+    })
+    const doneDoc = JSON.parse(status.body) as {
+      phase: string
+      steps: { label: string; state: string }[]
+    }
+    assert.equal(doneDoc.phase, 'ok')
+    assert.equal(status.installFinished, true)
+    assert.equal(doneDoc.steps.every((step) => step.state === 'done'), true)
+
+    const page = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: '/',
+      headers: { cookie },
+    })
+    assert.equal(page.status, 200)
+    assert.match(page.body, /admin-inline-ok/)
+    assert.match(page.body, /Install finished/)
+    assert.match(page.body, /done - npm ci/)
+    assert.match(page.body, /done - npm run modules:sync/)
+  })
+
+  it('fail: a failed step keeps the log and shows admin-inline-error without secrets', async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-form-'))
+    const gate = createInstallBrowserGate({
+      rootDir,
+      gatePassword: GATE_PASSWORD,
+      npmAuthFileExists: false,
+    })
+    const gateRes = await handleInstallBrowserRequest(gate, {
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `${INSTALL_GATE_PASSWORD_FIELD}=${encodeURIComponent(GATE_PASSWORD)}`,
+    })
+    const cookie = cookieFromSetCookie(gateRes.headers['set-cookie'])
+    const answers = validAnswers({ includeToken: true })
+    let release: (result: InstallBrowserRunResult) => void = () => {}
+    const runInstall: InstallBrowserRunner = (input) => {
+      input.onProgress?.({ id: 'npm-ci', label: 'npm ci', state: 'done' })
+      input.onProgress?.({
+        id: 'migrate',
+        label: 'npm run db:migrate',
+        state: 'running',
+      })
+      return new Promise((resolve) => {
+        release = resolve
+      })
+    }
+
+    await handleInstallBrowserRequest(
+      gate,
+      {
+        method: 'POST',
+        url: '/',
+        headers: {
+          cookie,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: encodeForm(answers),
+      },
+      { runInstall },
+    )
+
+    const token = answers[INSTALL_FORM_FIELD_ID.githubToken] ?? ''
+    const databaseUrl = answers[INSTALL_FORM_FIELD_ID.databaseUrl] ?? ''
+    await new Promise((resolve) => setImmediate(resolve))
+    release({
+      ok: false,
+      finished: false,
+      detail: `npm run db:migrate failed: NODE_AUTH_TOKEN=${token} ${databaseUrl}`,
+    })
+    await Promise.resolve()
+
+    const status = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: INSTALL_BROWSER_PROGRESS_PATH,
+      headers: { cookie },
+    })
+    const doc = JSON.parse(status.body) as {
+      phase: string
+      detail: string
+      steps: { id: string; state: string; label: string }[]
+    }
+    assert.equal(doc.phase, 'error')
+    assert.equal(status.installFinished, undefined)
+    assert.match(doc.detail, /db:migrate failed/)
+    assert.equal(doc.detail.includes(token), false)
+    assert.equal(doc.detail.includes('secret@'), false)
+    assert.equal(doc.detail.includes(databaseUrl), false)
+    assert.equal(doc.steps.find((step) => step.id === 'npm-ci')?.state, 'done')
+    assert.equal(doc.steps.find((step) => step.id === 'migrate')?.state, 'failed')
+
+    const page = await handleInstallBrowserRequest(gate, {
+      method: 'GET',
+      url: '/',
+      headers: { cookie },
+    })
+    assert.equal(page.status, 400)
+    assert.equal(page.installFinished, false)
+    assert.match(page.body, /admin-inline-error/)
+    assert.match(page.body, /admin-section admin-layouts-full/)
+    const failedStatus = page.body.match(/id="install-progress-status"[\s\S]*?<\/div>/)?.[0] ?? ''
+    assert.match(failedStatus, /admin-inline-error/)
+    assert.doesNotMatch(failedStatus, /admin-inline-ok/)
+    const errorText = page.body.match(/class="admin-inline-error"[^>]*>([^<]*)</)?.[1] ?? ''
+    assert.match(errorText, /db:migrate failed/)
+    assert.equal(errorText.includes(token), false)
+    assert.equal(errorText.includes('secret@'), false)
+    const log = page.body.match(/id="install-progress-log"[\s\S]*?<\/ul>/)?.[0] ?? ''
+    assert.match(log, /done - npm ci/)
+    assert.match(log, /100%/)
+    assert.match(log, /failed - npm run db:migrate/)
+    assert.match(log, /class="install-progress-error"/)
+    assert.match(log, /db:migrate failed/)
+    assert.equal(log.includes(token), false)
+    assert.equal(log.includes('secret@'), false)
+  })
+})
+
+describe('install command capture', () => {
+  it('pass: a running command leaves the event loop free', async () => {
+    let ticked = false
+    const pending = runCapture(process.execPath, ['-e', 'setTimeout(() => {}, 250)'])
+    setTimeout(() => {
+      ticked = true
+    }, 20)
+    const result = await pending
+    assert.equal(result.ok, true)
+    assert.equal(ticked, true)
+  })
+
+  it('fail: a missing command is reported and does not throw', async () => {
+    const result = await runCapture('starforge-missing-command-xyz', [])
+    assert.equal(result.ok, false)
+    assert.equal(result.status, null)
+    assert.match(result.stderr, /ENOENT|not found|spawn/i)
   })
 })

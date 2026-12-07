@@ -28,6 +28,8 @@ export type UserAccountModel = {
   name: string
   email: string
   role: AppRole
+  /** First developer email in the environment file. The form cannot change it. */
+  owner: boolean
   cmsAccess: boolean
   banned: boolean
   banReason: string | null
@@ -158,6 +160,14 @@ export function UserAccountPanel({
             <option value="admin">admin</option>
           </select>
         </form>
+        <div className="settings-field">
+          <span>Owner</span>
+          <p className="settings-hint">
+            {user.owner ? 'Yes. ' : 'No. '}
+            The first address in <code>STARFORGE_DEVELOPER_ADMIN_EMAILS</code> is the owner.
+            Change that only in the environment file.
+          </p>
+        </div>
 
         <form action={cmsAction} className="settings-field">
           <input type="hidden" name="userId" value={user.id} />

@@ -9,6 +9,7 @@ import {
   stripLocalePrefix,
   withLocalePrefix,
 } from '@/core/i18n'
+import { redirectOnPublicOrigin } from '@/core/auth/base-url'
 import { resolveSiteRoot, type SiteRootResolved } from '@/core/nav/root'
 import { HOME_PAGE_KEY } from '@/core/page-settings/defaults'
 import { getLocalizationSettings } from '@/core/localization/store'
@@ -335,7 +336,7 @@ export async function proxy(request: NextRequest) {
 
   // Former Payload admin. Bookmarks land on Core admin. No second login.
   if (pathname === '/cms' || pathname.startsWith('/cms/')) {
-    return finalize(NextResponse.redirect(new URL('/admin', request.url)))
+    return finalize(NextResponse.redirect(redirectOnPublicOrigin('/admin', request.url)))
   }
 
   if (isNonLocalizedPath(pathname)) {

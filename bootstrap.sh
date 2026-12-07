@@ -67,6 +67,10 @@ if [[ ! -d "$EXTRACT/package" ]]; then
 fi
 
 cp -a "$EXTRACT/package/." "$TARGET/"
+# Unpack runs as root. npm ci and the service run as starforge, not www-data.
+if id starforge >/dev/null 2>&1; then
+  chown -R starforge:starforge "$TARGET"
+fi
 if [[ ! -f "$TARGET/install.sh" ]]; then
   echo "FAIL  unpack: core package has no install.sh" >&2
   exit 1

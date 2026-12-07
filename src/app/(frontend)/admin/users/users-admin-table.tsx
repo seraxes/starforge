@@ -8,6 +8,8 @@ export type AdminUserRow = {
   name: string
   email: string
   role: string
+  /** First address in STARFORGE_DEVELOPER_ADMIN_EMAILS. Not a role. */
+  owner: boolean
   cmsAccess: boolean
   banned: boolean
   banReason: string | null
@@ -99,6 +101,12 @@ export function UsersAdminTable({
                   ) : null}
                   <td>
                     <code>{user.role}</code>
+                    {user.owner ? (
+                      <span className="admin-badge" title="First developer email in the environment file">
+                        {' '}
+                        Owner
+                      </span>
+                    ) : null}
                   </td>
                   <td>
                     {user.banned ? (

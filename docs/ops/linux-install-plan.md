@@ -44,7 +44,7 @@ The script does not install or upgrade these. It prints the failed row and exits
 | PostgreSQL | 16 or newer | The server accepts a connection. 17 passes. |
 | Redis | 7 or newer | `redis-cli ping` returns `PONG`. |
 | nginx | 1.18 or newer | The binary runs and the service is up. The repo does not pin nginx. 1.18 is the reverse-proxy baseline. |
-| Free RAM | 8 GB | `npm run build` sets `--max-old-space-size=8000`. Less free RAM than that stops the install. |
+| Free RAM | 2 GB | `npm run build` sets `--max-old-space-size=2048`. Less free RAM than that stops the install. |
 
 Redis is on this server and listens on `127.0.0.1` only. Postgres may be on this server or another. A loopback database must listen on `127.0.0.1` only. A `DATABASE_URL` whose host is not loopback is a remote database: the installer checks that it accepts a connection and is version 16 or newer, and it does not require Postgres to be installed here. The database port on that other machine must not be open to the public internet. The app database role is its own role, not the Postgres superuser. When the operator passes a Postgres admin URL, the script creates that role and database. It does not install Postgres.
 

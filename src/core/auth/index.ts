@@ -21,6 +21,7 @@ import {
 import { shouldUseSecureCookies } from '@/core/security/secure-cookies'
 import { appTrustedOrigins } from '@/core/security/trusted-origins'
 import { siteChromeCookieAttributes } from '@/core/site-chrome/cookie-attrs'
+import { authBaseURLConfig } from './base-url'
 import { emailIsBootstrapAdmin } from './bootstrap-admins'
 import { emailAndPasswordOptions } from './email-verification-policy'
 import {
@@ -36,9 +37,6 @@ import {
 } from './mail'
 import { ac, appRoles, DEFAULT_APP_ROLE } from './permissions'
 
-const appUrl =
-  process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-
 const socialProviders = buildSocialProvidersConfig()
 const hasSocialProviders = Object.keys(socialProviders).length > 0
 
@@ -52,11 +50,11 @@ function redisUrlConfigured(): boolean {
  * (`{prefix}:ba:*`). Sessions stay durable in Postgres (`storeSessionInDatabase`)
  * and are mirrored to Redis for multi-instance lookups.
  */
-function redisAuthOptions() {
+async function redisAuthOptions() {
   if (!redisUrlConfigured()) return {}
-  const { createRedisSecondaryStorage } =
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy Redis load
-    require('./redis-secondary-storage') as typeof import('./redis-secondary-storage')
+  // Dynamic import: this package is ESM. `require()` throws
+  // "require is not defined" when the installer loads auth under tsx.
+  const { createRedisSecondaryStorage } = await import('./redis-secondary-storage')
   return {
     secondaryStorage: createRedisSecondaryStorage(),
     rateLimit: {
@@ -81,11 +79,9 @@ function redisAuthOptions() {
  */
 export const auth = betterAuth({
   appName: 'Starforge',
-  // Accept both localhost and 127.0.0.1 during local Windows/macOS dev.
-  baseURL: {
-    allowedHosts: ['localhost:*', '127.0.0.1:*'],
-    fallback: appUrl,
-  },
+  // Loopback only for local dev. A public BETTER_AUTH_URL must not treat
+  // Next's internal localhost host as the site, or login redirects there.
+  baseURL: authBaseURLConfig(),
   secret: process.env.BETTER_AUTH_SECRET,
   // Env-driven: BETTER_AUTH_URL / NEXT_PUBLIC_APP_URL / STARFORGE_TRUSTED_ORIGINS
   // (Environment catalog). Loopback twins only when the app URL is loopback.
@@ -140,7 +136,7 @@ export const auth = betterAuth({
       maxAge: 5 * 60,
     },
   },
-  ...redisAuthOptions(),
+  ...(await redisAuthOptions()),
   // Optional social OAuth — only providers with full env credentials.
   ...(hasSocialProviders ? { socialProviders } : {}),
   account: {

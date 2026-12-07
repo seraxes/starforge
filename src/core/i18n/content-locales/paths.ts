@@ -28,16 +28,17 @@ export function isContentLocaleScope(value: string): value is ContentLocaleScope
 }
 
 export function getContentLocalesRoot(): string {
-  return path.join(projectRoot(), 'data', 'content-locales')
+  // Runtime data, not source. A plain join makes Turbopack trace the whole repo and fail the build.
+  return path.join(/* turbopackIgnore: true */ projectRoot(), 'data', 'content-locales')
 }
 
 export function getContentLocaleDir(locale: string): string {
   const code = sanitizeContentLocaleId(locale) || 'en'
-  return path.join(getContentLocalesRoot(), code)
+  return path.join(/* turbopackIgnore: true */ getContentLocalesRoot(), code)
 }
 
 export function getContentLocaleScopeDir(locale: string, scope: ContentLocaleScope): string {
-  return path.join(getContentLocaleDir(locale), scope)
+  return path.join(/* turbopackIgnore: true */ getContentLocaleDir(locale), scope)
 }
 
 export function getContentLocaleFilePath(
@@ -46,5 +47,5 @@ export function getContentLocaleFilePath(
   ownerId: string,
 ): string {
   const id = sanitizeContentLocaleId(ownerId) || 'untitled'
-  return path.join(getContentLocaleScopeDir(locale, scope), `${id}.json`)
+  return path.join(/* turbopackIgnore: true */ getContentLocaleScopeDir(locale, scope), `${id}.json`)
 }

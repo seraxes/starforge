@@ -8,7 +8,7 @@ The server must already have:
 - Redis 7 or newer, listening on `127.0.0.1` only
 - nginx 1.18 or newer, running, with a site for this domain already proxying to `127.0.0.1:3000`
 - The domain live on HTTPS
-- About 8 GB of free RAM
+- About 2 GB of free RAM
 - Postgres 16 or newer, reachable from this machine. It can be on this server or on another host. This script does not install Postgres.
 
 This version does not start on a server whose domain is not live. That is a later upgrade.
