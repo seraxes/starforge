@@ -6,7 +6,9 @@
 
 export type { ModuleCatalogRow } from './catalog-row'
 export {
-  DEFAULT_MODULES_CHECK_RESULT_PATH,
+  MODULES_CHECK_RESULT_FILE_NAME,
+  MODULES_CHECK_STATE_DIR_NAME,
+  modulesCheckResultPath,
   emptyModulesCheckResult,
   mergeModulesCheckResult,
   parseModulesCheckResultJson,

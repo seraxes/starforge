@@ -1,0 +1,26 @@
+---
+kind: reference
+last_verified: 2026-12-08
+---
+# starforge.hu
+
+Live site: `https://starforge.hu`. Cloudflare fronts it. The origin hostname is `asn-web`. SSH from this workstation is `root@209.38.113.139` (the agent key is already loaded).
+
+| | |
+| --- | --- |
+| App | `/var/www/starforge` |
+| Env | `/etc/starforge/starforge.env` |
+| Service | `starforge.service` (user `starforge`, Node on `127.0.0.1:3000`) |
+| Host helper | `starforge-host.service` listens on `/run/starforge/host.sock` (`srw-rw----`, group `starforge`) |
+| Daily catalog check | `starforge-modules-check.timer` |
+| Check result | `/var/www/starforge/.starforge/modules-check-result.json`. That directory is inside the app tree `starforge` already owns. Unpack does not ship `.starforge`, so an update leaves the result in place. |
+| Database backup before this update | `/var/backups/starforge/starforge-pre-0.1.19.dump` |
+| Allowlist copy before this update | `/var/backups/starforge/starforge.modules.json.pre-0.1.19` |
+
+## Version on the origin
+
+**2026-12-08.** Replaced `@seraxes/core` **0.1.17** with **0.1.19**, git `a2edb616` (Settings → Modules). Health after restart: `GET /api/health` returned `"ok":true` on `127.0.0.1:3000` and on `https://starforge.hu/api/health`. Env file hash was unchanged. `media/` and `starforge.modules.json` were put back after unpack.
+
+The tree was unpacked from a local `npm run pack:core` tarball (`dist/core-package/starforge-core-0.1.19.tgz`), then `npm ci`, `db:migrate`, and `npm run build` as `starforge`. It was not `install.sh update`. GitHub Packages still had **0.1.18** as the latest published `@seraxes/core`, and that tarball does not contain the Modules manager. A later `install.sh update` would download that older package and replace this tree until **0.1.19** is published.
+
+Settings → Modules is the update screen. An app admin uses Check now, Install, Update, and Remove there. Those buttons talk to `starforge-host.service`. The daily timer only refreshes the catalog. It does not install a pack.

@@ -7,7 +7,7 @@
  *
  * Usage:
  *   npx tsx scripts/modules-check.mts
- *   npx tsx scripts/modules-check.mts --result-path /var/lib/starforge/modules-check-result.json
+ *   npx tsx scripts/modules-check.mts --result-path /var/www/starforge/.starforge/modules-check-result.json
  *   npx tsx scripts/modules-check.mts --npm-auth-file /etc/starforge/npm-token
  *
  * Does not change starforge.modules.json, does not run modules:sync, does not
@@ -21,8 +21,8 @@ import path from 'node:path'
 
 import { assertArgvHasNoSecrets } from './lib/install-core.mts'
 import {
-  DEFAULT_MODULES_CHECK_RESULT_PATH,
   DEFAULT_NPM_AUTH_FILE_PATH,
+  modulesCheckResultPath,
   STABLE_MODULE_CATALOG_URL,
   STABLE_PACKAGE_JSON_URL,
   parseModulesCheckResultJson,
@@ -51,7 +51,9 @@ function parseArgs(argv: readonly string[]): {
   const secretArgv = assertArgvHasNoSecrets(argv)
   if (!secretArgv.ok) fail(secretArgv.detail)
 
-  let resultPath = DEFAULT_MODULES_CHECK_RESULT_PATH
+  let resultPath =
+    process.env.STARFORGE_MODULES_CHECK_RESULT_PATH?.trim() ||
+    modulesCheckResultPath(process.cwd())
   let npmAuthFilePath = DEFAULT_NPM_AUTH_FILE_PATH
 
   for (let i = 0; i < argv.length; i += 1) {

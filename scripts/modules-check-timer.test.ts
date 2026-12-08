@@ -98,6 +98,7 @@ describe('modules-check timer unit does not run modules:sync', () => {
     assert.ok(planned.plan.serviceUnitText.includes('Type=oneshot'))
     assert.ok(planned.plan.serviceUnitText.includes(`User=${STARFORGE_SERVICE_USER}`))
     assert.ok(planned.plan.serviceUnitText.includes(`WorkingDirectory=${ABS_INSTALL}`))
+    assert.ok(!planned.plan.serviceUnitText.includes('ExecStartPre='))
     assert.ok(planned.plan.timerUnitText.includes('WantedBy=timers.target'))
   })
 

@@ -11,8 +11,8 @@ import path from 'node:path'
 import { ALLOWLISTED_MODULE_IDS } from '@/generated/module-registry'
 
 import {
-  DEFAULT_MODULES_CHECK_RESULT_PATH,
   emptyModulesCheckResult,
+  modulesCheckResultPath,
   parseModulesCheckResultJson,
   type ModulesCheckResult,
 } from './check-result'
@@ -23,7 +23,7 @@ import {
 } from './row-plan'
 
 export type ModulesAdminLoadDeps = {
-  /** Override result path (tests / local). Defaults to DEFAULT_MODULES_CHECK_RESULT_PATH. */
+  /** Override result path (tests / local). Defaults to `<root>/.starforge/modules-check-result.json`. */
   resultPath?: string
   /** Injected result — tests skip disk. */
   checkResult?: ModulesCheckResult | null
@@ -58,11 +58,12 @@ function defaultReadFile(filePath: string): string | null {
 /** Resolve where the last modules-check result is stored. */
 export function resolveModulesCheckResultPath(
   override?: string | null,
+  rootDir: string = process.cwd(),
 ): string {
   const fromEnv = process.env.STARFORGE_MODULES_CHECK_RESULT_PATH?.trim()
   if (override?.trim()) return override.trim()
   if (fromEnv) return fromEnv
-  return DEFAULT_MODULES_CHECK_RESULT_PATH
+  return modulesCheckResultPath(rootDir)
 }
 
 export function readModulesCheckResultFromDisk(
@@ -166,7 +167,7 @@ export function loadModulesAdminPageData(
 ): ModulesAdminPageData {
   const readFile = deps.readFile ?? defaultReadFile
   const rootDir = deps.rootDir?.trim() || process.cwd()
-  const resultPath = resolveModulesCheckResultPath(deps.resultPath)
+  const resultPath = resolveModulesCheckResultPath(deps.resultPath, rootDir)
 
   const check =
     deps.checkResult !== undefined

@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-12-05
+last_verified: 2026-12-08
 ---
 # Deploy
 
@@ -31,7 +31,7 @@ CI smoke starts the server with `npm run start`, then curls `http://127.0.0.1:30
 
 ## Host / process manager
 
-How to run it: [INSTALL.md](../../INSTALL.md). Spec: [linux-install-plan](./linux-install-plan.md). Work order: [linux-install-build-plan](./linux-install-build-plan.md). Optional modules P1–P16 and core package C1 (`npm run pack:core` → `@seraxes/core`) are in tree; installer I1–I5 are done (`install.sh` and `install.sh update`). The server does not clone the git repository. Docker as a full installer stays later.
+How to run it: [INSTALL.md](../../INSTALL.md). Spec: [linux-install-plan](./linux-install-plan.md). Work order: [linux-install-build-plan](./linux-install-build-plan.md). Optional modules P1–P16 and core package C1 (`npm run pack:core` → `@seraxes/core`) are in tree; installer I1–I5 are done (`install.sh` and `install.sh update`). The server does not clone the git repository. Docker as a full installer stays later. The live site is [starforge.hu](./starforge-hu.md).
 
 ## Rollback
 

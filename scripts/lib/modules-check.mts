@@ -25,7 +25,7 @@
 import path from 'node:path'
 
 import {
-  DEFAULT_MODULES_CHECK_RESULT_PATH,
+  modulesCheckResultPath,
   emptyModulesCheckResult,
   mergeModulesCheckResult,
   parseModulesCheckResultJson,
@@ -49,7 +49,7 @@ import { CORE_PACKAGE_NAME } from '../../src/core/modules/modules-admin/row-plan
 import { DEFAULT_NPM_AUTH_FILE_PATH } from './install-core.mts'
 
 export {
-  DEFAULT_MODULES_CHECK_RESULT_PATH,
+  modulesCheckResultPath,
   emptyModulesCheckResult,
   mergeModulesCheckResult,
   parseModulesCheckResultJson,

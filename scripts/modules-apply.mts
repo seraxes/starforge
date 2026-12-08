@@ -27,7 +27,7 @@ import {
   type ModulesApplyAllowlistFile,
   type ModulesApplyStep,
 } from './lib/modules-apply.mts'
-import { DEFAULT_MODULES_CHECK_RESULT_PATH } from '../src/core/modules/modules-admin/check-result.ts'
+import { modulesCheckResultPath } from '../src/core/modules/modules-admin/check-result.ts'
 
 function fail(message: string): never {
   console.error(`FAIL  modules-apply: ${message}`)
@@ -111,7 +111,7 @@ function readInstalledPackVersions(rootDir: string): Record<string, string> {
 function resolveCheckResultPath(): string {
   return (
     process.env.STARFORGE_MODULES_CHECK_RESULT_PATH?.trim() ||
-    DEFAULT_MODULES_CHECK_RESULT_PATH
+    modulesCheckResultPath(process.cwd())
   )
 }
 

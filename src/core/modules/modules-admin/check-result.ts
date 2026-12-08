@@ -2,11 +2,24 @@
  * Settings → Modules check result shape (M2) — shared with the CLI and the page.
  */
 
+import path from 'node:path'
+
 import type { ModuleCatalogRow } from './catalog-row'
 
-/** Default on-disk result under the service-user home (writable by starforge). */
-export const DEFAULT_MODULES_CHECK_RESULT_PATH =
-  '/var/lib/starforge/modules-check-result.json'
+/**
+ * Check result lives in the install tree, which the service user already owns.
+ * `.starforge` is not part of the core package, so unpack leaves it in place.
+ */
+export const MODULES_CHECK_STATE_DIR_NAME = '.starforge'
+export const MODULES_CHECK_RESULT_FILE_NAME = 'modules-check-result.json'
+
+export function modulesCheckResultPath(rootDir: string): string {
+  return path.join(
+    rootDir,
+    MODULES_CHECK_STATE_DIR_NAME,
+    MODULES_CHECK_RESULT_FILE_NAME,
+  )
+}
 
 export type ModulesCheckResult = {
   /** Last successfully downloaded catalog (array). Kept on failure. */

@@ -10,8 +10,8 @@ import { describe, it } from 'node:test'
 
 import type { ModuleCatalogRow } from './lib/module-catalog.mts'
 import {
-  DEFAULT_MODULES_CHECK_RESULT_PATH,
   DEFAULT_NPM_AUTH_FILE_PATH,
+  modulesCheckResultPath,
   STABLE_MODULE_CATALOG_URL,
   STABLE_PACKAGE_JSON_URL,
   mergeModulesCheckResult,
@@ -274,10 +274,10 @@ describe('modules-check parsers and merge helpers', () => {
     assert.equal(merged.checkedAt, '2026-12-07T18:00:00.000Z')
   })
 
-  it('pass: default result path and npm-token path stay on the installer layout', () => {
+  it('pass: result path is inside the install tree and the npm token stays in /etc', () => {
     assert.equal(
-      DEFAULT_MODULES_CHECK_RESULT_PATH,
-      '/var/lib/starforge/modules-check-result.json',
+      modulesCheckResultPath('/var/www/starforge'),
+      path.join('/var/www/starforge', '.starforge', 'modules-check-result.json'),
     )
     assert.equal(DEFAULT_NPM_AUTH_FILE_PATH, '/etc/starforge/npm-token')
   })

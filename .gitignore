@@ -32,6 +32,9 @@ next-env.d.ts
 # payload uploads
 /media
 
+# modules-check result (install tree, service user)
+.starforge/
+
 # IDE
 /.idea/*
 !/.idea/runConfigurations
