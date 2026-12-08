@@ -1,5 +1,8 @@
 'use server'
 
+import { readFileSync, existsSync } from 'node:fs'
+import path from 'node:path'
+
 import { revalidatePath } from '@/core/content/defer-revalidate'
 import { getAdminSession } from '@/core/auth/admin-session'
 import { userIsAppAdmin } from '@/core/auth/admin'
@@ -14,6 +17,10 @@ import {
   readModulesCheckResultFromDisk,
   resolveModulesCheckResultPath,
 } from './load'
+import {
+  parseModulesTaskProgress,
+  type ModulesTaskProgress,
+} from './task-progress'
 
 export type ModulesAdminActionState = {
   error?: string
@@ -35,6 +42,19 @@ async function requireModulesAppAdmin(): Promise<
     }
   }
   return { ok: true }
+}
+
+/** Latest Install / Update line written by the host helper. */
+export async function readModulesTaskProgress(): Promise<ModulesTaskProgress | null> {
+  const gate = await requireModulesAppAdmin()
+  if (!gate.ok) return null
+  const filePath = path.join(process.cwd(), '.starforge', 'modules-progress.json')
+  try {
+    if (!existsSync(filePath)) return null
+    return parseModulesTaskProgress(readFileSync(filePath, 'utf8'))
+  } catch {
+    return null
+  }
 }
 
 /**

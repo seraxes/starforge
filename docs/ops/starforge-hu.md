@@ -24,3 +24,7 @@ Live site: `https://starforge.hu`. Cloudflare fronts it. The origin hostname is 
 The tree was unpacked from a local `npm run pack:core` tarball (`dist/core-package/starforge-core-0.1.19.tgz`), then `npm ci`, `db:migrate`, and `npm run build` as `starforge`. It was not `install.sh update`. GitHub Packages still had **0.1.18** as the latest published `@seraxes/core`, and that tarball does not contain the Modules manager. A later `install.sh update` would download that older package and replace this tree until **0.1.19** is published.
 
 Settings → Modules is the update screen. An app admin uses Check now, Install, Update, and Remove there. Those buttons talk to `starforge-host.service`. The daily timer only refreshes the catalog. It does not install a pack.
+
+## Cutting a live core release
+
+A person bumps `package.json` and pushes `main`. CI publishes that `@seraxes/core` version. `stable` is moved to that same commit. Check now on this site then sees the new version. Update downloads it. A push does not bump the version by itself. Accepted: [2026-12-08-core-version-bump-is-manual](../project-context/docs/decisions/2026-12-08-core-version-bump-is-manual.md).

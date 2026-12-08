@@ -14,16 +14,68 @@ export { CORE_PACKAGE_NAME } from './pack-core-package.mts'
 export const GITHUB_PACKAGES_REGISTRY = 'https://npm.pkg.github.com'
 export const STARFORGE_SERVICE_USER = 'starforge'
 
-/** `chown -R starforge:starforge <dir>` so npm ci can create node_modules. */
+/** `chown -R starforge:starforge <dir>` so unpacked files are not left owned by root. */
 export function serviceTreeChownArgs(dir: string): string[] {
   const owner = `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`
   return ['-R', owner, dir]
 }
 
 /**
- * npm steps drop from root to starforge. HOME must not stay /root, or the
- * cache and logs are written where that user cannot go.
+ * Directories the app writes. Create them with `install -d -o starforge`
+ * so the owner is starforge even when the installer is root.
+ * npm ci then creates package folders inside `node_modules` as that user.
  */
+export const SERVICE_USER_DIR_NAMES = ['node_modules', '.next', '.starforge', '.npm'] as const
+
+export function serviceUserDirs(targetDir: string): string[] {
+  return SERVICE_USER_DIR_NAMES.map((name) => path.join(targetDir, name))
+}
+
+/** `install -d -o starforge -g starforge -m 755 <dir>` */
+export function serviceUserMkdirArgs(dir: string): string[] {
+  return ['-d', '-o', STARFORGE_SERVICE_USER, '-g', STARFORGE_SERVICE_USER, '-m', '755', dir]
+}
+
+/** chown the install tree, then create the app directories as starforge. */
+export function serviceUserTreePlans(targetDir: string): { command: string; args: string[] }[] {
+  return [
+    { command: 'chown', args: serviceTreeChownArgs(targetDir) },
+    ...serviceUserDirs(targetDir).map((dir) => ({
+      command: 'install',
+      args: serviceUserMkdirArgs(dir),
+    })),
+  ]
+}
+
+/**
+ * Start npm / build as starforge via runuser, then sudo.
+ * Do not spawn them from the root process: that creates root-owned
+ * `node_modules` entries, and the starforge retry cannot mkdir inside them.
+ * The sudo plan is only for when runuser itself cannot be executed.
+ */
+export function serviceUserExecPlans(
+  command: string,
+  args: string[],
+): { command: string; args: string[] }[] {
+  return [
+    {
+      command: 'runuser',
+      args: ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
+    },
+    {
+      command: 'sudo',
+      args: [
+        '-u',
+        STARFORGE_SERVICE_USER,
+        '--preserve-env=NODE_AUTH_TOKEN,HOME,npm_config_cache',
+        '--',
+        command,
+        ...args,
+      ],
+    },
+  ]
+}
+
 /**
  * Owner signup registers its own `server-only` hook. Do not `--require` a
  * CommonJS preload: under this package that file runs as ESM and `require`
@@ -36,6 +88,10 @@ export function ownerSignupArgv(): { command: string; args: string[] } {
   }
 }
 
+/**
+ * npm steps drop from root to starforge. HOME must not stay /root, or the
+ * cache and logs are written where that user cannot go.
+ */
 export function serviceUserRuntimeEnv(
   base: NodeJS.ProcessEnv,
   homeDir: string,

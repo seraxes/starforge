@@ -262,4 +262,30 @@ describe('modules manager list (M4)', () => {
     assert.match(eventsSlice, /data-modules-update="disabled"/)
     assert.doesNotMatch(eventsSlice, /available/)
   })
+
+  it('shows percent and the current task on the left of the Core Update button', () => {
+    const view = buildView()
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        progress={{
+          target: 'core',
+          label: 'Downloading core package',
+          percent: 12,
+        }}
+        rowFormAction={async () => undefined}
+      />,
+    )
+    const coreSlice = html.slice(
+      html.indexOf('data-module-id="core"'),
+      html.indexOf('modules-core-bundled'),
+    )
+    assert.match(coreSlice, /settings-modules-progress/)
+    assert.match(coreSlice, /12%/)
+    assert.match(coreSlice, /Downloading core package/)
+    const progressAt = coreSlice.indexOf('settings-modules-progress')
+    const buttonAt = coreSlice.indexOf('>Update<')
+    assert.ok(progressAt >= 0 && buttonAt > progressAt)
+  })
 })

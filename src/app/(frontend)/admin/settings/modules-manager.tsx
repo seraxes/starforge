@@ -6,12 +6,16 @@ import { useRouter } from 'next/navigation'
 import {
   modulesCheckNowAction,
   modulesRowAction,
+  readModulesTaskProgress,
   type ModulesAdminActionState,
 } from '@/core/modules/modules-admin/actions'
 import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
 
 import { useNotifySavedOnOk } from '../admin-toast'
-import { ModulesManagerList } from './modules-manager-list'
+import {
+  ModulesManagerList,
+  type ModulesTaskProgressView,
+} from './modules-manager-list'
 
 type Props = {
   view: ModulesAdminView
@@ -64,6 +68,45 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
 
   const pending = checkPending || rowPending
   const error = checkState.error || rowState.error
+  const [task, setTask] = useState<ModulesTaskProgressView | null>(null)
+
+  useEffect(() => {
+    if (!rowPending) {
+      setTask(null)
+      return
+    }
+    let cancel = false
+    const tick = async () => {
+      try {
+        const next = await readModulesTaskProgress()
+        if (cancel || !next) return
+        setTask({
+          target: next.target,
+          label: next.label,
+          percent: next.percent,
+        })
+      } catch {
+        /* The service restarts during Update. Keep the last line. */
+      }
+    }
+    void tick()
+    const timer = setInterval(() => void tick(), 1000)
+    return () => {
+      cancel = true
+      clearInterval(timer)
+    }
+  }, [rowPending])
+
+  const onTaskStart = (action: string, moduleId?: string) => {
+    if (action !== 'install' && action !== 'update' && action !== 'core-update') {
+      return
+    }
+    setTask({
+      target: action === 'core-update' ? 'core' : (moduleId ?? ''),
+      label: 'Starting',
+      percent: 0,
+    })
+  }
 
   return (
     <div
@@ -74,6 +117,8 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
         view={liveView}
         isAppAdmin={isAppAdmin}
         pending={pending}
+        progress={rowPending ? task : null}
+        onTaskStart={onTaskStart}
         checkNowFormAction={isAppAdmin ? checkAction : undefined}
         rowFormAction={isAppAdmin ? rowAction : undefined}
       />

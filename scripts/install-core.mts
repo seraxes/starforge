@@ -42,8 +42,9 @@ import {
   STARFORGE_SERVICE_USER,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
-  serviceTreeChownArgs,
+  serviceUserExecPlans,
   serviceUserRuntimeEnv,
+  serviceUserTreePlans,
   buildStarforgeEnvValues,
   buildUnpackSteps,
   formatEnvFile,
@@ -321,35 +322,26 @@ function runNpmCiAsStarforge(cwd: string, token: string): void {
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) fail(gate.detail)
 
-    const owned = runCapture('chown', serviceTreeChownArgs(cwd))
-    if (!owned.ok) {
-      fail(`chown ${cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`)
+    for (const plan of serviceUserTreePlans(cwd)) {
+      const prepared = runCapture(plan.command, plan.args)
+      if (!prepared.ok) {
+        fail(
+          `${plan.command} ${cwd} as ${STARFORGE_SERVICE_USER} failed: ${prepared.stderr || prepared.stdout}`,
+        )
+      }
     }
     const runEnv = serviceUserRuntimeEnv(env, cwd)
-
-    const result = runCapture('npm', ['ci'], {
-      cwd,
-      env: runEnv,
-      uid: ids.uid,
-      gid: ids.gid,
-    })
-    if (result.ok) return
-
-    const runuser = runCapture(
-      'runuser',
-      ['-u', STARFORGE_SERVICE_USER, '--', 'npm', 'ci'],
-      { cwd, env: runEnv },
-    )
-    if (runuser.ok) return
-
-    const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, 'npm', 'ci'], {
-      cwd,
-      env: runEnv,
-    })
-    if (sudo.ok) return
-
+    let lastDetail = ''
+    for (const plan of serviceUserExecPlans('npm', ['ci'])) {
+      const result = runCapture(plan.command, plan.args, { cwd, env: runEnv })
+      if (result.ok) return
+      lastDetail = result.stderr || result.stdout
+      if (result.status !== null) {
+        fail(`npm ci as ${STARFORGE_SERVICE_USER} failed: ${lastDetail}`)
+      }
+    }
     fail(
-      `npm ci as ${STARFORGE_SERVICE_USER} failed: ${result.stderr || runuser.stderr || sudo.stderr || result.stdout}`,
+      `Could not start npm ci as ${STARFORGE_SERVICE_USER}: ${lastDetail || 'runuser and sudo missing'}`,
     )
   }
 

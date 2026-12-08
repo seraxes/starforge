@@ -30,14 +30,21 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 
 import {
+  modulesTaskProgressPath,
+  writeModulesTaskProgress,
+} from './lib/modules-task-progress.mts'
+
+import {
   CORE_PACKAGE_NAME,
   DEFAULT_ENV_FILE_PATH,
   DEFAULT_NPM_AUTH_FILE_PATH,
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
   assertNpmCiUser,
-  serviceTreeChownArgs,
+  serviceUserExecPlans,
+  serviceUserMkdirArgs,
   serviceUserRuntimeEnv,
+  serviceUserTreePlans,
   buildUnpackSteps,
   parseEnvFile,
   planCoreUnpack,
@@ -62,13 +69,37 @@ import {
   planUpdateSteps,
 } from './lib/install-update.mts'
 
+class UpdateFailed extends Error {}
+
 function fail(message: string): never {
   console.error(`FAIL  install-update: ${message}`)
-  process.exit(1)
+  // Throw so a stopped service is started again in `finally`. process.exit skips it.
+  throw new UpdateFailed(message)
 }
 
 function log(message: string): void {
   console.log(`install-update: ${message}`)
+}
+
+function reportCoreProgress(rootDir: string, key: string): void {
+  try {
+    writeModulesTaskProgress(rootDir, {
+      target: 'core',
+      action: 'core-update',
+      kind: 'core',
+      key,
+    })
+    if (process.platform !== 'win32') {
+      runCapture('chown', [
+        `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`,
+        modulesTaskProgressPath(rootDir),
+      ])
+    }
+  } catch (err) {
+    log(
+      `progress not written: ${err instanceof Error ? err.message : String(err)}`,
+    )
+  }
 }
 
 function runCapture(
@@ -282,6 +313,34 @@ function currentNpmUser(): string {
   return user || 'unknown'
 }
 
+let serviceTreePreparedFor = ''
+
+function ensureServiceUserTree(targetDir: string): void {
+  if (process.platform === 'win32') return
+  if (serviceTreePreparedFor === targetDir) return
+  for (const plan of serviceUserTreePlans(targetDir)) {
+    const result = runCapture(plan.command, plan.args)
+    if (!result.ok) {
+      fail(
+        `${plan.command} ${targetDir} as ${STARFORGE_SERVICE_USER} failed: ${result.stderr || result.stdout}`,
+      )
+    }
+  }
+  serviceTreePreparedFor = targetDir
+  log(`App directories are owned by ${STARFORGE_SERVICE_USER}`)
+}
+
+function ensureStateDir(targetDir: string): void {
+  if (process.platform === 'win32') return
+  const dir = path.join(targetDir, '.starforge')
+  const made = runCapture('install', serviceUserMkdirArgs(dir))
+  if (!made.ok) {
+    log(
+      `Could not create ${dir} as ${STARFORGE_SERVICE_USER}: ${made.stderr || made.stdout}`,
+    )
+  }
+}
+
 function runAsStarforge(
   command: string,
   args: string[],
@@ -300,35 +359,20 @@ function runAsStarforge(
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) fail(gate.detail)
 
-    const owned = runCapture('chown', serviceTreeChownArgs(opts.cwd))
-    if (!owned.ok) {
-      fail(`chown ${opts.cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`)
-    }
+    ensureServiceUserTree(opts.cwd)
     const env = serviceUserRuntimeEnv(opts.env, opts.cwd)
-
-    const direct = runCapture(command, args, {
-      cwd: opts.cwd,
-      env,
-      uid: ids.uid,
-      gid: ids.gid,
-    })
-    if (direct.ok) return
-
-    const runuser = runCapture(
-      'runuser',
-      ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
-      { cwd: opts.cwd, env },
-    )
-    if (runuser.ok) return
-
-    const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
-      cwd: opts.cwd,
-      env,
-    })
-    if (sudo.ok) return
-
+    let lastDetail = ''
+    for (const plan of serviceUserExecPlans(command, args)) {
+      const result = runCapture(plan.command, plan.args, { cwd: opts.cwd, env })
+      if (result.ok) return
+      lastDetail = result.stderr || result.stdout
+      // A real npm/build failure must not be retried. Retry only when the launcher is missing.
+      if (result.status !== null) {
+        fail(`${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${lastDetail}`)
+      }
+    }
     fail(
-      `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${direct.stderr || runuser.stderr || sudo.stderr || direct.stdout}`,
+      `Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail || 'runuser and sudo missing'}`,
     )
   }
 
@@ -440,9 +484,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
 
   // Download first — never stop the service before this succeeds.
+  ensureStateDir(targetDir)
   const packDir = mkdtempSync(path.join(tmpdir(), 'starforge-update-pack-'))
+  let serviceStopped = false
+  let serviceStarted = false
   try {
     log(`Downloading ${packageName} before stopping the service (not git clone)`)
+    reportCoreProgress(targetDir, 'download')
     let tarballPath = ''
     try {
       const downloaded = downloadCoreTarball({
@@ -474,64 +522,87 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       fail('Internal error: update post-download plan violates I5 rules')
     }
 
-    stopService()
+    serviceStopped = true
+    try {
+      reportCoreProgress(targetDir, 'stop')
+      stopService()
+      reportCoreProgress(targetDir, 'unpack')
+      log(`Unpacking into ${targetDir}`)
+      unpackTarball(tarballPath, targetDir)
 
-    log(`Unpacking into ${targetDir}`)
-    unpackTarball(tarballPath, targetDir)
-
-    const envAfter = existsSync(envFilePath)
-      ? readFileSync(envFilePath, 'utf8')
-      : ''
-    if (envAfter !== existingEnvContents) {
-      fail(`${envFilePath} must not change during update`)
-    }
-    const secretsAfter = planUpdatePreservation({
-      envFileExists: true,
-      existingContents: envAfter,
-      mediaDirExists: existsSync(mediaDir),
-    })
-    if (
-      !secretsAfter.ok ||
-      !secretsAfter.plan ||
-      secretsAfter.plan.keptSecrets.payloadSecret !==
-        preservation.plan.keptSecrets.payloadSecret ||
-      secretsAfter.plan.keptSecrets.betterAuthSecret !==
-        preservation.plan.keptSecrets.betterAuthSecret ||
-      secretsAfter.plan.keptSecrets.payCredentialsKey !==
-        preservation.plan.keptSecrets.payCredentialsKey
-    ) {
-      fail('The three secrets must stay the same during update')
-    }
-
-    ensureNpmrc(targetDir)
-    const npmEnv = loadEnvForNpm(envFilePath, token)
-
-    log(`Running npm ci as ${STARFORGE_SERVICE_USER}`)
-    runAsStarforge('npm', ['ci'], { cwd: targetDir, env: npmEnv })
-
-    if (includeModulesSync) {
-      log('Running modules:sync')
-      runAsStarforge('npm', ['run', 'modules:sync'], {
-        cwd: targetDir,
-        env: npmEnv,
+      const envAfter = existsSync(envFilePath)
+        ? readFileSync(envFilePath, 'utf8')
+        : ''
+      if (envAfter !== existingEnvContents) {
+        fail(`${envFilePath} must not change during update`)
+      }
+      const secretsAfter = planUpdatePreservation({
+        envFileExists: true,
+        existingContents: envAfter,
+        mediaDirExists: existsSync(mediaDir),
       })
-    } else {
-      log('Skipping modules:sync (core-update keeps starforge.modules.json)')
+      if (
+        !secretsAfter.ok ||
+        !secretsAfter.plan ||
+        secretsAfter.plan.keptSecrets.payloadSecret !==
+          preservation.plan.keptSecrets.payloadSecret ||
+        secretsAfter.plan.keptSecrets.betterAuthSecret !==
+          preservation.plan.keptSecrets.betterAuthSecret ||
+        secretsAfter.plan.keptSecrets.payCredentialsKey !==
+          preservation.plan.keptSecrets.payCredentialsKey
+      ) {
+        fail('The three secrets must stay the same during update')
+      }
+
+      ensureNpmrc(targetDir)
+      // tar/cp (and .npmrc) ran as root — reclaim the tree and create app dirs as starforge.
+      ensureServiceUserTree(targetDir)
+      const npmEnv = loadEnvForNpm(envFilePath, token)
+
+      reportCoreProgress(targetDir, 'npm-ci')
+      log(`Running npm ci as ${STARFORGE_SERVICE_USER}`)
+      runAsStarforge('npm', ['ci'], { cwd: targetDir, env: npmEnv })
+
+      if (includeModulesSync) {
+        log('Running modules:sync')
+        runAsStarforge('npm', ['run', 'modules:sync'], {
+          cwd: targetDir,
+          env: npmEnv,
+        })
+      } else {
+        log('Skipping modules:sync (core-update keeps starforge.modules.json)')
+      }
+
+      reportCoreProgress(targetDir, 'migrate')
+      log('Running db:migrate')
+      runAsStarforge('npm', ['run', 'db:migrate'], { cwd: targetDir, env: npmEnv })
+
+      reportCoreProgress(targetDir, 'build')
+      log('Running npm run build')
+      runAsStarforge('npm', ['run', 'build'], { cwd: targetDir, env: npmEnv })
+
+      reportCoreProgress(targetDir, 'start')
+      startService()
+      serviceStarted = true
+      log(
+        includeModulesSync
+          ? 'Update finished (env and media/ unchanged; no seed; no rollback command).'
+          : 'Core update finished (env, media/, and starforge.modules.json unchanged; no modules:sync; no seed).',
+      )
+      return 0
+    } finally {
+      if (serviceStopped && !serviceStarted && process.platform !== 'win32') {
+        log('A step failed after the service was stopped — starting it again')
+        const restart = runCapture('systemctl', ['start', SYSTEMD_UNIT_NAME])
+        if (!restart.ok) {
+          log(
+            `systemctl start ${SYSTEMD_UNIT_NAME} failed: ${restart.stderr || restart.stdout}`,
+          )
+        } else {
+          log(`Started ${SYSTEMD_UNIT_NAME}`)
+        }
+      }
     }
-
-    log('Running db:migrate')
-    runAsStarforge('npm', ['run', 'db:migrate'], { cwd: targetDir, env: npmEnv })
-
-    log('Running npm run build')
-    runAsStarforge('npm', ['run', 'build'], { cwd: targetDir, env: npmEnv })
-
-    startService()
-    log(
-      includeModulesSync
-        ? 'Update finished (env and media/ unchanged; no seed; no rollback command).'
-        : 'Core update finished (env, media/, and starforge.modules.json unchanged; no modules:sync; no seed).',
-    )
-    return 0
   } finally {
     rmSync(packDir, { recursive: true, force: true })
   }
@@ -547,7 +618,7 @@ if (isDirectRun) {
   main().then(
     (code) => process.exit(code),
     (err) => {
-      console.error(err)
+      if (!(err instanceof UpdateFailed)) console.error(err)
       process.exit(1)
     },
   )

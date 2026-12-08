@@ -13,12 +13,22 @@ import {
   type ModulesAdminView,
 } from '@/core/modules/modules-admin/view-model'
 
+export type ModulesTaskProgressView = {
+  /** `core` or a catalog id. */
+  target: string
+  label: string
+  percent: number
+}
+
 export type ModulesManagerListProps = {
   view: ModulesAdminView
   /** App admin (`userIsAppAdmin`) — buttons render only when true. */
   isAppAdmin: boolean
   /** When set, Check now / row buttons are disabled (pending submit). */
   pending?: boolean
+  /** Live Install / Update line for the row that is running. */
+  progress?: ModulesTaskProgressView | null
+  onTaskStart?: (action: string, moduleId?: string) => void
   checkNowFormAction?: (formData: FormData) => void | Promise<void>
   rowFormAction?: (formData: FormData) => void | Promise<void>
 }
@@ -65,6 +75,28 @@ function formatPackVersions(row: ModulesAdminPackView): string {
   return `Installed ${installed}`
 }
 
+function RowActionBar({
+  children,
+  progress,
+}: {
+  children: React.ReactNode
+  progress?: ModulesTaskProgressView | null
+}) {
+  return (
+    <div className="settings-modules-row-actions page-settings-actions">
+      <p className="settings-modules-progress" data-testid="modules-task-progress">
+        {progress ? (
+          <>
+            <span className="settings-modules-progress-pct">{progress.percent}%</span>
+            <span>{progress.label}</span>
+          </>
+        ) : null}
+      </p>
+      <div className="settings-modules-row-buttons">{children}</div>
+    </div>
+  )
+}
+
 function RowActionForm({
   action,
   modulesAction,
@@ -73,6 +105,7 @@ function RowActionForm({
   label,
   variant,
   disabled,
+  onTaskStart,
 }: {
   action?: (formData: FormData) => void | Promise<void>
   modulesAction: string
@@ -80,6 +113,7 @@ function RowActionForm({
   pending?: boolean
   label: string
   variant?: 'save' | 'muted'
+  onTaskStart?: (action: string, moduleId?: string) => void
   /** Greyed out — shown when already latest (no submit). */
   disabled?: boolean
 }) {
@@ -107,7 +141,10 @@ function RowActionForm({
   }
 
   return (
-    <form action={action}>
+    <form
+      action={action}
+      onSubmit={() => onTaskStart?.(modulesAction, moduleId)}
+    >
       <input type="hidden" name="modulesAction" value={modulesAction} />
       {moduleId ? <input type="hidden" name="moduleId" value={moduleId} /> : null}
       <button type="submit" className={className} disabled={pending}>
@@ -153,11 +190,15 @@ function OptionalPackRow({
   row,
   isAppAdmin,
   pending,
+  progress,
+  onTaskStart,
   rowFormAction,
 }: {
   row: ModulesAdminPackView
   isAppAdmin: boolean
   pending?: boolean
+  progress?: ModulesTaskProgressView | null
+  onTaskStart?: (action: string, moduleId?: string) => void
   rowFormAction?: (formData: FormData) => void | Promise<void>
 }) {
   const showInstall = row.action === 'install'
@@ -181,7 +222,7 @@ function OptionalPackRow({
           <PackRowMeta row={row} />
         </div>
         {isAppAdmin && showActions ? (
-          <div className="settings-modules-row-actions page-settings-actions">
+          <RowActionBar progress={progress?.target === row.id ? progress : null}>
             {showInstall ? (
               <RowActionForm
                 action={rowFormAction}
@@ -190,6 +231,7 @@ function OptionalPackRow({
                 pending={pending}
                 label="Install"
                 variant="save"
+                onTaskStart={onTaskStart}
               />
             ) : null}
             {showUpdate || showUpdateDisabled ? (
@@ -201,6 +243,7 @@ function OptionalPackRow({
                 label="Update"
                 variant="save"
                 disabled={showUpdateDisabled}
+                onTaskStart={onTaskStart}
               />
             ) : null}
             {showRemove ? (
@@ -213,7 +256,7 @@ function OptionalPackRow({
                 variant="muted"
               />
             ) : null}
-          </div>
+          </RowActionBar>
         ) : null}
       </div>
     </li>
@@ -228,6 +271,8 @@ export function ModulesManagerList({
   view,
   isAppAdmin,
   pending,
+  progress,
+  onTaskStart,
   checkNowFormAction,
   rowFormAction,
 }: ModulesManagerListProps) {
@@ -309,7 +354,9 @@ export function ModulesManagerList({
                 </span>
               </div>
               {isAppAdmin ? (
-                <div className="settings-modules-row-actions page-settings-actions">
+                <RowActionBar
+                  progress={progress?.target === 'core' ? progress : null}
+                >
                   <RowActionForm
                     action={rowFormAction}
                     modulesAction="core-update"
@@ -317,8 +364,9 @@ export function ModulesManagerList({
                     label="Update"
                     variant="save"
                     disabled={!coreUpdateAvailable(view.core)}
+                    onTaskStart={onTaskStart}
                   />
-                </div>
+                </RowActionBar>
               ) : null}
             </div>
 
@@ -356,6 +404,8 @@ export function ModulesManagerList({
               row={row}
               isAppAdmin={isAppAdmin}
               pending={pending}
+              progress={progress}
+              onTaskStart={onTaskStart}
               rowFormAction={rowFormAction}
             />
           ))}

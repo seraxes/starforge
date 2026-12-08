@@ -32,8 +32,9 @@ import {
   assertArgvHasNoSecrets,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
-  serviceTreeChownArgs,
+  serviceUserExecPlans,
   serviceUserRuntimeEnv,
+  serviceUserTreePlans,
   ownerSignupArgv,
   buildStarforgeEnvValues,
   buildUnpackSteps,
@@ -868,6 +869,21 @@ function ensureNpmrc(targetDir: string): void {
   )
 }
 
+let serviceTreePreparedFor = ''
+
+async function ensureServiceUserTree(targetDir: string): Promise<void> {
+  if (process.platform === 'win32' || serviceTreePreparedFor === targetDir) return
+  for (const plan of serviceUserTreePlans(targetDir)) {
+    const result = await runCapture(plan.command, plan.args)
+    if (!result.ok) {
+      throw new Error(
+        `${plan.command} ${targetDir} as ${STARFORGE_SERVICE_USER} failed: ${result.stderr || result.stdout}`,
+      )
+    }
+  }
+  serviceTreePreparedFor = targetDir
+}
+
 async function runAsStarforge(
   command: string,
   args: string[],
@@ -884,37 +900,21 @@ async function runAsStarforge(
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) throw new Error(gate.detail)
 
-    const owned = await runCapture('chown', serviceTreeChownArgs(opts.cwd))
-    if (!owned.ok) {
-      throw new Error(
-        `chown ${opts.cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`,
-      )
-    }
+    await ensureServiceUserTree(opts.cwd)
     const env = serviceUserRuntimeEnv(opts.env, opts.cwd)
-
-    const direct = await runCapture(command, args, {
-      cwd: opts.cwd,
-      env,
-      uid: ids.uid,
-      gid: ids.gid,
-    })
-    if (direct.ok) return
-
-    const runuser = await runCapture(
-      'runuser',
-      ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
-      { cwd: opts.cwd, env },
-    )
-    if (runuser.ok) return
-
-    const sudo = await runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
-      cwd: opts.cwd,
-      env,
-    })
-    if (sudo.ok) return
-
+    let lastDetail = ''
+    for (const plan of serviceUserExecPlans(command, args)) {
+      const result = await runCapture(plan.command, plan.args, { cwd: opts.cwd, env })
+      if (result.ok) return
+      lastDetail = commandFailureText(result.stdout, result.stderr)
+      if (result.status !== null) {
+        throw new Error(
+          `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${lastDetail}`,
+        )
+      }
+    }
     throw new Error(
-      `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${commandFailureText(direct.stdout || runuser.stdout || sudo.stdout, direct.stderr || runuser.stderr || sudo.stderr)}`,
+      `Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail || 'runuser and sudo missing'}`,
     )
   }
 

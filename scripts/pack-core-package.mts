@@ -393,6 +393,25 @@ function verifyUnpack(tarballPath: string): void {
   }
 }
 
+/** Bash treats `pipefail\r` as an invalid option. Packs made on Windows must ship LF. */
+function normalizeShellScripts(root: string): void {
+  function walk(dir: string): void {
+    for (const name of readdirSync(dir)) {
+      if (name === 'node_modules' || name === '.git') continue
+      const filePath = path.join(dir, name)
+      if (statSync(filePath).isDirectory()) {
+        walk(filePath)
+        continue
+      }
+      if (!name.endsWith('.sh')) continue
+      const text = readFileSync(filePath, 'utf8')
+      if (!text.includes('\r')) continue
+      writeFileSync(filePath, text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'))
+    }
+  }
+  walk(root)
+}
+
 function main(): void {
   const { verify, skipInstall } = parseArgs(process.argv.slice(2))
   const rootPkg = readJson<PackageJsonLike>(path.join(ROOT, 'package.json'))
@@ -425,6 +444,7 @@ function main(): void {
     log('skip-install: not refreshing lockfile or generating registries')
   }
 
+  normalizeShellScripts(stagingRoot)
   const tarball = npmPack(stagingRoot, version)
   const publishState = tryPublish(stagingRoot)
 

@@ -18,7 +18,11 @@ import {
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
   serviceTreeChownArgs,
+  serviceUserDirs,
+  serviceUserExecPlans,
+  serviceUserMkdirArgs,
   serviceUserRuntimeEnv,
+  serviceUserTreePlans,
   ownerSignupArgv,
   assertSecretsValid,
   buildStarforgeEnvValues,
@@ -141,6 +145,31 @@ describe('install-core npm runs as starforge in the install directory', () => {
       'starforge:starforge',
       '/var/www/starforge',
     ])
+    assert.deepEqual(serviceUserMkdirArgs('/var/www/starforge/node_modules'), [
+      '-d',
+      '-o',
+      'starforge',
+      '-g',
+      'starforge',
+      '-m',
+      '755',
+      '/var/www/starforge/node_modules',
+    ])
+    assert.deepEqual(
+      serviceUserDirs('/var/www/starforge'),
+      ['node_modules', '.next', '.starforge', '.npm'].map((name) =>
+        path.join('/var/www/starforge', name),
+      ),
+    )
+    const plans = serviceUserTreePlans('/var/www/starforge')
+    assert.equal(plans[0]?.command, 'chown')
+    assert.equal(plans[1]?.command, 'install')
+    assert.deepEqual(plans[1]?.args.slice(0, 6), ['-d', '-o', 'starforge', '-g', 'starforge', '-m'])
+    const exec = serviceUserExecPlans('npm', ['ci'])
+    assert.equal(exec[0]?.command, 'runuser')
+    assert.deepEqual(exec[0]?.args.slice(0, 4), ['-u', 'starforge', '--', 'npm'])
+    assert.equal(exec[1]?.command, 'sudo')
+    assert.equal(exec.some((plan) => plan.args.includes('uid')), false)
     const env = serviceUserRuntimeEnv({ HOME: '/root', NODE_AUTH_TOKEN: 'x' }, '/var/www/starforge')
     assert.equal(env.HOME, '/var/www/starforge')
     assert.equal(env.NODE_AUTH_TOKEN, 'x')

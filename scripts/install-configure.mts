@@ -26,8 +26,9 @@ import {
   DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
   assertNpmCiUser,
-  serviceTreeChownArgs,
+  serviceUserExecPlans,
   serviceUserRuntimeEnv,
+  serviceUserTreePlans,
   ownerSignupArgv,
   parseEnvFile,
 } from './lib/install-core.mts'
@@ -166,6 +167,22 @@ function currentNpmUser(): string {
   return user || 'unknown'
 }
 
+let serviceTreePreparedFor = ''
+
+function ensureServiceUserTree(targetDir: string): void {
+  if (process.platform === 'win32' || serviceTreePreparedFor === targetDir) return
+  for (const plan of serviceUserTreePlans(targetDir)) {
+    const result = runCapture(plan.command, plan.args)
+    if (!result.ok) {
+      fail(
+        `${plan.command} ${targetDir} as ${STARFORGE_SERVICE_USER} failed: ${result.stderr || result.stdout}`,
+      )
+    }
+  }
+  serviceTreePreparedFor = targetDir
+  log(`App directories are owned by ${STARFORGE_SERVICE_USER}`)
+}
+
 function runAsStarforge(
   command: string,
   args: string[],
@@ -182,35 +199,19 @@ function runAsStarforge(
     const gate = assertNpmCiUser(STARFORGE_SERVICE_USER)
     if (!gate.ok) fail(gate.detail)
 
-    const owned = runCapture('chown', serviceTreeChownArgs(opts.cwd))
-    if (!owned.ok) {
-      fail(`chown ${opts.cwd} to ${STARFORGE_SERVICE_USER} failed: ${owned.stderr || owned.stdout}`)
-    }
+    ensureServiceUserTree(opts.cwd)
     const env = serviceUserRuntimeEnv(opts.env, opts.cwd)
-
-    const direct = runCapture(command, args, {
-      cwd: opts.cwd,
-      env,
-      uid: ids.uid,
-      gid: ids.gid,
-    })
-    if (direct.ok) return
-
-    const runuser = runCapture(
-      'runuser',
-      ['-u', STARFORGE_SERVICE_USER, '--', command, ...args],
-      { cwd: opts.cwd, env },
-    )
-    if (runuser.ok) return
-
-    const sudo = runCapture('sudo', ['-u', STARFORGE_SERVICE_USER, command, ...args], {
-      cwd: opts.cwd,
-      env,
-    })
-    if (sudo.ok) return
-
+    let lastDetail = ''
+    for (const plan of serviceUserExecPlans(command, args)) {
+      const result = runCapture(plan.command, plan.args, { cwd: opts.cwd, env })
+      if (result.ok) return
+      lastDetail = result.stderr || result.stdout
+      if (result.status !== null) {
+        fail(`${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${lastDetail}`)
+      }
+    }
     fail(
-      `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${direct.stderr || runuser.stderr || sudo.stderr || direct.stdout}`,
+      `Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail || 'runuser and sudo missing'}`,
     )
   }
 
