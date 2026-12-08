@@ -1,6 +1,6 @@
 {
   "name": "starforge",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "private": true,
   "description": "Starforge — reusable product core. Content manager is product:pages.",
   "license": "MIT",

@@ -35,6 +35,7 @@ import {
   DEFAULT_ENV_FILE_PATH,
   DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
+  ensureInstallerUmask,
   serviceUserExecPlans,
   serviceUserRuntimeEnv,
   serviceUserTreePlans,
@@ -258,6 +259,7 @@ function runStep(
 }
 
 async function main(): Promise<void> {
+  ensureInstallerUmask()
   const parsed = parseModulesApplyArgv(process.argv.slice(2))
   if (!parsed.ok) fail(parsed.detail)
 

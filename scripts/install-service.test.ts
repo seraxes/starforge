@@ -139,6 +139,8 @@ describe('install-service host systemd unit runs as root', () => {
     assert.ok(planned.plan.unitText.includes('NoNewPrivileges=yes'))
     assert.ok(planned.plan.unitText.includes('ProtectSystem=strict'))
     assert.ok(planned.plan.unitText.includes('PrivateTmp=yes'))
+    assert.ok(planned.plan.unitText.includes('UMask=0022'))
+    assert.equal(planned.plan.unitText.includes('UMask=0117'), false)
     assert.ok(planned.plan.unitText.includes(`ReadWritePaths=${ABS_INSTALL}`))
     assert.ok(planned.plan.unitText.includes('RuntimeDirectory=starforge'))
     assert.ok(planned.plan.execStart.startsWith(ABS_NODE))

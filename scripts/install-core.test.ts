@@ -28,6 +28,7 @@ import {
   serviceUserMkdirArgs,
   serviceUserRuntimeEnv,
   serviceUserTreePlans,
+  ensureInstallerUmask,
   ownerSignupArgv,
   assertSecretsValid,
   buildStarforgeEnvValues,
@@ -140,6 +141,13 @@ describe('install-core npm ci refuses root', () => {
     const gate = assertNpmCiUser('www-data')
     assert.equal(gate.ok, false)
     assert.match(gate.detail, /starforge/)
+  })
+
+  it('pass: installer umask keeps the directory search bit', () => {
+    if (process.platform === 'win32') return
+    ensureInstallerUmask()
+    const previous = ensureInstallerUmask()
+    assert.equal(previous, 0o022)
   })
 })
 

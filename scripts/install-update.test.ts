@@ -230,9 +230,9 @@ describe('install-update success leaves env and media unchanged', () => {
       'unpack-core',
       'npm-ci',
       'modules-sync',
-      'db-migrate',
       'build',
       'stop-service',
+      'db-migrate',
       'exchange',
       'start-service',
     ])
@@ -662,7 +662,10 @@ describe('install-update staged release', () => {
       const stopIdx = calls.indexOf('stop')
       assert.ok(buildIdx >= 0)
       assert.ok(stopIdx > buildIdx)
+      const migrateIdx = calls.findIndex((c) => c.startsWith('migrate:'))
+      assert.ok(migrateIdx > stopIdx)
       assert.equal(calls[buildIdx], `build:${releaseDir}`)
+      assert.equal(calls[migrateIdx], `migrate:${releaseDir}`)
       assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /new/)
       assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
       assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)

@@ -3,6 +3,8 @@
 # Version, download, wizard, migrate, owner, build, systemd, nginx, and update
 # rules live in scripts/*.mts — not here.
 set -euo pipefail
+# Host units may set UMask=0117. That drops the search bit on node_modules.
+umask 022
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"

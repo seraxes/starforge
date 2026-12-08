@@ -345,6 +345,7 @@ export function buildHostSystemdUnit(opts: {
     'NoNewPrivileges=yes',
     'ProtectSystem=strict',
     'PrivateTmp=yes',
+    'UMask=0022',
     `ExecStart=${execStart}`,
     'Restart=on-failure',
     'RestartSec=5',
@@ -371,6 +372,12 @@ export function buildHostSystemdUnit(opts: {
   }
   if (!unitText.includes('PrivateTmp=yes')) {
     return { ok: false, detail: 'Host systemd unit must set PrivateTmp=yes' }
+  }
+  if (!unitText.includes('UMask=0022')) {
+    return { ok: false, detail: 'Host systemd unit must set UMask=0022' }
+  }
+  if (unitText.includes('UMask=0117')) {
+    return { ok: false, detail: 'Host systemd unit must not set UMask=0117' }
   }
 
   return {

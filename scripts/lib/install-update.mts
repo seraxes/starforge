@@ -8,8 +8,8 @@
  *    the site stays up.
  * 3. After download succeeds: unpack into `<targetDir>.release` (instance
  *    allowlist copied in; media/ not copied), run npm ci → modules:sync or
- *    pinned reinstall → db:migrate → build there while the service still
- *    serves the live tree. Stop only after build exits 0, then exchange the
+ *    pinned reinstall → build there while the service still
+ *    serves the live tree. Stop only after build exits 0, then db:migrate, then exchange the
  *    code paths into the live directory (aside to `.previous`), re-apply
  *    ownership, and start. A failed build leaves the live tree alone and
  *    removes `.release`. A failed switch puts the aside back and starts.
@@ -182,9 +182,9 @@ const POST_DOWNLOAD_PHASES: readonly UpdatePhase[] = [
   'unpack-core',
   'npm-ci',
   'modules-sync',
-  'db-migrate',
   'build',
   'stop-service',
+  'db-migrate',
   'exchange',
   'start-service',
 ] as const
@@ -193,9 +193,9 @@ const POST_DOWNLOAD_PHASES_NO_SYNC: readonly UpdatePhase[] = [
   'unpack-core',
   'npm-ci',
   'reinstall-pinned',
-  'db-migrate',
   'build',
   'stop-service',
+  'db-migrate',
   'exchange',
   'start-service',
 ] as const
@@ -290,11 +290,6 @@ export function planUpdateSteps(opts: {
   }
   steps.push(
     {
-      phase: 'db-migrate',
-      kind: 'npm-run',
-      args: ['npm', 'run', 'db:migrate'],
-    },
-    {
       phase: 'build',
       kind: 'npm-run',
       args: ['npm', 'run', 'build'],
@@ -303,6 +298,11 @@ export function planUpdateSteps(opts: {
       phase: 'stop-service',
       kind: 'systemctl-stop',
       args: ['systemctl', 'stop', unit],
+    },
+    {
+      phase: 'db-migrate',
+      kind: 'npm-run',
+      args: ['npm', 'run', 'db:migrate'],
     },
     {
       phase: 'exchange',
@@ -539,7 +539,6 @@ export function runStagedCoreUpdate(opts: {
         'Skipping modules:sync (core-update keeps starforge.modules.json; no pinned optional packs)',
       )
     }
-    opts.runners.migrate(releaseDir)
     opts.runners.build(releaseDir)
   } catch (err) {
     rmSync(releaseDir, { recursive: true, force: true })
@@ -551,6 +550,7 @@ export function runStagedCoreUpdate(opts: {
   try {
     opts.runners.stopService()
     serviceStopped = true
+    opts.runners.migrate(releaseDir)
     const exchange =
       opts.runners.exchange ??
       ((args) => {

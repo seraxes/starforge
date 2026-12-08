@@ -47,6 +47,7 @@ import {
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
   assertNpmCiUser,
+  ensureInstallerUmask,
   serviceUserExecPlans,
   serviceUserMkdirArgs,
   serviceUserRuntimeEnv,
@@ -437,6 +438,7 @@ function startService(): void {
 }
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
+  ensureInstallerUmask()
   const parsed = parseInstallUpdateArgs(argv)
   if (!parsed.ok) {
     fail(parsed.detail)

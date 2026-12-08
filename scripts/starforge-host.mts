@@ -144,6 +144,8 @@ function spawnInstallSh(
   }
 
   // Do not capture stdout/stderr — long npm ci/build must not hit maxBuffer.
+  // UMask 0117 on this process would make npm create mode 660 directories.
+  process.umask(0o022)
   const child = spawn('bash', [installSh, ...args], {
     cwd: ROOT,
     shell: false,
@@ -185,8 +187,9 @@ function main(): void {
   const { socketPath } = parseArgs(process.argv.slice(2))
   const dir = path.dirname(socketPath)
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-  // UMask 0117 makes a new directory mode 660, which drops the search bit.
-  // The app user can then not see the socket and reports it missing.
+  // Do not set the service UMask to 0117. That mode drops the search bit on
+  // node_modules and the next start cannot enter it. The socket directory is
+  // chmod 750 here instead.
   try {
     chmodSync(dir, 0o750)
   } catch (err) {

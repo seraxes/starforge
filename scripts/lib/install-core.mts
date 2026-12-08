@@ -13,6 +13,15 @@ export { CORE_PACKAGE_NAME } from './pack-core-package.mts'
 
 export const GITHUB_PACKAGES_REGISTRY = 'https://npm.pkg.github.com'
 export const STARFORGE_SERVICE_USER = 'starforge'
+
+/**
+ * npm and Next need the directory search bit. A host unit UMask of 0117
+ * creates mode 660 directories, and Node then cannot enter `node_modules`.
+ * Call this before any install spawn so children create 755 directories.
+ */
+export function ensureInstallerUmask(): number {
+  return process.umask(0o022)
+}
 export const ROOT_OWNER = 'root:root'
 export const SERVICE_OWNER = `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`
 
