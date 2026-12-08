@@ -2,13 +2,19 @@
  * Linux installer update CLI (I5).
  *
  * From the install directory:
- * 1. Download @seraxes/core first. Failed download leaves the service running.
- * 2. Only after download succeeds: stop service, unpack, npm ci as starforge,
- *    modules:sync, db:migrate, npm run build, start service.
+ * 1. Resolve `@seraxes/core` from `stable`'s package.json, pack that version,
+ *    extract, and require the unpacked version to match. Failed download or
+ *    version mismatch leaves the service running.
+ * 2. After that succeeds: unpack into `<install>.release` (instance allowlist
+ *    kept; media/ not copied), run npm ci → modules:sync or pinned reinstall →
+ *    db:migrate → build there while the service still serves the live tree.
+ *    Stop only after build exits 0, exchange into the live directory (aside to
+ *    `.previous`), re-apply ownership, start. A failed build leaves the live
+ *    tree alone; a failed switch puts that tree back. No rollback command.
  *
  * Does not git pull/clone. Does not change /etc/starforge/starforge.env or media/.
  * Does not replace the three secrets. Does not create a second owner. Does not run seed.
- * No rollback command.
+ * Does not read `.starforge/modules-check-result.json` for the version.
  *
  * Usage:
  *   npx tsx scripts/install-update.mts
@@ -22,13 +28,13 @@ import {
   readFileSync,
   rmSync,
   writeFileSync,
-  cpSync,
   mkdirSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 
+import { pinnedPackInstallArgs } from './lib/install-unpack.mts'
 import {
   modulesTaskProgressPath,
   writeModulesTaskProgress,
@@ -46,10 +52,14 @@ import {
   serviceUserRuntimeEnv,
   serviceUserTreePlans,
   buildUnpackSteps,
-  parseEnvFile,
   planCoreUnpack,
   unpackStepsUseGitClone,
 } from './lib/install-core.mts'
+import {
+  loadEnvForNpm,
+  readNpmTokenFromFile,
+} from './lib/install-env.mts'
+import { withInstallUpdateLock } from './lib/install-update-lock.mts'
 import {
   INSTALL_FORM_FIELD_ID,
   buildInstallFormFields,
@@ -57,23 +67,27 @@ import {
 } from './lib/install-form.mts'
 import {
   SYSTEMD_UNIT_NAME,
+  assertUnpackedCoreVersion,
   assertUpdateDoesNotRunSeed,
   assertUpdateHasNoGit,
   decideAfterDownloadFailure,
   decideAfterDownloadSuccess,
   mediaPathForTarget,
   parseInstallUpdateArgs,
+  pinnedCorePackageArg,
   planModulesCoreUpdatePostDownload,
   planUpdatePostDownload,
   planUpdatePreservation,
   planUpdateSteps,
+  resolveStableCoreVersionToPack,
+  runStagedCoreUpdate,
 } from './lib/install-update.mts'
 
 class UpdateFailed extends Error {}
 
 function fail(message: string): never {
   console.error(`FAIL  install-update: ${message}`)
-  // Throw so a stopped service is started again in `finally`. process.exit skips it.
+  // Throw (do not process.exit) so lock/temp cleanup in callers still runs.
   throw new UpdateFailed(message)
 }
 
@@ -173,21 +187,6 @@ async function promptLine(question: string, hide = false): Promise<string> {
   }
 }
 
-function readNpmTokenFromFile(authFilePath: string): string {
-  if (!existsSync(authFilePath)) return ''
-  const raw = readFileSync(authFilePath, 'utf8').trim()
-  if (!raw) return ''
-  const match = raw.match(/^(?:NODE_AUTH_TOKEN|GITHUB_TOKEN)\s*=\s*(.+)$/m)
-  if (match) return match[1].trim().replace(/^["']|["']$/g, '')
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    if (trimmed.includes('=')) continue
-    return trimmed
-  }
-  return raw
-}
-
 function ensureNpmrc(targetDir: string): void {
   const npmrcPath = path.join(targetDir, '.npmrc')
   const lines = [
@@ -210,6 +209,7 @@ function ensureNpmrc(targetDir: string): void {
 
 function downloadCoreTarball(opts: {
   packageName: string
+  version: string
   destDir: string
   token: string
 }): { ok: true; tarballPath: string } | { ok: false; detail: string } {
@@ -218,6 +218,7 @@ function downloadCoreTarball(opts: {
   if (plan.gitClone) {
     return { ok: false, detail: 'Internal error: unpack plan requested git clone' }
   }
+  const packArg = pinnedCorePackageArg(opts.packageName, opts.version)
 
   const npmDir = mkdtempSync(path.join(tmpdir(), 'starforge-update-npmrc-'))
   try {
@@ -233,7 +234,7 @@ function downloadCoreTarball(opts: {
     )
     const result = runCapture(
       'npm',
-      ['pack', opts.packageName, `--pack-destination=${opts.destDir}`],
+      ['pack', packArg, `--pack-destination=${opts.destDir}`],
       {
         cwd: npmDir,
         env: {
@@ -245,7 +246,7 @@ function downloadCoreTarball(opts: {
     if (!result.ok) {
       return {
         ok: false,
-        detail: `Failed to download ${opts.packageName}: ${result.stderr || result.stdout}`,
+        detail: `Failed to download ${packArg}: ${result.stderr || result.stdout}`,
       }
     }
     const lines = result.stdout
@@ -271,27 +272,44 @@ function downloadCoreTarball(opts: {
   }
 }
 
-function unpackTarball(tarballPath: string, targetDir: string): void {
-  const extractDir = mkdtempSync(path.join(tmpdir(), 'starforge-update-extract-'))
-  try {
-    const steps = buildUnpackSteps({ tarballPath, targetDir, extractDir })
-    if (unpackStepsUseGitClone(steps)) {
-      fail('Refusing to unpack via git clone')
-    }
-    mkdirSync(targetDir, { recursive: true })
-    const tar = runCapture('tar', ['-xzf', tarballPath, '-C', extractDir])
-    if (!tar.ok) {
-      fail(`tar extract failed: ${tar.stderr || tar.stdout}`)
-    }
-    const pkgDir = path.join(extractDir, 'package')
-    if (!existsSync(pkgDir)) {
-      fail('npm pack layout missing package/ after extract')
-    }
-    // Overwrite package files; media/ is not in the core package and stays.
-    cpSync(pkgDir, targetDir, { recursive: true, force: true })
-  } finally {
-    rmSync(extractDir, { recursive: true, force: true })
+/**
+ * Extract the tarball and require package/package.json to match `expectedVersion`.
+ * Does not touch the install directory. Caller stops the service only after this ok.
+ */
+function extractAndVerifyCoreTarball(opts: {
+  tarballPath: string
+  extractDir: string
+  expectedVersion: string
+}): { ok: true; packageDir: string } | { ok: false; detail: string } {
+  const steps = buildUnpackSteps({
+    tarballPath: opts.tarballPath,
+    targetDir: '/dev/null',
+    extractDir: opts.extractDir,
+  })
+  if (unpackStepsUseGitClone(steps)) {
+    return { ok: false, detail: 'Refusing to unpack via git clone' }
   }
+  mkdirSync(opts.extractDir, { recursive: true })
+  const tar = runCapture('tar', ['-xzf', opts.tarballPath, '-C', opts.extractDir])
+  if (!tar.ok) {
+    return { ok: false, detail: `tar extract failed: ${tar.stderr || tar.stdout}` }
+  }
+  const packageDir = path.join(opts.extractDir, 'package')
+  if (!existsSync(packageDir)) {
+    return { ok: false, detail: 'npm pack layout missing package/ after extract' }
+  }
+  const packageJsonPath = path.join(packageDir, 'package.json')
+  if (!existsSync(packageJsonPath)) {
+    return { ok: false, detail: 'Unpacked core package is missing package.json' }
+  }
+  const verified = assertUnpackedCoreVersion(
+    readFileSync(packageJsonPath, 'utf8'),
+    opts.expectedVersion,
+  )
+  if (!verified.ok) {
+    return { ok: false, detail: verified.detail }
+  }
+  return { ok: true, packageDir }
 }
 
 function resolveStarforgeIds(): { uid: number; gid: number } | null {
@@ -388,20 +406,10 @@ function runAsStarforge(
   }
 }
 
-function loadEnvForNpm(envFilePath: string, token: string): NodeJS.ProcessEnv {
-  if (!existsSync(envFilePath)) {
-    fail(`Env file missing: ${envFilePath}`)
-  }
-  const parsed = parseEnvFile(readFileSync(envFilePath, 'utf8'))
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const [key, value] of Object.entries(parsed)) {
-    env[key] = value
-  }
-  env.NODE_AUTH_TOKEN = token
-  env.STARFORGE_MODULE_SOURCE = 'registry'
-  delete env.STARFORGE_SEEDING
-  delete env.STARFORGE_ALLOW_PRODUCTION_SEED
-  return env
+function requireNpmEnv(envFilePath: string, token: string): NodeJS.ProcessEnv {
+  const loaded = loadEnvForNpm({ envFilePath, token })
+  if (!loaded.ok) fail(loaded.detail)
+  return loaded.env
 }
 
 function stopService(): void {
@@ -440,16 +448,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   const packageName = parsed.corePackage || CORE_PACKAGE_NAME
 
   const includeModulesSync = parsed.includeModulesSync !== false
-  const plannedSteps = planUpdateSteps({
-    packageName,
-    targetDir,
-    extractDir: path.join(tmpdir(), 'starforge-update-plan'),
-    includeModulesSync,
-  })
-  const noGit = assertUpdateHasNoGit(plannedSteps)
-  if (!noGit.ok) fail(noGit.detail)
-  const noSeed = assertUpdateDoesNotRunSeed(plannedSteps)
-  if (!noSeed.ok) fail(noSeed.detail)
   if (!includeModulesSync) {
     log('Settings core-update: skipping modules:sync of optional packs')
   }
@@ -483,129 +481,176 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     log(`Using npm auth token from ${npmAuthFilePath}`)
   }
 
-  // Download first — never stop the service before this succeeds.
-  ensureStateDir(targetDir)
-  const packDir = mkdtempSync(path.join(tmpdir(), 'starforge-update-pack-'))
-  let serviceStopped = false
-  let serviceStarted = false
-  try {
-    log(`Downloading ${packageName} before stopping the service (not git clone)`)
-    reportCoreProgress(targetDir, 'download')
-    let tarballPath = ''
-    try {
-      const downloaded = downloadCoreTarball({
-        packageName,
-        destDir: packDir,
-        token,
-      })
-      if (!downloaded.ok) {
-        const gate = decideAfterDownloadFailure(downloaded.detail)
-        console.error(`FAIL  install-update: ${gate.detail}`)
-        log('Service was not stopped — site stays up')
-        return 1
-      }
-      tarballPath = downloaded.tarballPath
-      const gate = decideAfterDownloadSuccess()
-      log(gate.detail)
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err)
-      const gate = decideAfterDownloadFailure(detail)
-      console.error(`FAIL  install-update: ${gate.detail}`)
-      log('Service was not stopped — site stays up')
-      return 1
-    }
+  const locked = await withInstallUpdateLock({
+    installDir: targetDir,
+    run: async () => {
+      // Resolve stable version, pack, extract, verify — never stop the service before this succeeds.
+      ensureStateDir(targetDir)
+      const packDir = mkdtempSync(path.join(tmpdir(), 'starforge-update-pack-'))
+      const extractDir = mkdtempSync(path.join(tmpdir(), 'starforge-update-extract-'))
+      try {
+        reportCoreProgress(targetDir, 'download')
+        let packageDir = ''
+        let stableVersion = ''
+        try {
+          const resolved = await resolveStableCoreVersionToPack({ token })
+          if (!resolved.ok || !resolved.version) {
+            const gate = decideAfterDownloadFailure(resolved.detail)
+            console.error(`FAIL  install-update: ${gate.detail}`)
+            log('Service was not stopped — site stays up')
+            return 1
+          }
+          stableVersion = resolved.version
+          const plannedSteps = planUpdateSteps({
+            packageName,
+            targetDir,
+            extractDir,
+            includeModulesSync,
+            stableVersion,
+          })
+          const noGit = assertUpdateHasNoGit(plannedSteps)
+          if (!noGit.ok) fail(noGit.detail)
+          const noSeed = assertUpdateDoesNotRunSeed(plannedSteps)
+          if (!noSeed.ok) fail(noSeed.detail)
 
-    const post = includeModulesSync
-      ? planUpdatePostDownload()
-      : planModulesCoreUpdatePostDownload()
-    if (post.createsOwner || post.runsSeed || post.hasRollbackCommand) {
-      fail('Internal error: update post-download plan violates I5 rules')
-    }
-
-    serviceStopped = true
-    try {
-      reportCoreProgress(targetDir, 'stop')
-      stopService()
-      reportCoreProgress(targetDir, 'unpack')
-      log(`Unpacking into ${targetDir}`)
-      unpackTarball(tarballPath, targetDir)
-
-      const envAfter = existsSync(envFilePath)
-        ? readFileSync(envFilePath, 'utf8')
-        : ''
-      if (envAfter !== existingEnvContents) {
-        fail(`${envFilePath} must not change during update`)
-      }
-      const secretsAfter = planUpdatePreservation({
-        envFileExists: true,
-        existingContents: envAfter,
-        mediaDirExists: existsSync(mediaDir),
-      })
-      if (
-        !secretsAfter.ok ||
-        !secretsAfter.plan ||
-        secretsAfter.plan.keptSecrets.payloadSecret !==
-          preservation.plan.keptSecrets.payloadSecret ||
-        secretsAfter.plan.keptSecrets.betterAuthSecret !==
-          preservation.plan.keptSecrets.betterAuthSecret ||
-        secretsAfter.plan.keptSecrets.payCredentialsKey !==
-          preservation.plan.keptSecrets.payCredentialsKey
-      ) {
-        fail('The three secrets must stay the same during update')
-      }
-
-      ensureNpmrc(targetDir)
-      // tar/cp (and .npmrc) ran as root — reclaim the tree and create app dirs as starforge.
-      ensureServiceUserTree(targetDir)
-      const npmEnv = loadEnvForNpm(envFilePath, token)
-
-      reportCoreProgress(targetDir, 'npm-ci')
-      log(`Running npm ci as ${STARFORGE_SERVICE_USER}`)
-      runAsStarforge('npm', ['ci'], { cwd: targetDir, env: npmEnv })
-
-      if (includeModulesSync) {
-        log('Running modules:sync')
-        runAsStarforge('npm', ['run', 'modules:sync'], {
-          cwd: targetDir,
-          env: npmEnv,
-        })
-      } else {
-        log('Skipping modules:sync (core-update keeps starforge.modules.json)')
-      }
-
-      reportCoreProgress(targetDir, 'migrate')
-      log('Running db:migrate')
-      runAsStarforge('npm', ['run', 'db:migrate'], { cwd: targetDir, env: npmEnv })
-
-      reportCoreProgress(targetDir, 'build')
-      log('Running npm run build')
-      runAsStarforge('npm', ['run', 'build'], { cwd: targetDir, env: npmEnv })
-
-      reportCoreProgress(targetDir, 'start')
-      startService()
-      serviceStarted = true
-      log(
-        includeModulesSync
-          ? 'Update finished (env and media/ unchanged; no seed; no rollback command).'
-          : 'Core update finished (env, media/, and starforge.modules.json unchanged; no modules:sync; no seed).',
-      )
-      return 0
-    } finally {
-      if (serviceStopped && !serviceStarted && process.platform !== 'win32') {
-        log('A step failed after the service was stopped — starting it again')
-        const restart = runCapture('systemctl', ['start', SYSTEMD_UNIT_NAME])
-        if (!restart.ok) {
-          log(
-            `systemctl start ${SYSTEMD_UNIT_NAME} failed: ${restart.stderr || restart.stdout}`,
-          )
-        } else {
-          log(`Started ${SYSTEMD_UNIT_NAME}`)
+          const packArg = pinnedCorePackageArg(packageName, stableVersion)
+          log(`Downloading ${packArg} before staging the release (not git clone, not latest)`)
+          const downloaded = downloadCoreTarball({
+            packageName,
+            version: stableVersion,
+            destDir: packDir,
+            token,
+          })
+          if (!downloaded.ok) {
+            const gate = decideAfterDownloadFailure(downloaded.detail)
+            console.error(`FAIL  install-update: ${gate.detail}`)
+            log('Service was not stopped — site stays up')
+            return 1
+          }
+          const verified = extractAndVerifyCoreTarball({
+            tarballPath: downloaded.tarballPath,
+            extractDir,
+            expectedVersion: stableVersion,
+          })
+          if (!verified.ok) {
+            const gate = decideAfterDownloadFailure(verified.detail)
+            console.error(`FAIL  install-update: ${gate.detail}`)
+            log('Service was not stopped — site stays up')
+            return 1
+          }
+          packageDir = verified.packageDir
+          const gate = decideAfterDownloadSuccess()
+          log(gate.detail)
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : String(err)
+          const gate = decideAfterDownloadFailure(detail)
+          console.error(`FAIL  install-update: ${gate.detail}`)
+          log('Service was not stopped — site stays up')
+          return 1
         }
+
+        const post = includeModulesSync
+          ? planUpdatePostDownload()
+          : planModulesCoreUpdatePostDownload()
+        if (post.createsOwner || post.runsSeed || post.hasRollbackCommand) {
+          fail('Internal error: update post-download plan violates I5 rules')
+        }
+
+        const envAfter = existsSync(envFilePath)
+          ? readFileSync(envFilePath, 'utf8')
+          : ''
+        if (envAfter !== existingEnvContents) {
+          fail(`${envFilePath} must not change during update`)
+        }
+        const secretsAfter = planUpdatePreservation({
+          envFileExists: true,
+          existingContents: envAfter,
+          mediaDirExists: existsSync(mediaDir),
+        })
+        if (
+          !secretsAfter.ok ||
+          !secretsAfter.plan ||
+          secretsAfter.plan.keptSecrets.payloadSecret !==
+            preservation.plan.keptSecrets.payloadSecret ||
+          secretsAfter.plan.keptSecrets.betterAuthSecret !==
+            preservation.plan.keptSecrets.betterAuthSecret ||
+          secretsAfter.plan.keptSecrets.payCredentialsKey !==
+            preservation.plan.keptSecrets.payCredentialsKey
+        ) {
+          fail('The three secrets must stay the same during update')
+        }
+
+        const npmEnv = requireNpmEnv(envFilePath, token)
+        reportCoreProgress(targetDir, 'unpack')
+        log(`Staging update in ${targetDir}.release while ${SYSTEMD_UNIT_NAME} keeps serving`)
+
+        const staged = runStagedCoreUpdate({
+          targetDir,
+          packageDir,
+          includeModulesSync,
+          runners: {
+            log,
+            npmCi: (cwd) => {
+              ensureNpmrc(cwd)
+              ensureServiceUserTree(cwd)
+              reportCoreProgress(targetDir, 'npm-ci')
+              log(`Running npm ci as ${STARFORGE_SERVICE_USER} in ${cwd}`)
+              runAsStarforge('npm', ['ci'], { cwd, env: npmEnv })
+            },
+            modulesSync: (cwd) => {
+              log('Running modules:sync')
+              runAsStarforge('npm', ['run', 'modules:sync'], { cwd, env: npmEnv })
+            },
+            reinstallPinned: (cwd, packs) => {
+              log(
+                `Skipping modules:sync. Reinstalling pinned packs at their allowlist versions: ${packs
+                  .map((pack) => `${pack.name}@${pack.version}`)
+                  .join(', ')}`,
+              )
+              runAsStarforge('npm', pinnedPackInstallArgs(packs), { cwd, env: npmEnv })
+            },
+            migrate: (cwd) => {
+              reportCoreProgress(targetDir, 'migrate')
+              log('Running db:migrate')
+              runAsStarforge('npm', ['run', 'db:migrate'], { cwd, env: npmEnv })
+            },
+            build: (cwd) => {
+              reportCoreProgress(targetDir, 'build')
+              log('Running npm run build')
+              runAsStarforge('npm', ['run', 'build'], { cwd, env: npmEnv })
+            },
+            stopService: () => {
+              reportCoreProgress(targetDir, 'stop')
+              stopService()
+            },
+            startService: () => {
+              reportCoreProgress(targetDir, 'start')
+              startService()
+            },
+            applyOwnership: (cwd) => {
+              ensureServiceUserTree(cwd)
+            },
+          },
+        })
+        if (!staged.ok) {
+          fail(staged.detail)
+        }
+        log(
+          includeModulesSync
+            ? 'Update finished (env and media/ unchanged; no seed; no rollback command).'
+            : 'Core update finished (env, media/, and starforge.modules.json unchanged; pinned packs reinstalled; no modules:sync; no seed).',
+        )
+        return 0
+      } finally {
+        rmSync(packDir, { recursive: true, force: true })
+        rmSync(extractDir, { recursive: true, force: true })
       }
-    }
-  } finally {
-    rmSync(packDir, { recursive: true, force: true })
+    },
+  })
+  if (!locked.ok) {
+    fail(locked.detail)
   }
+  return locked.value
 }
 
 const isDirectRun =

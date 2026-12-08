@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 
 import { languageAlternateMetadata } from '@/core/i18n/alternates'
-import { getEnabledPublicLocales } from '@/core/i18n/enabled'
 import { HOME_PAGE_KEY } from '@/core/page-settings/defaults'
 import type { Page } from './page-reads/types'
 
@@ -50,6 +49,41 @@ export type SiteChromeSeoDefaults = {
   siteName?: string | null
   defaultDescription?: string | null
   defaultOgImage?: string | null
+  robotsMeta?: string | null
+}
+
+/**
+ * Site-wide Next.js Metadata from Site Chrome SEO fields.
+ * Public locale layout and page builders share this — do not hardcode title/description.
+ */
+export function buildSiteDefaultMetadata(chrome: SiteChromeSeoDefaults): Metadata {
+  const siteName = chrome.siteName?.trim() || DEFAULT_SITE_NAME
+  const description = chrome.defaultDescription?.trim() || undefined
+  const ogImage = absoluteAssetUrl(chrome.defaultOgImage)
+  const robots = chrome.robotsMeta?.trim() || undefined
+
+  return {
+    metadataBase: new URL(`${appOrigin()}/`),
+    title: {
+      default: siteName,
+      template: `%s — ${siteName}`,
+    },
+    description,
+    robots,
+    openGraph: {
+      title: siteName,
+      description,
+      images: ogImage ? [{ url: ogImage }] : undefined,
+      siteName,
+      type: 'website',
+    },
+    twitter: {
+      card: ogImage ? 'summary_large_image' : 'summary',
+      title: siteName,
+      description,
+      images: ogImage ? [ogImage] : undefined,
+    },
+  }
 }
 
 async function loadChromeSeoDefaults(): Promise<SiteChromeSeoDefaults> {
@@ -60,6 +94,7 @@ async function loadChromeSeoDefaults(): Promise<SiteChromeSeoDefaults> {
       siteName: chrome.siteName,
       defaultDescription: chrome.defaultDescription,
       defaultOgImage: chrome.defaultOgImage,
+      robotsMeta: chrome.robotsMeta,
     }
   } catch {
     return {}
@@ -109,6 +144,8 @@ export async function buildPageMetadata(
   const ogImageUrl = pageOg || chromeOg
 
   const barePath = barePathFromPage(page, options?.barePath)
+  // Lazy: `enabled` is server-only; keep this module importable for pure SEO builders/tests.
+  const { getEnabledPublicLocales } = await import('@/core/i18n/enabled')
   const locales = await getEnabledPublicLocales()
   const languageAlts = languageAlternateMetadata(barePath, locales, appOrigin())
 

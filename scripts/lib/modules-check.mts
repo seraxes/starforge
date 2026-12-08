@@ -3,10 +3,12 @@
  *
  * Downloads `module-catalog.json` and the root `package.json` version from the
  * git `stable` branch (same commit). Writes one local result: catalog, core
- * version, time, error. A failed download keeps the previous catalog and core
- * version and records the error — unless a local checkout fallback is injected
- * and both `module-catalog.json` and `package.json` parse from the working tree
- * (dev / offline). Prefer `stable` whenever it responds.
+ * version, time, error, source. A failed download keeps the previous catalog
+ * and core version, records the error, clears source, and is not a success —
+ * the shipped `module-catalog.json` is never treated as a successful check by
+ * default. Local fallback is only when the caller injects `readLocalFallback`
+ * (`STARFORGE_MODULES_CHECK_ALLOW_LOCAL=1` on the CLI). Prefer `stable`
+ * whenever it responds.
  *
  * Check now and the daily timer share the same argv (`planModulesCheckArgv`).
  * Systemd unit text: `scripts/lib/modules-check-timer.mts` (M6).
@@ -46,6 +48,7 @@ import {
   type ModulesCheckArgvOpts,
   type ModulesCheckCommand,
 } from '../../src/core/modules/modules-admin/check-argv.ts'
+import { catalogRowRegistryPinError } from '../../src/core/modules/modules-admin/registry-pin.ts'
 import { CORE_PACKAGE_NAME } from '../../src/core/modules/modules-admin/row-plan.ts'
 import { DEFAULT_NPM_AUTH_FILE_PATH } from './install-core.mts'
 
@@ -83,7 +86,17 @@ export function parseStableCatalogBody(body: string): ModuleCatalogRow[] {
   if (!Array.isArray(raw)) {
     throw new Error('module-catalog.json on stable must be an array')
   }
-  return raw as ModuleCatalogRow[]
+  const rows: ModuleCatalogRow[] = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error('module-catalog.json on stable has an invalid row')
+    }
+    const row = entry as ModuleCatalogRow
+    const pinError = catalogRowRegistryPinError(row)
+    if (pinError) throw new Error(pinError)
+    rows.push(row)
+  }
+  return rows
 }
 
 export function parseStableCoreVersion(packageJsonBody: string): string {
@@ -141,8 +154,9 @@ export type RunModulesCheckDeps = {
   catalogUrl?: string
   packageJsonUrl?: string
   /**
-   * When `stable` download fails, optional local tree fallback (dev / offline).
-   * Return null to keep the failure path (previous catalog + error).
+   * When `stable` download fails, optional local tree fallback (dev only;
+   * CLI wires this when `STARFORGE_MODULES_CHECK_ALLOW_LOCAL=1`).
+   * Return null to keep the failure path (previous catalog + error, source null).
    */
   readLocalFallback?: () => ModulesCheckFetchOk | null
 }
@@ -160,11 +174,17 @@ export async function runModulesCheck(
     packageJsonUrl: deps.packageJsonUrl ?? STABLE_PACKAGE_JSON_URL,
     token: deps.token,
   })
-  if (!fetch.ok && deps.readLocalFallback) {
+  let source: 'stable' | 'local' | null = null
+  if (fetch.ok) {
+    source = 'stable'
+  } else if (deps.readLocalFallback) {
     const local = deps.readLocalFallback()
-    if (local) fetch = local
+    if (local) {
+      fetch = local
+      source = 'local'
+    }
   }
-  const result = mergeModulesCheckResult({ previous, fetch, checkedAt })
+  const result = mergeModulesCheckResult({ previous, fetch, checkedAt, source })
   deps.writeResult(deps.resultPath, result)
   return result
 }

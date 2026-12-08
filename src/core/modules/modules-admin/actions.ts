@@ -1,8 +1,9 @@
 'use server'
 
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+import { recordAdminAudit } from '@/core/audit'
 import { revalidatePath } from '@/core/content/defer-revalidate'
 import { getAdminSession } from '@/core/auth/admin-session'
 import { userIsAppAdmin } from '@/core/auth/admin'
@@ -17,6 +18,8 @@ import {
   readModulesCheckResultFromDisk,
   resolveModulesCheckResultPath,
 } from './load'
+import { checkModulesRowConfirm } from './row-confirm'
+import { applyModulesTaskProgressAudit } from './task-progress-audit'
 import {
   parseModulesTaskProgress,
   type ModulesTaskProgress,
@@ -25,6 +28,8 @@ import {
 export type ModulesAdminActionState = {
   error?: string
   ok?: boolean
+  /** Host accepted the command; install.sh may still be running. */
+  accepted?: boolean
   /** Last check time after Check now (ISO). */
   checkedAt?: string
   /** Check error from the result file after Check now. */
@@ -32,7 +37,7 @@ export type ModulesAdminActionState = {
 }
 
 async function requireModulesAppAdmin(): Promise<
-  { ok: true } | { ok: false; error: string }
+  { ok: true; userId: string } | { ok: false; error: string }
 > {
   const session = await getAdminSession()
   if (!session?.user || !userIsAppAdmin(session.user)) {
@@ -41,17 +46,53 @@ async function requireModulesAppAdmin(): Promise<
       error: 'App admin required for Modules install actions.',
     }
   }
-  return { ok: true }
+  const userId = String(session.user.id ?? '').trim()
+  if (!userId) {
+    return {
+      ok: false,
+      error: 'App admin required for Modules install actions.',
+    }
+  }
+  return { ok: true, userId }
 }
 
-/** Latest Install / Update line written by the host helper. */
+function modulesTaskProgressPath(): string {
+  return path.join(process.cwd(), '.starforge', 'modules-progress.json')
+}
+
+function markModulesTaskProgressAudited(
+  progress: ModulesTaskProgress,
+): void {
+  const filePath = modulesTaskProgressPath()
+  const next: ModulesTaskProgress = {
+    ...progress,
+    audited: true,
+    at: new Date().toISOString(),
+  }
+  writeFileSync(filePath, `${JSON.stringify(next)}\n`, 'utf8')
+}
+
+/**
+ * Latest Install / Update line written by the host helper / install.sh.
+ * When state is done for this admin and not yet audited, appends one
+ * sf_admin_audit row and marks the file audited.
+ */
 export async function readModulesTaskProgress(): Promise<ModulesTaskProgress | null> {
   const gate = await requireModulesAppAdmin()
   if (!gate.ok) return null
-  const filePath = path.join(process.cwd(), '.starforge', 'modules-progress.json')
+  const filePath = modulesTaskProgressPath()
   try {
     if (!existsSync(filePath)) return null
-    return parseModulesTaskProgress(readFileSync(filePath, 'utf8'))
+    const progress = parseModulesTaskProgress(readFileSync(filePath, 'utf8'))
+    if (!progress) return null
+
+    const audited = await applyModulesTaskProgressAudit({
+      progress,
+      userId: gate.userId,
+      record: recordAdminAudit,
+      markAudited: markModulesTaskProgressAudited,
+    })
+    return audited.progress
   } catch {
     return null
   }
@@ -102,15 +143,18 @@ export async function modulesCheckNowAction(
 
 async function sendToHost(
   command: HostSockCommand,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; accepted?: true } | { ok: false; error: string }> {
   return sendHostSockCommand(command)
 }
 
 /**
  * Install / Update / Remove / Core update.
- * Re-checks app admin, then sends `modules-apply` or `core-update` to
- * `/run/starforge/host.sock`. Does not call systemctl. Does not write the
- * allowlist in this process — a missing socket stops without writing.
+ * Re-checks app admin, then sends `modules-apply` or `core-update` (with
+ * actor id) to `/run/starforge/host.sock`. Does not call systemctl. Does not
+ * write the allowlist in this process — a missing socket stops without
+ * writing. On `{ accepted: true }` returns immediately and does not write
+ * an audit row; the page polls progress until done / failed. Remove and
+ * Core Update require typed `modulesConfirm` before the socket send.
  */
 export async function modulesRowAction(
   _prev: ModulesAdminActionState,
@@ -121,12 +165,22 @@ export async function modulesRowAction(
 
   const action = String(formData.get('modulesAction') ?? '').trim()
   const moduleId = String(formData.get('moduleId') ?? '').trim()
+  const confirm = String(formData.get('modulesConfirm') ?? '')
 
   if (action === 'core-update') {
-    const ran = await sendToHost({ cmd: 'core-update' })
+    const confirmed = checkModulesRowConfirm({
+      action: 'core-update',
+      confirm,
+    })
+    if (!confirmed.ok) return { error: confirmed.error }
+
+    const ran = await sendToHost({
+      cmd: 'core-update',
+      actorId: gate.userId,
+    })
     revalidatePath('/admin/settings')
     if (!ran.ok) return { error: ran.error }
-    return { ok: true }
+    return { ok: true, accepted: true }
   }
 
   if (!moduleId) {
@@ -136,12 +190,20 @@ export async function modulesRowAction(
     return { error: 'Unknown modules action.' }
   }
 
+  const confirmed = checkModulesRowConfirm({
+    action,
+    moduleId,
+    confirm,
+  })
+  if (!confirmed.ok) return { error: confirmed.error }
+
   const ran = await sendToHost({
     cmd: 'modules-apply',
     action,
     id: moduleId,
+    actorId: gate.userId,
   })
   revalidatePath('/admin/settings')
   if (!ran.ok) return { error: ran.error }
-  return { ok: true }
+  return { ok: true, accepted: true }
 }

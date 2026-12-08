@@ -9,10 +9,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { ModuleCatalogRow } from '@/core/modules/modules-admin/catalog-row'
 import type { ModulesCheckResult } from '@/core/modules/modules-admin/check-result'
+import { checkModulesRowConfirm } from '@/core/modules/modules-admin/row-confirm'
 import {
   CORE_PACKAGE_NAME,
   planModulesRows,
 } from '@/core/modules/modules-admin/row-plan'
+import { applyModulesTaskProgressAudit } from '@/core/modules/modules-admin/task-progress-audit'
+import {
+  parseModulesTaskProgress,
+  type ModulesTaskProgress,
+} from '@/core/modules/modules-admin/task-progress'
 import { buildModulesAdminView } from '@/core/modules/modules-admin/view-model'
 
 import { ModulesManagerList } from './modules-manager-list'
@@ -78,6 +84,7 @@ function check(
     coreVersion: '0.2.0',
     checkedAt: '2026-12-07T12:00:00.000Z',
     error: null,
+    source: 'stable',
     ...overrides,
   }
 }
@@ -86,8 +93,9 @@ function buildView(opts?: {
   installedCoreVersion?: string
   installedPackVersions?: Record<string, string>
   allowlist?: string[]
+  check?: Partial<ModulesCheckResult>
 }) {
-  const result = check()
+  const result = check(opts?.check)
   const allowlist =
     opts?.allowlist ?? ['product:media', 'product:forms', 'product:events']
   const plan = planModulesRows({
@@ -287,5 +295,217 @@ describe('modules manager list (M4)', () => {
     const progressAt = coreSlice.indexOf('settings-modules-progress')
     const buttonAt = coreSlice.indexOf('>Update<')
     assert.ok(progressAt >= 0 && buttonAt > progressAt)
+  })
+
+  it('shows from stable or from the local catalog next to last checked', () => {
+    const stableHtml = renderToStaticMarkup(
+      <ModulesManagerList view={buildView({ check: { source: 'stable' } })} />,
+    )
+    assert.match(stableHtml, /data-testid="modules-last-checked"/)
+    assert.match(stableHtml, /from stable/)
+    assert.doesNotMatch(stableHtml, /from the local catalog/)
+
+    const localHtml = renderToStaticMarkup(
+      <ModulesManagerList view={buildView({ check: { source: 'local' } })} />,
+    )
+    assert.match(localHtml, /from the local catalog/)
+    assert.doesNotMatch(localHtml, /from stable/)
+
+    const nullHtml = renderToStaticMarkup(
+      <ModulesManagerList view={buildView({ check: { source: null } })} />,
+    )
+    assert.doesNotMatch(nullHtml, /from stable/)
+    assert.doesNotMatch(nullHtml, /from the local catalog/)
+  })
+
+  it('still shows the check error text when the last check failed', () => {
+    const view = buildView({
+      check: {
+        error: 'injected download failure',
+        source: null,
+      },
+    })
+    const html = renderToStaticMarkup(<ModulesManagerList view={view} />)
+    assert.match(html, /data-testid="modules-last-checked"/)
+    const checkedAt = html.indexOf('data-testid="modules-last-checked"')
+    const checkedEnd = html.indexOf('</span>', checkedAt)
+    const checkedSlice = html.slice(checkedAt, checkedEnd)
+    assert.match(checkedSlice, /Last check error:.*injected download failure/)
+    assert.doesNotMatch(checkedSlice, / from stable/)
+    assert.doesNotMatch(checkedSlice, /from the local catalog/)
+  })
+
+  it('rejects a confirm value other than the module id or core', () => {
+    assert.equal(
+      checkModulesRowConfirm({
+        action: 'remove',
+        moduleId: 'product:events',
+        confirm: 'product:forms',
+      }).ok,
+      false,
+    )
+    assert.equal(
+      checkModulesRowConfirm({
+        action: 'core-update',
+        confirm: 'Core',
+      }).ok,
+      false,
+    )
+    assert.equal(
+      checkModulesRowConfirm({
+        action: 'remove',
+        moduleId: 'product:events',
+        confirm: 'product:events',
+      }).ok,
+      true,
+    )
+    assert.equal(
+      checkModulesRowConfirm({
+        action: 'core-update',
+        confirm: 'core',
+      }).ok,
+      true,
+    )
+  })
+
+  it('Remove form includes modulesConfirm; Install form does not', () => {
+    const view = buildView()
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        checkNowFormAction={async () => undefined}
+        rowFormAction={async () => undefined}
+      />,
+    )
+
+    const eventsSlice = html.slice(
+      html.indexOf('data-module-id="product:events"'),
+      html.indexOf('data-module-id="notice-bar"'),
+    )
+    assert.match(eventsSlice, />Remove</)
+    assert.match(eventsSlice, /name="modulesConfirm"/)
+
+    const noticeSlice = html.slice(
+      html.indexOf('data-module-id="notice-bar"'),
+    )
+    assert.match(noticeSlice, />Install</)
+    assert.doesNotMatch(noticeSlice, /name="modulesConfirm"/)
+
+    const coreSlice = html.slice(
+      html.indexOf('data-module-id="core"'),
+      html.indexOf('data-module-id="product:events"'),
+    )
+    assert.match(coreSlice, /name="modulesConfirm"/)
+    assert.match(coreSlice, /Type core to confirm/)
+  })
+
+  it('parses accepted/done/failed state and still parses a file with no state', () => {
+    const accepted = parseModulesTaskProgress(
+      JSON.stringify({
+        target: 'core',
+        action: 'core-update',
+        label: 'Starting',
+        percent: 0,
+        at: '2026-12-08T00:00:00.000Z',
+        state: 'accepted',
+        actorId: 'admin-1',
+      }),
+    )
+    assert.equal(accepted?.state, 'accepted')
+    assert.equal(accepted?.actorId, 'admin-1')
+
+    const legacy = parseModulesTaskProgress(
+      JSON.stringify({
+        target: 'product:events',
+        action: 'install',
+        label: 'Building',
+        percent: 84,
+        at: '2026-12-08T00:00:00.000Z',
+      }),
+    )
+    assert.equal(legacy?.state, undefined)
+    assert.equal(legacy?.label, 'Building')
+
+    assert.equal(
+      parseModulesTaskProgress(
+        JSON.stringify({
+          target: 'core',
+          action: 'core-update',
+          label: 'Working',
+          percent: 10,
+          at: '2026-12-08T00:00:00.000Z',
+          state: 'nope',
+        }),
+      ),
+      null,
+    )
+  })
+
+  it('pass: done progress for the signed-in user records one audit; second read none; failed none', async () => {
+    const rows: Array<{ action: string; targetId: string }> = []
+    let progress: ModulesTaskProgress = {
+      target: 'product:events',
+      action: 'install',
+      label: 'Done',
+      percent: 100,
+      at: '2026-12-08T00:00:00.000Z',
+      state: 'done',
+      actorId: 'admin-1',
+    }
+
+    const readOnce = async () => {
+      const result = await applyModulesTaskProgressAudit({
+        progress,
+        userId: 'admin-1',
+        record: async (input) => {
+          rows.push({
+            action: input.action,
+            targetId: input.target.id,
+          })
+        },
+        markAudited: (next) => {
+          progress = { ...next, audited: true }
+        },
+      })
+      progress = result.progress
+      return result
+    }
+
+    const first = await readOnce()
+    assert.equal(first.recorded, true)
+    assert.deepEqual(rows, [
+      { action: 'module.install', targetId: 'product:events' },
+    ])
+
+    const second = await readOnce()
+    assert.equal(second.recorded, false)
+    assert.equal(rows.length, 1)
+
+    progress = {
+      target: 'core',
+      action: 'core-update',
+      label: 'Core update failed.',
+      percent: 22,
+      at: '2026-12-08T00:00:00.000Z',
+      state: 'failed',
+      actorId: 'admin-1',
+      error: 'Core update failed.',
+    }
+    const failed = await applyModulesTaskProgressAudit({
+      progress,
+      userId: 'admin-1',
+      record: async (input) => {
+        rows.push({
+          action: input.action,
+          targetId: input.target.id,
+        })
+      },
+      markAudited: () => {
+        throw new Error('must not mark failed progress audited')
+      },
+    })
+    assert.equal(failed.recorded, false)
+    assert.equal(rows.length, 1)
   })
 })

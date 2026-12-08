@@ -8,9 +8,12 @@ import '@/core/skin/active.css'
 /* Pack stylesheets — present only when that pack is allowlisted. */
 import '@/generated/module-styles'
 
+/**
+ * Minimal root fallback only. Public SEO (title, description, OG, robots) comes
+ * from Site Chrome via `[locale]/layout.tsx` → `buildSiteDefaultMetadata`.
+ * Do not put a hardcoded site description here — it overrides empty Chrome values.
+ */
 export const metadata = {
-  description:
-    'Starforge — reusable product core. Payload CMS is the content/media module only.',
   title: 'Starforge',
 }
 

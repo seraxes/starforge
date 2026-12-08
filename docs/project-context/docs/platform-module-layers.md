@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-12-03
+last_verified: 2026-12-09
 ---
 # Platform layers — Core, base, advanced, Hero
 
@@ -76,6 +76,25 @@ Rows in the placement guide below that still say **Modules** mean one of: base, 
 
 Form engine stays the shared intake path — other Modules do not rebuild fields ([preferences](../preferences.md)).
 
+## Concept owners
+
+The owner is the module you would delete to remove the concept. Laws: [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc). If a pack cannot function while another pack is off, they are one pack. A section that hides when the other pack is off stays two packs.
+
+| Concept | Owner |
+| --- | --- |
+| Cart, order, VAT, gateway, invoices, checkout coupons | **payments**. Stores `sourceModule` and a price snapshot. Consumers re-resolve prices at checkout and run fulfillment hooks on paid, expire, and refund. |
+| Tier capacity, waitlist, ticket fulfillment | **events** |
+| Plan period, entitlement, highlight product | **subscriptions** |
+| Package, placement, campaign credits | **ads** |
+| Shipping rate, zone, quote | **shop**. Payments only stores the quoted line. |
+| Registration and intake field schema | **forms** |
+| Receipt copy and transport | **email-manager** and the Core Mailer port. Not payments SMTP. |
+| Ticket thread, status, assignee | **support**. Not the subject (car, shift, person). |
+| Who holds an item, and counted stock | **resources**. Replaces warehouse. No second stock pack. |
+| Checklist template and run | **inspection**. InspecTra and a PrimeOne vehicle check both use it. Not Fleet. |
+
+Shipping math does not live in the cart. Subscription and ad business logic does not live inside payments. Do not rebuild Forms, Media, Email, or Profiles inside a commercial pack.
+
 ## Build order (locked)
 
 1. **Core** — make it excellent, but **agile**: thin solid ports and host, iterate; no big-bang perfection.
@@ -85,7 +104,7 @@ Form engine stays the shared intake path — other Modules do not rebuild fields
 
 ### Commercial priority (within Modules)
 
-Revenue floor — **`product:payments`**, then consumers on the same API: **subscriptions**, **Events tickets**. Product queue (live map wins): finish **Social** polish → **Marketplace** → later **Shop** / resume **Ads** (Ads depends on Social + Email Manager + Forms + Subscriptions + Payments). **Marketplace** reuses payments + domain packs (e.g. highlight via subscriptions); never a second cart. Ownership map: [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [payments-cart-plan](./payments-cart-plan.md).
+Revenue floor — **`product:payments`**, then consumers on the same API: **subscriptions**, **Events tickets**. Product queue (live map wins): finish **Social** polish → **Marketplace** → later **Shop** / resume **Ads** (Ads depends on Social + Email Manager + Forms + Subscriptions + Payments). **Marketplace** reuses payments + domain packs (e.g. highlight via subscriptions); never a second cart. Ownership map: [Concept owners](#concept-owners), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [payments-cart-plan](./payments-cart-plan.md).
 
 ## What to build next
 

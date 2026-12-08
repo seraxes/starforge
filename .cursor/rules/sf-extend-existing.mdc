@@ -7,33 +7,15 @@ alwaysApply: true
 
 **Before building in an area, find and reuse that area’s current method.** Do not invent a parallel stack, storage shape, admin control, or resolve path for a job the repo already owns.
 
-Cross-check placement (`sf-architecture`), ownership (`sf-module-ownership`, Forms, Payments, UI), and the live map in `docs/project-context/docs/architecture-current.md`. If a plan only approximates an existing path, rewrite the plan before coding.
+Cross-check placement (`sf-architecture`), ownership (`sf-module-ownership`), and the live map. If a plan only approximates an existing path, rewrite the plan before coding.
 
-## Area methods (examples)
+## Laws
 
-| Area | Reuse | Do not |
-| --- | --- | --- |
-| Editor-typed multilang | `LocaleInput` + `data/content-locales/{locale}/…` + `pickContentLocaleText` | Maps-only on a new DB document; a second resolve helper that skips content-locale files |
-| Money | `product:payments` | Per-module cart / gateway / invoice UI |
-| Forms / intake schema | `product:forms` | Module-local field builders |
-| Media pick | `product:media` / `MediaPicker` | Per-module libraries |
-| Commerce / system mail | `product:email-manager` (`emitEmailTrigger`; bulk → `enqueueEmailBroadcast`) | `getMailer()` from new packs; consumer-side mass send loops |
-| Admin settings chrome | Events / Layouts / Page Settings classes | One-off cards, micro inputs, left-aligned card actions |
-| Cross-module call | Owning pack’s public door (`@/modules/<id>/api`, `api.server`) | A parallel pack API, or importing `store` / `schema` / `actions` |
-
-## Do
-
-- Open the nearest finished implementation in that area and copy its contract (keys, sync/hydrate, classes, API).
-- Extend shared helpers (`content-locale-keys`, sync/hydrate, module APIs) when a new owner joins an existing pattern.
-- Parallel pack API: `sf-architecture.mdc`.
-- Keep UI chrome (button labels) in module/Core message packs; keep editor-typed copy on the content-locale path when Localization already owns that control.
-
-## Don’t
-
-- Ship a “simpler” sidecar that bypasses the area’s source of truth.
-- Persist long-term `*Locales` maps on entity documents when the area strips them to content-locale files.
-- Add a second CMP, form builder, media picker, or admin skin for the same concern.
+1. Open the nearest finished implementation and copy its contract (keys, sync/hydrate, classes, API).
+2. Editor-typed multilang uses `LocaleInput`, `data/content-locales/{locale}/…`, and `pickContentLocaleText`. Do not persist long-term `*Locales` maps on entity documents when that area strips them to content-locale files. Button labels stay in module or Core message packs.
+3. Admin settings chrome uses the Events / Layouts / Page Settings classes. Do not invent a second admin skin, micro inputs, or left-aligned card actions.
+4. Money, forms, media, mail, and cross-module calls follow `sf-module-ownership` and `sf-architecture`. Do not add a second cart, form builder, media picker, or mail loop.
 
 ## Quick check
 
-If two features do the same kind of job, they must share the same method. If your change would not show up in Localization’s editable files (or the owning module’s admin) when that is how siblings work — stop and align.
+If two features do the same kind of job, they must share the same method. If the change would not show up where siblings are edited, stop and align.

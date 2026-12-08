@@ -5,6 +5,8 @@ import { userIsDeveloperAdmin } from '@/core/auth/developer-admin'
 
 import {
   environmentSaveAudit,
+  moduleCoreUpdateAudit,
+  moduleInstallAudit,
   moduleOnOffAudit,
   normalizeAdminAuditInput,
   redirectImportAudit,
@@ -78,6 +80,39 @@ describe('module and redirect audit keys', () => {
     })
     assert.equal(moduleOnOffAudit('product:events', true)?.action, 'module.on')
     assert.equal(moduleOnOffAudit('not a module', true), null)
+  })
+
+  it('module.install and module.core-update normalize to action and target', () => {
+    const install = moduleInstallAudit('product:events')
+    assert.ok(install)
+    assert.deepEqual(
+      normalizeAdminAuditInput({
+        actorId: 'actor-1',
+        action: install.action,
+        target: install.target,
+      }),
+      {
+        actorId: 'actor-1',
+        action: 'module.install',
+        targetType: 'module',
+        targetId: 'product:events',
+      },
+    )
+
+    const coreUpdate = moduleCoreUpdateAudit()
+    assert.deepEqual(
+      normalizeAdminAuditInput({
+        actorId: 'actor-1',
+        action: coreUpdate.action,
+        target: coreUpdate.target,
+      }),
+      {
+        actorId: 'actor-1',
+        action: 'module.core-update',
+        targetType: 'module',
+        targetId: 'core',
+      },
+    )
   })
 
   it('puts the CSV import count in the action key and the target id', () => {

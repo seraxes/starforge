@@ -37,6 +37,7 @@ CONFIGURE="$ROOT/scripts/install-configure.mts"
 SERVICE="$ROOT/scripts/install-service.mts"
 UPDATE="$ROOT/scripts/install-update.mts"
 MODULES_APPLY="$ROOT/scripts/modules-apply.mts"
+RESET_ADMIN="$ROOT/scripts/install-reset-admin.mts"
 
 if [[ "${1:-}" == "update" ]]; then
   shift
@@ -55,6 +56,13 @@ fi
 if [[ "${1:-}" == "modules" && "${2:-}" == "apply" ]]; then
   shift 2
   run_mts "$MODULES_APPLY" "$@"
+  exit $?
+fi
+
+# Reset the first STARFORGE_ADMIN_EMAILS password (does not create a user).
+if [[ "${1:-}" == "reset-admin" ]]; then
+  shift
+  run_mts "$RESET_ADMIN" "$@"
   exit $?
 fi
 

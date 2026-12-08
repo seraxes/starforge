@@ -26,6 +26,11 @@ export { STARFORGE_SERVICE_USER, DEFAULT_ENV_FILE_PATH }
 
 export const SYSTEMD_UNIT_NAME = 'starforge.service'
 export const DEFAULT_SYSTEMD_UNIT_PATH = `/etc/systemd/system/${SYSTEMD_UNIT_NAME}`
+export const HOST_SYSTEMD_UNIT_NAME = 'starforge-host.service'
+export const DEFAULT_HOST_SYSTEMD_UNIT_PATH = `/etc/systemd/system/${HOST_SYSTEMD_UNIT_NAME}`
+/** systemd RuntimeDirectory= → /run/starforge for host.sock. */
+export const HOST_RUNTIME_DIRECTORY = 'starforge'
+export const HOST_SCRIPT_RELATIVE = path.join('scripts', 'starforge-host.mts')
 export const DEFAULT_NGINX_SITE_AVAILABLE = '/etc/nginx/sites-available/starforge'
 export const DEFAULT_NGINX_SITE_ENABLED = '/etc/nginx/sites-enabled/starforge'
 export const DEFAULT_LISTEN_HOST = '127.0.0.1'
@@ -51,6 +56,19 @@ export type SystemdUnitPlan = {
   /** Always false — npm leaves a child that outlives stop. */
   usesNpmRunStart: false
   envFilePath: string
+  unitText: string
+}
+
+export type HostSystemdUnitPlan = {
+  unitName: typeof HOST_SYSTEMD_UNIT_NAME
+  unitPath: string
+  user: 'root'
+  workingDirectory: string
+  runtimeDirectory: typeof HOST_RUNTIME_DIRECTORY
+  nodePath: string
+  execStart: string
+  /** Always false — host helper is node + scripts/starforge-host.mts. */
+  usesNpmRunStart: false
   unitText: string
 }
 
@@ -145,8 +163,52 @@ export function buildNextStartExec(
   return { ok: true, detail: 'ExecStart ready', execStart, nextBin }
 }
 
+/** Paths the app unit may write under ProtectSystem=strict. */
+export function appSystemdReadWritePaths(installDir: string): string[] {
+  const root = path.resolve(installDir)
+  return [
+    path.join(root, 'media'),
+    path.join(root, '.starforge'),
+    path.join(root, '.next'),
+    path.join(root, 'node_modules'),
+  ]
+}
+
+/**
+ * Refuse an app unit that omits hardening or the owned ReadWritePaths.
+ * Host unit keeps its own inline checks; this checker sits next to them.
+ */
+export function assertAppSystemdUnitHardening(
+  unitText: string,
+  installDir: string,
+): InstallResult {
+  if (!unitText.includes('NoNewPrivileges=yes')) {
+    return { ok: false, detail: 'App systemd unit must set NoNewPrivileges=yes' }
+  }
+  if (!unitText.includes('ProtectSystem=strict')) {
+    return { ok: false, detail: 'App systemd unit must set ProtectSystem=strict' }
+  }
+  if (!unitText.includes('ProtectHome=yes')) {
+    return { ok: false, detail: 'App systemd unit must set ProtectHome=yes' }
+  }
+  if (!unitText.includes('PrivateTmp=yes')) {
+    return { ok: false, detail: 'App systemd unit must set PrivateTmp=yes' }
+  }
+  for (const rwPath of appSystemdReadWritePaths(installDir)) {
+    if (!unitText.includes(rwPath)) {
+      return {
+        ok: false,
+        detail: `App systemd unit must allow ReadWritePaths for ${rwPath}`,
+      }
+    }
+  }
+  return { ok: true, detail: 'App systemd unit hardening present' }
+}
+
 /**
  * Build the systemd unit text. Uses absolute Node + next start (not npm).
+ * Hardened: NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp;
+ * write only media/, .starforge/, .next/, and node_modules/.
  */
 export function buildSystemdUnit(opts: {
   nodePath: string
@@ -161,6 +223,7 @@ export function buildSystemdUnit(opts: {
   const envFilePath = opts.envFilePath || DEFAULT_ENV_FILE_PATH
   const unitPath = opts.unitPath || DEFAULT_SYSTEMD_UNIT_PATH
   const nodePath = opts.nodePath.trim()
+  const readWritePaths = appSystemdReadWritePaths(installDir)
 
   const unitText = [
     '[Unit]',
@@ -174,6 +237,11 @@ export function buildSystemdUnit(opts: {
     `WorkingDirectory=${installDir}`,
     'Environment=NODE_ENV=production',
     `EnvironmentFile=${envFilePath}`,
+    `ReadWritePaths=${readWritePaths.join(' ')}`,
+    'NoNewPrivileges=yes',
+    'ProtectSystem=strict',
+    'ProtectHome=yes',
+    'PrivateTmp=yes',
     `ExecStart=${built.execStart}`,
     'Restart=on-failure',
     'RestartSec=5',
@@ -189,6 +257,8 @@ export function buildSystemdUnit(opts: {
   if (!unitText.includes(nodePath)) {
     return { ok: false, detail: 'Systemd unit ExecStart must include the absolute Node path' }
   }
+  const hardening = assertAppSystemdUnitHardening(unitText, installDir)
+  if (!hardening.ok) return { ok: false, detail: hardening.detail }
 
   return {
     ok: true,
@@ -229,6 +299,95 @@ export function systemdUnitUsesAbsoluteNode(
   if (!execLine) return false
   const value = execLine.slice('ExecStart='.length).trim()
   return value.startsWith(trimmed)
+}
+
+/**
+ * Build the starforge-host.service unit text. Runs as root with the absolute
+ * Node binary + scripts/starforge-host.mts (not npm run start). Does not call
+ * systemctl.
+ */
+export function buildHostSystemdUnit(opts: {
+  nodePath: string
+  installDir: string
+  unitPath?: string
+}): InstallResult & { plan?: HostSystemdUnitPlan } {
+  const nodeCheck = assertAbsoluteNodePath(opts.nodePath)
+  if (!nodeCheck.ok) return { ok: false, detail: nodeCheck.detail }
+
+  const installDir = opts.installDir.trim()
+  if (!installDir || !path.isAbsolute(installDir)) {
+    return {
+      ok: false,
+      detail: `Install directory must be absolute (got ${opts.installDir})`,
+    }
+  }
+
+  const resolvedInstall = path.resolve(installDir)
+  const nodePath = opts.nodePath.trim()
+  const hostScript = path.join(resolvedInstall, HOST_SCRIPT_RELATIVE)
+  const execStart = `${nodePath} ${hostScript}`
+  const unitPath = opts.unitPath || DEFAULT_HOST_SYSTEMD_UNIT_PATH
+
+  const unitText = [
+    '[Unit]',
+    'Description=Starforge host helper',
+    'After=network.target',
+    '',
+    '[Service]',
+    'Type=simple',
+    'User=root',
+    'Group=root',
+    `WorkingDirectory=${resolvedInstall}`,
+    `RuntimeDirectory=${HOST_RUNTIME_DIRECTORY}`,
+    'RuntimeDirectoryMode=0750',
+    'LogsDirectory=starforge',
+    `ReadWritePaths=${resolvedInstall}`,
+    'NoNewPrivileges=yes',
+    'ProtectSystem=strict',
+    'PrivateTmp=yes',
+    `ExecStart=${execStart}`,
+    'Restart=on-failure',
+    'RestartSec=5',
+    '',
+    '[Install]',
+    'WantedBy=multi-user.target',
+    '',
+  ].join('\n')
+
+  if (systemdUnitUsesNpmStart(unitText)) {
+    return { ok: false, detail: 'Host systemd unit must not use npm run start' }
+  }
+  if (!unitText.includes(nodePath)) {
+    return {
+      ok: false,
+      detail: 'Host systemd unit ExecStart must include the absolute Node path',
+    }
+  }
+  if (!unitText.includes('NoNewPrivileges=yes')) {
+    return { ok: false, detail: 'Host systemd unit must set NoNewPrivileges=yes' }
+  }
+  if (!unitText.includes('ProtectSystem=strict')) {
+    return { ok: false, detail: 'Host systemd unit must set ProtectSystem=strict' }
+  }
+  if (!unitText.includes('PrivateTmp=yes')) {
+    return { ok: false, detail: 'Host systemd unit must set PrivateTmp=yes' }
+  }
+
+  return {
+    ok: true,
+    detail: 'Host systemd unit ready',
+    plan: {
+      unitName: HOST_SYSTEMD_UNIT_NAME,
+      unitPath,
+      user: 'root',
+      workingDirectory: resolvedInstall,
+      runtimeDirectory: HOST_RUNTIME_DIRECTORY,
+      nodePath,
+      execStart,
+      usesNpmRunStart: false,
+      unitText,
+    },
+  }
 }
 
 /**

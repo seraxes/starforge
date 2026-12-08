@@ -194,7 +194,7 @@ export function SiteChromeForm({ chrome, outlines, locales }: Props) {
         <legend>Site metadata</legend>
         <p className="settings-hint">
           Defaults for the public document title, description, and Open Graph image. Per-page
-          overrides stay under Layouts → Page settings.
+          SEO overrides stay on each page under Pages → SEO.
         </p>
         <label className="settings-field">
           <span>Site name</span>

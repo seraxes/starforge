@@ -15,9 +15,12 @@ import {
   CLIENT_MAX_BODY_SIZE,
   LOCAL_HEALTH_URL,
   STARFORGE_SERVICE_USER,
+  appSystemdReadWritePaths,
   assertAbsoluteNodePath,
+  assertAppSystemdUnitHardening,
   assertDoesNotSetSecureCookiesZero,
   assertNginxProxyHeaders,
+  buildHostSystemdUnit,
   buildNginxSite,
   buildSystemdUnit,
   evaluateInstallFinished,
@@ -73,16 +76,80 @@ describe('install-service systemd unit uses absolute Node path', () => {
     assert.ok(planned.plan.unitText.includes('Restart=on-failure'))
     assert.ok(planned.plan.unitText.includes('-H 127.0.0.1'))
     assert.ok(planned.plan.unitText.includes('-p 3000'))
+    assert.ok(planned.plan.unitText.includes('NoNewPrivileges=yes'))
+    assert.ok(planned.plan.unitText.includes('ProtectSystem=strict'))
+    assert.ok(planned.plan.unitText.includes('ProtectHome=yes'))
+    assert.ok(planned.plan.unitText.includes('PrivateTmp=yes'))
+    for (const rwPath of appSystemdReadWritePaths(ABS_INSTALL)) {
+      assert.ok(
+        planned.plan.unitText.includes(rwPath),
+        `expected ReadWritePaths to include ${rwPath}`,
+      )
+    }
+    assert.equal(assertAppSystemdUnitHardening(planned.plan.unitText, ABS_INSTALL).ok, true)
     assert.equal(systemdUnitUsesNpmStart(planned.plan.unitText), false)
     assert.equal(systemdUnitUsesAbsoluteNode(planned.plan.unitText, ABS_NODE), true)
     assert.ok(planned.plan.execStart.startsWith(ABS_NODE))
     assert.ok(!/\bnpm\s+run\s+start\b/i.test(planned.plan.execStart))
+    assert.ok(!/\bnpm\s+run\s+start\b/i.test(planned.plan.unitText))
   })
 
   it('fail: relative Node path is refused', () => {
     assert.equal(assertAbsoluteNodePath('node').ok, false)
     assert.equal(assertAbsoluteNodePath('./node').ok, false)
     const planned = buildSystemdUnit({
+      nodePath: 'node',
+      installDir: ABS_INSTALL,
+    })
+    assert.equal(planned.ok, false)
+    assert.match(planned.detail, /absolute/i)
+  })
+
+  it('fail: unit that omits NoNewPrivileges=yes is refused by the app-unit checker', () => {
+    const withoutHardening = [
+      '[Service]',
+      `User=${STARFORGE_SERVICE_USER}`,
+      `WorkingDirectory=${ABS_INSTALL}`,
+      'ProtectSystem=strict',
+      'ProtectHome=yes',
+      'PrivateTmp=yes',
+      `ReadWritePaths=${appSystemdReadWritePaths(ABS_INSTALL).join(' ')}`,
+      `ExecStart=${ABS_NODE} ${path.join(ABS_INSTALL, 'node_modules', 'next', 'dist', 'bin', 'next')} start`,
+      'Restart=on-failure',
+    ].join('\n')
+    const check = assertAppSystemdUnitHardening(withoutHardening, ABS_INSTALL)
+    assert.equal(check.ok, false)
+    assert.match(check.detail, /NoNewPrivileges/)
+  })
+})
+
+describe('install-service host systemd unit runs as root', () => {
+  it('pass: host unit uses absolute Node, User=root, and hardening flags', () => {
+    const planned = buildHostSystemdUnit({
+      nodePath: ABS_NODE,
+      installDir: ABS_INSTALL,
+    })
+    assert.equal(planned.ok, true)
+    assert.ok(planned.plan)
+    assert.equal(planned.plan.user, 'root')
+    assert.equal(planned.plan.usesNpmRunStart, false)
+    assert.equal(planned.plan.workingDirectory, ABS_INSTALL)
+    assert.equal(planned.plan.runtimeDirectory, 'starforge')
+    assert.ok(planned.plan.unitText.includes('User=root'))
+    assert.ok(planned.plan.unitText.includes('NoNewPrivileges=yes'))
+    assert.ok(planned.plan.unitText.includes('ProtectSystem=strict'))
+    assert.ok(planned.plan.unitText.includes('PrivateTmp=yes'))
+    assert.ok(planned.plan.unitText.includes(`ReadWritePaths=${ABS_INSTALL}`))
+    assert.ok(planned.plan.unitText.includes('RuntimeDirectory=starforge'))
+    assert.ok(planned.plan.execStart.startsWith(ABS_NODE))
+    assert.ok(planned.plan.execStart.includes('starforge-host.mts'))
+    assert.equal(systemdUnitUsesNpmStart(planned.plan.unitText), false)
+    assert.equal(systemdUnitUsesAbsoluteNode(planned.plan.unitText, ABS_NODE), true)
+    assert.ok(!/\bnpm\s+run\s+start\b/i.test(planned.plan.unitText))
+  })
+
+  it('fail: relative Node path is refused for the host unit', () => {
+    const planned = buildHostSystemdUnit({
       nodePath: 'node',
       installDir: ABS_INSTALL,
     })

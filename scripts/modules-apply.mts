@@ -8,7 +8,9 @@
  * Plans allowlist write from the last modules-check result + M3 row plan,
  * then modules:sync → db:migrate → build → restart. One id only.
  * Does not seed, does not create a second owner, does not drop sf_* tables.
- * Uses the instance’s existing STARFORGE_MODULE_SOURCE.
+ * Loads /etc/starforge/starforge.env and the npm token the same way update does
+ * (STARFORGE_MODULE_SOURCE=registry). Shares the update lock with update /
+ * core-update. Restores starforge.modules.json if a later step fails.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -24,16 +26,21 @@ import {
   planModulesApply,
   resolveAllowlistIdsFromFile,
   runModulesApplyPlan,
+  viewNpmPackageVersion,
   type ModulesApplyAllowlistFile,
   type ModulesApplyStep,
 } from './lib/modules-apply.mts'
 import { modulesCheckResultPath } from '../src/core/modules/modules-admin/check-result.ts'
 import {
+  DEFAULT_ENV_FILE_PATH,
+  DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
   serviceUserExecPlans,
   serviceUserRuntimeEnv,
   serviceUserTreePlans,
 } from './lib/install-core.mts'
+import { loadEnvForNpmFromFiles } from './lib/install-env.mts'
+import { withInstallUpdateLock } from './lib/install-update-lock.mts'
 import {
   modulesTaskProgressPath,
   writeModulesTaskProgress,
@@ -189,16 +196,21 @@ function ensureServiceUserTree(targetDir: string): void {
   log(`App directories are owned by ${STARFORGE_SERVICE_USER}`)
 }
 
-function runAsStarforge(command: string, args: string[], cwd: string): void {
+function runAsStarforge(
+  command: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): void {
   ensureServiceUserTree(cwd)
-  const env = serviceUserRuntimeEnv(process.env, cwd)
+  const runEnv = serviceUserRuntimeEnv(env, cwd)
   let lastDetail = 'runuser and sudo missing'
   for (const plan of serviceUserExecPlans(command, args)) {
     const result = spawnSync(plan.command, plan.args, {
       cwd,
       stdio: 'inherit',
       shell: false,
-      env,
+      env: runEnv,
     })
     if (result.status === 0) return
     if (result.status !== null) {
@@ -211,7 +223,11 @@ function runAsStarforge(command: string, args: string[], cwd: string): void {
   throw new Error(`Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail}`)
 }
 
-function runStep(step: ModulesApplyStep, cwd: string): void {
+function runStep(
+  step: ModulesApplyStep,
+  cwd: string,
+  npmEnv: NodeJS.ProcessEnv,
+): void {
   if (step.phase === 'restart') {
     const result = spawnSync(step.args[0]!, step.args.slice(1), {
       cwd,
@@ -227,14 +243,14 @@ function runStep(step: ModulesApplyStep, cwd: string): void {
     return
   }
   if (isRootProcess() && step.args[0] === 'npm') {
-    runAsStarforge(step.args[0], step.args.slice(1), cwd)
+    runAsStarforge(step.args[0], step.args.slice(1), cwd, npmEnv)
     return
   }
   const result = spawnSync(step.args[0]!, step.args.slice(1), {
     cwd,
     stdio: 'inherit',
     shell: process.platform === 'win32',
-    env: process.env,
+    env: npmEnv,
   })
   if (result.status !== 0) {
     throw new Error(`${step.phase} failed (exit ${result.status ?? 'unknown'})`)
@@ -246,45 +262,79 @@ async function main(): Promise<void> {
   if (!parsed.ok) fail(parsed.detail)
 
   const rootDir = process.cwd()
-  const allowlistPath = path.join(rootDir, 'starforge.modules.json')
-  const allowlistFile = readAllowlist(rootDir)
-  const allowlistIds = resolveAllowlistIdsFromFile(allowlistFile)
-  const check = readCheck(resolveCheckResultPath())
+  const envFilePath =
+    process.env.STARFORGE_ENV_FILE?.trim() || DEFAULT_ENV_FILE_PATH
+  const npmAuthFilePath =
+    process.env.STARFORGE_NPM_AUTH_FILE?.trim() || DEFAULT_NPM_AUTH_FILE_PATH
 
-  const plan = planModulesApply({
-    action: parsed.action,
-    id: parsed.id,
-    check,
-    installedCoreVersion: readInstalledCoreVersion(rootDir),
-    allowlistIds,
-    installedPackVersions: readInstalledPackVersions(rootDir),
-    allowlistFile,
-  })
+  const locked = await withInstallUpdateLock({
+    installDir: rootDir,
+    run: async () => {
+      const loaded = loadEnvForNpmFromFiles({
+        envFilePath,
+        npmAuthFilePath,
+      })
+      if (!loaded.ok) fail(loaded.detail)
+      const npmEnv = loaded.env
 
-  if (!plan.ok) fail(plan.detail)
+      const allowlistPath = path.join(rootDir, 'starforge.modules.json')
+      const allowlistFile = readAllowlist(rootDir)
+      const allowlistIds = resolveAllowlistIdsFromFile(allowlistFile)
+      const check = readCheck(resolveCheckResultPath())
 
-  log(plan.detail)
-  const progressKey: Record<string, string> = {
-    'modules-sync': 'sync',
-    'db-migrate': 'migrate',
-    build: 'build',
-    restart: 'restart',
-  }
-  const ran = await runModulesApplyPlan(plan, {
-    writeAllowlist: (file) => {
-      reportPackProgress(rootDir, parsed.action, parsed.id, 'allowlist')
-      writeFileSync(allowlistPath, `${JSON.stringify(file, null, 2)}\n`, 'utf8')
-      log(`wrote ${allowlistPath}`)
+      const plan = planModulesApply({
+        action: parsed.action,
+        id: parsed.id,
+        check,
+        installedCoreVersion: readInstalledCoreVersion(rootDir),
+        allowlistIds,
+        installedPackVersions: readInstalledPackVersions(rootDir),
+        allowlistFile,
+      })
+
+      if (!plan.ok) fail(plan.detail)
+
+      log(plan.detail)
+      const progressKey: Record<string, string> = {
+        'modules-sync': 'sync',
+        'db-migrate': 'migrate',
+        build: 'build',
+        restart: 'restart',
+      }
+      const ran = await runModulesApplyPlan(
+        plan,
+        {
+          snapshotAllowlist: () => readFileSync(allowlistPath),
+          writeAllowlist: (file) => {
+            reportPackProgress(rootDir, parsed.action, parsed.id, 'allowlist')
+            writeFileSync(
+              allowlistPath,
+              `${JSON.stringify(file, null, 2)}\n`,
+              'utf8',
+            )
+            log(`wrote ${allowlistPath}`)
+          },
+          restoreAllowlist: (snapshot) => {
+            writeFileSync(allowlistPath, snapshot)
+            log(`restored ${allowlistPath} after step failure`)
+          },
+          runStep: (step) => {
+            const key = progressKey[step.phase]
+            if (key) reportPackProgress(rootDir, parsed.action, parsed.id, key)
+            log(`step ${step.phase}: ${step.args.join(' ')}`)
+            runStep(step, rootDir, npmEnv)
+          },
+        },
+        {
+          previousAllowlist: allowlistFile,
+          viewPackageVersion: viewNpmPackageVersion,
+        },
+      )
+      if (!ran.ok) fail(ran.detail)
+      log('done')
     },
-    runStep: (step) => {
-      const key = progressKey[step.phase]
-      if (key) reportPackProgress(rootDir, parsed.action, parsed.id, key)
-      log(`step ${step.phase}: ${step.args.join(' ')}`)
-      runStep(step, rootDir)
-    },
   })
-  if (!ran.ok) fail(ran.detail)
-  log('done')
+  if (!locked.ok) fail(locked.detail)
 }
 
 main().catch((err) => {

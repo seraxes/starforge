@@ -1,0 +1,223 @@
+/**
+ * Root host helper rules (Settings → Modules socket).
+ *
+ * The socket server lives in scripts/starforge-host.mts. It replies
+ * `{ ok: true, accepted: true }` and closes the client before spawn of
+ * install.sh. Child stdout/stderr go to HOST_LOG_PATH — never into the
+ * socket reply. Progress for the page is `.starforge/modules-progress.json`.
+ */
+
+import { ANOTHER_UPDATE_RUNNING } from './install-update-lock.mts'
+
+export const HOST_LOG_PATH = '/var/log/starforge/host.log'
+
+export const HOST_ERROR_CORE_UPDATE_FAILED = 'Core update failed.'
+export const HOST_ERROR_MODULE_APPLY_FAILED = 'Module apply failed.'
+export const HOST_ERROR_INSTALLER_MISSING = 'Installer is missing.'
+export const HOST_ERROR_ANOTHER_UPDATE_RUNNING = ANOTHER_UPDATE_RUNNING
+
+export type HostInstallCommand = 'core-update' | 'modules-apply'
+
+export type HostSocketReply =
+  | { ok: true; accepted: true }
+  | { ok: true }
+  | { ok: false; error: string }
+
+export type HostInstallRunOutcome =
+  | { kind: 'missing-installer' }
+  | { kind: 'ok' }
+  | { kind: 'failed'; command: HostInstallCommand }
+
+export type HostProgressAction = 'core-update' | 'install' | 'update' | 'remove'
+
+export type HostProgressWrite =
+  | {
+      state: 'accepted'
+      action: HostProgressAction
+      target: string
+      actorId: string
+    }
+  | {
+      state: 'done'
+      action: HostProgressAction
+      target: string
+      actorId: string
+    }
+  | {
+      state: 'failed'
+      action: HostProgressAction
+      target: string
+      actorId: string
+      error: string
+    }
+
+/**
+ * Fixed socket error sentences. Never include a path, registry URL, or npm output.
+ */
+export function hostFailureMessage(
+  kind: 'missing-installer' | HostInstallCommand,
+): string {
+  if (kind === 'missing-installer') return HOST_ERROR_INSTALLER_MISSING
+  if (kind === 'core-update') return HOST_ERROR_CORE_UPDATE_FAILED
+  return HOST_ERROR_MODULE_APPLY_FAILED
+}
+
+export function hostSocketReply(outcome: HostInstallRunOutcome): HostSocketReply {
+  if (outcome.kind === 'ok') return { ok: true, accepted: true }
+  if (outcome.kind === 'missing-installer') {
+    return { ok: false, error: hostFailureMessage('missing-installer') }
+  }
+  return { ok: false, error: hostFailureMessage(outcome.command) }
+}
+
+export function hostAcceptedReply(): HostSocketReply {
+  return { ok: true, accepted: true }
+}
+
+export type HostCommandCallbacks = {
+  reply: (reply: HostSocketReply) => void
+  /** Called only after reply. Invoke onExit when the child finishes. */
+  spawn: (
+    args: string[],
+    onExit: (status: number | null, error?: Error) => void,
+  ) => void
+  writeProgress: (progress: HostProgressWrite) => void
+}
+
+export type HostCommandSessionOpts = {
+  /** Production checks install.sh on disk. Tests inject. */
+  installShExists?: () => boolean
+}
+
+type ParsedHostCommand =
+  | {
+      command: 'core-update'
+      action: 'core-update'
+      target: 'core'
+      actorId: string
+      args: string[]
+    }
+  | {
+      command: 'modules-apply'
+      action: 'install' | 'update' | 'remove'
+      target: string
+      actorId: string
+      args: string[]
+    }
+
+function parseHostCommandLine(
+  line: string,
+): ParsedHostCommand | { ok: false; error: string } {
+  let raw: unknown
+  try {
+    raw = JSON.parse(line)
+  } catch {
+    return { ok: false, error: 'Invalid JSON command' }
+  }
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: 'Invalid command object' }
+  }
+  const body = raw as {
+    cmd?: unknown
+    action?: unknown
+    id?: unknown
+    actorId?: unknown
+  }
+  const actorId = String(body.actorId ?? '').trim()
+  if (!actorId) {
+    return { ok: false, error: 'Command requires actorId' }
+  }
+  const cmd = body.cmd
+  if (cmd === 'core-update') {
+    return {
+      command: 'core-update',
+      action: 'core-update',
+      target: 'core',
+      actorId,
+      args: ['core-update'],
+    }
+  }
+  if (cmd === 'modules-apply') {
+    const action = String(body.action ?? '').trim()
+    const id = String(body.id ?? '').trim()
+    if (action !== 'install' && action !== 'update' && action !== 'remove') {
+      return { ok: false, error: 'modules-apply requires install|update|remove' }
+    }
+    if (!id) return { ok: false, error: 'modules-apply requires one id' }
+    return {
+      command: 'modules-apply',
+      action,
+      target: id,
+      actorId,
+      args: ['modules', 'apply', action, id],
+    }
+  }
+  return { ok: false, error: `Unknown command: ${String(cmd)}` }
+}
+
+/**
+ * One in-flight install.sh at a time. Reply runs before spawn so Core Update
+ * can restart Next without killing the waiting Modules request.
+ */
+export function createHostCommandSession(opts: HostCommandSessionOpts = {}) {
+  let childRunning = false
+  const installShExists = opts.installShExists ?? (() => true)
+
+  return {
+    isChildRunning(): boolean {
+      return childRunning
+    },
+    handleLine(line: string, cbs: HostCommandCallbacks): void {
+      if (childRunning) {
+        cbs.reply({
+          ok: false,
+          error: HOST_ERROR_ANOTHER_UPDATE_RUNNING,
+        })
+        return
+      }
+
+      const parsed = parseHostCommandLine(line)
+      if ('ok' in parsed && parsed.ok === false) {
+        cbs.reply({ ok: false, error: parsed.error })
+        return
+      }
+      const command = parsed as ParsedHostCommand
+
+      if (!installShExists()) {
+        cbs.reply(hostSocketReply({ kind: 'missing-installer' }))
+        return
+      }
+
+      cbs.writeProgress({
+        state: 'accepted',
+        action: command.action,
+        target: command.target,
+        actorId: command.actorId,
+      })
+      cbs.reply(hostAcceptedReply())
+
+      childRunning = true
+      cbs.spawn(command.args, (status, error) => {
+        childRunning = false
+        const failed =
+          Boolean(error) || status === null || status !== 0
+        if (failed) {
+          cbs.writeProgress({
+            state: 'failed',
+            action: command.action,
+            target: command.target,
+            actorId: command.actorId,
+            error: hostFailureMessage(command.command),
+          })
+          return
+        }
+        cbs.writeProgress({
+          state: 'done',
+          action: command.action,
+          target: command.target,
+          actorId: command.actorId,
+        })
+      })
+    },
+  }
+}

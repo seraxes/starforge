@@ -5,6 +5,10 @@
  * git `stable` branch. Writes one local result. Check now and the daily timer
  * share this command (`planModulesCheckArgv`).
  *
+ * A failed stable fetch keeps the previous catalog, records the error, and
+ * exits 1. The local `module-catalog.json` is used only when
+ * `STARFORGE_MODULES_CHECK_ALLOW_LOCAL=1` (dev).
+ *
  * Usage:
  *   npx tsx scripts/modules-check.mts
  *   npx tsx scripts/modules-check.mts --result-path /var/www/starforge/.starforge/modules-check-result.json
@@ -157,7 +161,9 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     readTextFileOrNull,
   )
 
-  let usedLocalFallback = false
+  const allowLocal =
+    process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL?.trim() === '1'
+
   const result = await runModulesCheck({
     fetchStable: fetchStableFromGitHub,
     resultPath: parsed.resultPath,
@@ -166,11 +172,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     token,
     catalogUrl: STABLE_MODULE_CATALOG_URL,
     packageJsonUrl: STABLE_PACKAGE_JSON_URL,
-    readLocalFallback: () => {
-      const local = readLocalModulesCheckFiles(process.cwd(), readTextFileOrNull)
-      if (local) usedLocalFallback = true
-      return local
-    },
+    ...(allowLocal
+      ? {
+          readLocalFallback: () =>
+            readLocalModulesCheckFiles(process.cwd(), readTextFileOrNull),
+        }
+      : {}),
   })
 
   if (result.error) {
@@ -181,7 +188,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     return 1
   }
 
-  if (usedLocalFallback) {
+  if (result.source === 'local') {
     log(
       `stable unreachable; used local module-catalog.json (${result.catalog.length} rows, core ${result.coreVersion})`,
     )

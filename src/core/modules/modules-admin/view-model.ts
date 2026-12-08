@@ -4,7 +4,10 @@
  */
 
 import type { ModuleCatalogRow } from './catalog-row'
-import type { ModulesCheckResult } from './check-result'
+import type {
+  ModulesCheckResult,
+  ModulesCheckSource,
+} from './check-result'
 import type {
   ModulesCoreRowPlan,
   ModulesPackRowPlan,
@@ -37,6 +40,8 @@ export type ModulesAdminView = {
   rows: ModulesAdminPackView[]
   checkedAt: string
   checkError: string | null
+  /** Catalog origin from the last successful check; null when unknown or failed. */
+  checkSource: ModulesCheckSource
   /** ISO of last check; empty / epoch means never checked. */
   hasChecked: boolean
 }
@@ -104,6 +109,7 @@ export function buildModulesAdminView(input: {
     rows,
     checkedAt,
     checkError: input.check.error,
+    checkSource: input.check.source ?? null,
     hasChecked,
   }
 }

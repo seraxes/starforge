@@ -2,8 +2,10 @@
  * Settings → Modules host helper client (M5).
  *
  * The Next process does not call systemctl. It sends `modules-apply` or
- * `core-update` to `/run/starforge/host.sock`. Tests inject the sender /
- * socket existence check. A missing socket must not edit the allowlist.
+ * `core-update` to `/run/starforge/host.sock`. The host replies
+ * `{ ok: true, accepted: true }` before install.sh finishes. Tests inject
+ * the sender / socket existence check. A missing socket must not edit the
+ * allowlist.
  */
 
 import { existsSync } from 'node:fs'
@@ -15,10 +17,12 @@ export type HostSockModulesApplyCommand = {
   cmd: 'modules-apply'
   action: 'install' | 'update' | 'remove'
   id: string
+  actorId: string
 }
 
 export type HostSockCoreUpdateCommand = {
   cmd: 'core-update'
+  actorId: string
 }
 
 export type HostSockCommand =
@@ -26,7 +30,7 @@ export type HostSockCommand =
   | HostSockCoreUpdateCommand
 
 export type HostSockResult =
-  | { ok: true }
+  | { ok: true; accepted?: true }
   | { ok: false; error: string }
 
 export type HostSockSender = (
@@ -58,8 +62,15 @@ function parseResponse(body: string): HostSockResult {
   const line = body.trim().split(/\r?\n/)[0] ?? ''
   if (!line) return { ok: false, error: 'Empty response from host helper' }
   try {
-    const raw = JSON.parse(line) as { ok?: unknown; error?: unknown }
-    if (raw.ok === true) return { ok: true }
+    const raw = JSON.parse(line) as {
+      ok?: unknown
+      error?: unknown
+      accepted?: unknown
+    }
+    if (raw.ok === true) {
+      if (raw.accepted === true) return { ok: true, accepted: true }
+      return { ok: true }
+    }
     const error =
       typeof raw.error === 'string' && raw.error.trim()
         ? raw.error.trim()

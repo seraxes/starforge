@@ -20,6 +20,7 @@ last_verified: 2026-12-08
 - Every push to `main` stays the same version until someone edits `package.json`. GitHub Packages keeps the tarball already published for that version. A later push does not replace it.
 - Check now compares the installed `@seraxes/core` version with `stable`'s `package.json` version. It does not read `main`. It does not install.
 - Update on the Core row runs only when that `stable` version is newer, and only after CI has published that version.
+- First install, update, and core-update pack `@seraxes/core` at the `stable` package.json version and refuse the tarball before stop when the unpacked version differs.
 - Optional module versions stay on their own package versions. This decision is the core app version only.
 
 **Verification:** `.github/workflows/ci.yml` `core-package` runs `npm run pack:core` and does not run `npm version`. `package.json` `version` changes only in a commit that exists to cut a release.

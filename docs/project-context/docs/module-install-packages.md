@@ -16,7 +16,7 @@ Architecture placement (Core host, base modules, advanced modules, Hero) is [sf-
 | --- | --- | --- | --- |
 | **1. Install / sync** | Setup or deploy | `starforge.modules.json` → `npm run modules:sync` | Adds/removes `@seraxes/module-*` deps (GitHub Packages or local `packages/`) so unused packs are not on disk |
 | **2. Generate** | `predev` / `prebuild` | `npm run modules:generate` | Writes `src/generated/module-registry*.ts` with `import()` loaders only for allowlisted ids |
-| **3. Admin install** | Admin → Settings → Modules | Last git `stable` check vs installed `@seraxes/core` and this allowlist. The check runs daily and from Check now | Core row: Update only, via `install.sh update`. One optional module or particle: Install, Update, or Remove. Remove drops the id and `modules:sync` removes the package when nothing left uses it. Default pack and core particles have no Remove. Tables stay. No update-everything button |
+| **3. Admin install** | Admin → Settings → Modules | Last git `stable` check vs installed `@seraxes/core` and this allowlist. The check runs daily and from Check now | Core row: Update only, via `install.sh update`. One optional module or particle: Install, Update, or Remove. Install and Update are legal only when the installed Core satisfies that pack version’s `core` floor ([2026-12-09-pack-core-version-floor](./decisions/2026-12-09-pack-core-version-floor.md)). The catalog field and the refusal are not in tree yet. Remove drops the id and `modules:sync` removes the package when nothing left uses it. Default pack and core particles have no Remove. Tables stay. No update-everything button. Core Update does not bump packs |
 
 Mental model for operators:
 

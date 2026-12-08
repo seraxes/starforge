@@ -10,6 +10,7 @@ export {
   absoluteMediaUrl,
   appOrigin,
   buildPageMetadata,
+  buildSiteDefaultMetadata,
 } from './content/metadata'
 export {
   MEDIA_FOLDERS,

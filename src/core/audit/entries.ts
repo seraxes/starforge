@@ -83,6 +83,52 @@ export function moduleOnOffAudit(
   }
 }
 
+function moduleIdTarget(
+  moduleId: string,
+): AdminAuditTarget | null {
+  const id = clean(moduleId, ID_RE)
+  if (!id) return null
+  return { type: 'module', id }
+}
+
+/** Settings → Modules Install — one row when progress reaches done. */
+export function moduleInstallAudit(
+  moduleId: string,
+): { action: 'module.install'; target: AdminAuditTarget } | null {
+  const target = moduleIdTarget(moduleId)
+  if (!target) return null
+  return { action: 'module.install', target }
+}
+
+/** Settings → Modules Update — one row when progress reaches done. */
+export function moduleUpdateAudit(
+  moduleId: string,
+): { action: 'module.update'; target: AdminAuditTarget } | null {
+  const target = moduleIdTarget(moduleId)
+  if (!target) return null
+  return { action: 'module.update', target }
+}
+
+/** Settings → Modules Remove — one row when progress reaches done. */
+export function moduleRemoveAudit(
+  moduleId: string,
+): { action: 'module.remove'; target: AdminAuditTarget } | null {
+  const target = moduleIdTarget(moduleId)
+  if (!target) return null
+  return { action: 'module.remove', target }
+}
+
+/** Settings → Modules Core Update — one row when progress reaches done. */
+export function moduleCoreUpdateAudit(): {
+  action: 'module.core-update'
+  target: { type: 'module'; id: 'core' }
+} {
+  return {
+    action: 'module.core-update',
+    target: { type: 'module', id: 'core' },
+  }
+}
+
 /**
  * One row per CSV import. The imported count is the action suffix and the target id.
  * Returns null when nothing was imported (the caller must not write a row).

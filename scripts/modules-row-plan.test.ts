@@ -102,6 +102,7 @@ function check(
     coreVersion: '0.2.0',
     checkedAt: '2026-12-07T00:00:00.000Z',
     error: null,
+    source: 'stable',
     ...overrides,
   }
 }

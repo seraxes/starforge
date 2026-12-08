@@ -44,6 +44,15 @@ function formatCheckedAt(iso: string, hasChecked: boolean): string {
   }
 }
 
+/** Human label for check source; empty when null (no claim). */
+function formatCheckSource(
+  source: ModulesAdminView['checkSource'],
+): string {
+  if (source === 'stable') return ' from stable'
+  if (source === 'local') return ' from the local catalog'
+  return ''
+}
+
 function coreUpdateAvailable(core: ModulesAdminCoreView): boolean {
   return isVersionNewer(core.stableVersion, core.installedVersion)
 }
@@ -106,6 +115,7 @@ function RowActionForm({
   variant,
   disabled,
   onTaskStart,
+  requireConfirm,
 }: {
   action?: (formData: FormData) => void | Promise<void>
   modulesAction: string
@@ -116,6 +126,8 @@ function RowActionForm({
   onTaskStart?: (action: string, moduleId?: string) => void
   /** Greyed out — shown when already latest (no submit). */
   disabled?: boolean
+  /** Remove / Core Update — type the module id or `core` before submit. */
+  requireConfirm?: boolean
 }) {
   const className =
     variant === 'save'
@@ -140,13 +152,33 @@ function RowActionForm({
     )
   }
 
+  const confirmHint =
+    modulesAction === 'core-update'
+      ? 'Type core to confirm.'
+      : `Type ${moduleId ?? ''} to confirm.`
+
   return (
     <form
       action={action}
       onSubmit={() => onTaskStart?.(modulesAction, moduleId)}
+      className={requireConfirm ? 'settings-modules-confirm-form' : undefined}
     >
       <input type="hidden" name="modulesAction" value={modulesAction} />
       {moduleId ? <input type="hidden" name="moduleId" value={moduleId} /> : null}
+      {requireConfirm ? (
+        <>
+          <label className="settings-field">
+            <span>Confirm</span>
+            <input
+              type="text"
+              name="modulesConfirm"
+              autoComplete="off"
+              disabled={pending}
+            />
+          </label>
+          <p className="settings-hint">{confirmHint}</p>
+        </>
+      ) : null}
       <button type="submit" className={className} disabled={pending}>
         {label}
       </button>
@@ -254,6 +286,8 @@ function OptionalPackRow({
                 pending={pending}
                 label="Remove"
                 variant="muted"
+                onTaskStart={onTaskStart}
+                requireConfirm
               />
             ) : null}
           </RowActionBar>
@@ -301,6 +335,7 @@ export function ModulesManagerList({
                     {' '}
                     (previous list from{' '}
                     {formatCheckedAt(view.checkedAt, view.hasChecked)})
+                    {formatCheckSource(view.checkSource)}
                   </>
                 ) : null}
               </>
@@ -310,6 +345,7 @@ export function ModulesManagerList({
                 <strong>
                   {formatCheckedAt(view.checkedAt, view.hasChecked)}
                 </strong>
+                {formatCheckSource(view.checkSource)}
               </>
             )}
           </span>
@@ -365,6 +401,7 @@ export function ModulesManagerList({
                     variant="save"
                     disabled={!coreUpdateAvailable(view.core)}
                     onTaskStart={onTaskStart}
+                    requireConfirm
                   />
                 </RowActionBar>
               ) : null}

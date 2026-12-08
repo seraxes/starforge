@@ -3,6 +3,15 @@
  * Injected runners / socket — no live systemd, GitHub, or allowlist writes.
  */
 import assert from 'node:assert/strict'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import type { ModuleCatalogRow } from './lib/module-catalog.mts'
@@ -15,12 +24,18 @@ import {
   planModulesCoreUpdateSteps,
   planUpdatePreservation,
   runModulesApplyIfSocketPresent,
+  runModulesApplyPlan,
   type ModulesApplyAllowlistFile,
 } from './lib/modules-apply.mts'
 import {
   downloadComesBeforeStop,
+  loadEnvForNpmFromFiles,
   MEDIA_DIR_NAME,
 } from './lib/install-update.mts'
+import {
+  acquireUpdateLockExclusiveCreate,
+  updateLockPath,
+} from './lib/install-update-lock.mts'
 import {
   formatEnvFile,
   MIN_SIGNING_SECRET_LENGTH,
@@ -90,6 +105,7 @@ function check(
     coreVersion: '0.2.0',
     checkedAt: '2026-12-07T12:00:00.000Z',
     error: null,
+    source: 'stable',
     ...overrides,
   }
 }
@@ -208,9 +224,39 @@ describe('modules-apply remove of a still-required id does not write', () => {
   })
 })
 
+function applyRunners(opts: {
+  allowlistPath: string
+  onWrite?: () => void
+  onStep?: () => void | Promise<void>
+}): {
+  snapshotAllowlist: () => Buffer
+  writeAllowlist: (file: ModulesApplyAllowlistFile) => void
+  restoreAllowlist: (snapshot: string | Buffer) => void
+  runStep: () => void | Promise<void>
+} {
+  return {
+    snapshotAllowlist: () => readFileSync(opts.allowlistPath),
+    writeAllowlist: (file) => {
+      opts.onWrite?.()
+      writeFileSync(
+        opts.allowlistPath,
+        `${JSON.stringify(file, null, 2)}\n`,
+        'utf8',
+      )
+    },
+    restoreAllowlist: (snapshot) => {
+      writeFileSync(opts.allowlistPath, snapshot)
+    },
+    runStep: async () => {
+      await opts.onStep?.()
+    },
+  }
+}
+
 describe('modules-apply missing socket does not write', () => {
   it('fail: a missing host socket refuses before writeAllowlist', async () => {
     const ids = ['product:media', 'product:forms']
+    const previous = allowlistFile(ids)
     const plan = planModulesApply({
       action: 'install',
       id: 'notice-bar',
@@ -221,7 +267,7 @@ describe('modules-apply missing socket does not write', () => {
         '@seraxes/module-media': '1.0.0',
         '@seraxes/module-forms': '1.0.0',
       },
-      allowlistFile: allowlistFile(ids),
+      allowlistFile: previous,
     })
     assert.equal(plan.ok, true)
     if (!plan.ok) return
@@ -229,12 +275,16 @@ describe('modules-apply missing socket does not write', () => {
     let wrote = false
     const gated = await runModulesApplyIfSocketPresent({
       plan,
+      previousAllowlist: previous,
+      viewPackageVersion: async (_name, version) => version,
       socketPath: '/tmp/starforge-missing-host.sock',
       socketExists: () => false,
       runners: {
+        snapshotAllowlist: () => Buffer.from('{}'),
         writeAllowlist: () => {
           wrote = true
         },
+        restoreAllowlist: () => {},
         runStep: async () => {},
       },
     })
@@ -257,6 +307,178 @@ describe('modules-apply missing socket does not write', () => {
   })
 })
 
+describe('modules-apply loads env like update', () => {
+  it('pass: npm step env comes from env file + token, not empty process.env', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-env-'))
+    try {
+      const envFilePath = path.join(root, 'starforge.env')
+      const tokenPath = path.join(root, 'npm-token')
+      writeFileSync(
+        envFilePath,
+        [
+          'DATABASE_URL=postgresql://starforge:starforge@127.0.0.1:5432/starforge',
+          'NEXT_PUBLIC_APP_URL=https://example.com',
+        ].join('\n'),
+        'utf8',
+      )
+      writeFileSync(tokenPath, 'ghp_test_token_for_apply\n', 'utf8')
+
+      const baseEnv: NodeJS.ProcessEnv = {
+        PATH: process.env.PATH,
+        STARFORGE_SEEDING: '1',
+      }
+      assert.equal(baseEnv.DATABASE_URL, undefined)
+      assert.equal(baseEnv.NODE_AUTH_TOKEN, undefined)
+      assert.equal(baseEnv.NEXT_PUBLIC_APP_URL, undefined)
+      assert.equal(baseEnv.STARFORGE_MODULE_SOURCE, undefined)
+
+      const loaded = loadEnvForNpmFromFiles({
+        envFilePath,
+        npmAuthFilePath: tokenPath,
+        baseEnv,
+      })
+      assert.equal(loaded.ok, true)
+      if (!loaded.ok) return
+
+      // Simulate the npm step receiving the loaded env object.
+      const npmEnv = loaded.env
+
+      assert.equal(
+        npmEnv.DATABASE_URL,
+        'postgresql://starforge:starforge@127.0.0.1:5432/starforge',
+      )
+      assert.equal(npmEnv.NEXT_PUBLIC_APP_URL, 'https://example.com')
+      assert.equal(npmEnv.NODE_AUTH_TOKEN, 'ghp_test_token_for_apply')
+      assert.equal(npmEnv.STARFORGE_MODULE_SOURCE, 'registry')
+      assert.equal(npmEnv.STARFORGE_SEEDING, undefined)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('modules-apply restores allowlist after step failure', () => {
+  it('fail: after writeAllowlist a thrown step restores the pre-write bytes', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-rollback-'))
+    try {
+      const ids = ['product:media', 'product:forms']
+      const allowlistPath = path.join(root, 'starforge.modules.json')
+      const previous = allowlistFile(ids)
+      const beforeBody = `${JSON.stringify(previous, null, 2)}\n`
+      writeFileSync(allowlistPath, beforeBody, 'utf8')
+
+      const plan = planModulesApply({
+        action: 'install',
+        id: 'notice-bar',
+        check: check(),
+        installedCoreVersion: '0.1.0',
+        allowlistIds: ids,
+        installedPackVersions: {
+          '@seraxes/module-media': '1.0.0',
+          '@seraxes/module-forms': '1.0.0',
+        },
+        allowlistFile: previous,
+      })
+      assert.equal(plan.ok, true)
+      if (!plan.ok) return
+
+      let wrote = false
+      const ran = await runModulesApplyPlan(
+        plan,
+        {
+          ...applyRunners({
+            allowlistPath,
+            onWrite: () => {
+              wrote = true
+            },
+            onStep: () => {
+              throw new Error('modules:sync failed in fixture')
+            },
+          }),
+        },
+        {
+          previousAllowlist: previous,
+          viewPackageVersion: async (_name, version) => version,
+        },
+      )
+      assert.equal(wrote, true)
+      assert.equal(ran.ok, false)
+      assert.equal(ran.restoredAllowlist, true)
+      assert.equal(readFileSync(allowlistPath, 'utf8'), beforeBody)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('modules-apply refuses when another update is running', () => {
+  it('fail: a held lock refuses apply before writeAllowlist or npm', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-lock-'))
+    try {
+      mkdirSync(path.join(root, '.starforge'), { recursive: true })
+      const acquire = (lockPath: string) =>
+        acquireUpdateLockExclusiveCreate(lockPath)
+      const held = acquire(updateLockPath(root))
+      assert.equal(held.ok, true)
+      if (!held.ok) return
+
+      const ids = ['product:media', 'product:forms']
+      const previous = allowlistFile(ids)
+      const plan = planModulesApply({
+        action: 'install',
+        id: 'notice-bar',
+        check: check(),
+        installedCoreVersion: '0.1.0',
+        allowlistIds: ids,
+        installedPackVersions: {
+          '@seraxes/module-media': '1.0.0',
+          '@seraxes/module-forms': '1.0.0',
+        },
+        allowlistFile: previous,
+      })
+      assert.equal(plan.ok, true)
+      if (!plan.ok) return
+
+      let wrote = false
+      let npmStep = false
+      try {
+        const gated = await runModulesApplyIfSocketPresent({
+          plan,
+          previousAllowlist: previous,
+          viewPackageVersion: async (_name, version) => version,
+          installDir: root,
+          acquireLock: acquire,
+          socketPath: path.join(root, 'host.sock'),
+          socketExists: () => true,
+          runners: {
+            snapshotAllowlist: () => Buffer.from(beforeAllowlist()),
+            writeAllowlist: () => {
+              wrote = true
+            },
+            restoreAllowlist: () => {},
+            runStep: () => {
+              npmStep = true
+            },
+          },
+        })
+        assert.equal(gated.ok, false)
+        assert.equal(gated.wroteAllowlist, false)
+        assert.match(gated.detail, /another update is running/i)
+        assert.equal(wrote, false)
+        assert.equal(npmStep, false)
+      } finally {
+        held.lock.release()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+
+    function beforeAllowlist(): string {
+      return `${JSON.stringify(allowlistFile(['product:media', 'product:forms']), null, 2)}\n`
+    }
+  })
+})
+
 describe('modules-apply pack step order', () => {
   it('pass: pack steps are sync, migrate, build, restart', () => {
     const steps = planModulesApplySteps()
@@ -272,6 +494,197 @@ describe('modules-apply pack step order', () => {
   })
 })
 
+describe('modules-apply registry pin gate', () => {
+  it('pass: install of @seraxes/module-events@1.2.3 views the pin before writeAllowlist', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-pin-ok-'))
+    try {
+      const ids = ['product:media', 'product:forms']
+      const previous = allowlistFile(ids, {
+        'product:forms': {
+          name: '@seraxes/module-forms',
+          version: '1.0.0',
+          localPath: 'packages/module-forms',
+        },
+      })
+      const allowlistPath = path.join(root, 'starforge.modules.json')
+      const beforeBody = `${JSON.stringify(previous, null, 2)}\n`
+      writeFileSync(allowlistPath, beforeBody, 'utf8')
+
+      const catalog = [
+        ...CATALOG.filter((r) => r.id !== 'product:events'),
+        row({
+          id: 'product:events',
+          label: 'Events',
+          package: '@seraxes/module-events',
+          version: '1.2.3',
+          requires: ['product:forms'],
+        }),
+      ]
+      const plan = planModulesApply({
+        action: 'install',
+        id: 'product:events',
+        check: check({ catalog }),
+        installedCoreVersion: '0.1.0',
+        allowlistIds: ids,
+        installedPackVersions: {
+          '@seraxes/module-media': '1.0.0',
+          '@seraxes/module-forms': '1.0.0',
+        },
+        allowlistFile: previous,
+      })
+      assert.equal(plan.ok, true)
+      if (!plan.ok) return
+      assert.equal(plan.writesAllowlist, true)
+
+      const order: string[] = []
+      const viewed: string[] = []
+      const ran = await runModulesApplyPlan(
+        plan,
+        {
+          ...applyRunners({
+            allowlistPath,
+            onWrite: () => {
+              order.push('write')
+            },
+            onStep: () => {
+              order.push('step')
+            },
+          }),
+        },
+        {
+          previousAllowlist: previous,
+          viewPackageVersion: async (name, version) => {
+            order.push('view')
+            viewed.push(`${name}@${version}`)
+            return version
+          },
+        },
+      )
+      assert.equal(ran.ok, true)
+      assert.deepEqual(viewed, ['@seraxes/module-events@1.2.3'])
+      assert.ok(order.indexOf('view') < order.indexOf('write'))
+      assert.ok(order.indexOf('write') < order.indexOf('step'))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: a forged @evil/x catalog row refuses the plan and leaves allowlist bytes unchanged', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-pin-evil-'))
+    try {
+      const ids = ['product:media', 'product:forms']
+      const previous = allowlistFile(ids)
+      const allowlistPath = path.join(root, 'starforge.modules.json')
+      const beforeBody = `${JSON.stringify(previous, null, 2)}\n`
+      writeFileSync(allowlistPath, beforeBody, 'utf8')
+
+      const plan = planModulesApply({
+        action: 'install',
+        id: 'evil-pack',
+        check: check({
+          catalog: [
+            ...CATALOG,
+            row({
+              id: 'evil-pack',
+              label: 'Evil',
+              package: '@evil/x',
+              version: '1.0.0',
+            }),
+          ],
+        }),
+        installedCoreVersion: '0.1.0',
+        allowlistIds: ids,
+        installedPackVersions: {
+          '@seraxes/module-media': '1.0.0',
+          '@seraxes/module-forms': '1.0.0',
+        },
+        allowlistFile: previous,
+      })
+      assert.equal(plan.ok, false)
+      assert.equal(plan.writesAllowlist, false)
+      assert.match(plan.detail, /@evil\/x|package name/i)
+      assert.equal('nextAllowlist' in plan, false)
+      assert.equal(readFileSync(allowlistPath, 'utf8'), beforeBody)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: unpublished @seraxes/module-events@9.9.9 refuses before write and modules:sync', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-pin-unpub-'))
+    try {
+      const ids = ['product:media', 'product:forms']
+      const previous = allowlistFile(ids, {
+        'product:forms': {
+          name: '@seraxes/module-forms',
+          version: '1.0.0',
+          localPath: 'packages/module-forms',
+        },
+      })
+      const allowlistPath = path.join(root, 'starforge.modules.json')
+      const beforeBody = `${JSON.stringify(previous, null, 2)}\n`
+      writeFileSync(allowlistPath, beforeBody, 'utf8')
+
+      const catalog = [
+        ...CATALOG.filter((r) => r.id !== 'product:events'),
+        row({
+          id: 'product:events',
+          label: 'Events',
+          package: '@seraxes/module-events',
+          version: '9.9.9',
+          requires: ['product:forms'],
+        }),
+      ]
+      const plan = planModulesApply({
+        action: 'install',
+        id: 'product:events',
+        check: check({ catalog }),
+        installedCoreVersion: '0.1.0',
+        allowlistIds: ids,
+        installedPackVersions: {
+          '@seraxes/module-media': '1.0.0',
+          '@seraxes/module-forms': '1.0.0',
+        },
+        allowlistFile: previous,
+      })
+      assert.equal(plan.ok, true)
+      if (!plan.ok) return
+
+      let wrote = false
+      let syncCalled = false
+      const ran = await runModulesApplyPlan(
+        plan,
+        {
+          snapshotAllowlist: () => readFileSync(allowlistPath),
+          writeAllowlist: () => {
+            wrote = true
+          },
+          restoreAllowlist: () => {},
+          runStep: (step) => {
+            if (step.phase === 'modules-sync') syncCalled = true
+          },
+        },
+        {
+          previousAllowlist: previous,
+          viewPackageVersion: async (name, version) => {
+            throw new Error(
+              `npm view ${name}@${version} version failed: not published`,
+            )
+          },
+        },
+      )
+      assert.equal(ran.ok, false)
+      assert.equal(wrote, false)
+      assert.equal(syncCalled, false)
+      assert.equal(ran.restoredAllowlist, false)
+      assert.equal(readFileSync(allowlistPath, 'utf8'), beforeBody)
+      assert.match(ran.detail, /not published|npm view/i)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('modules-apply Core update', () => {
   it('pass: downloads before stop, keeps env and media/, does not call modules:sync', () => {
     const steps = planModulesCoreUpdateSteps({
@@ -281,6 +694,12 @@ describe('modules-apply Core update', () => {
     })
     assert.equal(steps[0]?.phase, 'download-core')
     assert.equal(downloadComesBeforeStop(steps), true)
+    const download = steps.find((s) => s.kind === 'npm-pack-extract')
+    assert.ok(download?.args.includes('@seraxes/core@0.2.0'))
+    assert.equal(
+      download?.args.some((arg) => arg === '@seraxes/core'),
+      false,
+    )
     assert.equal(coreUpdateSkipsModulesSync(steps), true)
     assert.ok(!steps.some((s) => s.phase === 'modules-sync'))
     assert.ok(steps.some((s) => s.phase === 'db-migrate'))

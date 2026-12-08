@@ -9,6 +9,7 @@ Start here. This file only points to the sources of truth.
 - [Rules](.cursor/rules/) — always-applied Cursor rules (`sf-*.mdc`).
 - [Staff bypass](.cursor/rules/sf-staff-bypass.mdc) — app admins / developers may use ownership-gated member actions anywhere.
 - [Security](.cursor/rules/sf-security.mdc) — media audience, production seed refusal, distinct secrets, proxy hops, member-write rate limits.
+- [Pack and core versions](.cursor/rules/sf-pack-core-versions.mdc) — own semver for Core and each pack; Install and Update require the catalog Core floor.
 - [Admin stays in admin](.cursor/rules/sf-admin-stays-admin.mdc) — admin Edit stays under `/admin`; public has its own editor; shared form elements OK.
 - [Admin form defaults](.cursor/rules/sf-admin-form-defaults.mdc) — new selects/options on `useActionState` forms must survive post-save reset (controlled or remount `key`).
 - [Skin colors](.cursor/rules/sf-skin-colors.mdc) — public modules take color from the active skin tokens, not a palette in the pack.

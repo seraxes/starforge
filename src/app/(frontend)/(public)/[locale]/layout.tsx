@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 
 import { SiteOfflineView } from '@/components/SiteOfflineView'
-import { absoluteAssetUrl, appOrigin } from '@/core/content/metadata'
+import { buildSiteDefaultMetadata } from '@/core/content/metadata'
 import { getEnabledPublicLocales } from '@/core/i18n/enabled'
 import { isValidLocaleCode, routing } from '@/core/i18n'
 import { publicPathnameFromHeaders } from '@/core/page-settings'
@@ -34,32 +34,12 @@ export function generateStaticParams() {
 
 export async function generateMetadata(): Promise<Metadata> {
   const [settings, chrome] = await Promise.all([getSiteSettings(), getSiteChrome()])
-  const siteName = chrome.siteName || settings.siteName
-  const description = chrome.defaultDescription || undefined
-  const ogImage = absoluteAssetUrl(chrome.defaultOgImage)
-
-  return {
-    metadataBase: new URL(`${appOrigin()}/`),
-    title: {
-      default: siteName,
-      template: `%s — ${siteName}`,
-    },
-    description,
-    robots: chrome.robotsMeta || undefined,
-    openGraph: {
-      title: siteName,
-      description,
-      images: ogImage ? [{ url: ogImage }] : undefined,
-      siteName,
-      type: 'website',
-    },
-    twitter: {
-      card: ogImage ? 'summary_large_image' : 'summary',
-      title: siteName,
-      description,
-      images: ogImage ? [ogImage] : undefined,
-    },
-  }
+  return buildSiteDefaultMetadata({
+    siteName: chrome.siteName || settings.siteName,
+    defaultDescription: chrome.defaultDescription,
+    defaultOgImage: chrome.defaultOgImage,
+    robotsMeta: chrome.robotsMeta,
+  })
 }
 
 /**

@@ -60,6 +60,11 @@ import {
   planWizardSelection,
 } from './install-configure.mts'
 import { INSTALL_FORM_FIELD_ID } from './install-form.mts'
+import {
+  assertUnpackedCoreVersion,
+  pinnedCorePackageArg,
+  resolveStableCoreVersionToPack,
+} from './install-core-version.mts'
 import { runPreflight, type PreflightProbes } from './install-preflight.mts'
 import {
   DEFAULT_NGINX_SITE_AVAILABLE,
@@ -158,6 +163,8 @@ export type InstallBrowserRunHost = {
   unpackCorePackage: (opts: {
     rootDir: string
     packageName: string
+    /** Version from `stable`'s package.json — packs `@seraxes/core@<version>`. */
+    version: string
     token: string
   }) => void | Promise<void>
   readNpmToken: (authFilePath: string) => string
@@ -396,10 +403,20 @@ export async function runInstallBrowser(
     if (unpackPlan.separateConsentDownload) {
       return failOpen('Internal error: unpack plan requested a separate Consent download')
     }
+    const versionAttempt = await attempt(() =>
+      resolveStableCoreVersionToPack({ token }),
+    )
+    if (!versionAttempt.ok) return versionAttempt.result
+    const resolvedVersion = versionAttempt.value
+    if (!resolvedVersion.ok || !resolvedVersion.version) {
+      return failOpen(resolvedVersion.detail)
+    }
+    const coreVersion = resolvedVersion.version
     const unpackedAttempt = await attempt(() =>
       host.unpackCorePackage({
         rootDir,
         packageName: unpackPlan.packageName,
+        version: coreVersion,
         token,
       }),
     )
@@ -1009,7 +1026,8 @@ export function createLiveInstallBrowserHost(opts?: {
         return await gatherHostProbes(databaseUrl)
       }),
     isCorePackageTree: treeIsAlreadyCorePackage,
-    unpackCorePackage: async ({ rootDir, packageName, token }) => {
+    unpackCorePackage: async ({ rootDir, packageName, version, token }) => {
+      const packArg = pinnedCorePackageArg(packageName, version)
       const packDir = mkdtempSync(path.join(tmpdir(), 'starforge-browser-pack-'))
       try {
         const npmDir = mkdtempSync(path.join(tmpdir(), 'starforge-browser-npmrc-'))
@@ -1026,7 +1044,7 @@ export function createLiveInstallBrowserHost(opts?: {
           )
           const pack = await runCapture(
             'npm',
-            ['pack', packageName, `--pack-destination=${packDir}`],
+            ['pack', packArg, `--pack-destination=${packDir}`],
             {
               cwd: npmDir,
               env: { ...process.env, NODE_AUTH_TOKEN: token },
@@ -1052,13 +1070,24 @@ export function createLiveInstallBrowserHost(opts?: {
             if (unpackStepsUseGitClone(steps)) {
               throw new Error('Refusing to unpack via git clone')
             }
-            mkdirSync(rootDir, { recursive: true })
             const tar = await runCapture('tar', ['-xzf', tarballPath, '-C', extractDir])
             if (!tar.ok) throw new Error(`tar extract failed: ${tar.stderr || tar.stdout}`)
             const pkgDir = path.join(extractDir, 'package')
             if (!existsSync(pkgDir)) {
               throw new Error('npm pack layout missing package/ after extract')
             }
+            const packageJsonPath = path.join(pkgDir, 'package.json')
+            if (!existsSync(packageJsonPath)) {
+              throw new Error('Unpacked core package is missing package.json')
+            }
+            const verified = assertUnpackedCoreVersion(
+              readFileSync(packageJsonPath, 'utf8'),
+              version,
+            )
+            if (!verified.ok) {
+              throw new Error(verified.detail)
+            }
+            mkdirSync(rootDir, { recursive: true })
             cpSync(pkgDir, rootDir, { recursive: true, force: true })
           } finally {
             rmSync(extractDir, { recursive: true, force: true })

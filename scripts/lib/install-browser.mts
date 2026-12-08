@@ -920,7 +920,7 @@ function issueSession(gate: InstallBrowserGate): string {
 }
 
 function sessionCookieHeader(token: string): string {
-  return `${INSTALL_GATE_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict`
+  return `${INSTALL_GATE_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Secure`
 }
 
 function formFieldsForGate(gate: InstallBrowserGate): InstallFormField[] {

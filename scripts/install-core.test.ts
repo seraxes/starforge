@@ -17,6 +17,11 @@ import {
   assertEnvKeysAllowed,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
+  ROOT_OWNER,
+  SERVICE_OWNER,
+  rootOwnedFiles,
+  rootOwnedTrees,
+  rootTreeChownArgs,
   serviceTreeChownArgs,
   serviceUserDirs,
   serviceUserExecPlans,
@@ -139,13 +144,23 @@ describe('install-core npm ci refuses root', () => {
 })
 
 describe('install-core npm runs as starforge in the install directory', () => {
-  it('pass: chown target is starforge and HOME is not root', () => {
-    assert.deepEqual(serviceTreeChownArgs('/var/www/starforge'), [
-      '-R',
-      'starforge:starforge',
-      '/var/www/starforge',
+  it('pass: ownership plan keeps root on install.sh/scripts and starforge on writable dirs', () => {
+    const root = '/var/www/starforge'
+    assert.deepEqual(rootTreeChownArgs(path.join(root, 'install.sh'), false), [
+      ROOT_OWNER,
+      path.join(root, 'install.sh'),
     ])
-    assert.deepEqual(serviceUserMkdirArgs('/var/www/starforge/node_modules'), [
+    assert.deepEqual(rootTreeChownArgs(path.join(root, 'scripts'), true), [
+      '-R',
+      ROOT_OWNER,
+      path.join(root, 'scripts'),
+    ])
+    assert.deepEqual(serviceTreeChownArgs(path.join(root, 'media')), [
+      '-R',
+      SERVICE_OWNER,
+      path.join(root, 'media'),
+    ])
+    assert.deepEqual(serviceUserMkdirArgs(path.join(root, 'node_modules')), [
       '-d',
       '-o',
       'starforge',
@@ -153,25 +168,88 @@ describe('install-core npm runs as starforge in the install directory', () => {
       'starforge',
       '-m',
       '755',
-      '/var/www/starforge/node_modules',
+      path.join(root, 'node_modules'),
     ])
     assert.deepEqual(
-      serviceUserDirs('/var/www/starforge'),
-      ['node_modules', '.next', '.starforge', '.npm'].map((name) =>
-        path.join('/var/www/starforge', name),
+      rootOwnedFiles(root),
+      [path.join(root, 'install.sh')],
+    )
+    assert.deepEqual(
+      rootOwnedTrees(root),
+      ['scripts', 'src', 'packages', 'public'].map((name) => path.join(root, name)),
+    )
+    assert.deepEqual(
+      serviceUserDirs(root),
+      ['media', 'node_modules', '.next', '.starforge', '.npm'].map((name) =>
+        path.join(root, name),
       ),
     )
-    const plans = serviceUserTreePlans('/var/www/starforge')
-    assert.equal(plans[0]?.command, 'chown')
-    assert.equal(plans[1]?.command, 'install')
-    assert.deepEqual(plans[1]?.args.slice(0, 6), ['-d', '-o', 'starforge', '-g', 'starforge', '-m'])
+
+    const plans = serviceUserTreePlans(root)
+    assert.ok(
+      !plans.some(
+        (plan) =>
+          plan.command === 'chown' &&
+          plan.args.includes(SERVICE_OWNER) &&
+          plan.args.at(-1) === root,
+      ),
+      'must not recursively chown the install root to starforge',
+    )
+    assert.ok(
+      plans.some(
+        (plan) =>
+          plan.command === 'chown' &&
+          plan.args.includes(ROOT_OWNER) &&
+          plan.args.at(-1) === path.join(root, 'install.sh'),
+      ),
+    )
+    assert.ok(
+      plans.some(
+        (plan) =>
+          plan.command === 'chown' &&
+          plan.args.includes('-R') &&
+          plan.args.includes(ROOT_OWNER) &&
+          plan.args.at(-1) === path.join(root, 'scripts'),
+      ),
+    )
+    for (const name of ['src', 'packages', 'public'] as const) {
+      assert.ok(
+        plans.some(
+          (plan) =>
+            plan.command === 'chown' &&
+            plan.args.includes(ROOT_OWNER) &&
+            plan.args.at(-1) === path.join(root, name),
+        ),
+        name,
+      )
+    }
+    for (const name of ['media', 'node_modules', '.next', '.starforge', '.npm'] as const) {
+      assert.ok(
+        plans.some(
+          (plan) =>
+            plan.command === 'chown' &&
+            plan.args.includes(SERVICE_OWNER) &&
+            plan.args.at(-1) === path.join(root, name),
+        ),
+        name,
+      )
+      assert.ok(
+        plans.some(
+          (plan) =>
+            plan.command === 'install' &&
+            plan.args.at(-1) === path.join(root, name),
+        ),
+        `mkdir ${name}`,
+      )
+    }
+
     const exec = serviceUserExecPlans('npm', ['ci'])
     assert.equal(exec[0]?.command, 'runuser')
     assert.deepEqual(exec[0]?.args.slice(0, 4), ['-u', 'starforge', '--', 'npm'])
     assert.equal(exec[1]?.command, 'sudo')
     assert.equal(exec.some((plan) => plan.args.includes('uid')), false)
-    const env = serviceUserRuntimeEnv({ HOME: '/root', NODE_AUTH_TOKEN: 'x' }, '/var/www/starforge')
-    assert.equal(env.HOME, '/var/www/starforge')
+    const env = serviceUserRuntimeEnv({ HOME: '/root', NODE_AUTH_TOKEN: 'x' }, root)
+    assert.equal(env.HOME, root)
     assert.equal(env.NODE_AUTH_TOKEN, 'x')
     assert.match(String(env.npm_config_cache), /starforge[/\\]\.npm$/)
   })

@@ -1,5 +1,5 @@
 ---
-description: Four placements — Core host, base modules, advanced modules, Hero. Base modules are dependencies, not Core.
+description: Four placements — Core host, base modules, advanced modules, Hero. Base modules are not Core.
 alwaysApply: true
 ---
 
@@ -7,38 +7,26 @@ alwaysApply: true
 
 Place every feature in one spot. **Base modules are not Core.**
 
-| Placement | What it is | Test |
-| --- | --- | --- |
-| **Core** | Host that boots every site. Not a `requires` id. | Auth, users/groups, layout/nav/chrome, module installer, Skin, i18n host, jobs, cache. Thin ports only: Mailer, gateway/fiscal adapters, MediaStorage, MapProvider, PageReadsPort, Realtime, RateLimiter, Captcha. |
-| **Base module** | Product pack that depends only on Core. | Its manifest does not `require` another module. In tree: Media. |
-| **Advanced module** | Product pack that `requires` another module. | Forms, Rich editor, Email Manager, Payments, Profiles, Maps, Events, Subscriptions, Social, Ads, Marketplace, Onboarding. |
-| **Hero** | One site's brand and vertical rules. | Theme, fee table, milsim sheet, custom approval, ASN currency. Calls `@/modules/<id>/api` and extension points. Does not fork a module. |
+| Placement | Test |
+| --- | --- |
+| **Core** | The site cannot boot without it. Not a `requires` id. Thin ports only: Mailer, gateway/fiscal adapters, MediaStorage, MapProvider, PageReadsPort, Realtime, RateLimiter, Captcha. |
+| **Base module** | Manifest does not `require` another module. |
+| **Advanced module** | Manifest `requires` another module. |
+| **Hero** | Only one brand needs it. Calls `@/modules/<id>/api`. Does not fork a module. |
+| **Site pack** | Optional beside those tiers. Not Core, not a domain product. |
 
-Site packs (Consent, Redirects, Search, PWA, Lexical, Notice bar, Audit) are optional beside those tiers — not Core, not a domain product. Pack inventory and requires edges: live map. No Skills module — a shared capability is a Core port or the owning base module.
+Pack names and the placement guide: `docs/project-context/docs/platform-module-layers.md`. Live map: `docs/project-context/docs/architecture-current.md`.
 
-## Install
+## Laws
 
-Manifest edges are `requires` plus `optionalRequires`. Both count for a legal public-door import. Choosing an advanced module installs and enables its hard `requires`. Do not turn a base module off while an enabled pack still hard-requires it. Core stays on disk.
-
-## Do
-
-- Money, intake, mail, media, or persona work extends the base owner. Advanced packs pass `sourceModule` and run their own fulfillment hooks.
-- Do not design a parallel pack API. New cross-module calls extend that pack’s existing public door (`@/modules/<id>/api`, `api.server`); private files stay inside the pack.
-- Hero data goes in `extensions` jsonb or a Hero table. Airsoft columns do not land on `sf_events_*` or `sf_pay_*`.
-- Site-wide vendor secrets stay in the env overlay. Per-merchant gateway keys stay in encrypted `sf_pay_merchant_credentials`.
-
-## Don't
-
-- Move Forms, Email Manager, Payments commerce, Media, Profiles, or the page editor into `src/core`.
-- Use the old nickname "level-1 engines" to mean Core. That name meant these base modules.
-- Ship a second cart, form builder, media library, SMTP stack, profile store, or CMS beside `product:pages`.
-- Vendor or fork a CMS, or add a second admin at `/cms`.
-- Put the media document store or site settings back into a CMS package.
-- Invent a second module API surface beside the existing public door.
-- Put ASN currency, milsim sheets, or a project theme inside a base or advanced module.
+1. `requires` and `optionalRequires` both count for a legal public-door import. Choosing an advanced module installs and enables its hard `requires`. Do not turn a base module off while an enabled pack still hard-requires it. Core stays on disk.
+2. A shared capability is a Core port or the owning module. There is no Skills module.
+3. Cross-module calls extend that pack’s public door (`@/modules/<id>/api`, `api.server`). Private files stay inside the pack. Do not add a second door.
+4. Hero data goes in `extensions` jsonb or a Hero table. Brand columns do not land on `sf_events_*` or `sf_pay_*`.
+5. Site-wide vendor secrets stay in the env overlay. Per-merchant gateway keys stay in encrypted `sf_pay_merchant_credentials`.
+6. Do not move Forms, Email Manager, Payments, Media, Profiles, or the page editor into `src/core`. Do not vendor a CMS or add a second admin at `/cms`.
+7. Do not retag manifest `layer` in a feature slice. Boot order stays base, then site, then advanced. The old nickname “level-1 engines” means base modules, not Core.
 
 ## Quick check
 
-If a product pack does not `require` another module, it is base. If it `requires` another module, it is advanced. Site packs stay site. If the site cannot boot without it, it is Core. If only one brand needs it, it is Hero. Do not retag manifest `layer` in a feature slice — boot order is still base, then site, then advanced (Decision: [base vs advanced](../../docs/project-context/docs/decisions/2026-11-26-base-vs-advanced.md)).
-
-Placement table: `docs/project-context/docs/platform-module-layers.md`. Live map: `docs/project-context/docs/architecture-current.md`. Ownership: `sf-module-ownership.mdc`.
+No `requires` → base. `requires` another module → advanced. Cannot boot without it → Core. Only one brand needs it → Hero.

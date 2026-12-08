@@ -13,6 +13,11 @@
 import type { ModuleCatalogRow } from './catalog-row'
 import type { ModulesCheckResult } from './check-result'
 import {
+  CONSENT_REGISTRY_PACKAGE,
+  isRegistryPackageName,
+  isRegistryPinnedVersion,
+} from './registry-pin'
+import {
   packageNameForCatalogRow,
   planModulesRows,
   refuseMultiIdModulesClick,
@@ -223,6 +228,99 @@ function bumpRegistryVersion(
 }
 
 /**
+ * Name + version that Install would record for this catalog row, or null
+ * when the row has no own package (particle / unpackaged).
+ */
+function installRecordPin(
+  row: ModuleCatalogRow,
+): { name: string; version: string } | null {
+  const name = row.package.trim()
+  if (!name) return null
+  const version = row.version.trim()
+  return { name, version }
+}
+
+/**
+ * Name + version that Update would bump for this catalog row, or null when
+ * unpackaged. Particles with an empty package use parentPackage.
+ */
+function updateRecordPin(
+  row: ModuleCatalogRow,
+): { name: string; version: string } | null {
+  const name = packageNameForCatalogRow(row)
+  if (!name) return null
+  const version = row.version.trim()
+  return { name, version }
+}
+
+function refuseBadRecordPin(
+  action: ModulesApplyAction,
+  id: string,
+  pin: { name: string; version: string },
+): ModulesApplyPlanFail | null {
+  if (!isRegistryPackageName(pin.name)) {
+    return fail(
+      action,
+      id,
+      `Refusing ${action}: package name ${pin.name} is not @seraxes/module-*`,
+    )
+  }
+  if (!isRegistryPinnedVersion(pin.version)) {
+    return fail(
+      action,
+      id,
+      `Refusing ${action}: version ${pin.version || '(empty)'} is not an exact pin`,
+    )
+  }
+  return null
+}
+
+export type ModulesApplyRegistryPin = {
+  name: string
+  version: string
+}
+
+/**
+ * Distinct @seraxes/module-* pins that Install / Update would newly write or
+ * bump. Skips Consent (ships in core). Used before writeAllowlist for npm view.
+ */
+export function registryPinsAddedOrBumped(
+  previous: ModulesApplyAllowlistFile,
+  next: ModulesApplyAllowlistFile,
+): ModulesApplyRegistryPin[] {
+  const before =
+    previous.registryPackages && typeof previous.registryPackages === 'object'
+      ? previous.registryPackages
+      : {}
+  const after =
+    next.registryPackages && typeof next.registryPackages === 'object'
+      ? next.registryPackages
+      : {}
+  const out: ModulesApplyRegistryPin[] = []
+  const seen = new Set<string>()
+  for (const [id, spec] of Object.entries(after)) {
+    const name = typeof spec?.name === 'string' ? spec.name.trim() : ''
+    const version =
+      typeof spec?.version === 'string' ? spec.version.trim() : ''
+    if (!name || name === CONSENT_REGISTRY_PACKAGE) continue
+    if (!isRegistryPackageName(name) || !isRegistryPinnedVersion(version)) {
+      continue
+    }
+    const prev = before[id]
+    const prevName =
+      typeof prev?.name === 'string' ? prev.name.trim() : ''
+    const prevVersion =
+      typeof prev?.version === 'string' ? prev.version.trim() : ''
+    if (prevName === name && prevVersion === version) continue
+    const key = `${name}@${version}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ name, version })
+  }
+  return out
+}
+
+/**
  * Pack apply steps after allowlist write. Order is fixed.
  */
 export function planModulesApplySteps(opts?: {
@@ -312,6 +410,14 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
     if (row.action !== 'install' || !row.install) {
       return fail(action, id, `Install is not available for ${id}`)
     }
+    for (const addId of row.install.ids) {
+      const addRow = input.check.catalog.find((r) => r.id === addId)
+      if (!addRow) continue
+      const pin = installRecordPin(addRow)
+      if (!pin) continue
+      const refused = refuseBadRecordPin(action, id, pin)
+      if (refused) return refused
+    }
     const nextIds = uniqSorted([...currentIds, ...row.install.ids])
     let next = withCustomAllowlistIds(input.allowlistFile, nextIds)
     for (const addId of row.install.ids) {
@@ -339,6 +445,11 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
     }
     if (!currentIds.includes(id)) {
       return fail(action, id, `Update refused — ${id} is not installed`)
+    }
+    const pin = updateRecordPin(catalogRow)
+    if (pin) {
+      const refused = refuseBadRecordPin(action, id, pin)
+      if (refused) return refused
     }
     const next = bumpRegistryVersion(
       withCustomAllowlistIds(input.allowlistFile, currentIds),

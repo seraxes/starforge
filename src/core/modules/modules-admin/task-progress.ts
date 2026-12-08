@@ -1,9 +1,12 @@
 /**
  * One-line progress for Module Manager Install / Update.
  * Percentages are the share of the whole task, not of one step.
+ * Host accept/done/failed uses `state`; older files omit it and still parse.
  */
 
 export type ModulesTaskAction = 'core-update' | 'install' | 'update' | 'remove'
+
+export type ModulesTaskProgressState = 'accepted' | 'done' | 'failed'
 
 export type ModulesTaskProgress = {
   /** `core` or a catalog id. */
@@ -14,6 +17,14 @@ export type ModulesTaskProgress = {
   /** 0–100 for the whole task. */
   percent: number
   at: string
+  /** Host accept before install.sh; done / failed when the child exits. */
+  state?: ModulesTaskProgressState
+  /** App admin who started the host command. */
+  actorId?: string
+  /** True after one sf_admin_audit row for this done progress. */
+  audited?: boolean
+  /** Fixed failure sentence when state is failed. */
+  error?: string
 }
 
 export const CORE_UPDATE_PROGRESS = [
@@ -59,13 +70,39 @@ export function parseModulesTaskProgress(body: string): ModulesTaskProgress | nu
     if (typeof raw.label !== 'string' || !raw.label.trim()) return null
     if (typeof raw.percent !== 'number' || !Number.isFinite(raw.percent)) return null
     if (typeof raw.at !== 'string') return null
+
+    let state: ModulesTaskProgressState | undefined
+    if (raw.state !== undefined) {
+      if (
+        raw.state !== 'accepted' &&
+        raw.state !== 'done' &&
+        raw.state !== 'failed'
+      ) {
+        return null
+      }
+      state = raw.state
+    }
+
     const percent = Math.max(0, Math.min(100, Math.round(raw.percent)))
+    const actorId =
+      typeof raw.actorId === 'string' && raw.actorId.trim()
+        ? raw.actorId.trim()
+        : undefined
+    const error =
+      typeof raw.error === 'string' && raw.error.trim()
+        ? raw.error.trim()
+        : undefined
+
     return {
       target: raw.target.trim(),
       action: raw.action,
       label: raw.label.trim(),
       percent,
       at: raw.at,
+      ...(state ? { state } : {}),
+      ...(actorId ? { actorId } : {}),
+      ...(raw.audited === true ? { audited: true } : {}),
+      ...(error ? { error } : {}),
     }
   } catch {
     return null

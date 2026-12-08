@@ -30,6 +30,13 @@ function cookieFromSetCookie(setCookie: string | undefined): string {
   return first
 }
 
+/** Gate Set-Cookie must ship Secure with HttpOnly and SameSite=Strict. */
+function assertInstallGateCookieFlags(setCookie: string): void {
+  assert.match(setCookie, /HttpOnly/i)
+  assert.match(setCookie, /SameSite=Strict/i)
+  assert.match(setCookie, /(?:^|;\s*)Secure(?:\s*;|$)/i)
+}
+
 describe('install-browser gate', () => {
   it('fail: request with no gate password sees only the gate page', async () => {
     const rootDir = mkdtempSync(path.join(tmpdir(), 'sf-install-browser-'))
@@ -87,6 +94,7 @@ describe('install-browser gate', () => {
     assert.equal(res.status, 200)
     assert.equal(gate.sessions.size, 1)
     assert.ok(res.headers['set-cookie']?.includes(`${INSTALL_GATE_COOKIE}=`))
+    assertInstallGateCookieFlags(res.headers['set-cookie']!)
     assert.doesNotMatch(res.body, new RegExp(`name="${INSTALL_GATE_PASSWORD_FIELD}"`))
     assert.doesNotMatch(res.body, new RegExp(GATE_PASSWORD))
     assert.match(res.body, /admin-section admin-layouts-full/)
@@ -154,5 +162,10 @@ describe('install-browser gate', () => {
   it('pass: parseCookieHeader reads the gate session cookie', () => {
     const parsed = parseCookieHeader(`${INSTALL_GATE_COOKIE}=abc%2F123; Path=/`)
     assert.equal(parsed[INSTALL_GATE_COOKIE], 'abc/123')
+  })
+
+  it('fail: gate cookie flags without Secure do not satisfy the Secure assertion', () => {
+    const withoutSecure = `${INSTALL_GATE_COOKIE}=tok; Path=/; HttpOnly; SameSite=Strict`
+    assert.throws(() => assertInstallGateCookieFlags(withoutSecure))
   })
 })

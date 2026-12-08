@@ -1,56 +1,20 @@
 ---
-description: One module owns each concern — document ownership continuously; never rebuild another pack’s job.
+description: One module owns each concern. The concept index lives on the platform layers doc.
 alwaysApply: true
 ---
 
 # Starforge — module ownership
 
-**One engine per concern.** Every product capability has a single owning module (or Core port). New work **calls** that owner; it does not fork a second cart, form builder, media library, SMTP stack, profile store, or payment UI.
+**One engine per concern.** Every product capability has a single owning module (or Core port). New work calls that owner. It does not fork a second cart, form builder, media library, SMTP stack, profile store, or payment UI.
 
-## Continuously document
+## Laws
 
-When a boundary is decided or sharpened (price, fulfillment, shipping, entitlements, chrome):
-
-1. Update the owner’s **README** (Shipped / Owns / Consumes).
-2. Update or add the matching **`.cursor/rules/sf-*-module.mdc`** when cross-cutting (Forms, Payments, UI).
-3. Reflect it in **`docs/project-context/docs/`** (layers, pack plans).
-
-Do not leave ownership only in chat.
-
-## Revenue spine
-
-Modular checkout: domain packs own catalogs/rules/fulfillment; **`product:payments`** moves money. Same cart for subscriptions, event tickets, ads, later shop/marketplace. Live map: `docs/project-context/docs/architecture-current.md`.
-
-## Ownership test
-
-Ask: *which module would you delete to remove this concept?* That module owns it.
-
-- **payments** — cart, order, VAT, gateway, invoices, checkout coupons
-- **events** — tier capacity, waitlist, ticket fulfillment
-- **subscriptions** — plan period, entitlement, highlight product
-- **ads** — package, placement, campaign credits
-- **shop** — shipping rate/zone/quote (payments only stores the quoted line)
-- **forms** — registration/intake field schema
-- **email-manager** (+ Core Mailer) — receipt copy/transport (not payments SMTP)
-- **support** — ticket thread, status, and assignee. Not the subject (car, shift, person)
-- **resources** — who holds an item, and counted stock. Replaces warehouse. No second stock pack
-- **inspection** — checklist template and run. InspecTra and a PrimeOne vehicle check both use it. Not Fleet
-
-If a pack cannot function while another pack is off, they are one pack. A section that hides when the other pack is off stays two packs.
-
-Payments stores **`sourceModule` + price snapshot**; consumers **re-resolve** prices at checkout and run **fulfillment hooks** on paid / expire / refund.
-
-## Do
-
-- Extend the owning pack’s API; do not add parallel tables in a consumer.
-- Deep-link admin to the owner (`/admin/payments`, `/admin/forms`, …).
-- New packs that touch money, forms, media, or identity wire to existing owners first; document the consume edge.
-
-## Don’t
-
-- Shipping math in the cart; subscription/ad business logic inside payments.
-- Rebuild Forms / Media / Email / Profiles inside any commercial pack.
+1. The owner is the module you would delete to remove the concept. The concept index is `docs/project-context/docs/platform-module-layers.md` (Concept owners).
+2. If a pack cannot function while another pack is off, they are one pack. A section that hides when the other pack is off stays two packs.
+3. Payments stores `sourceModule` plus a price snapshot. Consumers re-resolve prices at checkout and run fulfillment hooks on paid, expire, and refund. Shipping math stays in shop. Subscription and ad rules stay in those packs.
+4. Extend the owning pack’s public API. Do not add parallel tables in a consumer. Deep-link admin to the owner (`/admin/payments`, `/admin/forms`).
+5. When a boundary is decided, update the owner README, the matching rule when it is cross-cutting, and the live map in the same change. Do not leave the owner only in chat.
 
 ## Quick check
 
-If two packs claim the same concept, pick one owner and update the README + live map.
+If two packs claim the same concept, pick one owner and update the README and the live map.

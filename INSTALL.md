@@ -15,9 +15,9 @@ This version does not start on a server whose domain is not live. That is a late
 
 ## Before you run it
 
-1. Copy `bootstrap.sh` into the empty directory where the site should live.
+1. Copy `bootstrap.sh` into the empty directory where the site should live. `bootstrap.sh` refuses the current directory unless it contains only `bootstrap.sh`, and it also refuses `/`, a home directory, and a mount point, before it downloads or changes ownership.
 2. Create a Linux user named `starforge` with no login shell.
-3. Put a GitHub token that can read packages in `/etc/starforge/npm-token` and set the file mode to `600`. The token is the classic token with `write:packages` and `repo`. Do not put it in the command line. If that file is already there, the script does not ask for the token.
+3. Put a read-only GitHub token that can read packages (`read:packages`) in `/etc/starforge/npm-token` and set the file mode to `600`. Do not put it in the command line. If that file is already there, the script does not ask for the token.
 
 ## Run
 
@@ -35,13 +35,13 @@ The script downloads `@seraxes/core` and then asks questions in this same termin
 | Site URL | `https://your.domain` |
 | `DATABASE_URL` | The Postgres connection string, including the server. Example: `postgresql://starforge:password@10.0.0.5:5432/starforge` |
 | `REDIS_URL` | Usually `redis://127.0.0.1:6379` |
-| Owner email | The first account. This person is the owner. |
-| Owner name | Display name for that account. |
-| Owner password | Typed twice. Leave blank and the script generates one and prints it once. It is not saved in the env file. |
+| App admin email | The first app admin. Written to `STARFORGE_ADMIN_EMAILS`; signup promotes that email to `role=admin`. |
+| App admin name | Display name for that account. |
+| App admin password | Typed twice. Leave blank and the script generates one and prints it once. It is not saved in the env file. |
 | Optional modules | One line per module, `[y/N]` or `[Y/n]`. Press Enter to keep the shown default. `y` installs it. `n` leaves it out. |
 | GitHub token | Asked only when `/etc/starforge/npm-token` is missing. |
 
-Postgres is that `DATABASE_URL` line. There is no separate host, user, and password prompt. A host other than `127.0.0.1` or `localhost` is another machine. The database must already exist, or you pass a Postgres admin URL the script can use to create the role and database.
+Postgres is that `DATABASE_URL` line. There is no separate host, user, and password prompt. The database must already exist. A host other than `127.0.0.1` or `localhost` is another machine, and it must be reachable only on a private network.
 
 These stay installed either way: Core, Media, Forms, Pages, Email, the rich editor, and Consent. The questions only cover the optional modules: Ads, Audit, Documents, Events, Lexical, Maps, Marketplace, Onboarding, Payments, Profiles, PWA, Redirects, Search, Social, Subscriptions, and notice bar.
 
@@ -57,12 +57,22 @@ sudo bash install.sh update
 
 That downloads a new core package first. If the download fails, the running site stays up. The env file and `media/` are left alone.
 
+## Reset the first app admin
+
+From the install directory, after the first install:
+
+```bash
+sudo bash install.sh reset-admin
+```
+
+That sets a new password for the first address in `STARFORGE_ADMIN_EMAILS`. The account must already exist. The password is printed once when you do not supply `SF_INSTALL_OWNER_PASSWORD`. It is not saved in the env file.
+
 ## Where the files go
 
 | Path | What |
 | --- | --- |
 | The directory you started in | The app |
 | `media/` in that directory | Uploads |
-| `/etc/starforge/starforge.env` | Site URL, database URL, Redis URL, secrets, owner email |
-| `/etc/starforge/npm-token` | GitHub token, root-only |
+| `/etc/starforge/starforge.env` | Site URL, database URL, Redis URL, secrets, app admin email |
+| `/etc/starforge/npm-token` | Read-only GitHub packages token, root-only |
 | `starforge.service` | systemd unit. Node listens on `127.0.0.1:3000`. nginx is the public door. |

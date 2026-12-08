@@ -2,13 +2,16 @@
  * Linux installer core step CLI (I2).
  *
  * After a passing preflight:
- * 1. Download @seraxes/core from GitHub Packages (not git clone).
+ * 1. Resolve `@seraxes/core` from `stable`'s package.json, pack that version
+ *    (not the npm `latest` tag), extract, and require the unpacked version to
+ *    match before copying onto the target.
  * 2. Unpack into the target directory (Consent is inside the package).
  * 3. Run npm ci as the starforge user (refuses root).
  * 4. Write /etc/starforge/starforge.env once (mode 640); a second run leaves secrets alone.
  *
  * NODE_AUTH_TOKEN is read from a root-only file — never a process argument,
  * never a starforge.env key. Owner password is not handled here (I3).
+ * Does not read `.starforge/modules-check-result.json` for the version.
  *
  * Usage:
  *   npx tsx scripts/install-core.mts --site-url https://example.com \
@@ -62,6 +65,11 @@ import {
   buildInstallFormFields,
   requireInstallFormField,
 } from './lib/install-form.mts'
+import {
+  assertUnpackedCoreVersion,
+  pinnedCorePackageArg,
+  resolveStableCoreVersionToPack,
+} from './lib/install-core-version.mts'
 
 function fail(message: string): never {
   console.error(`FAIL  install-core: ${message}`)
@@ -198,6 +206,7 @@ function ensureNpmrc(targetDir: string): void {
 
 function downloadCoreTarball(opts: {
   packageName: string
+  version: string
   destDir: string
   token: string
 }): string {
@@ -209,6 +218,7 @@ function downloadCoreTarball(opts: {
   if (plan.separateConsentDownload) {
     fail('Internal error: unpack plan requested a separate Consent download')
   }
+  const packArg = pinnedCorePackageArg(opts.packageName, opts.version)
 
   const npmDir = mkdtempSync(path.join(tmpdir(), 'starforge-npmrc-'))
   try {
@@ -224,7 +234,7 @@ function downloadCoreTarball(opts: {
     )
     const result = runCapture(
       'npm',
-      ['pack', opts.packageName, `--pack-destination=${opts.destDir}`],
+      ['pack', packArg, `--pack-destination=${opts.destDir}`],
       {
         cwd: npmDir,
         env: {
@@ -235,7 +245,7 @@ function downloadCoreTarball(opts: {
     )
     if (!result.ok) {
       fail(
-        `Failed to download ${opts.packageName} from GitHub Packages: ${result.stderr || result.stdout}`,
+        `Failed to download ${packArg} from GitHub Packages: ${result.stderr || result.stdout}`,
       )
     }
     const lines = result.stdout
@@ -258,14 +268,20 @@ function downloadCoreTarball(opts: {
   }
 }
 
-function unpackTarball(tarballPath: string, targetDir: string): void {
+/**
+ * Extract and require package/package.json to match `expectedVersion` before copy.
+ */
+function unpackTarball(
+  tarballPath: string,
+  targetDir: string,
+  expectedVersion: string,
+): void {
   const extractDir = mkdtempSync(path.join(tmpdir(), 'starforge-core-extract-'))
   try {
     const steps = buildUnpackSteps({ tarballPath, targetDir, extractDir })
     if (unpackStepsUseGitClone(steps)) {
       fail('Refusing to unpack via git clone')
     }
-    mkdirSync(targetDir, { recursive: true })
     const tar = runCapture('tar', ['-xzf', tarballPath, '-C', extractDir])
     if (!tar.ok) {
       fail(`tar extract failed: ${tar.stderr || tar.stdout}`)
@@ -274,6 +290,18 @@ function unpackTarball(tarballPath: string, targetDir: string): void {
     if (!existsSync(pkgDir)) {
       fail('npm pack layout missing package/ after extract')
     }
+    const packageJsonPath = path.join(pkgDir, 'package.json')
+    if (!existsSync(packageJsonPath)) {
+      fail('Unpacked core package is missing package.json')
+    }
+    const verified = assertUnpackedCoreVersion(
+      readFileSync(packageJsonPath, 'utf8'),
+      expectedVersion,
+    )
+    if (!verified.ok) {
+      fail(verified.detail)
+    }
+    mkdirSync(targetDir, { recursive: true })
     // Copy package contents into the install directory (overwrite files, keep media/).
     cpSync(pkgDir, targetDir, { recursive: true, force: true })
   } finally {
@@ -450,17 +478,23 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     log(`Using npm auth token from ${npmAuthFilePath}`)
   }
 
-  // Download + unpack (no git clone).
+  // Resolve stable version, download, verify, unpack (no git clone, not latest).
   const packDir = mkdtempSync(path.join(tmpdir(), 'starforge-core-pack-'))
   try {
-    log(`Downloading ${packageName} (not git clone)`)
+    const resolved = await resolveStableCoreVersionToPack({ token })
+    if (!resolved.ok || !resolved.version) {
+      fail(resolved.detail)
+    }
+    const packArg = pinnedCorePackageArg(packageName, resolved.version)
+    log(`Downloading ${packArg} (not git clone, not latest)`)
     const tarball = downloadCoreTarball({
       packageName,
+      version: resolved.version,
       destDir: packDir,
       token,
     })
     log(`Unpacking into ${targetDir}`)
-    unpackTarball(tarball, targetDir)
+    unpackTarball(tarball, targetDir, resolved.version)
   } finally {
     rmSync(packDir, { recursive: true, force: true })
   }

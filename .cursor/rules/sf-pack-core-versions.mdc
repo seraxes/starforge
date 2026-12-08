@@ -1,0 +1,32 @@
+---
+description: Core and pack semver, and the catalog Core floor for Install and Update.
+alwaysApply: true
+---
+
+# Starforge — pack and core versions
+
+Core and each optional pack have their own semver. A pack Install or Update is legal only when the installed `@seraxes/core` satisfies that pack version’s Core floor.
+
+## Laws
+
+1. **Core semver.** Major breaks the host API, the shims, or a migration that packs on the previous major cannot run. Minor adds host API. Packs already installed keep running. Patch adds no host API.
+2. **Pack semver is independent.** Patch keeps that pack’s Core floor. Minor keeps the floor unless the change needs a new Core export or a new Core migration, in which case the floor rises to that Core. Major breaks that pack’s data or public door and still carries a floor.
+3. **The floor is a catalog range.** Each published `module-catalog.json` row carries `core` (a semver range, such as `^1.4.0`) set to the Core that pack version was built against. A pack patch that does not need new host API keeps the previous floor.
+4. **Install and Update enforce the floor.** They refuse, before any allowlist write, when the installed Core does not satisfy `core`. The refusal tells the admin to update Core first. They do not require the installed Core to equal the Core version on `stable`. Remove does not consult the floor.
+5. **Core Update does not move packs.** It does not install or bump optional packs. It only makes pack versions whose floor the new Core satisfies legal.
+6. **The catalog floor is the gate.** Do not use one shared version for Core and every pack. Do not use an npm peer on `@seraxes/core` as the gate. `legacy-peer-deps` does not replace the floor.
+
+## Do
+
+- Set `core` when publishing a pack version.
+- Refuse Install and Update in the planner before the allowlist write.
+
+## Don’t
+
+- Publish a pack version with no `core` range.
+- Install a newer pack during Core Update.
+- Refuse a pack Update only because the installed Core is older than `stable`.
+
+## Quick check
+
+If a pack Update can record a catalog version whose `core` range the installed Core does not satisfy, the gate is wrong.

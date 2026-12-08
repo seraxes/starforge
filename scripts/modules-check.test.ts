@@ -51,6 +51,7 @@ function sampleResult(
     coreVersion: '0.1.10',
     checkedAt: '2026-01-01T00:00:00.000Z',
     error: null,
+    source: 'stable',
     ...overrides,
   }
 }
@@ -108,20 +109,104 @@ describe('modules-check failed download keeps previous catalog', () => {
       assert.equal(result.checkedAt, fixedNow.toISOString())
       assert.deepEqual(result.catalog, previous.catalog)
       assert.equal(result.coreVersion, previous.coreVersion)
+      assert.notEqual(result.source, 'stable')
+      assert.equal(result.source, null)
 
       const onDisk = parseModulesCheckResultJson(readFileSync(resultPath, 'utf8'))
       assert.ok(onDisk)
       assert.deepEqual(onDisk.catalog, previous.catalog)
       assert.equal(onDisk.coreVersion, '0.1.10')
       assert.equal(onDisk.error, 'injected download failure')
+      assert.equal(onDisk.source, null)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
   })
 })
 
+describe('modules-check does not treat local catalog as success by default', () => {
+  it('fail: local module-catalog.json without ALLOW_LOCAL keeps previous and exits 1', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-noallow-'))
+    const resultPath = path.join(root, 'modules-check-result.json')
+    const localCatalog = sampleCatalog('local')
+    const previous = sampleResult({
+      catalog: sampleCatalog('previous'),
+      coreVersion: '0.1.10',
+      source: 'stable',
+    })
+    const prevAllow = process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL
+    try {
+      delete process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL
+
+      writeFileSync(resultPath, `${JSON.stringify(previous, null, 2)}\n`, 'utf8')
+      writeFileSync(
+        path.join(root, 'module-catalog.json'),
+        `${JSON.stringify(localCatalog, null, 2)}\n`,
+        'utf8',
+      )
+      writeFileSync(
+        path.join(root, 'package.json'),
+        `${JSON.stringify({ name: 'starforge', version: '0.1.18' }, null, 2)}\n`,
+        'utf8',
+      )
+
+      // Default check: no readLocalFallback (CLI only wires it when env=1).
+      const allowLocal =
+        process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL?.trim() === '1'
+      assert.equal(allowLocal, false)
+
+      const result = await runModulesCheck({
+        resultPath,
+        token: null,
+        now: () => new Date('2026-12-08T12:00:00.000Z'),
+        readPrevious: (p) => parseModulesCheckResultJson(readFileSync(p, 'utf8')),
+        writeResult: (p, next) => {
+          writeFileSync(p, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+        },
+        fetchStable: async () => ({
+          ok: false,
+          error: 'injected download failure',
+        }),
+        ...(allowLocal
+          ? {
+              readLocalFallback: () =>
+                readLocalModulesCheckFiles(root, (filePath) => {
+                  try {
+                    return readFileSync(filePath, 'utf8')
+                  } catch {
+                    return null
+                  }
+                }),
+            }
+          : {}),
+      })
+
+      assert.equal(result.error, 'injected download failure')
+      assert.deepEqual(result.catalog, previous.catalog)
+      assert.equal(result.coreVersion, previous.coreVersion)
+      assert.notEqual(result.source, 'stable')
+      assert.equal(result.source, null)
+      const exitCode = result.error ? 1 : 0
+      assert.equal(exitCode, 1)
+
+      const onDisk = parseModulesCheckResultJson(readFileSync(resultPath, 'utf8'))
+      assert.ok(onDisk)
+      assert.equal(onDisk.error, 'injected download failure')
+      assert.equal(onDisk.coreVersion, '0.1.10')
+      assert.notEqual(onDisk.source, 'stable')
+    } finally {
+      if (prevAllow === undefined) {
+        delete process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL
+      } else {
+        process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL = prevAllow
+      }
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('modules-check local checkout fallback', () => {
-  it('pass: when stable fails, a local module-catalog.json + package.json succeed', async () => {
+  it('pass: STARFORGE_MODULES_CHECK_ALLOW_LOCAL=1 stores source local', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-local-'))
     const resultPath = path.join(root, 'modules-check-result.json')
     const localCatalog = sampleCatalog('local')
@@ -161,9 +246,16 @@ describe('modules-check local checkout fallback', () => {
       })
 
       assert.equal(result.error, null)
+      assert.equal(result.source, 'local')
       assert.equal(result.coreVersion, '0.1.18')
       assert.deepEqual(result.catalog, localCatalog)
       assert.equal(result.checkedAt, fixedNow.toISOString())
+
+      const onDisk = parseModulesCheckResultJson(readFileSync(resultPath, 'utf8'))
+      assert.ok(onDisk)
+      assert.equal(onDisk.source, 'local')
+      assert.equal(onDisk.error, null)
+      assert.equal(onDisk.coreVersion, '0.1.18')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -195,6 +287,7 @@ describe('modules-check local checkout fallback', () => {
       assert.equal(result.error, 'injected download failure')
       assert.deepEqual(result.catalog, previous.catalog)
       assert.equal(result.coreVersion, previous.coreVersion)
+      assert.equal(result.source, null)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -202,7 +295,7 @@ describe('modules-check local checkout fallback', () => {
 })
 
 describe('modules-check successful download stores time and core version', () => {
-  it('pass: a successful download stores the catalog, time, and core version', async () => {
+  it('pass: a successful download stores source stable, catalog, time, and core 0.2.0', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'sf-modules-check-ok-'))
     const resultPath = path.join(root, 'modules-check-result.json')
     try {
@@ -225,22 +318,24 @@ describe('modules-check successful download stores time and core version', () =>
           return {
             ok: true,
             catalog: nextCatalog,
-            coreVersion: '0.1.18',
+            coreVersion: '0.2.0',
           }
         },
       })
 
       assert.equal(sawToken, 'test-token-not-for-github')
       assert.equal(result.error, null)
+      assert.equal(result.source, 'stable')
       assert.equal(result.checkedAt, fixedNow.toISOString())
-      assert.equal(result.coreVersion, '0.1.18')
+      assert.equal(result.coreVersion, '0.2.0')
       assert.deepEqual(result.catalog, nextCatalog)
 
       const onDisk = parseModulesCheckResultJson(readFileSync(resultPath, 'utf8'))
       assert.ok(onDisk)
-      assert.equal(onDisk.coreVersion, '0.1.18')
+      assert.equal(onDisk.coreVersion, '0.2.0')
       assert.equal(onDisk.checkedAt, fixedNow.toISOString())
       assert.equal(onDisk.error, null)
+      assert.equal(onDisk.source, 'stable')
       assert.deepEqual(onDisk.catalog, nextCatalog)
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -253,6 +348,65 @@ describe('modules-check parsers and merge helpers', () => {
     const rows = parseStableCatalogBody(JSON.stringify(sampleCatalog('x')))
     assert.equal(rows.length, 1)
     assert.throws(() => parseStableCatalogBody('{"id":"nope"}'), /array/i)
+  })
+
+  it('pass: particle with empty package and valid parentPackage still parses', () => {
+    const rows = parseStableCatalogBody(
+      JSON.stringify([
+        {
+          id: 'event-list',
+          kind: 'particle',
+          label: 'Event list',
+          package: '',
+          parentPackage: '@seraxes/module-events',
+          version: '1.2.3',
+          requires: ['product:events'],
+          locked: false,
+        },
+      ]),
+    )
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0]?.package, '')
+    assert.equal(rows[0]?.parentPackage, '@seraxes/module-events')
+  })
+
+  it('fail: parseStableCatalogBody throws on @evil/x or version latest', () => {
+    assert.throws(
+      () =>
+        parseStableCatalogBody(
+          JSON.stringify([
+            {
+              id: 'evil-pack',
+              kind: 'product',
+              label: 'Evil',
+              package: '@evil/x',
+              parentPackage: '',
+              version: '1.0.0',
+              requires: [],
+              locked: false,
+            },
+          ]),
+        ),
+      /@evil\/x|package name/i,
+    )
+    assert.throws(
+      () =>
+        parseStableCatalogBody(
+          JSON.stringify([
+            {
+              id: 'product:events',
+              kind: 'product',
+              label: 'Events',
+              package: '@seraxes/module-events',
+              parentPackage: '',
+              version: 'latest',
+              requires: [],
+              locked: false,
+            },
+          ]),
+        ),
+      /latest|exact pin|version/i,
+    )
   })
 
   it('pass: stable package.json version is the core version on that commit', () => {
@@ -274,10 +428,24 @@ describe('modules-check parsers and merge helpers', () => {
     assert.equal(merged.coreVersion, previous.coreVersion)
     assert.equal(merged.error, 'down')
     assert.equal(merged.checkedAt, '2026-12-07T18:00:00.000Z')
+    assert.equal(merged.source, null)
+  })
+
+  it('pass: parse accepts a missing source as null', () => {
+    const body = JSON.stringify({
+      catalog: sampleCatalog('old'),
+      coreVersion: '0.1.0',
+      checkedAt: '2026-01-01T00:00:00.000Z',
+      error: null,
+    })
+    const parsed = parseModulesCheckResultJson(body)
+    assert.ok(parsed)
+    assert.equal(parsed.source, null)
   })
 
   it('pass: an empty check uses the shipped catalog so the list is not blank', () => {
     const empty = emptyModulesCheckResult('1970-01-01T00:00:00.000Z')
+    empty.error = 'still failed'
     const shipped = [
       {
         id: 'product:events',
@@ -295,6 +463,9 @@ describe('modules-check parsers and merge helpers', () => {
     assert.equal(page.catalog.length, 1)
     assert.equal(page.catalog[0]?.id, 'product:events')
     assert.equal(page.catalog[0]?.description, 'Tickets and registration.')
+    assert.equal(page.error, 'still failed')
+    assert.equal(page.source, null)
+    assert.notEqual(page.source, 'stable')
   })
 
   it('pass: result path is inside the install tree and the npm token stays in /etc', () => {

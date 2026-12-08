@@ -2,21 +2,38 @@
  * Linux installer update rules (I5).
  *
  * From the install directory (`install.sh update`):
- * 1. Download the new @seraxes/core package first.
- * 2. If that download fails, do not stop the running service — the site stays up.
- * 3. Only after download succeeds: stop the service, unpack over the app directory,
- *    npm ci as starforge, modules:sync, db:migrate, npm run build, start the service.
+ * 1. Resolve the version from `stable`'s package.json, pack that `@seraxes/core`
+ *    version, extract, and require the unpacked version to match — before any stop.
+ * 2. If that download / version check fails, do not stop the running service —
+ *    the site stays up.
+ * 3. After download succeeds: unpack into `<targetDir>.release` (instance
+ *    allowlist copied in; media/ not copied), run npm ci → modules:sync or
+ *    pinned reinstall → db:migrate → build there while the service still
+ *    serves the live tree. Stop only after build exits 0, then exchange the
+ *    code paths into the live directory (aside to `.previous`), re-apply
+ *    ownership, and start. A failed build leaves the live tree alone and
+ *    removes `.release`. A failed switch puts the aside back and starts.
  *
  * Does not git pull or git clone. Does not change /etc/starforge/starforge.env or media/.
  * Does not replace the three secrets. Does not create a second owner. Does not run seed.
- * There is no rollback command — restoring the previous package is manual.
+ * There is no rollback command — `.previous` is for a manual copy-back only.
  *
- * Pure planners — callers inject download / systemd / npm runners.
+ * Planners plus injectable staged-update runners — no systemd / npm in tests.
  */
 
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import path from 'node:path'
 
 import { CORE_PACKAGE_NAME } from './pack-core-package.mts'
+import {
+  pinnedCorePackageArg,
+} from './install-core-version.mts'
 import {
   DEFAULT_ENV_FILE_PATH,
   DEFAULT_NPM_AUTH_FILE_PATH,
@@ -34,6 +51,30 @@ import {
   type StarforgeEnvValues,
 } from './install-core.mts'
 import { SYSTEMD_UNIT_NAME } from './install-service.mts'
+import {
+  ANOTHER_UPDATE_RUNNING,
+  acquireUpdateLock,
+  acquireUpdateLockExclusiveCreate,
+  acquireUpdateLockFlock,
+  updateLockPath,
+  withInstallUpdateLock,
+} from './install-update-lock.mts'
+import {
+  loadEnvForNpm,
+  loadEnvForNpmFromFiles,
+  readNpmTokenFromFile,
+} from './install-env.mts'
+import {
+  applyCoreUnpack,
+  type PinnedPack,
+} from './install-unpack.mts'
+
+export {
+  assertUnpackedCoreVersion,
+  pinnedCorePackageArg,
+  resolveCoreVersionToPack,
+  resolveStableCoreVersionToPack,
+} from './install-core-version.mts'
 
 export {
   CORE_PACKAGE_NAME,
@@ -42,18 +83,51 @@ export {
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
   SYSTEMD_UNIT_NAME,
+  ANOTHER_UPDATE_RUNNING,
+  acquireUpdateLock,
+  acquireUpdateLockExclusiveCreate,
+  acquireUpdateLockFlock,
+  updateLockPath,
+  withInstallUpdateLock,
+  loadEnvForNpm,
+  loadEnvForNpmFromFiles,
+  readNpmTokenFromFile,
 }
 
 export const MEDIA_DIR_NAME = 'media'
 
+/** Sibling staging tree: `<targetDir>.release`. */
+export const RELEASE_DIR_SUFFIX = '.release'
+/** Last asided live tree an operator can copy back by hand: `<targetDir>.previous`. */
+export const PREVIOUS_DIR_SUFFIX = '.previous'
+
+/**
+ * Paths moved live ↔ `.previous` ↔ `.release` during the post-build switch.
+ * media/, .starforge/, and starforge.modules.json stay in the live directory.
+ */
+export const UPDATE_EXCHANGE_NAMES = [
+  'src',
+  'scripts',
+  'packages',
+  'public',
+  'package.json',
+  'npm-shrinkwrap.json',
+  'node_modules',
+  '.next',
+] as const
+
+export type UpdateExchangeName = (typeof UPDATE_EXCHANGE_NAMES)[number]
+
 export type UpdatePhase =
   | 'download-core'
-  | 'stop-service'
   | 'unpack-core'
   | 'npm-ci'
+  | 'reinstall-pinned'
   | 'modules-sync'
   | 'db-migrate'
   | 'build'
+  | 'stop-service'
+  | 'exchange'
   | 'start-service'
 
 export type UpdateStep = {
@@ -72,9 +146,10 @@ export type DownloadGateDecision =
     }
   | {
       downloadOk: true
-      stopService: true
+      /** Stop happens only after the release build; download success leaves the site up. */
+      stopService: false
       continueUpdate: true
-      leavesSiteUp: false
+      leavesSiteUp: true
       detail: string
     }
 
@@ -104,26 +179,39 @@ export type UpdatePostDownloadPlan = {
 }
 
 const POST_DOWNLOAD_PHASES: readonly UpdatePhase[] = [
-  'stop-service',
   'unpack-core',
   'npm-ci',
   'modules-sync',
   'db-migrate',
   'build',
+  'stop-service',
+  'exchange',
   'start-service',
 ] as const
 
 const POST_DOWNLOAD_PHASES_NO_SYNC: readonly UpdatePhase[] = [
-  'stop-service',
   'unpack-core',
   'npm-ci',
+  'reinstall-pinned',
   'db-migrate',
   'build',
+  'stop-service',
+  'exchange',
   'start-service',
 ] as const
 
+export function releaseDirForTarget(targetDir: string): string {
+  return `${targetDir}${RELEASE_DIR_SUFFIX}`
+}
+
+export function previousDirForTarget(targetDir: string): string {
+  return `${targetDir}${PREVIOUS_DIR_SUFFIX}`
+}
+
 /**
- * Full ordered update plan. Download is always first — before any stop.
+ * Full ordered update plan. Download (pinned version + verify) is always first —
+ * before any stop. Unpack / ci / sync / migrate / build run in `.release` while
+ * the service stays up; stop → exchange → start come only after build.
  * Settings → Modules Core Update passes `includeModulesSync: false`.
  */
 export function planUpdateSteps(opts: {
@@ -137,30 +225,41 @@ export function planUpdateSteps(opts: {
    * Settings → Modules `core-update` skips `modules:sync` (false).
    */
   includeModulesSync?: boolean
+  /**
+   * Version from `stable`'s package.json. When set, npm pack uses
+   * `@seraxes/core@<version>` and a verify-unpacked-version step runs before stop.
+   */
+  stableVersion?: string
 } = { targetDir: '.', extractDir: '/tmp/starforge-update-extract' }): UpdateStep[] {
   const packageName = opts.packageName ?? CORE_PACKAGE_NAME
   const unit = opts.serviceUnit ?? SYSTEMD_UNIT_NAME
   const includeModulesSync = opts.includeModulesSync !== false
   const unpack = planCoreUnpack(packageName)
   const tarballPath = opts.tarballPath ?? path.join('/tmp', 'starforge-core-update.tgz')
+  const releaseDir = releaseDirForTarget(opts.targetDir)
   const unpackSteps = buildUnpackSteps({
     tarballPath,
-    targetDir: opts.targetDir,
+    targetDir: releaseDir,
     extractDir: opts.extractDir,
   })
+  const packArg = opts.stableVersion
+    ? pinnedCorePackageArg(packageName, opts.stableVersion)
+    : packageName
 
   const steps: UpdateStep[] = [
     {
       phase: 'download-core',
       kind: unpack.method,
-      args: ['npm', 'pack', packageName, `--registry=${unpack.registry}`],
-    },
-    {
-      phase: 'stop-service',
-      kind: 'systemctl-stop',
-      args: ['systemctl', 'stop', unit],
+      args: ['npm', 'pack', packArg, `--registry=${unpack.registry}`],
     },
   ]
+  if (opts.stableVersion) {
+    steps.push({
+      phase: 'download-core',
+      kind: 'verify-unpacked-version',
+      args: [opts.stableVersion],
+    })
+  }
 
   for (const step of unpackSteps) {
     steps.push({
@@ -181,6 +280,13 @@ export function planUpdateSteps(opts: {
       kind: 'npm-run',
       args: ['npm', 'run', 'modules:sync'],
     })
+  } else {
+    // Versions come from the preserved allowlist at unpack time, not from the catalog.
+    steps.push({
+      phase: 'reinstall-pinned',
+      kind: 'npm-install-exact',
+      args: ['npm', 'install', '--save-exact', '--no-audit', '--no-fund'],
+    })
   }
   steps.push(
     {
@@ -192,6 +298,16 @@ export function planUpdateSteps(opts: {
       phase: 'build',
       kind: 'npm-run',
       args: ['npm', 'run', 'build'],
+    },
+    {
+      phase: 'stop-service',
+      kind: 'systemctl-stop',
+      args: ['systemctl', 'stop', unit],
+    },
+    {
+      phase: 'exchange',
+      kind: 'exchange-release',
+      args: [releaseDir, opts.targetDir, previousDirForTarget(opts.targetDir)],
     },
     {
       phase: 'start-service',
@@ -206,6 +322,7 @@ export function planUpdateSteps(opts: {
 /**
  * Settings → Modules Core Update: same as `install.sh update` but no
  * `modules:sync` of optional packs, and no allowlist write.
+ * When `stableVersion` is set, npm pack args use `@seraxes/core@<version>`.
  */
 export function planModulesCoreUpdateSteps(opts: {
   packageName?: string
@@ -213,7 +330,7 @@ export function planModulesCoreUpdateSteps(opts: {
   extractDir: string
   tarballPath?: string
   serviceUnit?: string
-  /** Stable Core version — recorded on the plan; pack uses npm pack of that name. */
+  /** Stable Core version — npm pack uses `@seraxes/core@<version>`. */
   stableVersion?: string
 } = { targetDir: '.', extractDir: '/tmp/starforge-update-extract' }): UpdateStep[] {
   return planUpdateSteps({
@@ -245,6 +362,17 @@ export function downloadComesBeforeStop(
 }
 
 /**
+ * True when the unpacked-version check is planned before stop-service.
+ */
+export function verifyUnpackedVersionComesBeforeStop(
+  steps: readonly UpdateStep[],
+): boolean {
+  const verifyIdx = steps.findIndex((s) => s.kind === 'verify-unpacked-version')
+  const stopIdx = steps.findIndex((s) => s.phase === 'stop-service')
+  return verifyIdx >= 0 && stopIdx > verifyIdx
+}
+
+/**
  * Failed download: leave the service alone so the site stays up.
  */
 export function decideAfterDownloadFailure(
@@ -260,17 +388,207 @@ export function decideAfterDownloadFailure(
 }
 
 /**
- * Successful download: proceed to stop → unpack → ci → sync → migrate → build → start.
+ * Successful download: stage in `.release` while the service stays up.
+ * Stop happens only after migrate and build succeed.
  */
 export function decideAfterDownloadSuccess(
-  detail = 'Core package downloaded — stopping the service to apply the update',
+  detail = 'Core package downloaded — building in the release directory while the service stays up',
 ): DownloadGateDecision {
   return {
     downloadOk: true,
-    stopService: true,
+    stopService: false,
     continueUpdate: true,
-    leavesSiteUp: false,
+    leavesSiteUp: true,
     detail,
+  }
+}
+
+/**
+ * Seed `<targetDir>.release` with the instance allowlist, then unpack the
+ * verified package with the same rules as a live update (media/ not copied;
+ * starforge.modules.json written back unchanged).
+ */
+export function prepareReleaseDirectory(opts: {
+  targetDir: string
+  packageDir: string
+}): { releaseDir: string; reinstall: PinnedPack[] } {
+  const releaseDir = releaseDirForTarget(opts.targetDir)
+  const allowlistPath = path.join(opts.targetDir, 'starforge.modules.json')
+  if (!existsSync(allowlistPath)) {
+    throw new Error('Refusing release prepare: instance starforge.modules.json is missing')
+  }
+  rmSync(releaseDir, { recursive: true, force: true })
+  mkdirSync(releaseDir, { recursive: true })
+  cpSync(allowlistPath, path.join(releaseDir, 'starforge.modules.json'))
+  const liveNpmrc = path.join(opts.targetDir, '.npmrc')
+  if (existsSync(liveNpmrc)) {
+    cpSync(liveNpmrc, path.join(releaseDir, '.npmrc'))
+  }
+  const applied = applyCoreUnpack({
+    packageDir: opts.packageDir,
+    targetDir: releaseDir,
+  })
+  return { releaseDir, reinstall: applied.reinstall }
+}
+
+/**
+ * Move the listed live paths aside into `.previous`, then move the same paths
+ * from `.release` into the live directory. Does not touch media/, .starforge/,
+ * or starforge.modules.json. Replaces `.previous` only when a new aside is
+ * about to be written.
+ */
+export function exchangeReleaseIntoLive(opts: {
+  targetDir: string
+  releaseDir: string
+  previousDir: string
+}): void {
+  rmSync(opts.previousDir, { recursive: true, force: true })
+  mkdirSync(opts.previousDir, { recursive: true })
+  for (const name of UPDATE_EXCHANGE_NAMES) {
+    const livePath = path.join(opts.targetDir, name)
+    const releasePath = path.join(opts.releaseDir, name)
+    const previousPath = path.join(opts.previousDir, name)
+    if (existsSync(livePath)) {
+      renameSync(livePath, previousPath)
+    }
+    if (existsSync(releasePath)) {
+      renameSync(releasePath, livePath)
+    }
+  }
+}
+
+/**
+ * Put asided paths from `.previous` back into the live directory after a
+ * failed switch. Not a rollback command.
+ */
+export function restoreLiveFromPrevious(opts: {
+  targetDir: string
+  previousDir: string
+}): void {
+  if (!existsSync(opts.previousDir)) return
+  for (const name of UPDATE_EXCHANGE_NAMES) {
+    const livePath = path.join(opts.targetDir, name)
+    const previousPath = path.join(opts.previousDir, name)
+    if (!existsSync(previousPath)) continue
+    if (existsSync(livePath)) {
+      rmSync(livePath, { recursive: true, force: true })
+    }
+    renameSync(previousPath, livePath)
+  }
+}
+
+export type StagedUpdateRunners = {
+  npmCi: (cwd: string) => void
+  modulesSync?: (cwd: string) => void
+  reinstallPinned?: (cwd: string, packs: readonly PinnedPack[]) => void
+  migrate: (cwd: string) => void
+  build: (cwd: string) => void
+  stopService: () => void
+  startService: () => void
+  applyOwnership?: (targetDir: string) => void
+  /** Override for tests; default is exchangeReleaseIntoLive. */
+  exchange?: (opts: {
+    targetDir: string
+    releaseDir: string
+    previousDir: string
+  }) => void
+  log?: (message: string) => void
+}
+
+/**
+ * Build the new tree in `.release` while the live service stays up, then stop
+ * and exchange only after build exits 0. Inject runners — no systemd / npm here.
+ */
+export function runStagedCoreUpdate(opts: {
+  targetDir: string
+  packageDir: string
+  includeModulesSync?: boolean
+  runners: StagedUpdateRunners
+}): InstallResult {
+  const includeModulesSync = opts.includeModulesSync !== false
+  const log = opts.runners.log ?? (() => {})
+  const previousDir = previousDirForTarget(opts.targetDir)
+
+  let prepared: { releaseDir: string; reinstall: PinnedPack[] }
+  try {
+    prepared = prepareReleaseDirectory({
+      targetDir: opts.targetDir,
+      packageDir: opts.packageDir,
+    })
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err)
+    rmSync(releaseDirForTarget(opts.targetDir), { recursive: true, force: true })
+    return { ok: false, detail }
+  }
+  const releaseDir = prepared.releaseDir
+
+  try {
+    opts.runners.npmCi(releaseDir)
+    if (includeModulesSync) {
+      if (!opts.runners.modulesSync) {
+        throw new Error('modules:sync runner is required when includeModulesSync is true')
+      }
+      opts.runners.modulesSync(releaseDir)
+    } else if (prepared.reinstall.length) {
+      if (!opts.runners.reinstallPinned) {
+        throw new Error('reinstall-pinned runner is required when pinned packs are present')
+      }
+      opts.runners.reinstallPinned(releaseDir, prepared.reinstall)
+    } else {
+      log(
+        'Skipping modules:sync (core-update keeps starforge.modules.json; no pinned optional packs)',
+      )
+    }
+    opts.runners.migrate(releaseDir)
+    opts.runners.build(releaseDir)
+  } catch (err) {
+    rmSync(releaseDir, { recursive: true, force: true })
+    const detail = err instanceof Error ? err.message : String(err)
+    return { ok: false, detail }
+  }
+
+  let serviceStopped = false
+  try {
+    opts.runners.stopService()
+    serviceStopped = true
+    const exchange =
+      opts.runners.exchange ??
+      ((args) => {
+        exchangeReleaseIntoLive(args)
+      })
+    exchange({
+      targetDir: opts.targetDir,
+      releaseDir,
+      previousDir,
+    })
+    opts.runners.applyOwnership?.(opts.targetDir)
+    rmSync(releaseDir, { recursive: true, force: true })
+    opts.runners.startService()
+    return { ok: true, detail: 'Staged update exchanged into the live directory' }
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err)
+    try {
+      restoreLiveFromPrevious({
+        targetDir: opts.targetDir,
+        previousDir,
+      })
+      log('Switch failed — put the previous tree back into the live directory')
+    } catch (restoreErr) {
+      const restoreDetail =
+        restoreErr instanceof Error ? restoreErr.message : String(restoreErr)
+      log(`Switch restore failed: ${restoreDetail}`)
+    }
+    rmSync(releaseDir, { recursive: true, force: true })
+    if (serviceStopped) {
+      try {
+        opts.runners.startService()
+      } catch (startErr) {
+        const startDetail =
+          startErr instanceof Error ? startErr.message : String(startErr)
+        log(`start after failed switch: ${startDetail}`)
+      }
+    }
+    return { ok: false, detail }
   }
 }
 

@@ -3,6 +3,15 @@
  * Injected plans/values — no live GitHub Packages, systemd, or /etc writes.
  */
 import assert from 'node:assert/strict'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { describe, it } from 'node:test'
 import path from 'node:path'
 
@@ -16,18 +25,35 @@ import {
 import {
   MEDIA_DIR_NAME,
   SYSTEMD_UNIT_NAME,
+  assertUnpackedCoreVersion,
   assertUpdateDoesNotRunSeed,
   assertUpdateHasNoGit,
   decideAfterDownloadFailure,
   decideAfterDownloadSuccess,
   downloadComesBeforeStop,
+  loadEnvForNpmFromFiles,
   mediaPathForTarget,
   parseInstallUpdateArgs,
+  pinnedCorePackageArg,
+  planModulesCoreUpdatePostDownload,
+  planModulesCoreUpdateSteps,
   planUpdatePostDownload,
   planUpdatePreservation,
   planUpdateSteps,
+  previousDirForTarget,
+  releaseDirForTarget,
+  resolveCoreVersionToPack,
+  runStagedCoreUpdate,
   updateStepsUseGit,
+  verifyUnpackedVersionComesBeforeStop,
+  withInstallUpdateLock,
 } from './lib/install-update.mts'
+import {
+  acquireUpdateLockExclusiveCreate,
+  acquireUpdateLockFlock,
+  updateLockPath,
+} from './lib/install-update-lock.mts'
+import { applyCoreUnpack, pinnedPackInstallArgs } from './lib/install-unpack.mts'
 
 function validSecrets(): InstallSecrets {
   return {
@@ -85,6 +111,71 @@ describe('install-update failed download does not stop the service', () => {
   })
 })
 
+describe('install-update pins core to the stable package.json version', () => {
+  it('pass: stable 0.2.0 packs @seraxes/core@0.2.0 and verifies before stop', () => {
+    const body = JSON.stringify({ name: 'starforge', version: '0.2.0' })
+    const resolved = resolveCoreVersionToPack(body)
+    assert.equal(resolved.ok, true)
+    assert.equal(resolved.version, '0.2.0')
+
+    const packArg = pinnedCorePackageArg(CORE_PACKAGE_NAME, resolved.version!)
+    assert.equal(packArg, '@seraxes/core@0.2.0')
+    assert.equal(packArg.includes('@seraxes/core@'), true)
+    assert.notEqual(packArg, CORE_PACKAGE_NAME)
+
+    const steps = planModulesCoreUpdateSteps({
+      targetDir: '/var/www/starforge',
+      extractDir: '/tmp/extract',
+      stableVersion: '0.2.0',
+    })
+    const download = steps.find((s) => s.kind === 'npm-pack-extract')
+    assert.ok(download)
+    assert.ok(download.args.includes('@seraxes/core@0.2.0'))
+    assert.equal(
+      download.args.some((arg) => arg === '@seraxes/core' || arg === CORE_PACKAGE_NAME),
+      false,
+    )
+    assert.equal(verifyUnpackedVersionComesBeforeStop(steps), true)
+
+    const verified = assertUnpackedCoreVersion(
+      JSON.stringify({ name: CORE_PACKAGE_NAME, version: '0.2.0' }),
+      '0.2.0',
+    )
+    assert.equal(verified.ok, true)
+  })
+
+  it('fail: unpacked 0.1.0 when requested 0.2.0 is a download failure; site stays up', () => {
+    const verified = assertUnpackedCoreVersion(
+      JSON.stringify({ name: CORE_PACKAGE_NAME, version: '0.1.0' }),
+      '0.2.0',
+    )
+    assert.equal(verified.ok, false)
+    assert.match(verified.detail, /0\.1\.0|0\.2\.0/)
+    const gate = decideAfterDownloadFailure(verified.detail)
+    assert.equal(gate.downloadOk, false)
+    assert.equal(gate.stopService, false)
+    assert.equal(gate.continueUpdate, false)
+    assert.equal(gate.leavesSiteUp, true)
+  })
+
+  it('fail: missing or non-semver stable version is refused the same way', () => {
+    const missing = resolveCoreVersionToPack(JSON.stringify({ name: 'starforge' }))
+    assert.equal(missing.ok, false)
+    const missingGate = decideAfterDownloadFailure(missing.detail)
+    assert.equal(missingGate.stopService, false)
+    assert.equal(missingGate.leavesSiteUp, true)
+
+    const bad = resolveCoreVersionToPack(
+      JSON.stringify({ name: 'starforge', version: 'latest' }),
+    )
+    assert.equal(bad.ok, false)
+    assert.match(bad.detail, /semver|version/i)
+    const badGate = decideAfterDownloadFailure(bad.detail)
+    assert.equal(badGate.stopService, false)
+    assert.equal(badGate.leavesSiteUp, true)
+  })
+})
+
 describe('install-update success leaves env and media unchanged', () => {
   it('pass: successful update preserves env file, media/, and the three secrets', () => {
     const existing = validEnvValues({
@@ -130,17 +221,19 @@ describe('install-update success leaves env and media unchanged', () => {
 
     const success = decideAfterDownloadSuccess()
     assert.equal(success.downloadOk, true)
-    assert.equal(success.stopService, true)
+    assert.equal(success.stopService, false)
     assert.equal(success.continueUpdate, true)
+    assert.equal(success.leavesSiteUp, true)
 
     const post = planUpdatePostDownload()
     assert.deepEqual(post.orderedPhases, [
-      'stop-service',
       'unpack-core',
       'npm-ci',
       'modules-sync',
       'db-migrate',
       'build',
+      'stop-service',
+      'exchange',
       'start-service',
     ])
     assert.equal(post.serviceUnit, SYSTEMD_UNIT_NAME)
@@ -264,6 +357,151 @@ describe('install-update three secrets stay the same', () => {
   })
 })
 
+describe('install-update unpack keeps the instance', () => {
+  const instanceAllowlist = {
+    flavor: 'custom',
+    modules: ['product:pages', 'product:events'],
+    registryPackages: {
+      'product:consent': {
+        name: '@seraxes/module-consent',
+        version: '0.1.0',
+        localPath: 'packages/module-consent',
+      },
+      'product:events': {
+        name: '@seraxes/module-events',
+        version: '1.2.3',
+        localPath: 'packages/module-events',
+      },
+    },
+  }
+
+  function writePackageTree(root: string): void {
+    for (const dir of ['src', 'scripts', 'packages', 'public', 'media']) {
+      mkdirSync(path.join(root, dir), { recursive: true })
+    }
+    writeFileSync(path.join(root, 'media', '.gitkeep'), '')
+    writeFileSync(path.join(root, 'src', 'from-new-core.ts'), 'export const next = true\n')
+    writeFileSync(
+      path.join(root, 'package.json'),
+      `${JSON.stringify({ name: '@seraxes/core', version: '0.2.0', dependencies: {} })}\n`,
+    )
+    writeFileSync(
+      path.join(root, 'starforge.modules.json'),
+      `${JSON.stringify({
+        flavor: 'default',
+        modules: ['product:pages'],
+        registryPackages: {
+          'product:events': {
+            name: '@seraxes/module-events',
+            version: '9.9.9',
+          },
+        },
+      })}\n`,
+    )
+    writeFileSync(path.join(root, 'install.sh'), '#!/bin/bash\n')
+  }
+
+  it('pass: optional pack stays pinned, allowlist is unchanged, and a removed file is gone', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-unpack-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      mkdirSync(path.join(target, 'src'), { recursive: true })
+      mkdirSync(path.join(target, 'media'), { recursive: true })
+      mkdirSync(path.join(target, 'node_modules', '@seraxes', 'module-events'), {
+        recursive: true,
+      })
+      mkdirSync(path.join(target, '.starforge'), { recursive: true })
+      const allowlistBody = `${JSON.stringify(instanceAllowlist, null, 2)}\n`
+      writeFileSync(path.join(target, 'starforge.modules.json'), allowlistBody)
+      writeFileSync(path.join(target, 'src', 'removed-in-core.ts'), 'export const stale = true\n')
+      writeFileSync(path.join(target, 'media', 'photo.jpg'), 'keep-upload')
+      writeFileSync(path.join(target, '.npmrc'), 'legacy-peer-deps=true\n')
+      writeFileSync(path.join(target, '.starforge', 'note'), 'keep')
+      writeFileSync(
+        path.join(target, 'node_modules', '@seraxes', 'module-events', 'package.json'),
+        `${JSON.stringify({ name: '@seraxes/module-events', version: '1.2.3' })}\n`,
+      )
+      writePackageTree(packageDir)
+
+      const applied = applyCoreUnpack({ packageDir, targetDir: target })
+
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(readFileSync(path.join(target, '.npmrc'), 'utf8'), 'legacy-peer-deps=true\n')
+      assert.equal(readFileSync(path.join(target, '.starforge', 'note'), 'utf8'), 'keep')
+      assert.equal(
+        readFileSync(
+          path.join(target, 'node_modules', '@seraxes', 'module-events', 'package.json'),
+          'utf8',
+        ),
+        `${JSON.stringify({ name: '@seraxes/module-events', version: '1.2.3' })}\n`,
+      )
+      assert.equal(existsFile(path.join(target, 'src', 'removed-in-core.ts')), false)
+      assert.match(readFileSync(path.join(target, 'src', 'from-new-core.ts'), 'utf8'), /next/)
+      assert.deepEqual(applied.reinstall, [
+        { name: '@seraxes/module-events', version: '1.2.3' },
+      ])
+      const args = pinnedPackInstallArgs(applied.reinstall)
+      assert.ok(args.includes('@seraxes/module-events@1.2.3'))
+      assert.equal(args.some((arg) => arg.includes('9.9.9')), false)
+      const writtenPkg = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8')) as {
+        version: string
+      }
+      assert.equal(writtenPkg.version, '0.2.0')
+
+      const steps = planModulesCoreUpdateSteps({
+        targetDir: target,
+        extractDir: path.join(root, 'extract'),
+      })
+      const phases = steps.map((step) => step.phase)
+      const ci = phases.indexOf('npm-ci')
+      const reinstall = phases.indexOf('reinstall-pinned')
+      const migrate = phases.indexOf('db-migrate')
+      assert.ok(ci >= 0 && reinstall > ci && migrate > reinstall)
+      assert.equal(phases.includes('modules-sync'), false)
+      assert.ok(
+        planModulesCoreUpdatePostDownload().orderedPhases.includes('reinstall-pinned'),
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: a core package that carries uploads is refused before the instance changes', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-unpack-bad-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      mkdirSync(path.join(target, 'src'), { recursive: true })
+      const allowlistBody = `${JSON.stringify(instanceAllowlist, null, 2)}\n`
+      writeFileSync(path.join(target, 'starforge.modules.json'), allowlistBody)
+      writeFileSync(path.join(target, 'src', 'removed-in-core.ts'), 'export const stale = true\n')
+      writePackageTree(packageDir)
+      writeFileSync(path.join(packageDir, 'media', 'photo.jpg'), 'from-package')
+
+      assert.throws(
+        () => applyCoreUnpack({ packageDir, targetDir: target }),
+        /media\/ must only contain \.gitkeep/,
+      )
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.match(readFileSync(path.join(target, 'src', 'removed-in-core.ts'), 'utf8'), /stale/)
+      assert.equal(existsFile(path.join(target, 'src', 'from-new-core.ts')), false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+function existsFile(filePath: string): boolean {
+  try {
+    readFileSync(filePath)
+    return true
+  } catch {
+    return false
+  }
+}
+
 describe('install-update argv', () => {
   it('pass: parses target/env/auth/package flags', () => {
     const parsed = parseInstallUpdateArgs([
@@ -285,5 +523,332 @@ describe('install-update argv', () => {
   it('fail: token/password argv flags are refused', () => {
     const bad = parseInstallUpdateArgs(['--token', 'secret'])
     assert.equal(bad.ok, false)
+  })
+})
+
+describe('install-update shared env loader', () => {
+  it('pass: env file + token fill npm env from an empty process.env fixture', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-update-env-'))
+    try {
+      const envFilePath = path.join(root, 'starforge.env')
+      const tokenPath = path.join(root, 'npm-token')
+      writeFileSync(
+        envFilePath,
+        [
+          'DATABASE_URL=postgresql://starforge:starforge@127.0.0.1:5432/starforge',
+          'NEXT_PUBLIC_APP_URL=https://example.com',
+        ].join('\n'),
+        'utf8',
+      )
+      writeFileSync(tokenPath, 'ghp_test_token_for_update\n', 'utf8')
+
+      const baseEnv: NodeJS.ProcessEnv = {
+        PATH: process.env.PATH,
+        STARFORGE_SEEDING: '1',
+      }
+      assert.equal(baseEnv.DATABASE_URL, undefined)
+      assert.equal(baseEnv.NODE_AUTH_TOKEN, undefined)
+      assert.equal(baseEnv.NEXT_PUBLIC_APP_URL, undefined)
+      assert.equal(baseEnv.STARFORGE_MODULE_SOURCE, undefined)
+
+      const loaded = loadEnvForNpmFromFiles({
+        envFilePath,
+        npmAuthFilePath: tokenPath,
+        baseEnv,
+      })
+      assert.equal(loaded.ok, true)
+      if (!loaded.ok) return
+
+      const npmEnv = loaded.env
+      assert.equal(
+        npmEnv.DATABASE_URL,
+        'postgresql://starforge:starforge@127.0.0.1:5432/starforge',
+      )
+      assert.equal(npmEnv.NEXT_PUBLIC_APP_URL, 'https://example.com')
+      assert.equal(npmEnv.NODE_AUTH_TOKEN, 'ghp_test_token_for_update')
+      assert.equal(npmEnv.STARFORGE_MODULE_SOURCE, 'registry')
+      assert.equal(npmEnv.STARFORGE_SEEDING, undefined)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('install-update staged release', () => {
+  const allowlistBody = `${JSON.stringify({
+    flavor: 'custom',
+    modules: ['product:pages'],
+    registryPackages: {},
+  })}\n`
+
+  function writeLiveTree(target: string): void {
+    for (const dir of ['src', 'scripts', 'packages', 'public', 'media', '.starforge']) {
+      mkdirSync(path.join(target, dir), { recursive: true })
+    }
+    writeFileSync(path.join(target, 'starforge.modules.json'), allowlistBody)
+    writeFileSync(path.join(target, 'src', 'app.ts'), 'export const live = "old"\n')
+    writeFileSync(path.join(target, 'scripts', 'keep.ts'), 'export const scripts = true\n')
+    writeFileSync(path.join(target, 'packages', 'keep.txt'), 'pkg\n')
+    writeFileSync(path.join(target, 'public', 'keep.txt'), 'pub\n')
+    writeFileSync(path.join(target, 'media', 'photo.jpg'), 'keep-upload')
+    writeFileSync(path.join(target, 'package.json'), '{"name":"starforge","version":"0.1.0"}\n')
+    writeFileSync(path.join(target, '.starforge', 'note'), 'keep-state')
+  }
+
+  function writePackageTree(packageDir: string): void {
+    for (const dir of ['src', 'scripts', 'packages', 'public', 'media']) {
+      mkdirSync(path.join(packageDir, dir), { recursive: true })
+    }
+    writeFileSync(path.join(packageDir, 'media', '.gitkeep'), '')
+    writeFileSync(path.join(packageDir, 'src', 'app.ts'), 'export const live = "new"\n')
+    writeFileSync(path.join(packageDir, 'scripts', 'next.ts'), 'export const scripts = "new"\n')
+    writeFileSync(path.join(packageDir, 'packages', 'next.txt'), 'new-pkg\n')
+    writeFileSync(path.join(packageDir, 'public', 'next.txt'), 'new-pub\n')
+    writeFileSync(
+      path.join(packageDir, 'package.json'),
+      `${JSON.stringify({ name: '@seraxes/core', version: '0.2.0', dependencies: {} })}\n`,
+    )
+    writeFileSync(path.join(packageDir, 'npm-shrinkwrap.json'), '{"lockfileVersion":3}\n')
+    writeFileSync(
+      path.join(packageDir, 'starforge.modules.json'),
+      `${JSON.stringify({ flavor: 'default', modules: ['product:pages'] })}\n`,
+    )
+    writeFileSync(path.join(packageDir, 'install.sh'), '#!/bin/bash\n')
+  }
+
+  it('pass: build runs in .release before stop; exchange updates src and keeps media', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-ok-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      const calls: string[] = []
+      const releaseDir = releaseDirForTarget(target)
+      const previousDir = previousDirForTarget(target)
+
+      const result = runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: true,
+        runners: {
+          npmCi: (cwd) => {
+            calls.push(`npmCi:${cwd}`)
+          },
+          modulesSync: (cwd) => {
+            calls.push(`modulesSync:${cwd}`)
+          },
+          migrate: (cwd) => {
+            calls.push(`migrate:${cwd}`)
+          },
+          build: (cwd) => {
+            calls.push(`build:${cwd}`)
+            mkdirSync(path.join(cwd, 'node_modules'), { recursive: true })
+            mkdirSync(path.join(cwd, '.next'), { recursive: true })
+            writeFileSync(path.join(cwd, 'node_modules', 'built'), '1')
+            writeFileSync(path.join(cwd, '.next', 'BUILD_ID'), 'new')
+          },
+          stopService: () => {
+            calls.push('stop')
+          },
+          startService: () => {
+            calls.push('start')
+          },
+        },
+      })
+
+      assert.equal(result.ok, true)
+      const buildIdx = calls.findIndex((c) => c.startsWith('build:'))
+      const stopIdx = calls.indexOf('stop')
+      assert.ok(buildIdx >= 0)
+      assert.ok(stopIdx > buildIdx)
+      assert.equal(calls[buildIdx], `build:${releaseDir}`)
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.equal(readFileSync(path.join(target, '.starforge', 'note'), 'utf8'), 'keep-state')
+      assert.match(readFileSync(path.join(previousDir, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(existsSync(releaseDir), false)
+      assert.ok(calls.includes('start'))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: build throw leaves live alone, does not stop, and removes .release', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-build-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      const calls: string[] = []
+      const releaseDir = releaseDirForTarget(target)
+
+      const result = runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: true,
+        runners: {
+          npmCi: () => {
+            calls.push('npmCi')
+          },
+          modulesSync: () => {
+            calls.push('modulesSync')
+          },
+          migrate: () => {
+            calls.push('migrate')
+          },
+          build: () => {
+            calls.push('build')
+            throw new Error('build failed')
+          },
+          stopService: () => {
+            calls.push('stop')
+          },
+          startService: () => {
+            calls.push('start')
+          },
+        },
+      })
+
+      assert.equal(result.ok, false)
+      assert.match(result.detail, /build failed/)
+      assert.ok(calls.includes('build'))
+      assert.equal(calls.includes('stop'), false)
+      assert.equal(calls.includes('start'), false)
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(existsSync(releaseDir), false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: exchange throw after stop restores live src and calls start', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-ex-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      const calls: string[] = []
+      const logs: string[] = []
+
+      const result = runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: true,
+        runners: {
+          npmCi: () => {},
+          modulesSync: () => {},
+          migrate: () => {},
+          build: () => {},
+          stopService: () => {
+            calls.push('stop')
+          },
+          startService: () => {
+            calls.push('start')
+          },
+          exchange: () => {
+            calls.push('exchange')
+            throw new Error('exchange failed')
+          },
+          log: (message) => {
+            logs.push(message)
+          },
+        },
+      })
+
+      assert.equal(result.ok, false)
+      assert.match(result.detail, /exchange failed/)
+      assert.ok(calls.includes('stop'))
+      assert.ok(calls.includes('exchange'))
+      assert.ok(calls.includes('start'))
+      assert.ok(calls.indexOf('start') > calls.indexOf('stop'))
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.ok(logs.some((line) => /put .* back|previous tree/i.test(line)))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('install-update exclusive lock', () => {
+  it('fail: a held lock refuses a second update before npm', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-update-lock-'))
+    try {
+      mkdirSync(path.join(root, '.starforge'), { recursive: true })
+      const acquire = (lockPath: string) =>
+        acquireUpdateLockExclusiveCreate(lockPath)
+      const held = acquire(updateLockPath(root))
+      assert.equal(held.ok, true)
+      if (!held.ok) return
+
+      let npmStep = false
+      try {
+        const second = await withInstallUpdateLock({
+          installDir: root,
+          acquire,
+          run: () => {
+            npmStep = true
+            return 0
+          },
+        })
+        assert.equal(second.ok, false)
+        if (second.ok) return
+        assert.match(second.detail, /another update is running/i)
+        assert.equal(npmStep, false)
+      } finally {
+        held.lock.release()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: exclusive create refuses a second acquire without systemd', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-update-excl-'))
+    try {
+      mkdirSync(path.join(root, '.starforge'), { recursive: true })
+      const lockPath = updateLockPath(root)
+      const first = acquireUpdateLockExclusiveCreate(lockPath)
+      assert.equal(first.ok, true)
+      if (!first.ok) return
+      try {
+        const second = acquireUpdateLockExclusiveCreate(lockPath)
+        assert.equal(second.ok, false)
+        if (second.ok) return
+        assert.match(second.detail, /another update is running/i)
+      } finally {
+        first.lock.release()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('pass: flock acquires and releases on Linux; skipped on Windows', () => {
+    if (process.platform === 'win32') {
+      return
+    }
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-update-flock-'))
+    try {
+      mkdirSync(path.join(root, '.starforge'), { recursive: true })
+      const lockPath = updateLockPath(root)
+      const first = acquireUpdateLockFlock(lockPath)
+      assert.equal(first.ok, true)
+      if (!first.ok) return
+      try {
+        const second = acquireUpdateLockFlock(lockPath)
+        assert.equal(second.ok, false)
+        if (second.ok) return
+        assert.match(second.detail, /another update is running/i)
+      } finally {
+        first.lock.release()
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

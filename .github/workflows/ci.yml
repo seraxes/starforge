@@ -53,6 +53,20 @@ jobs:
       - run: npm run check:migrations
       - run: npm run test:unit
 
+  unit-node-24:
+    name: unit-node-24
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:tests
+      - run: npm run check:migrations
+      - run: npm run test:unit
+
   migrate:
     name: migrate
     runs-on: ubuntu-latest

@@ -12,6 +12,10 @@ The host that boots every site; it is not a `requires` id.
 
 **Test:** If the site cannot boot without it, it is Core.
 
+## Core floor
+
+The semver range on a `module-catalog.json` row (`core`) naming the oldest `@seraxes/core` that pack version can run on. Install and Update of the pack are legal only when the installed Core satisfies it. Core and each pack keep their own semver. Decision: [2026-12-09-pack-core-version-floor](./decisions/2026-12-09-pack-core-version-floor.md).
+
 ## Base module
 
 A product pack that depends only on Core. Its manifest does not `require` another module.
