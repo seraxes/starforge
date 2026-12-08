@@ -210,7 +210,7 @@ export function buildAdminNavGroups(options: BuildAdminNavOptions): AdminNavGrou
   })
 
   const settingsLinks: AdminNavGroup['links'] = [
-    { href: `${CORE}/settings`, label: 'Modules', exact: true },
+    { href: `${CORE}/settings`, label: 'Module Manager', exact: true },
     { href: `${CORE}/settings/admin-ux`, label: 'Admin UX' },
     { href: `${CORE}/settings/auth`, label: 'Auth & registration' },
     { href: `${CORE}/settings/security`, label: 'Security' },

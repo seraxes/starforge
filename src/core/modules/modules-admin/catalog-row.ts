@@ -7,6 +7,8 @@ export type ModuleCatalogRow = {
   id: string
   kind: string
   label: string
+  /** Manifest description. Missing on catalogs written before this field. */
+  description?: string
   /** `@seraxes/module-*` when this id has a registryPackages row; else empty. */
   package: string
   /**

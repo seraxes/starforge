@@ -25,7 +25,7 @@ type Props = {
 
 const initialState: SettingsActionState = {}
 
-/** Site Settings → primary nav assignment (Modules install list is separate). */
+/** Navigation → which menu set is the public primary. */
 export function SettingsForm({
   siteName,
   primaryNavMenuId,
@@ -54,10 +54,8 @@ export function SettingsForm({
           </header>
           <div className="page-settings-panel-body">
             <p className="settings-hint">
-              Assignment only — pick which menu set the public header uses.
-              Create and edit menus under the top-level{' '}
-              <Link href="/admin/nav">Navigation</Link> admin item. Site name /
-              offline / robots / cookies / email:{' '}
+              Which menu the public header uses. Menus on this page are the
+              sets. Site name, offline, robots, cookies, and email stay under{' '}
               <Link href="/admin/site-chrome">Chrome</Link>.
             </p>
             <label className="settings-field">

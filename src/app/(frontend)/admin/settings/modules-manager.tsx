@@ -66,7 +66,10 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
   const error = checkState.error || rowState.error
 
   return (
-    <div className="settings-modules-manager" key={propsEpoch}>
+    <div
+      className="settings-modules-manager page-settings-panel-wide"
+      key={propsEpoch}
+    >
       <ModulesManagerList
         view={liveView}
         isAppAdmin={isAppAdmin}

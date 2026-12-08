@@ -119,26 +119,31 @@ function RowActionForm({
 
 function PackRowMeta({ row }: { row: ModulesAdminPackView }) {
   return (
-    <span>
-      <strong>{row.label}</strong>
-      <span
-        className={`settings-modules-badge${
-          row.locked || row.unpackaged ? ' settings-modules-badge-muted' : ''
-        }`}
-      >
-        {modulesKindLabel(row.catalogKind)}
+    <span className="settings-modules-copy">
+      <span className="settings-modules-copy-line">
+        <strong>{row.label}</strong>
+        <span
+          className={`settings-modules-badge${
+            row.locked || row.unpackaged ? ' settings-modules-badge-muted' : ''
+          }`}
+        >
+          {modulesKindLabel(row.catalogKind)}
+        </span>
+        {row.locked ? (
+          <span className="settings-modules-badge settings-modules-badge-muted">
+            Locked
+          </span>
+        ) : null}
+        {row.unpackaged ? (
+          <span className="settings-modules-badge settings-modules-badge-muted">
+            Built-in
+          </span>
+        ) : null}
+        <code className="settings-modules-id">{row.id}</code>
       </span>
-      {row.locked ? (
-        <span className="settings-modules-badge settings-modules-badge-muted">
-          Locked
-        </span>
+      {row.description ? (
+        <span className="settings-modules-desc">{row.description}</span>
       ) : null}
-      {row.unpackaged ? (
-        <span className="settings-modules-badge settings-modules-badge-muted">
-          Built-in
-        </span>
-      ) : null}
-      <code className="settings-modules-id">{row.id}</code>
       <span className="settings-flag-desc">{formatPackVersions(row)}</span>
     </span>
   )
@@ -229,7 +234,7 @@ export function ModulesManagerList({
   return (
     <article className="page-settings-panel" data-section="modules-install">
       <header className="page-settings-panel-head">
-        <h3>Modules</h3>
+        <h3>Module Manager</h3>
       </header>
       <div className="page-settings-panel-body">
         <p className="settings-hint">
@@ -285,12 +290,19 @@ export function ModulesManagerList({
           >
             <div className="settings-modules-row-main">
               <div className="settings-modules-toggle">
-                <span>
-                  <strong>{view.core.label}</strong>
-                  <span className="settings-modules-badge">Core</span>
-                  <code className="settings-modules-id">
-                    {view.core.packageName}
-                  </code>
+                <span className="settings-modules-copy">
+                  <span className="settings-modules-copy-line">
+                    <strong>{view.core.label}</strong>
+                    <span className="settings-modules-badge">Core</span>
+                    <code className="settings-modules-id">
+                      {view.core.packageName}
+                    </code>
+                  </span>
+                  {view.core.description ? (
+                    <span className="settings-modules-desc">
+                      {view.core.description}
+                    </span>
+                  ) : null}
                   <span className="settings-flag-desc">
                     {formatCoreVersions(view.core)}
                   </span>

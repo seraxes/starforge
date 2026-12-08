@@ -99,3 +99,35 @@ export function parseModulesCheckResultJson(
     return null
   }
 }
+
+/**
+ * Rows for Module Manager. A check that has not run yet has an empty catalog.
+ * Use the catalog file shipped in the install tree so the list is not blank.
+ * When the check has rows, keep them and fill a missing description from that file.
+ */
+export function modulesCatalogForPage(
+  check: ModulesCheckResult,
+  shipped: readonly ModuleCatalogRow[],
+): ModulesCheckResult {
+  if (check.catalog.length === 0) {
+    if (shipped.length === 0) return check
+    return {
+      ...check,
+      catalog: shipped.map((row) => ({ ...row })),
+    }
+  }
+  if (shipped.length === 0) return check
+  const descriptions = new Map<string, string>()
+  for (const row of shipped) {
+    const description = row.description?.trim()
+    if (row.id && description) descriptions.set(row.id, description)
+  }
+  if (descriptions.size === 0) return check
+  return {
+    ...check,
+    catalog: check.catalog.map((row) => ({
+      ...row,
+      description: row.description?.trim() || descriptions.get(row.id) || '',
+    })),
+  }
+}

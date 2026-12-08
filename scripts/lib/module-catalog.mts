@@ -47,6 +47,7 @@ export function buildModuleCatalogRows(
       id: manifest.id,
       kind: manifest.kind,
       label: manifest.label,
+      description: (manifest.description ?? '').trim(),
       package: packageName,
       parentPackage,
       version,

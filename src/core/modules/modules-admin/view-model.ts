@@ -13,11 +13,13 @@ import type {
 
 export type ModulesAdminCoreView = ModulesCoreRowPlan & {
   label: string
+  description: string
 }
 
 export type ModulesAdminPackView = ModulesPackRowPlan & {
   catalogKind: string
   label: string
+  description: string
   /** True when the id is on the allowlist (installed for this instance). */
   installed: boolean
   /** True when the catalog has no package / parent package yet. */
@@ -68,6 +70,8 @@ export function buildModulesAdminView(input: {
   const core: ModulesAdminCoreView = {
     ...input.plan.core,
     label: 'Core',
+    description:
+      'The Starforge host. Update replaces @seraxes/core. The default pack stays inside it.',
   }
 
   const allRows: ModulesAdminPackView[] = input.plan.rows.map((row) => {
@@ -77,6 +81,7 @@ export function buildModulesAdminView(input: {
       ...row,
       catalogKind: cat?.kind ?? '',
       label: cat?.label ?? row.id,
+      description: cat?.description?.trim() ?? '',
       installed: allow.has(row.id),
       unpackaged: !packageName,
     }

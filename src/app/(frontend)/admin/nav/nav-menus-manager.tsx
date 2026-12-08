@@ -112,8 +112,8 @@ export function NavMenusManager({ menus, primaryNavMenuId }: Props) {
       <Feedback state={deleteState} />
 
       <p className="settings-hint admin-settings-panel-wide">
-        Site primary menu: <code>{primaryNavMenuId}</code> (change under{' '}
-        <Link href="/admin/settings">Settings</Link>).
+        Site primary menu: <code>{primaryNavMenuId}</code>. Change it in Primary
+        nav assignment above.
       </p>
 
       <div className="outlines-table-wrap admin-settings-panel-wide">

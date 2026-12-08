@@ -8,7 +8,7 @@ Work order for [modules-admin-install-plan](./modules-admin-install-plan.md). Ac
 
 One slice per chat. A slice is done when `npm run lint` and the registered `test:unit` files for that slice pass. Do not start the next slice in the same chat.
 
-M4 replaced the toggle form on `src/app/(frontend)/admin/settings/page.tsx` with the install list. Primary nav assignment stays on that page.
+M4 replaced the toggle form on `src/app/(frontend)/admin/settings/page.tsx` with the install list. Primary nav assignment is on Navigation.
 
 ## Slices
 

@@ -25,6 +25,7 @@
 import path from 'node:path'
 
 import {
+  modulesCatalogForPage,
   modulesCheckResultPath,
   emptyModulesCheckResult,
   mergeModulesCheckResult,
@@ -49,6 +50,7 @@ import { CORE_PACKAGE_NAME } from '../../src/core/modules/modules-admin/row-plan
 import { DEFAULT_NPM_AUTH_FILE_PATH } from './install-core.mts'
 
 export {
+  modulesCatalogForPage,
   modulesCheckResultPath,
   emptyModulesCheckResult,
   mergeModulesCheckResult,

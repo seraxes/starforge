@@ -10,8 +10,10 @@ import path from 'node:path'
 
 import { ALLOWLISTED_MODULE_IDS } from '@/generated/module-registry'
 
+import type { ModuleCatalogRow } from './catalog-row'
 import {
   emptyModulesCheckResult,
+  modulesCatalogForPage,
   modulesCheckResultPath,
   parseModulesCheckResultJson,
   type ModulesCheckResult,
@@ -44,6 +46,21 @@ export type ModulesAdminPageData = {
   allowlist: readonly string[]
   installedPackVersions: Readonly<Record<string, string>>
   plan: ModulesRowsPlan
+}
+
+function readShippedCatalog(
+  rootDir: string,
+  readFile: (filePath: string) => string | null,
+): ModuleCatalogRow[] {
+  const body = readFile(path.join(rootDir, 'module-catalog.json'))
+  if (!body) return []
+  try {
+    const raw = JSON.parse(body) as unknown
+    if (!Array.isArray(raw)) return []
+    return raw as ModuleCatalogRow[]
+  } catch {
+    return []
+  }
 }
 
 function defaultReadFile(filePath: string): string | null {
@@ -169,11 +186,12 @@ export function loadModulesAdminPageData(
   const rootDir = deps.rootDir?.trim() || process.cwd()
   const resultPath = resolveModulesCheckResultPath(deps.resultPath, rootDir)
 
-  const check =
+  const loaded =
     deps.checkResult !== undefined
       ? (deps.checkResult ?? emptyModulesCheckResult(new Date(0).toISOString()))
       : (readModulesCheckResultFromDisk(resultPath, readFile) ??
         emptyModulesCheckResult(new Date(0).toISOString()))
+  const check = modulesCatalogForPage(loaded, readShippedCatalog(rootDir, readFile))
 
   const installedCoreVersion =
     deps.installedCoreVersion ??

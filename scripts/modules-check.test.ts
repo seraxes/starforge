@@ -11,7 +11,9 @@ import { describe, it } from 'node:test'
 import type { ModuleCatalogRow } from './lib/module-catalog.mts'
 import {
   DEFAULT_NPM_AUTH_FILE_PATH,
+  modulesCatalogForPage,
   modulesCheckResultPath,
+  emptyModulesCheckResult,
   STABLE_MODULE_CATALOG_URL,
   STABLE_PACKAGE_JSON_URL,
   mergeModulesCheckResult,
@@ -272,6 +274,27 @@ describe('modules-check parsers and merge helpers', () => {
     assert.equal(merged.coreVersion, previous.coreVersion)
     assert.equal(merged.error, 'down')
     assert.equal(merged.checkedAt, '2026-12-07T18:00:00.000Z')
+  })
+
+  it('pass: an empty check uses the shipped catalog so the list is not blank', () => {
+    const empty = emptyModulesCheckResult('1970-01-01T00:00:00.000Z')
+    const shipped = [
+      {
+        id: 'product:events',
+        kind: 'product',
+        label: 'Events',
+        description: 'Tickets and registration.',
+        package: '@seraxes/module-events',
+        parentPackage: '',
+        version: '0.1.0',
+        requires: [],
+        locked: false,
+      },
+    ]
+    const page = modulesCatalogForPage(empty, shipped)
+    assert.equal(page.catalog.length, 1)
+    assert.equal(page.catalog[0]?.id, 'product:events')
+    assert.equal(page.catalog[0]?.description, 'Tickets and registration.')
   })
 
   it('pass: result path is inside the install tree and the npm token stays in /etc', () => {

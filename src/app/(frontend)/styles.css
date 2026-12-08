@@ -1899,6 +1899,31 @@ button:disabled {
   color: var(--sf-muted);
 }
 
+.settings-modules-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+}
+
+.settings-modules-copy-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0;
+}
+
+.settings-modules-desc {
+  display: block;
+  width: 100%;
+  margin: 0.28rem 0 0;
+  color: var(--sf-muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
 .settings-modules-badge {
   display: inline-block;
   margin-left: 0.35rem;
