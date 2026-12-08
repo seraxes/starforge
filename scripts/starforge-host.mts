@@ -14,7 +14,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -111,6 +111,15 @@ function main(): void {
   const { socketPath } = parseArgs(process.argv.slice(2))
   const dir = path.dirname(socketPath)
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+  // UMask 0117 makes a new directory mode 660, which drops the search bit.
+  // The app user can then not see the socket and reports it missing.
+  try {
+    chmodSync(dir, 0o750)
+  } catch (err) {
+    fail(
+      `Could not chmod ${dir}: ${err instanceof Error ? err.message : String(err)}`,
+    )
+  }
   if (existsSync(socketPath)) {
     try {
       unlinkSync(socketPath)
