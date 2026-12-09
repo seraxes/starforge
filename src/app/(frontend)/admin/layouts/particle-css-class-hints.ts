@@ -23,6 +23,18 @@ export const PARTICLE_CSS_CLASS_HINTS: Readonly<Record<string, readonly Particle
     { label: 'Cancel', className: '.sf-consent-btn-cancel' },
     { label: 'Save choices', className: '.sf-consent-btn-save' },
   ],
+  'social-groups': [
+    { label: 'Heading', className: '.sf-social-groups-heading' },
+    { label: 'Browse groups', className: '.sf-social-groups-directory-link a' },
+    { label: 'Group name', className: '.sf-social-groups-name' },
+    { label: 'Show more', className: '.sf-social-groups-show-more' },
+  ],
+  'social-pages': [
+    { label: 'Heading', className: '.sf-social-pages-heading' },
+    { label: 'Browse pages', className: '.sf-social-pages-directory-link a' },
+    { label: 'Page name', className: '.sf-social-pages-name' },
+    { label: 'Show more', className: '.sf-social-pages-show-more' },
+  ],
 }
 
 export function particleCssClassHintsFor(moduleId: string): readonly ParticleCssClassHint[] {

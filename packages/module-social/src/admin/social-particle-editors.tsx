@@ -44,12 +44,14 @@ import {
 import {
   defaultSocialGroupsConfig,
   readSocialGroupsConfig,
+  SOCIAL_GROUPS_PARTICLE_LIMIT_MAX,
   socialGroupsConfigToJson,
   type SocialGroupsParticleConfig,
 } from '../particles/social-groups-config'
 import {
   defaultSocialPagesConfig,
   readSocialPagesConfig,
+  SOCIAL_PAGES_PARTICLE_LIMIT_MAX,
   socialPagesConfigToJson,
   type SocialPagesParticleConfig,
 } from '../particles/social-pages-config'
@@ -527,16 +529,26 @@ function SocialGroupsParticleEditorInner({
         />
       </label>
       <label className="settings-field">
-        <span>Max groups</span>
+        <span>Groups shown</span>
         <input
           type="number"
           min={1}
-          max={100}
+          max={SOCIAL_GROUPS_PARTICLE_LIMIT_MAX}
           value={draft.limit}
-          onChange={(e) =>
-            setDraft((d) => ({ ...d, limit: Number(e.target.value) || defaults.limit }))
-          }
+          onChange={(e) => {
+            const n = Number(e.target.value)
+            setDraft((d) => ({
+              ...d,
+              limit:
+                !Number.isFinite(n) || n <= 0
+                  ? defaults.limit
+                  : Math.min(Math.floor(n), SOCIAL_GROUPS_PARTICLE_LIMIT_MAX),
+            }))
+          }}
         />
+        <span className="settings-hint">
+          1–{SOCIAL_GROUPS_PARTICLE_LIMIT_MAX}. Extra groups open with Show more.
+        </span>
       </label>
     </SocialParticleEditorShell>
   )
@@ -612,16 +624,26 @@ function SocialPagesParticleEditorInner({
         />
       </label>
       <label className="settings-field">
-        <span>Max pages</span>
+        <span>Pages shown</span>
         <input
           type="number"
           min={1}
-          max={100}
+          max={SOCIAL_PAGES_PARTICLE_LIMIT_MAX}
           value={draft.limit}
-          onChange={(e) =>
-            setDraft((d) => ({ ...d, limit: Number(e.target.value) || defaults.limit }))
-          }
+          onChange={(e) => {
+            const n = Number(e.target.value)
+            setDraft((d) => ({
+              ...d,
+              limit:
+                !Number.isFinite(n) || n <= 0
+                  ? defaults.limit
+                  : Math.min(Math.floor(n), SOCIAL_PAGES_PARTICLE_LIMIT_MAX),
+            }))
+          }}
         />
+        <span className="settings-hint">
+          1–{SOCIAL_PAGES_PARTICLE_LIMIT_MAX}. Extra pages open with Show more.
+        </span>
       </label>
     </SocialParticleEditorShell>
   )

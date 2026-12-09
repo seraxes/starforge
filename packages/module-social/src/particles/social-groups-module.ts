@@ -19,7 +19,10 @@ import {
 import { socialLockdownBlocksGuest } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { SocialEntityCards, type SocialEntityCard } from './SocialEntityCards'
-import { readSocialGroupsConfig } from './social-groups-config'
+import {
+  readSocialGroupsConfig,
+  SOCIAL_GROUPS_PARTICLE_FETCH_CAP,
+} from './social-groups-config'
 
 /**
  * social-groups particle — memberships, selected groups, or directory.
@@ -28,7 +31,7 @@ import { readSocialGroupsConfig } from './social-groups-config'
 export const socialGroupsModule: StarforgeModule = {
   id: 'social-groups',
   name: 'Social groups',
-  description: 'Member groups from product:social.',
+  description: 'Member groups with optional cover + Show more from product:social.',
   defaultWidth: 33,
   navViews: [
     { key: 'feed', label: 'Social', href: '/feed' },
@@ -60,7 +63,11 @@ export const socialGroupsModule: StarforgeModule = {
         'section',
         { className: 'sf-social-groups-particle', 'aria-label': cfg.heading || 'Groups' },
         cfg.heading.trim()
-          ? React.createElement('h2', { className: 'sf-social-section-heading' }, cfg.heading.trim())
+          ? React.createElement(
+              'h2',
+              { className: 'sf-social-groups-heading sf-social-section-heading' },
+              cfg.heading.trim(),
+            )
           : null,
         React.createElement(
           'p',
@@ -73,10 +80,10 @@ export const socialGroupsModule: StarforgeModule = {
 
     const rows =
       cfg.source === 'groups'
-        ? await listGroupsByIds(cfg.scopeIds, cfg.limit)
+        ? await listGroupsByIds(cfg.scopeIds, SOCIAL_GROUPS_PARTICLE_FETCH_CAP)
         : cfg.source === 'all'
-          ? await listGroupsForParticle(cfg.limit)
-          : await listMyGroups(userId, cfg.limit)
+          ? await listGroupsForParticle(SOCIAL_GROUPS_PARTICLE_FETCH_CAP)
+          : await listMyGroups(userId, SOCIAL_GROUPS_PARTICLE_FETCH_CAP)
 
     const viewer = await getAccessViewer()
     const personas = await getPersonas(
@@ -86,16 +93,13 @@ export const socialGroupsModule: StarforgeModule = {
 
     const items: SocialEntityCard[] = rows.map((row) => {
       const persona = personas.get(row.ownerUserId)
-      const avatarLabel =
-        persona?.displayName?.trim() ||
-        (persona?.handle ? `@${persona.handle}` : row.name)
       return {
         key: row.groupId,
         href: withLocalePrefix(groupHref(row.slug), locale),
         title: row.name,
         imageSrc: personaMediaSrc(row.coverMediaId) || null,
         avatarSrc: personaMediaSrc(persona?.avatarMediaId) || null,
-        avatarLabel,
+        avatarLabel: row.name,
       }
     })
 
@@ -103,7 +107,11 @@ export const socialGroupsModule: StarforgeModule = {
       'section',
       { className: 'sf-social-groups-particle', 'aria-label': cfg.heading || 'Groups' },
       cfg.heading.trim()
-        ? React.createElement('h2', { className: 'sf-social-section-heading' }, cfg.heading.trim())
+        ? React.createElement(
+            'h2',
+            { className: 'sf-social-groups-heading sf-social-section-heading' },
+            cfg.heading.trim(),
+          )
         : null,
       React.createElement(
         'p',
@@ -115,6 +123,8 @@ export const socialGroupsModule: StarforgeModule = {
         showImages: cfg.showImages,
         emptyMessage: cfg.emptyMessage,
         className: 'sf-social-groups',
+        initialVisible: cfg.limit,
+        showMoreLabel: 'Show more',
       }),
     )
   },

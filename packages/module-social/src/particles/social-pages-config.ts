@@ -9,9 +9,16 @@ import {
   type SocialParticleSource,
 } from './social-particle-scope'
 
+/** Inclusive max for pages shown before Show more (editor + read clamp). */
+export const SOCIAL_PAGES_PARTICLE_LIMIT_MAX = 20
+
+/** Fetch ceiling so Show more can reveal the rest of liked / directory pages. */
+export const SOCIAL_PAGES_PARTICLE_FETCH_CAP = 100
+
 export type SocialPagesParticleConfig = {
   heading: string
   emptyMessage: string
+  /** Initially visible count (1–20). Extra rows open via Show more. */
   limit: number
   /** viewer = liked; groups = scopeIds (page ids); all = directory. */
   source: SocialParticleSource
@@ -24,7 +31,7 @@ export function defaultSocialPagesConfig(): SocialPagesParticleConfig {
   return {
     heading: 'Pages',
     emptyMessage: 'No pages yet.',
-    limit: 12,
+    limit: 5,
     source: 'viewer',
     scopeIds: [],
     showImages: true,
@@ -41,7 +48,7 @@ export function readSocialPagesConfig(
       typeof config?.emptyMessage === 'string' && config.emptyMessage.trim()
         ? config.emptyMessage.trim()
         : defaults.emptyMessage,
-    limit: readSocialParticleLimit(config, defaults.limit),
+    limit: readSocialParticleLimit(config, defaults.limit, SOCIAL_PAGES_PARTICLE_LIMIT_MAX),
     source: readSocialParticleSource(config, defaults.source),
     scopeIds: parseSocialParticleScopeIds(config?.scopeIds ?? config?.groupIds),
     showImages: readSocialParticleShowImages(config, defaults.showImages),

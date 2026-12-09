@@ -19,7 +19,10 @@ import {
 import { socialLockdownBlocksGuest } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { SocialEntityCards, type SocialEntityCard } from './SocialEntityCards'
-import { readSocialPagesConfig } from './social-pages-config'
+import {
+  readSocialPagesConfig,
+  SOCIAL_PAGES_PARTICLE_FETCH_CAP,
+} from './social-pages-config'
 
 /**
  * social-pages particle — liked pages, selected pages, or directory.
@@ -28,7 +31,7 @@ import { readSocialPagesConfig } from './social-pages-config'
 export const socialPagesModule: StarforgeModule = {
   id: 'social-pages',
   name: 'Social pages',
-  description: 'Pages from product:social.',
+  description: 'Pages with optional cover + Show more from product:social.',
   defaultWidth: 33,
   navViews: [
     { key: 'feed', label: 'Social', href: '/feed' },
@@ -59,7 +62,11 @@ export const socialPagesModule: StarforgeModule = {
         'section',
         { className: 'sf-social-pages-particle', 'aria-label': cfg.heading || 'Pages' },
         cfg.heading.trim()
-          ? React.createElement('h2', { className: 'sf-social-section-heading' }, cfg.heading.trim())
+          ? React.createElement(
+              'h2',
+              { className: 'sf-social-pages-heading sf-social-section-heading' },
+              cfg.heading.trim(),
+            )
           : null,
         React.createElement(
           'p',
@@ -72,10 +79,10 @@ export const socialPagesModule: StarforgeModule = {
 
     const rows =
       cfg.source === 'groups'
-        ? await listPagesByIds(cfg.scopeIds, cfg.limit)
+        ? await listPagesByIds(cfg.scopeIds, SOCIAL_PAGES_PARTICLE_FETCH_CAP)
         : cfg.source === 'all'
-          ? await listPagesForParticle(cfg.limit)
-          : await listMyLikedPages(userId, cfg.limit)
+          ? await listPagesForParticle(SOCIAL_PAGES_PARTICLE_FETCH_CAP)
+          : await listMyLikedPages(userId, SOCIAL_PAGES_PARTICLE_FETCH_CAP)
 
     const viewer = await getAccessViewer()
     const personas = await getPersonas(
@@ -85,16 +92,13 @@ export const socialPagesModule: StarforgeModule = {
 
     const items: SocialEntityCard[] = rows.map((row) => {
       const persona = personas.get(row.ownerUserId)
-      const avatarLabel =
-        persona?.displayName?.trim() ||
-        (persona?.handle ? `@${persona.handle}` : row.name)
       return {
         key: row.pageId,
         href: withLocalePrefix(pageHref(row.slug), locale),
         title: row.name,
         imageSrc: personaMediaSrc(row.coverMediaId) || null,
         avatarSrc: personaMediaSrc(persona?.avatarMediaId) || null,
-        avatarLabel,
+        avatarLabel: row.name,
       }
     })
 
@@ -102,7 +106,11 @@ export const socialPagesModule: StarforgeModule = {
       'section',
       { className: 'sf-social-pages-particle', 'aria-label': cfg.heading || 'Pages' },
       cfg.heading.trim()
-        ? React.createElement('h2', { className: 'sf-social-section-heading' }, cfg.heading.trim())
+        ? React.createElement(
+            'h2',
+            { className: 'sf-social-pages-heading sf-social-section-heading' },
+            cfg.heading.trim(),
+          )
         : null,
       React.createElement(
         'p',
@@ -114,6 +122,8 @@ export const socialPagesModule: StarforgeModule = {
         showImages: cfg.showImages,
         emptyMessage: cfg.emptyMessage,
         className: 'sf-social-pages',
+        initialVisible: cfg.limit,
+        showMoreLabel: 'Show more',
       }),
     )
   },
