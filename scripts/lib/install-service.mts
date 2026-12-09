@@ -336,7 +336,8 @@ export function buildHostSystemdUnit(opts: {
     '[Service]',
     'Type=simple',
     'User=root',
-    'Group=root',
+    // Group starforge so host.sock is root:starforge; Next (User=starforge) can connect.
+    `Group=${STARFORGE_SERVICE_USER}`,
     `WorkingDirectory=${resolvedInstall}`,
     `RuntimeDirectory=${HOST_RUNTIME_DIRECTORY}`,
     'RuntimeDirectoryMode=0750',
@@ -372,6 +373,15 @@ export function buildHostSystemdUnit(opts: {
   }
   if (!unitText.includes('PrivateTmp=yes')) {
     return { ok: false, detail: 'Host systemd unit must set PrivateTmp=yes' }
+  }
+  if (!unitText.includes(`Group=${STARFORGE_SERVICE_USER}`)) {
+    return {
+      ok: false,
+      detail: `Host systemd unit must set Group=${STARFORGE_SERVICE_USER}`,
+    }
+  }
+  if (unitText.includes('Group=root')) {
+    return { ok: false, detail: 'Host systemd unit must not set Group=root' }
   }
   if (!unitText.includes('UMask=0022')) {
     return { ok: false, detail: 'Host systemd unit must set UMask=0022' }

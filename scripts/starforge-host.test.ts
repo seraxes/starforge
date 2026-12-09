@@ -10,12 +10,21 @@ import {
   HOST_ERROR_INSTALLER_MISSING,
   HOST_ERROR_MODULE_APPLY_FAILED,
   HOST_LOG_PATH,
+  HOST_SOCKET_DIR_MODE,
+  HOST_SOCKET_MODE,
   createHostCommandSession,
   hostFailureMessage,
   hostSocketReply,
   type HostProgressWrite,
   type HostSocketReply,
 } from './lib/starforge-host.mts'
+
+describe('starforge-host socket modes', () => {
+  it('pass: socket is group-writable; runtime dir is searchable by group', () => {
+    assert.equal(HOST_SOCKET_MODE, 0o660)
+    assert.equal(HOST_SOCKET_DIR_MODE, 0o750)
+  })
+})
 
 describe('starforge-host fixed socket replies', () => {
   it('pass: success stays { ok: true, accepted: true }', () => {

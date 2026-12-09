@@ -11,6 +11,15 @@ import { ANOTHER_UPDATE_RUNNING } from './install-update-lock.mts'
 
 export const HOST_LOG_PATH = '/var/log/starforge/host.log'
 
+/**
+ * Mode for `/run/starforge/host.sock` after listen.
+ * Host UMask 0022 yields srwxr-xr-x; connect needs group write → srw-rw----.
+ */
+export const HOST_SOCKET_MODE = 0o660
+
+/** Mode for `/run/starforge` so the starforge group can reach the socket. */
+export const HOST_SOCKET_DIR_MODE = 0o750
+
 export const HOST_ERROR_CORE_UPDATE_FAILED = 'Core update failed.'
 export const HOST_ERROR_MODULE_APPLY_FAILED = 'Module apply failed.'
 export const HOST_ERROR_INSTALLER_MISSING = 'Installer is missing.'

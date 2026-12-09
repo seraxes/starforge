@@ -136,6 +136,8 @@ describe('install-service host systemd unit runs as root', () => {
     assert.equal(planned.plan.workingDirectory, ABS_INSTALL)
     assert.equal(planned.plan.runtimeDirectory, 'starforge')
     assert.ok(planned.plan.unitText.includes('User=root'))
+    assert.ok(planned.plan.unitText.includes('Group=starforge'))
+    assert.equal(planned.plan.unitText.includes('Group=root'), false)
     assert.ok(planned.plan.unitText.includes('NoNewPrivileges=yes'))
     assert.ok(planned.plan.unitText.includes('ProtectSystem=strict'))
     assert.ok(planned.plan.unitText.includes('PrivateTmp=yes'))

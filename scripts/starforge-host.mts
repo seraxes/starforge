@@ -38,6 +38,8 @@ import {
 } from './lib/modules-task-progress.mts'
 import {
   HOST_LOG_PATH,
+  HOST_SOCKET_DIR_MODE,
+  HOST_SOCKET_MODE,
   createHostCommandSession,
   type HostProgressWrite,
 } from './lib/starforge-host.mts'
@@ -189,9 +191,9 @@ function main(): void {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   // Do not set the service UMask to 0117. That mode drops the search bit on
   // node_modules and the next start cannot enter it. The socket directory is
-  // chmod 750 here instead.
+  // chmod 750 here; the socket itself is chmod 660 after listen (group write).
   try {
-    chmodSync(dir, 0o750)
+    chmodSync(dir, HOST_SOCKET_DIR_MODE)
   } catch (err) {
     fail(
       `Could not chmod ${dir}: ${err instanceof Error ? err.message : String(err)}`,
@@ -247,6 +249,16 @@ function main(): void {
   })
 
   server.listen(socketPath, () => {
+    // UMask 0022 yields srwxr-xr-x; connect needs group write → srw-rw----.
+    try {
+      chmodSync(socketPath, HOST_SOCKET_MODE)
+    } catch (err) {
+      fail(
+        `Could not chmod ${socketPath}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      )
+    }
     log(`listening on ${socketPath}`)
   })
 
