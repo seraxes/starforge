@@ -43,6 +43,8 @@ export const SERVICE_USER_DIR_NAMES = [
   '.next',
   '.starforge',
   '.npm',
+  // prebuild modules:generate writes here while npm run build runs as starforge.
+  'src/generated',
 ] as const
 
 export function serviceUserDirs(targetDir: string): string[] {
@@ -74,8 +76,9 @@ export function serviceUserMkdirArgs(dir: string): string[] {
 
 /**
  * After unpack: root owns install.sh, scripts/, src/, packages/, and public/
- * (mode 755). starforge owns only media/, .starforge/, .next/, node_modules/,
- * and .npm/. Never recursively chown the install root to starforge.
+ * (mode 755). starforge owns media/, .starforge/, .next/, node_modules/,
+ * .npm/, and src/generated/ (modules:generate during build). Never recursively
+ * chown the install root to starforge.
  */
 export function serviceUserTreePlans(targetDir: string): { command: string; args: string[] }[] {
   const plans: { command: string; args: string[] }[] = []
