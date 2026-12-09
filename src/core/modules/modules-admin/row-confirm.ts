@@ -1,8 +1,7 @@
 /**
  * Confirm for Settings → Modules Remove and Core Update.
- * Remove: UI uses AdminConfirmDialog; the form still posts `modulesConfirm=id`.
- * Core Update: typed `modulesConfirm` must equal `core`.
- * Install and Update do not require `modulesConfirm`.
+ * Both use AdminConfirmDialog; the form posts `modulesConfirm` (id or `core`).
+ * Install and pack Update do not require `modulesConfirm`.
  */
 
 export type ModulesRowConfirmAction =

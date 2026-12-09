@@ -395,7 +395,7 @@ describe('modules manager list (M4)', () => {
     )
   })
 
-  it('Remove uses a hidden modulesConfirm for the dialog; Install has none; Core Update stays typed', () => {
+  it('Remove and Core Update use hidden modulesConfirm for the dialog; Install has none', () => {
     const view = buildView()
     const html = renderToStaticMarkup(
       <ModulesManagerList
@@ -429,8 +429,14 @@ describe('modules manager list (M4)', () => {
       html.indexOf('data-module-id="core"'),
       html.indexOf('data-module-id="product:events"'),
     )
+    assert.match(coreSlice, />Update</)
     assert.match(coreSlice, /name="modulesConfirm"/)
-    assert.match(coreSlice, /Type core to confirm/)
+    assert.match(
+      coreSlice,
+      /type="hidden"[^>]*name="modulesConfirm"|name="modulesConfirm"[^>]*type="hidden"/,
+    )
+    assert.doesNotMatch(coreSlice, /Type core to confirm/)
+    assert.doesNotMatch(coreSlice, /<label class="settings-field">[\s\S]*Confirm/)
   })
 
   it('parses accepted/done/failed state and still parses a file with no state', () => {

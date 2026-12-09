@@ -2,7 +2,7 @@
 
 /**
  * Presentational Settings → Modules list (M4).
- * Markup from a ModulesAdminView — no GitHub. Remove uses AdminConfirmDialog.
+ * Markup from a ModulesAdminView — no GitHub. Remove / Core Update use AdminConfirmDialog.
  */
 
 import React, { useRef, useState } from 'react'
@@ -133,7 +133,6 @@ function RowActionForm({
   variant,
   disabled,
   onTaskStart,
-  requireConfirm,
 }: {
   action?: (formData: FormData) => void | Promise<void>
   modulesAction: string
@@ -144,8 +143,6 @@ function RowActionForm({
   onTaskStart?: (action: string, moduleId?: string) => void
   /** Greyed out — shown when already latest (no submit). */
   disabled?: boolean
-  /** Core Update only — type `core` before submit. Remove uses the dialog. */
-  requireConfirm?: boolean
 }) {
   const className =
     variant === 'save'
@@ -174,24 +171,9 @@ function RowActionForm({
     <form
       action={action}
       onSubmit={() => onTaskStart?.(modulesAction, moduleId)}
-      className={requireConfirm ? 'settings-modules-confirm-form' : undefined}
     >
       <input type="hidden" name="modulesAction" value={modulesAction} />
       {moduleId ? <input type="hidden" name="moduleId" value={moduleId} /> : null}
-      {requireConfirm ? (
-        <>
-          <label className="settings-field">
-            <span>Confirm</span>
-            <input
-              type="text"
-              name="modulesConfirm"
-              autoComplete="off"
-              disabled={pending}
-            />
-          </label>
-          <p className="settings-hint">Type core to confirm.</p>
-        </>
-      ) : null}
       <button type="submit" className={className} disabled={pending}>
         {label}
       </button>
@@ -199,49 +181,65 @@ function RowActionForm({
   )
 }
 
-/** Remove — AdminConfirmDialog; hidden modulesConfirm=id satisfies the server check. */
-function ModulesRemoveAction({
+/** Remove / Core Update — AdminConfirmDialog; hidden modulesConfirm satisfies the server check. */
+function ModulesConfirmAction({
   action,
+  modulesAction,
   moduleId,
-  rowLabel,
+  confirmValue,
+  buttonLabel,
+  dialogTitle,
+  dialogMessage,
+  confirmLabel,
+  variant,
   pending,
   onTaskStart,
 }: {
   action: (formData: FormData) => void | Promise<void>
-  moduleId: string
-  rowLabel: string
+  modulesAction: 'remove' | 'core-update'
+  moduleId?: string
+  confirmValue: string
+  buttonLabel: string
+  dialogTitle: string
+  dialogMessage: string
+  confirmLabel: string
+  variant?: 'save' | 'muted'
   pending?: boolean
   onTaskStart?: (action: string, moduleId?: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
+  const className =
+    variant === 'save'
+      ? 'gantry-toolbar-btn gantry-toolbar-btn-save'
+      : 'gantry-toolbar-btn gantry-toolbar-btn-muted'
 
   return (
     <>
       <form ref={formRef} action={action}>
-        <input type="hidden" name="modulesAction" value="remove" />
-        <input type="hidden" name="moduleId" value={moduleId} />
-        <input type="hidden" name="modulesConfirm" value={moduleId} />
+        <input type="hidden" name="modulesAction" value={modulesAction} />
+        {moduleId ? <input type="hidden" name="moduleId" value={moduleId} /> : null}
+        <input type="hidden" name="modulesConfirm" value={confirmValue} />
         <button
           type="button"
-          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+          className={className}
           disabled={pending}
           onClick={() => setOpen(true)}
         >
-          Remove
+          {buttonLabel}
         </button>
       </form>
       <AdminConfirmDialog
         open={open}
-        title="Remove"
-        message={`Remove ${rowLabel} (${moduleId}) from this instance?`}
-        confirmLabel="Remove"
+        title={dialogTitle}
+        message={dialogMessage}
+        confirmLabel={confirmLabel}
         cancelLabel="Cancel"
         danger
         onCancel={() => setOpen(false)}
         onConfirm={() => {
           setOpen(false)
-          onTaskStart?.('remove', moduleId)
+          onTaskStart?.(modulesAction, moduleId)
           formRef.current?.requestSubmit()
         }}
       />
@@ -342,10 +340,16 @@ function OptionalPackRow({
               />
             ) : null}
             {showRemove && rowFormAction ? (
-              <ModulesRemoveAction
+              <ModulesConfirmAction
                 action={rowFormAction}
+                modulesAction="remove"
                 moduleId={row.id}
-                rowLabel={row.label}
+                confirmValue={row.id}
+                buttonLabel="Remove"
+                dialogTitle="Remove"
+                dialogMessage={`Remove ${row.label} (${row.id}) from this instance?`}
+                confirmLabel="Remove"
+                variant="muted"
                 pending={pending}
                 onTaskStart={onTaskStart}
               />
@@ -453,16 +457,27 @@ export function ModulesManagerList({
                 <RowActionBar
                   progress={progress?.target === 'core' ? progress : null}
                 >
-                  <RowActionForm
-                    action={rowFormAction}
-                    modulesAction="core-update"
-                    pending={pending}
-                    label="Update"
-                    variant="save"
-                    disabled={!coreUpdateAvailable(view.core)}
-                    onTaskStart={onTaskStart}
-                    requireConfirm
-                  />
+                  {!coreUpdateAvailable(view.core) || !rowFormAction ? (
+                    <RowActionForm
+                      modulesAction="core-update"
+                      label="Update"
+                      variant="save"
+                      disabled
+                    />
+                  ) : (
+                    <ModulesConfirmAction
+                      action={rowFormAction}
+                      modulesAction="core-update"
+                      confirmValue="core"
+                      buttonLabel="Update"
+                      dialogTitle="Update Core"
+                      dialogMessage={`Update ${view.core.packageName} on this instance?`}
+                      confirmLabel="Update"
+                      variant="save"
+                      pending={pending}
+                      onTaskStart={onTaskStart}
+                    />
+                  )}
                 </RowActionBar>
               ) : null}
             </div>
