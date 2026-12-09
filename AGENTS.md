@@ -14,6 +14,7 @@ Start here. This file only points to the sources of truth.
 - [Admin stays in admin](.cursor/rules/sf-admin-stays-admin.mdc) — admin Edit stays under `/admin`; public has its own editor; shared form elements OK.
 - [Admin form defaults](.cursor/rules/sf-admin-form-defaults.mdc) — new selects/options on `useActionState` forms must survive post-save reset (controlled or remount `key`).
 - [Skin colors](.cursor/rules/sf-skin-colors.mdc) — public modules take color from the active skin tokens, not a palette in the pack.
+- [UI design](.cursor/rules/sf-ui-design.mdc) — particle styling: class hooks on new/explicit updates only (no backfill); new color pickers only when asked.
 - [Decision template](docs/project-context/docs/decision-template.md) — record an accepted boundary decision.
 - [Decisions](docs/project-context/docs/decisions/) — accepted boundary decisions.
 - [Definition of done](.cursor/rules/sf-definition-of-done.mdc) — lint, area tests, `check:atomic` when required.

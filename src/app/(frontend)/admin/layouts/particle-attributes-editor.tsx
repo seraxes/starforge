@@ -17,6 +17,7 @@ import type { LayoutSlot } from '@/core/modules/types'
 import { useAdminToast } from '../admin-toast'
 import { useDebouncedPersist } from '../use-debounced-persist'
 import { useLayoutOutlineId } from './layout-outline-context'
+import { particleCssClassHintsFor } from './particle-css-class-hints'
 
 type Props = {
   sectionId: string
@@ -221,6 +222,8 @@ export function ParticleAttributesEditor({
     flush('attrs', { ...draftRef.current })
   }
 
+  const classHints = particleCssClassHintsFor(slot.moduleId)
+
   return (
     <div className="gantry-typed-form gantry-particle-attrs">
       <p className="settings-hint" style={{ margin: '0 0 0.35rem' }}>
@@ -291,6 +294,21 @@ export function ParticleAttributesEditor({
       <p className="settings-hint">
         Combined classes: <code>{cssClass || '(none)'}</code>
       </p>
+
+      {classHints.length ? (
+        <div className="gantry-particle-css-hints" data-testid="particle-css-class-hints">
+          <p className="settings-hint gantry-particle-css-hints-title">
+            Button / text classes for Particle CSS:
+          </p>
+          <ul className="gantry-particle-css-hints-list">
+            {classHints.map((hint) => (
+              <li key={hint.className}>
+                <span>{hint.label}</span> <code>{hint.className}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {showCodeEditors ? (
         <div

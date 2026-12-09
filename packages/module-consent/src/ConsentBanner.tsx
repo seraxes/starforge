@@ -110,21 +110,21 @@ export function ConsentBanner({
         <div className="sf-consent-banner-actions">
           <button
             type="button"
-            className="sf-consent-banner-btn sf-consent-banner-btn-secondary"
+            className="sf-consent-banner-btn sf-consent-banner-btn-secondary sf-consent-btn-essential"
             onClick={() => persist(false)}
           >
             {t('essentialOnly')}
           </button>
           <button
             type="button"
-            className="sf-consent-banner-btn sf-consent-banner-btn-secondary"
+            className="sf-consent-banner-btn sf-consent-banner-btn-secondary sf-consent-btn-customize"
             onClick={openPanel}
           >
             {t('customize')}
           </button>
           <button
             type="button"
-            className="sf-consent-banner-btn sf-consent-banner-btn-primary"
+            className="sf-consent-banner-btn sf-consent-banner-btn-primary sf-consent-btn-accept"
             onClick={() => persist(true)}
           >
             {t('acceptAll')}

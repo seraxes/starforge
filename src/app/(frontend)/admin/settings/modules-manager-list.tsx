@@ -97,25 +97,29 @@ function RowActionBar({
   progress?: ModulesTaskProgressView | null
 }) {
   const error = progress?.error?.trim() || ''
+  const live = Boolean(progress && !error)
   return (
     <div className="settings-modules-row-actions page-settings-actions">
       <p
-        className={
-          error
-            ? 'settings-modules-progress settings-modules-progress-error'
-            : 'settings-modules-progress'
-        }
+        className={[
+          'settings-modules-progress',
+          error ? 'settings-modules-progress-error' : '',
+          live ? 'settings-modules-progress-live' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         data-testid="modules-task-progress"
         {...(error ? { role: 'alert' as const } : {})}
+        {...(live ? { 'aria-live': 'polite' as const } : {})}
       >
         {progress ? (
           error ? (
             <span>{error}</span>
           ) : (
-            <>
+            <span className="settings-modules-progress-shimmer">
               <span className="settings-modules-progress-pct">{progress.percent}%</span>
               <span>{progress.label}</span>
-            </>
+            </span>
           )
         ) : null}
       </p>

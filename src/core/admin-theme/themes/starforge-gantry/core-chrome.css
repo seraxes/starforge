@@ -2939,6 +2939,29 @@ body:has(.admin-shell) > main {
   min-height: var(--sf-admin-btn-min-height, 2.15rem);
 }
 
+.admin-shell .gantry-particle-css-hints {
+  margin: 0.55rem 0 0.65rem;
+}
+
+.admin-shell .gantry-particle-css-hints-title {
+  margin: 0 0 0.25rem;
+}
+
+.admin-shell .gantry-particle-css-hints-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  color: var(--sf-admin-muted, #64748b);
+}
+
+.admin-shell .gantry-particle-css-hints-list code {
+  font-size: 0.8rem;
+}
+
 .admin-shell .gantry-social-editor-item {
   background: color-mix(in srgb, var(--sf-secondary) 8%, var(--sf-admin-surface));
   border-color: var(--sf-line);
@@ -3933,12 +3956,65 @@ body:has(.admin-shell) > main {
 }
 
 .admin-shell .settings-modules-progress-error {
-  color: var(--sf-danger, #e22e2e);
+  align-self: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.28rem 0.6rem;
+  border-radius: var(--sf-admin-radius, 4px);
+  background: var(--sf-danger, #e22e2e);
+  color: var(--sf-danger-ink, #ffffff);
+}
+
+.admin-shell .settings-modules-progress-error > span {
+  color: inherit;
+}
+
+.admin-shell .settings-modules-progress-shimmer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.admin-shell .settings-modules-progress-live .settings-modules-progress-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sf-admin-muted, var(--sf-muted)) 88%, transparent) 0%,
+    color-mix(in srgb, var(--sf-admin-muted, var(--sf-muted)) 88%, transparent) 38%,
+    color-mix(in srgb, var(--sf-admin-ink, var(--sf-ink)) 18%, #ffffff) 50%,
+    color-mix(in srgb, var(--sf-admin-muted, var(--sf-muted)) 88%, transparent) 62%,
+    color-mix(in srgb, var(--sf-admin-muted, var(--sf-muted)) 88%, transparent) 100%
+  );
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: settings-modules-progress-shimmer 1.7s linear infinite;
 }
 
 .admin-shell .settings-modules-progress-pct {
   font-variant-numeric: tabular-nums;
   font-weight: 650;
+}
+
+@keyframes settings-modules-progress-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .settings-modules-progress-live .settings-modules-progress-shimmer {
+    animation: none;
+    background: none;
+    color: var(--sf-admin-muted, var(--sf-muted));
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 .admin-shell .settings-modules-row-buttons {

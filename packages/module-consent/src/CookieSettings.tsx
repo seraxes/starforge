@@ -88,14 +88,32 @@ export function CookieSettings({
 
   if (consentState !== 'decided') return null
 
+  const label = t('cookieSettings')
+
   return (
     <div className="sf-consent-settings" data-sf-particle="cookie-settings">
       <button
         type="button"
-        className="sf-consent-banner-btn sf-consent-banner-btn-secondary sf-consent-settings-btn"
+        className="sf-consent-banner-btn sf-consent-banner-btn-secondary sf-consent-settings-btn sf-consent-btn-settings"
         onClick={openPanel}
+        aria-label={label}
       >
-        {t('cookieSettings')}
+        <svg
+          className="sf-consent-settings-icon"
+          viewBox="0 0 24 24"
+          width="1.1em"
+          height="1.1em"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <circle cx="12" cy="12" r="9.25" fill="currentColor" opacity="0.92" />
+          <circle cx="8.2" cy="9.2" r="1.15" fill="var(--sf-paper, #fff)" />
+          <circle cx="13.6" cy="7.8" r="0.95" fill="var(--sf-paper, #fff)" />
+          <circle cx="10.4" cy="13.4" r="1.2" fill="var(--sf-paper, #fff)" />
+          <circle cx="15.5" cy="12.6" r="1.05" fill="var(--sf-paper, #fff)" />
+          <circle cx="8.8" cy="16.2" r="0.85" fill="var(--sf-paper, #fff)" />
+        </svg>
+        <span className="sf-consent-settings-label">{label}</span>
       </button>
     </div>
   )

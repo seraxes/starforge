@@ -31,13 +31,15 @@ export function ConsentChoicesPanel({
   return (
     <div className="sf-consent-banner" role="dialog" aria-label={t('choicesDialogLabel')}>
       <div className="sf-consent-banner-inner sf-consent-choices-inner">
-        <div className="sf-consent-banner-copy">
-          <p className="sf-consent-banner-text">{t('choicesIntro')}</p>
-          {trimmedPrivacy ? (
-            <p className="sf-consent-banner-privacy">
-              <a href={trimmedPrivacy}>{linkLabel}</a>
-            </p>
-          ) : null}
+        <div className="sf-consent-choices-main">
+          <div className="sf-consent-banner-copy">
+            <p className="sf-consent-banner-text">{t('choicesIntro')}</p>
+            {trimmedPrivacy ? (
+              <p className="sf-consent-banner-privacy">
+                <a href={trimmedPrivacy}>{linkLabel}</a>
+              </p>
+            ) : null}
+          </div>
           <ul className="sf-consent-choices">
             <li className="sf-consent-choice">
               <input
@@ -78,14 +80,14 @@ export function ConsentChoicesPanel({
         <div className="sf-consent-banner-actions">
           <button
             type="button"
-            className="sf-consent-banner-btn sf-consent-banner-btn-secondary"
+            className="sf-consent-banner-btn sf-consent-banner-btn-secondary sf-consent-btn-cancel"
             onClick={onCancel}
           >
             {t('cancel')}
           </button>
           <button
             type="button"
-            className="sf-consent-banner-btn sf-consent-banner-btn-primary"
+            className="sf-consent-banner-btn sf-consent-banner-btn-primary sf-consent-btn-save"
             onClick={onSave}
           >
             {t('saveChoices')}

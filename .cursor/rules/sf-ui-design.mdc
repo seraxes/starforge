@@ -55,6 +55,8 @@ Prefs (admin): blue-dominated Gantry chrome; orange only on primary Save / rare 
 
 **One canvas (hard rule):** The layout editor is the only section/row/percent drag implementation. The Form builder uses that canvas with a field palette and without layout-only chrome (outlines, inherit, skin, full-vs-boxed, particle config). Do not ship a second drag stack (`dnd-kit` beside the layout HTML5 drag, or a copied empty-row helper). Field logic stays in the field cog.
 
+**Particle styling (hard rule):** When building or **explicitly updating** a particle’s look — first list that particle’s **button / text / similar chrome** class hooks in the config popup **before** Particle CSS (`PARTICLE_CSS_CLASS_HINTS` → `ParticleAttributesEditor`). Defaults may still use `--sf-*` skin tokens; the list is for **override hooks**. Do not list shared generic surfaces or duplicate aliases. Do **not** backfill existing particles unless the owner asks. Second approach — **new** color pickers / advanced typed style controls **only when the owner explicitly asks**. Existing typed style fields (e.g. Logo text color) stay. Decision: [particle styling class list first](../../docs/project-context/docs/decisions/2026-12-09-particle-styling-class-list-first.md).
+
 ## Same-type = same design
 
 | Control type | Must match |
@@ -76,6 +78,7 @@ Prefs (admin): blue-dominated Gantry chrome; orange only on primary Save / rare 
 - Match the nearest existing admin page before inventing a new card/dialog language.
 - Keep header / toolbar / field-head actions on one compact line (Inherit/Copy, Copy, filters) — put long hints in `title` or below the field, not between controls.
 - Put same-line selects/inputs/buttons in `admin-control-row` so they share one height and center line.
+- When building or explicitly updating a particle’s look: ship one canonical public class per button/text control and register those hooks in `PARTICLE_CSS_CLASS_HINTS` (above Particle CSS). Do not backfill other existing particles. Wait for an explicit ask before adding **new** color pickers / advanced style controls.
 
 ## Don’t
 
@@ -89,6 +92,9 @@ Prefs (admin): blue-dominated Gantry chrome; orange only on primary Save / rare 
 - Module CSS that re-sizes **admin** inputs/buttons (fix `core-chrome.css` instead). Pack **public view** chrome belongs on that pack’s `manifest.styles` sheet — not a second admin control scale.
 - Pack view layout CSS in Skin / outline Layout Styles, or only in `styles.css` when the pack already has (or should have) a stylesheet.
 - A public module color that is not a skin token (`#f5f8fc`, `#000`, a copied pastel gradient, a pack `--sf-<module>-bg`).
+- Backfilling class lists or restyle hooks onto existing particles without an explicit owner ask.
+- Listing shared generic chrome or duplicate aliases in `PARTICLE_CSS_CLASS_HINTS` instead of that particle’s button/text hooks.
+- Adding **new** particle color pickers / advanced style controls without an explicit owner ask (existing ones such as Logo text color stay).
 - New UI-kit skins for admin until the project’s polish wave (prefs).
 - Per-module media libraries, field builders, or SMTP UIs.
 

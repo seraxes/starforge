@@ -1,0 +1,30 @@
+/**
+ * Public CSS class hooks shown in the particle config popup (before Particle CSS).
+ * One canonical class per particle button/text control (override hooks; defaults may
+ * still use --sf-* tokens). Do not list shared generic chrome or aliases.
+ */
+
+export type ParticleCssClassHint = {
+  /** Short role label (e.g. Cookie settings). */
+  label: string
+  /** Selector to paste into Particle CSS (leading `.`). */
+  className: string
+}
+
+/** Per-particle class lists for layout cog Particle CSS. */
+export const PARTICLE_CSS_CLASS_HINTS: Readonly<Record<string, readonly ParticleCssClassHint[]>> = {
+  'cookie-settings': [
+    { label: 'Cookie settings button', className: '.sf-consent-btn-settings' },
+    { label: 'Cookie icon', className: '.sf-consent-settings-icon' },
+    { label: 'Expanding label', className: '.sf-consent-settings-label' },
+    { label: 'Essential only', className: '.sf-consent-btn-essential' },
+    { label: 'Customize', className: '.sf-consent-btn-customize' },
+    { label: 'Accept all', className: '.sf-consent-btn-accept' },
+    { label: 'Cancel', className: '.sf-consent-btn-cancel' },
+    { label: 'Save choices', className: '.sf-consent-btn-save' },
+  ],
+}
+
+export function particleCssClassHintsFor(moduleId: string): readonly ParticleCssClassHint[] {
+  return PARTICLE_CSS_CLASS_HINTS[moduleId] ?? []
+}

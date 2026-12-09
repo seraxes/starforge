@@ -15,7 +15,8 @@ import { CookieSettings } from '../CookieSettings'
 export const cookieSettingsModule: StarforgeModule = {
   id: 'cookie-settings',
   name: 'Cookie settings',
-  description: 'Reopen cookie preferences after a choice exists (product:consent).',
+  description:
+    'Reopen cookie preferences after a choice exists (product:consent). Button classes are listed in the particle config popup.',
   defaultWidth: 25,
   render: async ({ settings, slot }) => {
     if (!isCatalogModuleEnabled(settings, MODULE_IDS.consent)) {

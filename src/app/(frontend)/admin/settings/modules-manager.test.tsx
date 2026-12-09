@@ -290,6 +290,8 @@ describe('modules manager list (M4)', () => {
       html.indexOf('modules-core-bundled'),
     )
     assert.match(coreSlice, /settings-modules-progress/)
+    assert.match(coreSlice, /settings-modules-progress-live/)
+    assert.match(coreSlice, /settings-modules-progress-shimmer/)
     assert.match(coreSlice, /12%/)
     assert.match(coreSlice, /Downloading core package/)
     const progressAt = coreSlice.indexOf('settings-modules-progress')
@@ -317,6 +319,7 @@ describe('modules manager list (M4)', () => {
       html.indexOf('modules-core-bundled'),
     )
     assert.match(coreSlice, /settings-modules-progress-error/)
+    assert.doesNotMatch(coreSlice, /settings-modules-progress-live/)
     assert.match(coreSlice, /Command requires actorId/)
     assert.match(coreSlice, /role="alert"/)
     assert.doesNotMatch(coreSlice, /12%/)
