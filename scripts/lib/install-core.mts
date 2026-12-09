@@ -52,9 +52,10 @@ export function serviceUserMkdirArgs(dir: string): string[] {
 }
 
 /**
- * After unpack: the whole install tree is starforge-owned (plan + 30c50b20).
- * Then ensure writable app dirs exist as starforge. Do not leave src/, scripts/,
- * or packages/ as root — npm run build (modules:generate) runs as starforge.
+ * After unpack: the whole install tree is starforge-owned.
+ * Locked rule: `.cursor/rules/sf-install-tree-ownership.mdc` and
+ * `docs/project-context/docs/decisions/2026-12-09-install-tree-starforge-owned.md`.
+ * Do not reintroduce root-owned src/scripts/packages/public.
  */
 export function serviceUserTreePlans(targetDir: string): { command: string; args: string[] }[] {
   return [

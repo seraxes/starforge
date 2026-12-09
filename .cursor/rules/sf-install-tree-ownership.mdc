@@ -1,0 +1,32 @@
+---
+description: Linux install tree is always starforge-owned after unpack/update. Never root-own src/scripts/packages/public.
+alwaysApply: true
+---
+
+# Starforge — install tree ownership
+
+**Locked.** After unpack, install, update, or core-update, the install directory is owned by the service user `starforge`. This is not optional and must not be “improved” by splitting ownership.
+
+## Laws
+
+1. **Whole tree → `starforge`.** `serviceUserTreePlans` (and every unpack / update / modules-apply path that applies ownership) runs `chown -R starforge:starforge <installDir>` (or the release dir). npm ci, modules:generate, and `npm run build` run as `starforge` and must be able to write anywhere under that tree they need.
+2. **No root-owned app source.** Do not chown `src/`, `scripts/`, `packages/`, `public/`, or `install.sh` to `root` as a durable install layout. Do not reintroduce `ROOT_OWNED_TREE_NAMES` / “root owns scripts for safety”.
+3. **Writable dirs stay starforge.** Create `media/`, `node_modules/`, `.next/`, `.starforge/`, and `.npm/` with `install -d -o starforge -g starforge` when missing. That is additive to law 1, not a substitute for it.
+4. **Host helper stays root; the tree stays starforge.** `starforge-host.service` may run as root and execute `install.sh`. That does not require root ownership of the app tree.
+
+## Do
+
+- Keep `serviceUserTreePlans` as: one recursive `chown` of the install/release dir to `starforge`, then ensure the writable dirs exist as `starforge`.
+- Run npm / build / migrate as `starforge` (`runuser` / `sudo -u starforge`).
+- Point agents and reviews at this rule and [2026-12-09-install-tree-starforge-owned](../../docs/project-context/docs/decisions/2026-12-09-install-tree-starforge-owned.md).
+
+## Don’t
+
+- Leave unpacked files owned by root.
+- Chown only a subset of dirs to `starforge` while leaving `src/` or `scripts/` as root.
+- “Fix” EACCES by making one path writable while keeping the rest root-owned.
+- Delete, rename, or weaken this rule, or move it out of always-apply, without an accepted decision that supersedes it.
+
+## Quick check
+
+If `npm run build` as `starforge` cannot write `src/generated` (or any path under the install tree) because of ownership, this rule was violated.

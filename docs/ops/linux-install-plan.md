@@ -74,7 +74,7 @@ Events, Social, Payments, Subscriptions, Maps, Profiles, Marketplace, Onboarding
 
 | Path | What |
 | --- | --- |
-| The directory `install.sh` was copied into | Unpacked core package. Owned by the service user after install. Not a git clone. |
+| The directory `install.sh` was copied into | Unpacked core package. Owned by the service user (`starforge`) after install and after every update (`chown -R`; locked — [sf-install-tree-ownership](../../.cursor/rules/sf-install-tree-ownership.mdc)). Not a git clone. |
 | `media/` in that directory | Local uploads. Writable by the service user. Unpack and update must not delete it. |
 | `/etc/starforge/starforge.env` | The only env file. Mode `640`, readable by the service user. |
 | `starforge.service` | systemd unit. `WorkingDirectory` is that directory. `NODE_ENV=production`. `Restart=on-failure`. `ExecStart` uses the absolute Node path from preflight. |
