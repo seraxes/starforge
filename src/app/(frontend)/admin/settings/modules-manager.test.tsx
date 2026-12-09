@@ -395,7 +395,7 @@ describe('modules manager list (M4)', () => {
     )
   })
 
-  it('Remove form includes modulesConfirm; Install form does not', () => {
+  it('Remove uses a hidden modulesConfirm for the dialog; Install has none; Core Update stays typed', () => {
     const view = buildView()
     const html = renderToStaticMarkup(
       <ModulesManagerList
@@ -412,6 +412,12 @@ describe('modules manager list (M4)', () => {
     )
     assert.match(eventsSlice, />Remove</)
     assert.match(eventsSlice, /name="modulesConfirm"/)
+    assert.match(
+      eventsSlice,
+      /type="hidden"[^>]*name="modulesConfirm"|name="modulesConfirm"[^>]*type="hidden"/,
+    )
+    assert.doesNotMatch(eventsSlice, /Type .+ to confirm/)
+    assert.doesNotMatch(eventsSlice, /<label class="settings-field">[\s\S]*Confirm/)
 
     const noticeSlice = html.slice(
       html.indexOf('data-module-id="notice-bar"'),

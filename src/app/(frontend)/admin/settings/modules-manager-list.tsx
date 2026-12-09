@@ -1,10 +1,13 @@
+'use client'
+
 /**
  * Presentational Settings → Modules list (M4).
- * Pure markup from a ModulesAdminView — no server actions, no GitHub.
+ * Markup from a ModulesAdminView — no GitHub. Remove uses AdminConfirmDialog.
  */
 
-import React from 'react'
+import React, { useRef, useState } from 'react'
 
+import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
 import { isVersionNewer } from '@/core/modules/modules-admin/row-plan'
 import {
   modulesKindLabel,
@@ -141,7 +144,7 @@ function RowActionForm({
   onTaskStart?: (action: string, moduleId?: string) => void
   /** Greyed out — shown when already latest (no submit). */
   disabled?: boolean
-  /** Remove / Core Update — type the module id or `core` before submit. */
+  /** Core Update only — type `core` before submit. Remove uses the dialog. */
   requireConfirm?: boolean
 }) {
   const className =
@@ -167,11 +170,6 @@ function RowActionForm({
     )
   }
 
-  const confirmHint =
-    modulesAction === 'core-update'
-      ? 'Type core to confirm.'
-      : `Type ${moduleId ?? ''} to confirm.`
-
   return (
     <form
       action={action}
@@ -191,13 +189,63 @@ function RowActionForm({
               disabled={pending}
             />
           </label>
-          <p className="settings-hint">{confirmHint}</p>
+          <p className="settings-hint">Type core to confirm.</p>
         </>
       ) : null}
       <button type="submit" className={className} disabled={pending}>
         {label}
       </button>
     </form>
+  )
+}
+
+/** Remove — AdminConfirmDialog; hidden modulesConfirm=id satisfies the server check. */
+function ModulesRemoveAction({
+  action,
+  moduleId,
+  rowLabel,
+  pending,
+  onTaskStart,
+}: {
+  action: (formData: FormData) => void | Promise<void>
+  moduleId: string
+  rowLabel: string
+  pending?: boolean
+  onTaskStart?: (action: string, moduleId?: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+
+  return (
+    <>
+      <form ref={formRef} action={action}>
+        <input type="hidden" name="modulesAction" value="remove" />
+        <input type="hidden" name="moduleId" value={moduleId} />
+        <input type="hidden" name="modulesConfirm" value={moduleId} />
+        <button
+          type="button"
+          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+          disabled={pending}
+          onClick={() => setOpen(true)}
+        >
+          Remove
+        </button>
+      </form>
+      <AdminConfirmDialog
+        open={open}
+        title="Remove"
+        message={`Remove ${rowLabel} (${moduleId}) from this instance?`}
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        danger
+        onCancel={() => setOpen(false)}
+        onConfirm={() => {
+          setOpen(false)
+          onTaskStart?.('remove', moduleId)
+          formRef.current?.requestSubmit()
+        }}
+      />
+    </>
   )
 }
 
@@ -293,16 +341,13 @@ function OptionalPackRow({
                 onTaskStart={onTaskStart}
               />
             ) : null}
-            {showRemove ? (
-              <RowActionForm
+            {showRemove && rowFormAction ? (
+              <ModulesRemoveAction
                 action={rowFormAction}
-                modulesAction="remove"
                 moduleId={row.id}
+                rowLabel={row.label}
                 pending={pending}
-                label="Remove"
-                variant="muted"
                 onTaskStart={onTaskStart}
-                requireConfirm
               />
             ) : null}
           </RowActionBar>

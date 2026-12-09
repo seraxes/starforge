@@ -1,5 +1,7 @@
 /**
- * Typed confirm for Settings → Modules Remove and Core Update.
+ * Confirm for Settings → Modules Remove and Core Update.
+ * Remove: UI uses AdminConfirmDialog; the form still posts `modulesConfirm=id`.
+ * Core Update: typed `modulesConfirm` must equal `core`.
  * Install and Update do not require `modulesConfirm`.
  */
 
