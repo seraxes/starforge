@@ -18,6 +18,8 @@ export type ModulesTaskProgressView = {
   target: string
   label: string
   percent: number
+  /** Host refuse / failed apply — shown in the same console slot (no %). */
+  error?: string
 }
 
 export type ModulesManagerListProps = {
@@ -91,14 +93,27 @@ function RowActionBar({
   children: React.ReactNode
   progress?: ModulesTaskProgressView | null
 }) {
+  const error = progress?.error?.trim() || ''
   return (
     <div className="settings-modules-row-actions page-settings-actions">
-      <p className="settings-modules-progress" data-testid="modules-task-progress">
+      <p
+        className={
+          error
+            ? 'settings-modules-progress settings-modules-progress-error'
+            : 'settings-modules-progress'
+        }
+        data-testid="modules-task-progress"
+        {...(error ? { role: 'alert' as const } : {})}
+      >
         {progress ? (
-          <>
-            <span className="settings-modules-progress-pct">{progress.percent}%</span>
-            <span>{progress.label}</span>
-          </>
+          error ? (
+            <span>{error}</span>
+          ) : (
+            <>
+              <span className="settings-modules-progress-pct">{progress.percent}%</span>
+              <span>{progress.label}</span>
+            </>
+          )
         ) : null}
       </p>
       <div className="settings-modules-row-buttons">{children}</div>

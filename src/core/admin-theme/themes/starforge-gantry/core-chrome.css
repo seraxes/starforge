@@ -3932,6 +3932,10 @@ body:has(.admin-shell) > main {
   line-height: 1.3;
 }
 
+.admin-shell .settings-modules-progress-error {
+  color: var(--sf-danger, #e22e2e);
+}
+
 .admin-shell .settings-modules-progress-pct {
   font-variant-numeric: tabular-nums;
   font-weight: 650;

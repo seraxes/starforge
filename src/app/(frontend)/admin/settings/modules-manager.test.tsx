@@ -297,6 +297,33 @@ describe('modules manager list (M4)', () => {
     assert.ok(progressAt >= 0 && buttonAt > progressAt)
   })
 
+  it('shows a row error in the Core progress console, not as a free-floating list error', () => {
+    const view = buildView()
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        progress={{
+          target: 'core',
+          label: '',
+          percent: 0,
+          error: 'Command requires actorId',
+        }}
+        rowFormAction={async () => undefined}
+      />,
+    )
+    const coreSlice = html.slice(
+      html.indexOf('data-module-id="core"'),
+      html.indexOf('modules-core-bundled'),
+    )
+    assert.match(coreSlice, /settings-modules-progress-error/)
+    assert.match(coreSlice, /Command requires actorId/)
+    assert.match(coreSlice, /role="alert"/)
+    assert.doesNotMatch(coreSlice, /12%/)
+    const eventsSlice = html.slice(html.indexOf('data-module-id="product:events"'))
+    assert.doesNotMatch(eventsSlice, /Command requires actorId/)
+  })
+
   it('shows from stable or from the local catalog next to last checked', () => {
     const stableHtml = renderToStaticMarkup(
       <ModulesManagerList view={buildView({ check: { source: 'stable' } })} />,

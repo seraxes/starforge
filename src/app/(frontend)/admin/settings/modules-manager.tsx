@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect, useState } from 'react'
+import React, { useActionState, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 import {
@@ -29,6 +29,7 @@ const initialState: ModulesAdminActionState = {}
  * Check time after submit comes from the action state so the control keeps
  * showing the new value without a hard reload.
  * After the host accepts, polling continues until progress is done or failed.
+ * Row errors stay in the per-row progress console (same slot as %).
  */
 export function ModulesManager({ view, isAppAdmin }: Props) {
   const router = useRouter()
@@ -41,11 +42,10 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     initialState,
   )
   useNotifySavedOnOk(checkState, { toastErrors: true })
-  // Accepted is not success yet — only toast host refusals / missing socket.
-  useNotifySavedOnOk(
-    rowState.accepted ? { error: rowState.error } : rowState,
-    { toastErrors: true },
-  )
+  // Row refuse / progress failure show only in the row console (no toast).
+  useNotifySavedOnOk(rowState.ok && !rowState.accepted ? rowState : {}, {
+    toastErrors: false,
+  })
 
   const viewKey = `${view.checkedAt}:${view.checkError ?? ''}:${view.core.action}:${view.rows.length}`
   const [propsEpoch, setPropsEpoch] = useState(viewKey)
@@ -67,19 +67,34 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
   const [task, setTask] = useState<ModulesTaskProgressView | null>(null)
   const [started, setStarted] = useState(false)
   const [taskDone, setTaskDone] = useState(false)
-  const [taskError, setTaskError] = useState<string | null>(null)
+  const taskTargetRef = useRef<string>('')
+  const lastRowErrorRef = useRef<string | null>(null)
 
   const followProgress =
     rowPending ||
     started ||
-    (Boolean(rowState.accepted) &&
-      !taskDone &&
-      !taskError &&
-      !rowState.error)
+    (Boolean(rowState.accepted) && !taskDone && !task?.error && !rowState.error)
+
+  // Host refused before accept — keep the row console on the started target.
+  useEffect(() => {
+    const err = rowState.error?.trim() || ''
+    if (!err || err === lastRowErrorRef.current) return
+    lastRowErrorRef.current = err
+    const target = taskTargetRef.current
+    if (!target) return
+    setStarted(false)
+    setTaskDone(false)
+    setTask({
+      target,
+      label: '',
+      percent: 0,
+      error: err,
+    })
+  }, [rowState.error])
 
   useEffect(() => {
     if (checkPending || rowPending || followProgress) return
-    if (checkState.ok || checkState.error || rowState.error || taskDone || taskError) {
+    if (checkState.ok || checkState.error || taskDone || task?.error) {
       router.refresh()
     }
   }, [
@@ -87,9 +102,8 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     rowPending,
     followProgress,
     checkState,
-    rowState,
     taskDone,
-    taskError,
+    task?.error,
     router,
   ])
 
@@ -102,16 +116,21 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
         if (cancel || !next) return
         if (next.state === 'done') {
           setTaskDone(true)
-          setTaskError(null)
           setStarted(false)
           setTask(null)
+          taskTargetRef.current = ''
           return
         }
         if (next.state === 'failed') {
           setTaskDone(false)
-          setTaskError(next.error?.trim() || next.label)
           setStarted(false)
-          setTask(null)
+          setTask({
+            target: next.target,
+            label: next.label,
+            percent: next.percent,
+            error: next.error?.trim() || next.label,
+          })
+          taskTargetRef.current = next.target
           return
         }
         setTask({
@@ -119,6 +138,7 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
           label: next.label,
           percent: next.percent,
         })
+        taskTargetRef.current = next.target
       } catch {
         /* The service restarts during Update. Keep the last line. */
       }
@@ -140,18 +160,19 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     ) {
       return
     }
+    const target = action === 'core-update' ? 'core' : (moduleId ?? '')
+    taskTargetRef.current = target
+    lastRowErrorRef.current = null
     setTaskDone(false)
-    setTaskError(null)
     setStarted(true)
     setTask({
-      target: action === 'core-update' ? 'core' : (moduleId ?? ''),
+      target,
       label: 'Starting',
       percent: 0,
     })
   }
 
   const pending = checkPending || followProgress
-  const error = checkState.error || rowState.error || taskError
 
   return (
     <div
@@ -162,18 +183,18 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
         view={liveView}
         isAppAdmin={isAppAdmin}
         pending={pending}
-        progress={followProgress ? task : null}
+        progress={task}
         onTaskStart={onTaskStart}
         checkNowFormAction={isAppAdmin ? checkAction : undefined}
         rowFormAction={isAppAdmin ? rowAction : undefined}
       />
-      {error ? (
+      {checkState.error ? (
         <p className="admin-inline-error" role="alert">
-          {error}
+          {checkState.error}
         </p>
       ) : null}
       {pending ? <p className="field-hint">Working…</p> : null}
-      {taskDone && !taskError ? (
+      {taskDone && !task?.error ? (
         <p className="admin-inline-ok" role="status">
           Apply requested. The host helper runs sync / Core update and may
           restart the service.
