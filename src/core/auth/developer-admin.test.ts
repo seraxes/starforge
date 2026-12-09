@@ -55,25 +55,63 @@ describe('emptyDeveloperAdminEmailsGrantAllAdmins', () => {
 
 describe('userIsDeveloperAdmin', () => {
   const admin = { role: 'admin', email: 'admin@starforge.local' }
+  const developer = { role: 'developer', email: 'dev@starforge.local' }
   const member = { role: 'member', email: 'member@starforge.local' }
 
-  it('denies non-admins even when listed', () => {
+  it('role=developer unlocks without being on the email list', () => {
     assert.equal(
-      userIsDeveloperAdmin(member, {
-        NODE_ENV: 'development',
-        STARFORGE_DEVELOPER_ADMIN_EMAILS: 'member@starforge.local',
+      userIsDeveloperAdmin(developer, {
+        NODE_ENV: 'production',
+        STARFORGE_DEVELOPER_ADMIN_EMAILS: 'other@example.com',
+      }),
+      true,
+    )
+  })
+
+  it('admin alone does not unlock in production when the list is non-empty and excludes them', () => {
+    assert.equal(
+      userIsDeveloperAdmin(admin, {
+        NODE_ENV: 'production',
+        STARFORGE_DEVELOPER_ADMIN_EMAILS: 'other@example.com',
       }),
       false,
     )
   })
 
-  it('fail-closed: empty list grants nobody in production', () => {
+  it('listed email unlocks even when the session role has not refreshed yet', () => {
+    assert.equal(
+      userIsDeveloperAdmin(member, {
+        NODE_ENV: 'production',
+        STARFORGE_DEVELOPER_ADMIN_EMAILS: 'member@starforge.local',
+      }),
+      true,
+    )
+  })
+
+  it('unlisted member stays denied', () => {
+    assert.equal(
+      userIsDeveloperAdmin(member, {
+        NODE_ENV: 'development',
+        STARFORGE_DEVELOPER_ADMIN_EMAILS: 'other@starforge.local',
+      }),
+      false,
+    )
+  })
+
+  it('fail-closed: empty list grants nobody in production unless role=developer', () => {
     assert.equal(
       userIsDeveloperAdmin(admin, {
         NODE_ENV: 'production',
         STARFORGE_DEVELOPER_ADMIN_EMAILS: '',
       }),
       false,
+    )
+    assert.equal(
+      userIsDeveloperAdmin(developer, {
+        NODE_ENV: 'production',
+        STARFORGE_DEVELOPER_ADMIN_EMAILS: '',
+      }),
+      true,
     )
   })
 

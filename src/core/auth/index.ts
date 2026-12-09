@@ -23,6 +23,7 @@ import { appTrustedOrigins } from '@/core/security/trusted-origins'
 import { siteChromeCookieAttributes } from '@/core/site-chrome/cookie-attrs'
 import { authBaseURLConfig } from './base-url'
 import { emailIsBootstrapAdmin } from './bootstrap-admins'
+import { emailIsDeveloperAdminEmail } from './developer-admin'
 import { emailAndPasswordOptions } from './email-verification-policy'
 import {
   authSocialTrustedOrigins,
@@ -166,11 +167,17 @@ export const auth = betterAuth({
           return { data: user }
         },
         after: async (user) => {
-          // Bootstrap admins: STARFORGE_ADMIN_EMAILS get role=admin + cms_access on signup.
-          if (emailIsBootstrapAdmin(user.email)) {
+          // Developer list wins: STARFORGE_DEVELOPER_ADMIN_EMAILS → role=developer.
+          // Admin list alone: STARFORGE_ADMIN_EMAILS → role=admin.
+          const bootstrapRole = emailIsDeveloperAdminEmail(user.email)
+            ? 'developer'
+            : emailIsBootstrapAdmin(user.email)
+              ? 'admin'
+              : null
+          if (bootstrapRole) {
             await db
               .update(sfUsers)
-              .set({ role: 'admin', cmsAccess: true, updatedAt: new Date() })
+              .set({ role: bootstrapRole, cmsAccess: true, updatedAt: new Date() })
               .where(eq(sfUsers.id, user.id))
             try {
               const { setCoreUserCmsAccess } = await import('@/core/cms-bridge')
@@ -195,7 +202,7 @@ export const auth = betterAuth({
       ac,
       roles: appRoles,
       defaultRole: DEFAULT_APP_ROLE,
-      adminRoles: ['admin'],
+      adminRoles: ['admin', 'developer'],
       defaultBanReason: 'Disabled by admin',
       bannedUserMessage:
         'This Starforge app account is disabled. Contact a platform admin if you believe that is a mistake.',

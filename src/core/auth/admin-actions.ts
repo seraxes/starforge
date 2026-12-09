@@ -9,8 +9,14 @@ import { recordAdminAudit, userDisabledAction, userRoleAction } from '@/core/aud
 import { db, sfSessions, sfUsers } from '@/core/db'
 import { updateAccountEmail, updateAccountName } from './account-identity'
 import { auth } from './index'
-import { requireAppAdmin, setUserDisabled, setUserRole, userIsAppAdmin } from './admin'
-import { isAppRole, type AppRole } from './permissions'
+import {
+  requireAppAdmin,
+  setUserDisabled,
+  setUserRole,
+  userIsAppAdmin,
+} from './admin'
+import { isAppRole, isStaffAppRole, type AppRole } from './permissions'
+import { decideSetAppUserRole } from './role-assign'
 
 export type AdminActionState = {
   error?: string
@@ -47,13 +53,9 @@ export async function setAppUserRoleAction(
   const userId = String(formData.get('userId') ?? '').trim()
   const roleRaw = String(formData.get('role') ?? '').trim()
   if (!userId || !isAppRole(roleRaw)) {
-    return { error: 'Pick a valid user and role (admin or member).' }
+    return { error: 'Pick a valid user and role (developer, admin, or member).' }
   }
   const role: AppRole = roleRaw
-
-  if (userId === adminSession.user.id && role !== 'admin') {
-    return { error: 'You cannot remove your own admin role.' }
-  }
 
   const [target] = await db
     .select({ id: sfUsers.id, email: sfUsers.email, role: sfUsers.role })
@@ -65,15 +67,24 @@ export async function setAppUserRoleAction(
     return { error: 'User not found.' }
   }
 
+  const decision = decideSetAppUserRole({
+    actor: adminSession.user,
+    target,
+    role,
+  })
+  if (!decision.ok) {
+    return { error: decision.error }
+  }
+
   try {
     // Prefer Better Auth admin API when the caller has plugin admin rights.
     await auth.api.setRole({
       body: { userId, role },
       headers: await headers(),
     })
-    // Better Auth setRole does not touch cms_access — grant CMS for new admins.
-    if (role === 'admin') {
-      await setUserRole(userId, 'admin')
+    // Better Auth setRole does not touch cms_access — grant CMS for staff.
+    if (isStaffAppRole(role)) {
+      await setUserRole(userId, role)
     }
   } catch {
     // Fallback for bootstrap-email admins whose DB role may lag until promote runs.

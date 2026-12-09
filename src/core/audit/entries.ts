@@ -49,8 +49,11 @@ export function normalizeAdminAuditInput(input: AdminAuditInput): NormalizedAdmi
   return { actorId, action, targetType, targetId }
 }
 
-export function userRoleAction(role: string): 'user.role.admin' | 'user.role.member' | null {
+export function userRoleAction(
+  role: string,
+): 'user.role.admin' | 'user.role.developer' | 'user.role.member' | null {
   if (role === 'admin') return 'user.role.admin'
+  if (role === 'developer') return 'user.role.developer'
   if (role === 'member') return 'user.role.member'
   return null
 }

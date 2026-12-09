@@ -5,16 +5,18 @@ alwaysApply: true
 
 # Starforge — staff bypass (admin / developer)
 
-**App admins and developer-admins may edit, delete, and use ownership-gated member functions anywhere.** That is the default. Ordinary members stay fail-closed.
+**App admins and developers may edit, delete, and use ownership-gated member functions anywhere.** That is the default. Ordinary members stay fail-closed.
 
-Developer-admin is a subset of app admin (`role=admin` / bootstrap admin email). `AccessViewer.isAppAdmin` is the check. Pack ACL grants (`admin.<pack>` edit/manage via `viewerMayAccessAdminResource`) also count for that pack’s tools.
+**Product hierarchy:** `role=developer` is fullest access (full backend plus environment / server settings; assumed to have SSH / ops access outside the app). The owner is a developer — the first address on `STARFORGE_DEVELOPER_ADMIN_EMAILS` — not a separate access tier for env. `role=admin` is full backend except the environment file (and the same developer-only script fields).
+
+**Code:** staff for ownership / `/admin` is `role=admin` or `role=developer` (or bootstrap admin / developer email) via `AccessViewer.isAppAdmin` / `userIsAppAdmin`. Environment and developer-only script fields use `userIsDeveloperAdmin` (`role=developer`, or developer email list, or empty list outside production). Only a developer may assign or remove `role=developer` in Users. Pack ACL grants (`admin.<pack>` edit/manage via `viewerMayAccessAdminResource`) also count for that pack’s tools.
 
 ## Laws
 
 1. **Ownership gates are additive for staff.** Author-only / owner-only decide paths take `{ canManagePosts }` / `canModerate` / `viewer.isAppAdmin`. Staff may act; members without ownership may not.
 2. **Staff menus stay additive.** Giving staff Edit / Delete does not remove member tools they also need (Hide, Block, audience, etc.) on someone else’s content.
 3. **Use Core ACL.** Prefer `viewer.isAppAdmin` or `viewerMayAccessAdminResource(viewer, 'admin.<pack>', 'edit')`. Do not invent a second “superuser” flag inside a pack.
-4. **Explicit exceptions only.** A narrower staff gate needs an accepted decision on the live map. Do not silently refuse admins “for safety” on normal edit/delete/settings.
+4. **Explicit exceptions only.** A narrower staff gate needs an accepted decision on the live map. Do not silently refuse admins “for safety” on normal edit/delete/settings. Environment and developer-only script fields stay developer-gated — that is the accepted exception, not a silent refuse of admins.
 5. **Front-end private-read.** The same Social staff grant (`viewerMayOverrideMemberOwnership` or `admin.social` edit → `canManagePosts`) may read `only_me`, friends-only, and non-member group posts; block and author-hidden still deny.
 
 ## Do

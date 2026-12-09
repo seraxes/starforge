@@ -158,14 +158,16 @@ export function UserAccountPanel({
           >
             <option value="member">member</option>
             <option value="admin">admin</option>
+            <option value="developer">developer</option>
           </select>
         </form>
         <div className="settings-field">
           <span>Owner</span>
           <p className="settings-hint">
             {user.owner ? 'Yes. ' : 'No. '}
-            The first address in <code>STARFORGE_DEVELOPER_ADMIN_EMAILS</code> is the owner.
-            Change that only in the environment file.
+            The owner is a developer — the first address in{' '}
+            <code>STARFORGE_DEVELOPER_ADMIN_EMAILS</code>. Change that only in the environment
+            file.
           </p>
         </div>
 

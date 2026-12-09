@@ -27,13 +27,19 @@ export function normalizeAccessTag(raw: unknown): string | null {
   if (!v) return null
   if (v === 'public' || v === 'registered') return v
   if (v === 'guest') return `group:${VISITORS_GROUP_ID}`
-  // Platform role (Better Auth), not a group id.
-  if (v === ROLE_ADMIN_ACCESS_TAG || v === 'admin' || v === 'role:admin') {
+  // Platform staff roles (Better Auth), not a group id. Developer counts as admin tag.
+  if (
+    v === ROLE_ADMIN_ACCESS_TAG ||
+    v === 'admin' ||
+    v === 'role:admin' ||
+    v === 'developer' ||
+    v === 'role:developer'
+  ) {
     return ROLE_ADMIN_ACCESS_TAG
   }
   if (v.startsWith('role:')) {
     const role = v.slice('role:'.length).trim().toLowerCase()
-    return role === 'admin' ? ROLE_ADMIN_ACCESS_TAG : null
+    return role === 'admin' || role === 'developer' ? ROLE_ADMIN_ACCESS_TAG : null
   }
   if (v.startsWith('group:')) {
     const id = v.slice('group:'.length).trim()

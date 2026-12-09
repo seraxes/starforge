@@ -126,6 +126,7 @@ describe('module and redirect audit keys', () => {
 
   it('role and CMS keys stay closed', () => {
     assert.equal(userRoleAction('admin'), 'user.role.admin')
+    assert.equal(userRoleAction('developer'), 'user.role.developer')
     assert.equal(userRoleAction('member'), 'user.role.member')
     assert.equal(userRoleAction('owner'), null)
     assert.equal(userCmsAction(true), 'user.cms.on')

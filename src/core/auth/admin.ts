@@ -5,15 +5,22 @@ import { setCoreUserCmsAccess } from '@/core/cms-bridge'
 import { getBootstrapAdminEmails, emailIsBootstrapAdmin } from './bootstrap-admins'
 import {
   emptyDeveloperAdminEmailsGrantAllAdmins,
+  emailIsDeveloperAdminEmail,
   getDeveloperAdminEmails,
   userIsDeveloperAdmin,
 } from './developer-admin'
 import { getAdminSession } from './admin-session'
-import { DEFAULT_APP_ROLE, normalizeAppRole, type AppRole } from './permissions'
+import {
+  DEFAULT_APP_ROLE,
+  isStaffAppRole,
+  normalizeAppRole,
+  type AppRole,
+} from './permissions'
 
 export { getBootstrapAdminEmails, emailIsBootstrapAdmin }
 export {
   emptyDeveloperAdminEmailsGrantAllAdmins,
+  emailIsDeveloperAdminEmail,
   getDeveloperAdminEmails,
   userIsDeveloperAdmin,
 }
@@ -24,8 +31,10 @@ export function roleFromUser(user: { role?: string | null } | null | undefined):
 
 export function userIsAppAdmin(user: { role?: string | null; email?: string | null } | null | undefined): boolean {
   if (!user) return false
-  if (roleFromUser(user) === 'admin') return true
+  if (isStaffAppRole(roleFromUser(user))) return true
   if (user.email && emailIsBootstrapAdmin(user.email)) return true
+  // Developer-list emails are staff even before the session role refreshes after promote.
+  if (user.email && emailIsDeveloperAdminEmail(user.email)) return true
   return false
 }
 
@@ -38,27 +47,36 @@ export async function requireDeveloperAdmin() {
 }
 
 async function grantAdminCmsAccess(userId: string) {
-  // Global admins get CMS access by default (provisions Payload stub).
+  // Global admins / developers get CMS access by default (provisions Payload stub).
   await setCoreUserCmsAccess(userId, true)
 }
 
+function bootstrapDesiredRole(email: string): AppRole | null {
+  if (emailIsDeveloperAdminEmail(email)) return 'developer'
+  if (emailIsBootstrapAdmin(email)) return 'admin'
+  return null
+}
+
 /**
- * If the signed-in email is listed in STARFORGE_ADMIN_EMAILS, persist role=admin
- * (+ cms_access) on this request (idempotent).
+ * If the signed-in email is on the developer or admin bootstrap lists, persist
+ * the matching staff role (+ cms_access) on this request (idempotent).
+ * Developer list wins over admin-only list.
  */
 export async function promoteSessionUserIfBootstrapAdmin(user: {
   id: string
   email?: string | null
   role?: string | null
 } | null | undefined): Promise<boolean> {
-  if (!user?.id || !user.email || !emailIsBootstrapAdmin(user.email)) {
+  if (!user?.id || !user.email) {
     return false
   }
-  if (normalizeAppRole(user.role) !== 'admin') {
+  const desired = bootstrapDesiredRole(user.email)
+  if (!desired) return false
+  if (normalizeAppRole(user.role) !== desired) {
     await db
       .update(sfUsers)
       .set({
-        role: 'admin',
+        role: desired,
         cmsAccess: true,
         updatedAt: new Date(),
       })
@@ -78,10 +96,11 @@ export async function requireAppAdmin() {
   return session
 }
 
-/** Promote matching emails to admin (idempotent). Used by seed + signup hook. */
+/** Promote matching emails to admin / developer (idempotent). Used by seed + signup hook. */
 export async function promoteBootstrapAdminsByEmail(emails?: string[]) {
-  const list = new Set((emails ?? getBootstrapAdminEmails()).map((e) => e.toLowerCase()))
-  if (list.size === 0) {
+  const adminList = new Set((emails ?? getBootstrapAdminEmails()).map((e) => e.toLowerCase()))
+  const developerList = new Set(getDeveloperAdminEmails())
+  if (adminList.size === 0 && developerList.size === 0) {
     return { promoted: [] as string[] }
   }
 
@@ -91,12 +110,18 @@ export async function promoteBootstrapAdminsByEmail(emails?: string[]) {
   const promoted: string[] = []
 
   for (const row of all) {
-    if (!list.has(row.email.toLowerCase())) continue
-    if (normalizeAppRole(row.role) !== 'admin') {
+    const email = row.email.toLowerCase()
+    const desired = developerList.has(email)
+      ? 'developer'
+      : adminList.has(email)
+        ? 'admin'
+        : null
+    if (!desired) continue
+    if (normalizeAppRole(row.role) !== desired) {
       await db
         .update(sfUsers)
         .set({
-          role: 'admin',
+          role: desired,
           cmsAccess: true,
           updatedAt: new Date(),
         })
@@ -114,9 +139,9 @@ export async function setUserRole(userId: string, role: AppRole) {
     .update(sfUsers)
     .set({
       role,
-      // Admins get CMS access by default; demoting to member leaves the toggle as-is
+      // Staff get CMS access by default; demoting to member leaves the toggle as-is
       // so an editor-member can keep content access until an admin turns it off.
-      ...(role === 'admin' ? { cmsAccess: true } : {}),
+      ...(isStaffAppRole(role) ? { cmsAccess: true } : {}),
       updatedAt: new Date(),
     })
     .where(eq(sfUsers.id, userId))
@@ -127,7 +152,7 @@ export async function setUserRole(userId: string, role: AppRole) {
       cmsAccess: sfUsers.cmsAccess,
     })
 
-  if (row && role === 'admin') {
+  if (row && isStaffAppRole(role)) {
     await grantAdminCmsAccess(row.id)
   }
 

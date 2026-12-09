@@ -95,7 +95,8 @@ export type FinalDeleteResult =
 
 /** Staff = app admin role until the five named roles exist. */
 export function isStaffAccount(role: string | null | undefined): boolean {
-  return normalizeAppRole(role) === 'admin'
+  const normalized = normalizeAppRole(role)
+  return normalized === 'admin' || normalized === 'developer'
 }
 
 /** Public pages treat a retention-hidden account as absent. */

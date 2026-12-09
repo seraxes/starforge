@@ -24,7 +24,7 @@ Do **not** route high-QPS app login/session traffic through Payload Local API. P
 
 Member “Delete my account” **hides** the row (`hidden_at` + `purge_eligible_at`) instead of calling `deleteUser`. Wait days come from Core `sf_site_settings.account_retention_days` (default 365). Related pack rows stay. Public pages treat the account as absent (`isAccountPubliclyAbsent`). Sign-in during the wait offers restore (`/account/restore`), which clears the clock. App admins can restore, set a legal hold, or approve final delete after `purge_eligible_at` when no hold is set. Final delete calls each pack’s purge door via `loadModuleDoor` (including Social `purgeOwnSocialRecord`), then removes the auth user.
 
-Staff accounts (`role=admin` until the five named roles exist) cannot be hidden or finally deleted by the member flow or by the same user. Only a different app admin may act on them.
+Staff accounts (`role=admin` or `role=developer`) cannot be hidden or finally deleted by the member flow or by the same user. Only a different app admin may act on them. Owner/developer delete-protection matrix is not shipped yet.
 
 **After pulling this branch, always run** `npm run db:core:push` so Postgres gains `sf_users.cms_access` (and any earlier admin columns). Without that push, admin pages fail on missing columns.
 
@@ -32,14 +32,17 @@ Staff accounts (`role=admin` until the five named roles exist) cannot be hidden 
 
 | Flag / role | Meaning |
 | --- | --- |
-| `admin` | Global app admin — `/admin/*`; **cms_access on by default** |
+| `developer` | Fullest staff — full backend + Environment / script fields; **cms_access on by default**. Only a developer may assign this role. |
+| `admin` | Global app admin — full backend except Environment; **cms_access on by default** |
 | `member` | Default product user |
 | `cms_access` | May open Payload `/admin` via the Better Auth session (toggle on Users) |
 
-### Bootstrap an admin
+Owner is not a DB role. The first address on `STARFORGE_DEVELOPER_ADMIN_EMAILS` is the owner and bootstraps to `role=developer`. Users shows that flag read-only.
+
+### Bootstrap an admin or developer
 
 1. **Seed:** `npm run seed` creates `admin@starforge.local` / `starforge-admin` with role `admin` + `cms_access`. Sign in once at `/login`, then open `/admin`.
-2. **Env promote:** set `STARFORGE_ADMIN_EMAILS=you@example.com`, restart `npm run dev`, reload while signed in — promoted to admin + CMS access.
+2. **Env promote:** set `STARFORGE_ADMIN_EMAILS=you@example.com` for `admin`, or `STARFORGE_DEVELOPER_ADMIN_EMAILS=you@example.com` for `developer` (developer list wins when both match). Restart `npm run dev`, reload while signed in.
 
 Members visiting `/admin/users` are redirected to `/?notice=admins-only`.
 
@@ -74,4 +77,4 @@ Welcome/home embeds a login panel + short note (not in branded hero). Layout par
 - `STARFORGE_TRUSTED_ORIGINS` — optional comma-separated extra origins (Environment catalog); same allowlist as Payload `csrf`
 - `REDIS_URL` — when set, Better Auth uses Redis `secondaryStorage` + `rateLimit.storage: 'secondary-storage'` (`{prefix}:ba:*`); sessions stay in Postgres
 - `STARFORGE_ADMIN_EMAILS` — optional comma-separated emails auto-promoted to `admin` + CMS access
-- `STARFORGE_DEVELOPER_ADMIN_EMAILS` — developer emails. The first address is the owner. The Users screen shows that flag and does not edit it.
+- `STARFORGE_DEVELOPER_ADMIN_EMAILS` — developer emails. Auto-promotes to `role=developer` + CMS access (wins over admin-only list). Also an env-gate allowlist beside `role=developer`. An administrator is full backend but not the environment file. The owner is a developer: the first address on this list; later addresses are developers only. The Users screen shows the owner flag and does not edit it.

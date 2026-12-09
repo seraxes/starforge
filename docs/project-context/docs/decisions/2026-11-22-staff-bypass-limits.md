@@ -28,6 +28,7 @@ last_verified: 2026-11-22
 
 - `canViewPost` grants staff private-read for `only_me` / friends / group when `canManagePosts` is true (same grant as edit/delete). Block and author-hidden still deny.
 - App admin / `admin.social` edit get additive edit/delete/moderation and private-read via `canManagePosts`.
+- `role=developer` is first-class ([2026-12-09-developer-role](./2026-12-09-developer-role.md)). Environment / script fields use `userIsDeveloperAdmin` (`role=developer`, or `STARFORGE_DEVELOPER_ADMIN_EMAILS`, or empty list outside production). The owner is a developer: the first email on that list (`getPlatformOwnerEmail`). Administrator (`role=admin`) gets full backend except the environment file.
 
 **Files to update:**
 

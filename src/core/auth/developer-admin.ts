@@ -1,21 +1,24 @@
 import { emailIsBootstrapAdmin } from './bootstrap-admins'
-import { normalizeAppRole } from './permissions'
+import { isStaffAppRole, normalizeAppRole } from './permissions'
 
 type EnvLike = Record<string, string | undefined>
 
 function isAppAdmin(
   user: { role?: string | null; email?: string | null } | null | undefined,
+  env: EnvLike = process.env,
 ): boolean {
   if (!user) return false
-  if (normalizeAppRole(user.role) === 'admin') return true
+  if (isStaffAppRole(normalizeAppRole(user.role))) return true
   if (user.email && emailIsBootstrapAdmin(user.email)) return true
+  if (user.email && emailIsDeveloperAdminEmail(user.email, env)) return true
   return false
 }
 
 /**
- * Developer-admin: can edit script-capable Page Settings / Custom JS fields.
- * Emails from `STARFORGE_DEVELOPER_ADMIN_EMAILS`. Empty list is fail-closed in
- * production (nobody); outside production, all app admins qualify (local default).
+ * Developer-admin: can edit Environment and script-capable Page Settings / Custom JS.
+ * Gate: `role=developer`, or email on `STARFORGE_DEVELOPER_ADMIN_EMAILS` (migration /
+ * owner bootstrap), or empty list outside production (all app admins — local DX).
+ * Empty list is fail-closed in production unless the user already has `role=developer`.
  */
 export function getDeveloperAdminEmails(env: EnvLike = process.env): string[] {
   const raw = env.STARFORGE_DEVELOPER_ADMIN_EMAILS ?? ''
@@ -23,6 +26,16 @@ export function getDeveloperAdminEmails(env: EnvLike = process.env): string[] {
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean)
+}
+
+/** True when the email is on the developer allowlist (any position). */
+export function emailIsDeveloperAdminEmail(
+  email: string | null | undefined,
+  env: EnvLike = process.env,
+): boolean {
+  const needle = (email ?? '').trim().toLowerCase()
+  if (!needle) return false
+  return getDeveloperAdminEmails(env).includes(needle)
 }
 
 /**
@@ -54,7 +67,8 @@ export function userIsDeveloperAdmin(
   user: { role?: string | null; email?: string | null } | null | undefined,
   env: EnvLike = process.env,
 ): boolean {
-  if (!isAppAdmin(user)) return false
+  if (!isAppAdmin(user, env)) return false
+  if (normalizeAppRole(user?.role) === 'developer') return true
   const list = getDeveloperAdminEmails(env)
   if (list.length === 0) return emptyDeveloperAdminEmailsGrantAllAdmins(env)
   const email = user?.email?.trim().toLowerCase()

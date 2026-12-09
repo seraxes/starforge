@@ -123,6 +123,7 @@ describe('Core account retention clock', () => {
 
   it('a staff account is refused', () => {
     assert.equal(isStaffAccount('admin'), true)
+    assert.equal(isStaffAccount('developer'), true)
     assert.equal(isStaffAccount('member'), false)
 
     const now = () => new Date('2026-11-21T12:00:00.000Z')
