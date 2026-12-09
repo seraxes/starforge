@@ -9,7 +9,7 @@ import {
   formatFormRateWindowGlance,
 } from './performance-glance'
 
-/** Soft Performance glance rows (Site Settings → Performance knobs). */
+/** Soft Performance glance rows (Dashboard refresh + Performance rate/cache knobs). */
 export const PERFORMANCE_DASHBOARD_ROWS = [
   { key: 'dashboardRefresh', label: 'Dashboard refresh' },
   { key: 'formRateWindow', label: 'Form rate window' },
@@ -32,7 +32,7 @@ export {
 
 /**
  * Real Performance glance for `performance.glance`.
- * Mirrors non-secret Site Settings → Performance knobs + env cache backend label.
+ * Refresh from Settings → Dashboard; rate/cache from Settings → Performance + env cache backend.
  * Soft-fails if settings cannot load.
  */
 export async function loadPerformanceGlanceStats(): Promise<

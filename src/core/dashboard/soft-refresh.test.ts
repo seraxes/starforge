@@ -14,7 +14,7 @@ import {
 } from './soft-refresh'
 
 describe('dashboard soft refresh (D4)', () => {
-  it('maps settings seconds to poll ms with the same clamps as Performance', () => {
+  it('maps settings seconds to poll ms with the same clamps as Dashboard settings', () => {
     assert.equal(
       dashboardRefreshIntervalMs(undefined),
       DEFAULT_DASHBOARD_REFRESH_INTERVAL_SEC * 1000,

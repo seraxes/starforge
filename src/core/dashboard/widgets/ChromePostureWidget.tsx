@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
 
 import { loadChromePostureStats } from './chrome-posture-stats'
@@ -46,9 +46,7 @@ export async function ChromePostureWidget() {
           </div>
         ))}
       </dl>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/site-chrome')}>Open Site Chrome</Link>
-      </p>
+      <DashboardCardFooter href={coreAdminPath('/site-chrome')} label="Open Site Chrome" />
     </div>
   )
 }

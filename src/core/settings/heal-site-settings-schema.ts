@@ -20,6 +20,7 @@ export const SITE_SETTINGS_CORE_VERIFY_COLUMNS = [
   'null_miss_ttl_sec',
   'dashboard_refresh_interval_sec',
   'dashboard_online_window_min',
+  'dashboard_layout',
   'realtime_enabled',
   'account_retention_days',
   'feature_registration',

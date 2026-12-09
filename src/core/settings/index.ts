@@ -14,6 +14,11 @@ import { normalizeSiteRootPointer } from '@/core/nav/root-target'
 import { DEFAULT_NAV_MENU_ID } from '@/core/db'
 
 import {
+  normalizeDashboardLayout,
+  type DashboardLayoutDocument,
+} from '@/core/dashboard/layout-document'
+
+import {
   DEFAULT_ADMIN_AUTOSAVE_DEBOUNCE_MS,
   DEFAULT_FEATURE_FLAGS,
   DEFAULT_FORM_RATE_LIMIT_MAX,
@@ -39,6 +44,7 @@ import {
   clampPublishedCacheTtlSec,
   coercePublishedCacheEnabled,
   coerceRealtimeEnabled,
+  type DashboardLayoutSetting,
   type FeatureFlags,
   type ModuleToggleMap,
   type NavItem,
@@ -65,7 +71,14 @@ import {
   type SiteSettingsRow,
 } from './store'
 
-export type { FeatureFlags, ModuleToggleMap, NavItem, NavItemInput, SiteSettingsData }
+export type {
+  DashboardLayoutSetting,
+  FeatureFlags,
+  ModuleToggleMap,
+  NavItem,
+  NavItemInput,
+  SiteSettingsData,
+}
 export type { RawNavRow }
 export {
   ensureSiteSettingsSchemaHealed,
@@ -173,6 +186,7 @@ type SiteSettingsDoc = {
   nullMissTtlSec?: number | null
   dashboardRefreshIntervalSec?: number | null
   dashboardOnlineWindowMin?: number | null
+  dashboardLayout?: DashboardLayoutDocument | DashboardLayoutSetting | null
   realtimeEnabled?: boolean | null
   accountRetentionDays?: number | null
   primaryNav?: RawNavRow[] | null
@@ -212,6 +226,7 @@ function rowToDoc(row: SiteSettingsRow): SiteSettingsDoc {
     nullMissTtlSec: row.nullMissTtlSec,
     dashboardRefreshIntervalSec: row.dashboardRefreshIntervalSec,
     dashboardOnlineWindowMin: row.dashboardOnlineWindowMin,
+    dashboardLayout: normalizeDashboardLayout(row.dashboardLayout),
     realtimeEnabled: row.realtimeEnabled,
     accountRetentionDays: row.accountRetentionDays,
     primaryNav: asNavRows(row.legacyPrimaryNav),
@@ -287,6 +302,7 @@ export function normalizeSiteSettings(
       nullMissTtlSec: DEFAULT_NULL_MISS_TTL_SEC,
       dashboardRefreshIntervalSec: DEFAULT_DASHBOARD_REFRESH_INTERVAL_SEC,
       dashboardOnlineWindowMin: DEFAULT_DASHBOARD_ONLINE_WINDOW_MIN,
+      dashboardLayout: null,
       realtimeEnabled: DEFAULT_REALTIME_ENABLED,
       accountRetentionDays: DEFAULT_ACCOUNT_RETENTION_DAYS,
       moduleToggles: {},
@@ -315,6 +331,7 @@ export function normalizeSiteSettings(
       doc.dashboardRefreshIntervalSec,
     ),
     dashboardOnlineWindowMin: clampDashboardOnlineWindowMin(doc.dashboardOnlineWindowMin),
+    dashboardLayout: normalizeDashboardLayout(doc.dashboardLayout),
     realtimeEnabled: coerceRealtimeEnabled(doc.realtimeEnabled),
     accountRetentionDays: clampAccountRetentionDays(doc.accountRetentionDays),
     primaryNav: resolvedNav ?? resolveNavItems(doc.primaryNav),
@@ -451,6 +468,8 @@ export type UpdateSiteSettingsInput = {
   dashboardRefreshIntervalSec?: number
   /** Online-now session window (minutes). */
   dashboardOnlineWindowMin?: number
+  /** Editable Dashboard layout (null clears to catalog defaults). */
+  dashboardLayout?: DashboardLayoutSetting | null
   /** RealtimePort SSE / publish on/off; Site Settings → Performance. */
   realtimeEnabled?: boolean
   /** Account retention wait in days (default 365). */
@@ -519,6 +538,10 @@ export async function updateSiteSettings(input: UpdateSiteSettingsInput): Promis
       input.dashboardOnlineWindowMin !== undefined
         ? clampDashboardOnlineWindowMin(input.dashboardOnlineWindowMin)
         : clampDashboardOnlineWindowMin(existingDoc?.dashboardOnlineWindowMin),
+    dashboardLayout:
+      input.dashboardLayout !== undefined
+        ? normalizeDashboardLayout(input.dashboardLayout)
+        : normalizeDashboardLayout(existingDoc?.dashboardLayout),
     realtimeEnabled:
       input.realtimeEnabled !== undefined
         ? coerceRealtimeEnabled(input.realtimeEnabled)

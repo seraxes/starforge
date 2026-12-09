@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardBars } from '@/core/dashboard/charts/DashboardCharts'
 import { DASH_SERIES } from '@/core/dashboard/charts/series'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
@@ -45,9 +45,10 @@ export async function MarketplaceListingsWidget() {
           color: colors[index] ?? DASH_SERIES[0],
         }))}
       />
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/marketplace/listings')}>Open Marketplace listings</Link>
-      </p>
+      <DashboardCardFooter
+        href={coreAdminPath('/marketplace/listings')}
+        label="Open Marketplace listings"
+      />
     </div>
   )
 }

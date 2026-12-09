@@ -234,6 +234,19 @@ export const sfSiteSettings = pgTable('sf_site_settings', {
   nullMissTtlSec: integer('null_miss_ttl_sec').notNull().default(60),
   dashboardRefreshIntervalSec: integer('dashboard_refresh_interval_sec').notNull().default(60),
   dashboardOnlineWindowMin: integer('dashboard_online_window_min').notNull().default(15),
+  /**
+   * Editable Dashboard layout (`{ version, widgets[] }`).
+   * Null → host uses catalog defaults (all enabled, manifest order).
+   */
+  dashboardLayout: jsonb('dashboard_layout').$type<{
+    version: number
+    widgets: Array<{
+      id: string
+      enabled: boolean
+      order: number
+      sizeOverride?: 'sm' | 'md' | 'lg'
+    }>
+  } | null>(),
   realtimeEnabled: boolean('realtime_enabled').notNull().default(true),
   /**
    * Days a hidden account waits before purge eligibility (default one year).

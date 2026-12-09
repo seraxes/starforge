@@ -36,6 +36,7 @@ describe('site settings Core migration', () => {
       'null_miss_ttl_sec',
       'dashboard_refresh_interval_sec',
       'dashboard_online_window_min',
+      'dashboard_layout',
       'realtime_enabled',
       'feature_registration',
       'module_toggles',

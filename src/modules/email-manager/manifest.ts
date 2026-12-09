@@ -127,6 +127,17 @@ export default defineStarforgeModule({
         statsImportPath: '@/modules/email-manager/dashboard/email-stats',
         statsExportName: 'loadEmailSentStats',
       },
+      {
+        id: 'email.trend',
+        title: 'Email trend',
+        order: 41,
+        size: 'lg',
+        // Successful sends only; soft-fail when send log unreachable.
+        widgetImportPath: '@/modules/email-manager/dashboard/EmailTrendWidget',
+        widgetExportName: 'EmailTrendWidget',
+        statsImportPath: '@/modules/email-manager/dashboard/email-trend-stats',
+        statsExportName: 'loadEmailTrendStats',
+      },
     ],
   },
   db: { schema: 'src/modules/email-manager/schema.ts' },

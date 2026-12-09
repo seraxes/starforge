@@ -295,9 +295,19 @@ export const adminDashboardWidgetLoaders: AdminDashboardWidgetLoader[] = [
     load: async () => (await import("@/modules/forms/dashboard/FormsSubmissionsWidget")).FormsSubmissionsWidget,
   },
   {
+    moduleId: "product:forms",
+    id: "forms.trend",
+    load: async () => (await import("@/modules/forms/dashboard/FormsTrendWidget")).FormsTrendWidget,
+  },
+  {
     moduleId: "product:email-manager",
     id: "email.sent",
     load: async () => (await import("@/modules/email-manager/dashboard/EmailSentWidget")).EmailSentWidget,
+  },
+  {
+    moduleId: "product:email-manager",
+    id: "email.trend",
+    load: async () => (await import("@/modules/email-manager/dashboard/EmailTrendWidget")).EmailTrendWidget,
   },
   {
     moduleId: "product:payments",
@@ -318,6 +328,11 @@ export const adminDashboardWidgetLoaders: AdminDashboardWidgetLoader[] = [
     moduleId: "product:media",
     id: "media.counts",
     load: async () => (await import("@/modules/media/dashboard/MediaCountsWidget")).MediaCountsWidget,
+  },
+  {
+    moduleId: "product:media",
+    id: "media.trend",
+    load: async () => (await import("@/modules/media/dashboard/MediaTrendWidget")).MediaTrendWidget,
   }
 ]
 
@@ -380,9 +395,19 @@ export const adminDashboardStatsLoaders: AdminDashboardStatsLoader[] = [
     load: async () => (await import("@/modules/forms/dashboard/forms-stats")).loadFormsSubmissionsStats,
   },
   {
+    moduleId: "product:forms",
+    id: "forms.trend",
+    load: async () => (await import("@/modules/forms/dashboard/forms-trend-stats")).loadFormsTrendStats,
+  },
+  {
     moduleId: "product:email-manager",
     id: "email.sent",
     load: async () => (await import("@/modules/email-manager/dashboard/email-stats")).loadEmailSentStats,
+  },
+  {
+    moduleId: "product:email-manager",
+    id: "email.trend",
+    load: async () => (await import("@/modules/email-manager/dashboard/email-trend-stats")).loadEmailTrendStats,
   },
   {
     moduleId: "product:payments",
@@ -403,6 +428,11 @@ export const adminDashboardStatsLoaders: AdminDashboardStatsLoader[] = [
     moduleId: "product:media",
     id: "media.counts",
     load: async () => (await import("@/modules/media/dashboard/media-stats")).loadMediaCountsStats,
+  },
+  {
+    moduleId: "product:media",
+    id: "media.trend",
+    load: async () => (await import("@/modules/media/dashboard/media-trend-stats")).loadMediaTrendStats,
   }
 ]
 

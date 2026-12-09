@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { formatMoneyMinor } from '@/core/payments'
 import {
   DashboardDonut,
@@ -48,8 +49,12 @@ function shareLabel(grossMinor: number, totalMinor: number, sameCurrency: boolea
   return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`
 }
 
-function SalesBySourceBody(props: { snapshot: SalesBySourceSnapshot }) {
-  const { snapshot } = props
+function SalesBySourceBody(props: {
+  snapshot: SalesBySourceSnapshot
+  footerHref?: string
+  footerLabel?: string
+}) {
+  const { snapshot, footerHref, footerLabel } = props
   const hint = `vs prior ${snapshot.windowDays} days`
   const monthGross = snapshot.months.map((month) => month.grossMinor)
   const monthOrders = snapshot.months.map((month) => month.orders)
@@ -145,6 +150,9 @@ function SalesBySourceBody(props: { snapshot: SalesBySourceSnapshot }) {
           )}
         </div>
       </section>
+      {footerHref && footerLabel ? (
+        <DashboardCardFooter href={footerHref} label={footerLabel} />
+      ) : null}
     </div>
   )
 }
@@ -199,17 +207,29 @@ function SourceRow(props: {
 }
 
 /** Same sales-by-source body on Payments overview and the Dashboard. */
-export async function SalesBySourceCard() {
+export async function SalesBySourceCard(props?: {
+  /** Dashboard-only shared card footer; omit on Payments overview. */
+  footerHref?: string
+  footerLabel?: string
+}) {
+  const footerHref = props?.footerHref
+  const footerLabel = props?.footerLabel
   const result = await loadSalesBySourceStats()
   if (!result.ok) {
     return (
       <DashboardSoftPlaceholder
         status="unavailable"
         hint="Paid and fulfilled totals by source module will appear here when orders are reachable."
-        footerHref={coreAdminPath('/payments/orders')}
-        footerLabel="All orders"
+        footerHref={footerHref}
+        footerLabel={footerLabel}
       />
     )
   }
-  return <SalesBySourceBody snapshot={result.data} />
+  return (
+    <SalesBySourceBody
+      snapshot={result.data}
+      footerHref={footerHref}
+      footerLabel={footerLabel}
+    />
+  )
 }

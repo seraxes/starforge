@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
 
 import { PERFORMANCE_DASHBOARD_ROWS, loadPerformanceGlanceStats } from './performance-stats'
@@ -28,10 +28,10 @@ export async function PerformanceGlanceWidget() {
     return (
       <DashboardSoftPlaceholder
         status={result.status === 'unavailable' ? 'unavailable' : 'soft-fail'}
-        hint="Dashboard refresh and form rate-limit knobs will appear here when Site Settings are reachable."
+        hint="Dashboard refresh and form rate-limit knobs will appear here when Site Settings are reachable. Customize refresh under Settings → Dashboard."
         rows={PERFORMANCE_DASHBOARD_ROWS.map((entry) => ({ label: entry.label, value: '—' }))}
-        footerHref={coreAdminPath('/settings/performance')}
-        footerLabel="Open Performance settings"
+        footerHref={coreAdminPath('/settings/dashboard')}
+        footerLabel="Open Dashboard settings"
       />
     )
   }
@@ -46,9 +46,10 @@ export async function PerformanceGlanceWidget() {
           </li>
         ))}
       </ul>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/settings/performance')}>Open Performance settings</Link>
-      </p>
+      <DashboardCardFooter
+        href={coreAdminPath('/settings/dashboard')}
+        label="Open Dashboard settings"
+      />
     </div>
   )
 }

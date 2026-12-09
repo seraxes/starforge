@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
 
 import { loadSystemHealthStats } from './system-health-stats'
@@ -55,9 +55,10 @@ export async function SystemHealthWidget() {
           </div>
         ))}
       </dl>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/site-chrome/environment')}>Open Environment</Link>
-      </p>
+      <DashboardCardFooter
+        href={coreAdminPath('/site-chrome/environment')}
+        label="Open Environment"
+      />
     </div>
   )
 }

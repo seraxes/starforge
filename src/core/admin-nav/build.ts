@@ -138,10 +138,17 @@ export function buildAdminNavGroups(options: BuildAdminNavOptions): AdminNavGrou
       label: 'Dashboard',
       // Canonical Core landing — logo + first nav leaf both point here (not Users).
       href: CORE,
+      links: [{ href: CORE, label: 'Dashboard', exact: true }],
+    },
+    // Company home — pack door counts; stores nothing. Not the Core Dashboard.
+    {
+      id: 'company',
+      label: 'Company',
+      href: `${CORE}/company`,
+      expandable: true,
       links: [
-        { href: CORE, label: 'Dashboard', exact: true },
-        // Company home — counts from pack doors; stores nothing. Not the Core Dashboard.
         { href: `${CORE}/company`, label: 'Company', exact: true },
+        { href: `${CORE}/company/leaving`, label: 'Leaving' },
       ],
     },
     // —— Site shell ——
@@ -211,6 +218,7 @@ export function buildAdminNavGroups(options: BuildAdminNavOptions): AdminNavGrou
 
   const settingsLinks: AdminNavGroup['links'] = [
     { href: `${CORE}/settings`, label: 'Module Manager', exact: true },
+    { href: `${CORE}/settings/dashboard`, label: 'Dashboard' },
     { href: `${CORE}/settings/admin-ux`, label: 'Admin UX' },
     { href: `${CORE}/settings/auth`, label: 'Auth & registration' },
     { href: `${CORE}/settings/security`, label: 'Security' },

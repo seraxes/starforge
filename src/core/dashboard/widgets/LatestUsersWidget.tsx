@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 
 import { loadLatestUsersStats } from './users-stats'
 
@@ -53,9 +53,7 @@ export async function LatestUsersWidget() {
           </table>
         </div>
       )}
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/users')}>All users</Link>
-      </p>
+      <DashboardCardFooter href={coreAdminPath('/users')} label="View all users" />
     </div>
   )
 }

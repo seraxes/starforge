@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardDonut, DashboardLegend } from '@/core/dashboard/charts/DashboardCharts'
 import { DASH_SERIES, formatCount } from '@/core/dashboard/charts/series'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
@@ -68,9 +68,7 @@ export async function MediaCountsWidget() {
           <strong>{dash(new1m)}</strong>
         </li>
       </ul>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/media')}>Open Media library</Link>
-      </p>
+      <DashboardCardFooter href={coreAdminPath('/media')} label="Open Media library" />
     </div>
   )
 }

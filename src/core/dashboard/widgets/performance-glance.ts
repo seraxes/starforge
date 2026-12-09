@@ -1,6 +1,7 @@
 /**
- * Pure formatters for the Performance glance card (Site Settings → Performance).
- * Secrets / backend enum stay in Environment — only non-secret knobs + cache mode.
+ * Pure formatters for the Performance glance card.
+ * Refresh lives under Settings → Dashboard; rate/cache under Performance.
+ * Secrets / backend enum stay in Environment.
  */
 
 export function formatDashboardRefreshGlance(sec: number): string {

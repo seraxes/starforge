@@ -3,6 +3,16 @@
 import { revalidatePath } from '@/core/content/defer-revalidate'
 
 import { moduleOnOffAudit, recordAdminAudit } from '@/core/audit'
+import {
+  dashboardLayoutMatchesDefaults,
+  isDashboardWidgetPinned,
+  mergeDashboardLayoutWithCatalog,
+  mutateDashboardLayoutCard,
+  normalizeDashboardLayout,
+  type DashboardLayoutCardMutation,
+} from '@/core/dashboard/layout-document'
+import type { DashboardWidgetSize } from '@/core/dashboard/types'
+import { listDashboardCatalogEntries } from '@/core/dashboard/resolve'
 import { resolveModuleToggleRequires } from '@/core/modules/requires-graph'
 import { MODULE_REQUIRES } from '@/generated/module-registry'
 import { requireAdminArea } from '@/core/acl/access'
@@ -29,7 +39,7 @@ import {
 } from '@/core/settings'
 import { saveSiteChrome } from '@/core/site-chrome/store'
 
-/** Preserve Performance knobs when another Settings topic saves. */
+/** Preserve Performance / Dashboard knobs when another Settings topic saves. */
 function performanceFieldsFrom(current: SiteSettingsData) {
   return {
     formRateLimitMax: current.formRateLimitMax,
@@ -39,6 +49,7 @@ function performanceFieldsFrom(current: SiteSettingsData) {
     nullMissTtlSec: current.nullMissTtlSec,
     dashboardRefreshIntervalSec: current.dashboardRefreshIntervalSec,
     dashboardOnlineWindowMin: current.dashboardOnlineWindowMin,
+    dashboardLayout: current.dashboardLayout,
     realtimeEnabled: current.realtimeEnabled,
   }
 }
@@ -120,6 +131,7 @@ async function revalidateSettingsPaths() {
   revalidatePath('/register')
   revalidatePath('/login')
   revalidatePath('/admin/settings')
+  revalidatePath('/admin/settings/dashboard')
   revalidatePath('/admin/settings/admin-ux')
   revalidatePath('/admin/settings/auth')
   revalidatePath('/admin/settings/security')
@@ -273,12 +285,6 @@ export async function updatePerformanceSettingsAction(
     formData.get('publishedCacheTtlSec'),
   )
   const nullMissTtlSec = clampNullMissTtlSec(formData.get('nullMissTtlSec'))
-  const dashboardRefreshIntervalSec = clampDashboardRefreshIntervalSec(
-    formData.get('dashboardRefreshIntervalSec'),
-  )
-  const dashboardOnlineWindowMin = clampDashboardOnlineWindowMin(
-    formData.get('dashboardOnlineWindowMin'),
-  )
   const realtimeEnabled = coerceRealtimeEnabled(
     formData.get('realtimeEnabled') ?? false,
   )
@@ -293,8 +299,10 @@ export async function updatePerformanceSettingsAction(
       publishedCacheEnabled,
       publishedCacheTtlSec,
       nullMissTtlSec,
-      dashboardRefreshIntervalSec,
-      dashboardOnlineWindowMin,
+      // Dashboard knobs live under Settings → Dashboard.
+      dashboardRefreshIntervalSec: current.dashboardRefreshIntervalSec,
+      dashboardOnlineWindowMin: current.dashboardOnlineWindowMin,
+      dashboardLayout: current.dashboardLayout,
       realtimeEnabled,
       keepLegacyPrimaryNav: true,
       features: current.features,
@@ -305,6 +313,164 @@ export async function updatePerformanceSettingsAction(
       error instanceof Error && error.message
         ? error.message
         : 'Could not save Performance settings.'
+    return { error: message }
+  }
+
+  await revalidateSettingsPaths()
+  return { ok: true }
+}
+
+/**
+ * Site Settings → Dashboard: refresh / online window + editable card layout.
+ */
+export async function updateDashboardSettingsAction(
+  _prev: SettingsActionState,
+  formData: FormData,
+): Promise<SettingsActionState> {
+  const admin = await requireAdminArea('admin.settings', 'manage')
+  if (!admin) {
+    return { error: 'Sign in with Settings manage access (Users → ACL) or as an app admin.' }
+  }
+
+  const current = await getSiteSettingsLive()
+  const dashboardRefreshIntervalSec = clampDashboardRefreshIntervalSec(
+    formData.get('dashboardRefreshIntervalSec'),
+  )
+  const dashboardOnlineWindowMin = clampDashboardOnlineWindowMin(
+    formData.get('dashboardOnlineWindowMin'),
+  )
+
+  const resetLayout = formData.get('dashboardLayoutReset') === '1'
+  let dashboardLayout = current.dashboardLayout
+  if (resetLayout) {
+    dashboardLayout = null
+  } else {
+    const raw = formData.get('dashboardLayoutJson')
+    if (typeof raw === 'string' && raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw) as unknown
+        const catalog = listDashboardCatalogEntries().map((entry) => ({
+          id: entry.id,
+          order: entry.order,
+          size: entry.size,
+        }))
+        const normalized = normalizeDashboardLayout(parsed)
+        if (!normalized) {
+          return { error: 'Dashboard layout JSON is invalid.' }
+        }
+        const merged = mergeDashboardLayoutWithCatalog(normalized, catalog)
+        // Force pinned on before persist.
+        dashboardLayout = {
+          version: 1,
+          widgets: merged.widgets.map((w) => ({
+            ...w,
+            enabled: isDashboardWidgetPinned(w.id) ? true : w.enabled,
+          })),
+        }
+        if (dashboardLayoutMatchesDefaults(dashboardLayout, catalog)) {
+          dashboardLayout = null
+        }
+      } catch {
+        return { error: 'Could not parse Dashboard layout.' }
+      }
+    }
+  }
+
+  try {
+    await updateSiteSettings({
+      siteName: current.siteName,
+      primaryNavMenuId: current.primaryNavMenuId,
+      adminAutosaveDebounceMs: current.adminAutosaveDebounceMs,
+      ...performanceFieldsFrom({
+        ...current,
+        dashboardRefreshIntervalSec,
+        dashboardOnlineWindowMin,
+        dashboardLayout,
+      }),
+      keepLegacyPrimaryNav: true,
+      features: current.features,
+      moduleToggles: current.moduleToggles,
+    })
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : 'Could not save Dashboard settings.'
+    return { error: message }
+  }
+
+  await revalidateSettingsPaths()
+  return { ok: true }
+}
+
+export type DashboardLayoutCardActionInput = {
+  widgetId: string
+  op: 'setSize' | 'moveUp' | 'moveDown' | 'hide'
+  size?: DashboardWidgetSize
+}
+
+/**
+ * `/admin` card cog: size / move / hide on the instance Dashboard layout.
+ * Same Settings manage gate as Customize.
+ */
+export async function updateDashboardLayoutCardAction(
+  input: DashboardLayoutCardActionInput,
+): Promise<SettingsActionState> {
+  const admin = await requireAdminArea('admin.settings', 'manage')
+  if (!admin) {
+    return { error: 'Sign in with Settings manage access (Users → ACL) or as an app admin.' }
+  }
+
+  const widgetId = typeof input.widgetId === 'string' ? input.widgetId.trim() : ''
+  if (!widgetId) return { error: 'Missing card id.' }
+
+  let mutation: DashboardLayoutCardMutation
+  if (input.op === 'hide') {
+    mutation = { type: 'hide', widgetId }
+  } else if (input.op === 'moveUp') {
+    mutation = { type: 'move', widgetId, direction: -1 }
+  } else if (input.op === 'moveDown') {
+    mutation = { type: 'move', widgetId, direction: 1 }
+  } else if (input.op === 'setSize') {
+    const size =
+      input.size === 'sm' || input.size === 'md' || input.size === 'lg' ? input.size : null
+    mutation = { type: 'setSize', widgetId, size }
+  } else {
+    return { error: 'Unknown Dashboard card action.' }
+  }
+
+  const current = await getSiteSettingsLive()
+  const catalog = listDashboardCatalogEntries().map((entry) => ({
+    id: entry.id,
+    order: entry.order,
+    size: entry.size,
+  }))
+  const base = mergeDashboardLayoutWithCatalog(current.dashboardLayout, catalog)
+  const next = mutateDashboardLayoutCard(base, catalog, mutation)
+  if (!next) {
+    return { error: 'Could not apply that card change.' }
+  }
+
+  const dashboardLayout = dashboardLayoutMatchesDefaults(next, catalog) ? null : next
+
+  try {
+    await updateSiteSettings({
+      siteName: current.siteName,
+      primaryNavMenuId: current.primaryNavMenuId,
+      adminAutosaveDebounceMs: current.adminAutosaveDebounceMs,
+      ...performanceFieldsFrom({
+        ...current,
+        dashboardLayout,
+      }),
+      keepLegacyPrimaryNav: true,
+      features: current.features,
+      moduleToggles: current.moduleToggles,
+    })
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : 'Could not save Dashboard card options.'
     return { error: message }
   }
 

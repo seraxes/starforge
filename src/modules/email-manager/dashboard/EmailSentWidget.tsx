@@ -1,8 +1,8 @@
 import React from 'react'
-import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardBars } from '@/core/dashboard/charts/DashboardCharts'
 import { DASH_SERIES, formatCount } from '@/core/dashboard/charts/series'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
@@ -54,9 +54,7 @@ export async function EmailSentWidget() {
           }
         })}
       />
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/email')}>{t('openManager')}</Link>
-      </p>
+      <DashboardCardFooter href={coreAdminPath('/email')} label={t('openManager')} />
     </div>
   )
 }

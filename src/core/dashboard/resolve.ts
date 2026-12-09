@@ -1,6 +1,11 @@
 import { adminDashboardContributions } from '@/generated/module-registry'
 import type { AclAdminResourceKey } from '@/core/acl/types'
 
+import {
+  applyDashboardLayout,
+  isDashboardWidgetPinned,
+  type DashboardLayoutDocument,
+} from './layout-document'
 import type { DashboardWidgetSize, ResolvedDashboardWidget } from './types'
 
 export type ResolveDashboardWidgetsOptions = {
@@ -15,6 +20,11 @@ export type ResolveDashboardWidgetsOptions = {
    * lacks. App admins pass `null` (no filter). Omit area → `admin.dashboard`.
    */
   allowedAreas?: ReadonlySet<AclAdminResourceKey> | null
+  /**
+   * Persisted layout from Site Settings. Null / omit → all catalog widgets
+   * enabled in manifest order (today’s default grid).
+   */
+  layout?: DashboardLayoutDocument | null
 }
 
 function asEnabledSet(
@@ -39,7 +49,7 @@ function normalizeSize(size: string | undefined): DashboardWidgetSize {
 
 /**
  * Merge generated `admin.dashboard[]` contributions — ACL filter + soft
- * module-off shells. No product `if (flags.media)` in Core UI.
+ * module-off shells + persisted layout. No product `if (flags.media)` in Core UI.
  *
  * Module toggle off → card still resolves with `moduleEnabled: false` so the
  * host can show “Module disabled” instead of hiding into empty padded gaps.
@@ -51,12 +61,48 @@ export function resolveDashboardWidgets(
   const enabled = asEnabledSet(options.enabledModuleIds)
   const allowed = options.allowedAreas
 
-  return adminDashboardContributions
+  const base = adminDashboardContributions
     .filter((entry) => {
       if (allowed == null) return true
       const key = dashboardAreaToAclKey(entry.area)
       return allowed.has(key)
     })
+    .map((entry) => ({
+      moduleId: entry.moduleId,
+      id: entry.id,
+      title: entry.title,
+      order: entry.order,
+      size: normalizeSize(entry.size),
+      moduleEnabled: enabled ? enabled.has(entry.moduleId) : true,
+      pinned: isDashboardWidgetPinned(entry.id),
+      ...(entry.area ? { area: entry.area } : {}),
+    }))
+
+  return applyDashboardLayout(base, options.layout ?? null)
+}
+
+/** Module ids that contribute dashboard widgets and are catalog-enabled. */
+export function resolveEnabledDashboardModuleIds(
+  isModuleEnabled: (moduleId: string) => boolean,
+): Set<string> {
+  const enabled = new Set<string>()
+  for (const entry of adminDashboardContributions) {
+    if (isModuleEnabled(entry.moduleId)) enabled.add(entry.moduleId)
+  }
+  return enabled
+}
+
+/** Catalog metadata for Customize (all contributions, ignore ACL/layout). */
+export function listDashboardCatalogEntries(): Array<{
+  moduleId: string
+  id: string
+  title: string
+  order: number
+  size: DashboardWidgetSize
+  area?: string
+  pinned: boolean
+}> {
+  return adminDashboardContributions
     .slice()
     .sort(
       (a, b) =>
@@ -70,18 +116,7 @@ export function resolveDashboardWidgets(
       title: entry.title,
       order: entry.order,
       size: normalizeSize(entry.size),
-      moduleEnabled: enabled ? enabled.has(entry.moduleId) : true,
+      pinned: isDashboardWidgetPinned(entry.id),
       ...(entry.area ? { area: entry.area } : {}),
     }))
-}
-
-/** Module ids that contribute dashboard widgets and are catalog-enabled. */
-export function resolveEnabledDashboardModuleIds(
-  isModuleEnabled: (moduleId: string) => boolean,
-): Set<string> {
-  const enabled = new Set<string>()
-  for (const entry of adminDashboardContributions) {
-    if (isModuleEnabled(entry.moduleId)) enabled.add(entry.moduleId)
-  }
-  return enabled
 }

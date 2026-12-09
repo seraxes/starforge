@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardBars } from '@/core/dashboard/charts/DashboardCharts'
 import { DASH_SERIES, formatCount } from '@/core/dashboard/charts/series'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
@@ -52,9 +52,10 @@ export async function FormsSubmissionsWidget() {
         })}
       />
       <p className="sf-dash-latest-line">Latest {byKey.latest == null || byKey.latest === '' ? '—' : String(byKey.latest)}</p>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/forms/submissions')}>Open Form submissions</Link>
-      </p>
+      <DashboardCardFooter
+        href={coreAdminPath('/forms/submissions')}
+        label="Open Form submissions"
+      />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-/** Resolved Dashboard widget contribution (after toggle + ACL filter). */
+/** Resolved Dashboard widget contribution (after toggle + ACL filter + layout). */
 export type DashboardWidgetSize = 'sm' | 'md' | 'lg'
 
 export type ResolvedDashboardWidget = {
@@ -13,6 +13,8 @@ export type ResolvedDashboardWidget = {
    * Host still shows a soft card shell (“Module disabled”) — not an empty hole.
    */
   moduleEnabled: boolean
+  /** True when this id is in the pinned set (cannot be removed in Customize). */
+  pinned?: boolean
 }
 
 /** Soft-fail envelope for optional stats loaders. */

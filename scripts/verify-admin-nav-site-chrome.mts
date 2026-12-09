@@ -92,7 +92,8 @@ for (const surface of ['core', 'payload'] as const) {
     process.exit(1)
   }
   const expectedSettings = [
-    { href: '/admin/settings', label: 'Modules' },
+    { href: '/admin/settings', label: 'Module Manager' },
+    { href: '/admin/settings/dashboard', label: 'Dashboard' },
     { href: '/admin/settings/admin-ux', label: 'Admin UX' },
     { href: '/admin/settings/auth', label: 'Auth & registration' },
     { href: '/admin/settings/security', label: 'Security' },

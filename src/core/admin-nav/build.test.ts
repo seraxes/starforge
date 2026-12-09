@@ -52,11 +52,20 @@ describe('resolveEnabledAdminNavModuleIds + Email contribution', () => {
     const ids = groups.map((g) => g.id)
     assert.equal(ids[0], 'dashboard')
     assert.equal(groups.find((g) => g.id === 'dashboard')?.href, '/admin')
-    assert.equal(
-      groups.find((g) => g.id === 'dashboard')?.links[0]?.href,
-      '/admin',
+    assert.deepEqual(
+      groups.find((g) => g.id === 'dashboard')?.links.map((l) => l.label),
+      ['Dashboard'],
     )
-    // Bands: home → shell → structure/content → products → access/platform
+    const company = groups.find((g) => g.id === 'company')
+    assert.equal(company?.label, 'Company')
+    assert.equal(company?.href, '/admin/company')
+    assert.deepEqual(
+      company?.links.map((l) => l.label),
+      ['Company', 'Leaving'],
+    )
+    // Bands: home → company → shell → structure/content → products → access/platform
+    assert.ok(ids.indexOf('dashboard') < ids.indexOf('company'))
+    assert.ok(ids.indexOf('company') < ids.indexOf('site-chrome'))
     assert.ok(ids.indexOf('site-chrome') < ids.indexOf('localization'))
     assert.ok(ids.indexOf('localization') < ids.indexOf('navigation'))
     assert.ok(ids.indexOf('navigation') < ids.indexOf('skins'))
@@ -86,6 +95,12 @@ describe('resolveEnabledAdminNavModuleIds + Email contribution', () => {
     assert.ok(ids.indexOf('users') < ids.indexOf('site-settings'))
     assert.equal(ids[ids.length - 1], 'site-settings')
     const settingsLinks = groups.find((g) => g.id === 'site-settings')?.links ?? []
+    assert.ok(
+      settingsLinks.some(
+        (link) => link.href === '/admin/settings/dashboard' && link.label === 'Dashboard',
+      ),
+      `expected Settings → Dashboard, got ${settingsLinks.map((l) => l.label).join(',')}`,
+    )
     assert.equal(
       settingsLinks.some((link) => link.href === '/admin/audit'),
       false,

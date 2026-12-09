@@ -1,5 +1,6 @@
 import React from 'react'
-import Link from 'next/link'
+
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 
 export type DashboardSoftPlaceholderStatus =
   | 'coming-soon'
@@ -47,9 +48,7 @@ export function DashboardSoftPlaceholder(props: {
         </dl>
       ) : null}
       {footerHref && footerLabel ? (
-        <p className="sf-dashboard-card-foot">
-          <Link href={footerHref}>{footerLabel}</Link>
-        </p>
+        <DashboardCardFooter href={footerHref} label={footerLabel} />
       ) : null}
     </div>
   )

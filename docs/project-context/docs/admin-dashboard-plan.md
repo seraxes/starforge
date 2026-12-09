@@ -38,7 +38,7 @@ No second Starforge landing (`/admin/dashboard` optional alias only if routing n
 
 **ACL:** `admin.dashboard` area (view). Widget data may require the module’s area too (e.g. Media card needs Media ACL or falls back to count-only).
 
-**Not in v1:** user-rearrange / hide widgets, full charts drill-down, Hero KPIs, marketing “stats strip” chrome, a second Starforge “home” besides Dashboard.
+**Not in v1 (history):** user-rearrange / hide widgets — **superseded** by [2026-12-09-editable-dashboard-layout](./decisions/2026-12-09-editable-dashboard-layout.md) (Customize under Settings → Dashboard). Still not in that decision: full charts drill-down, Hero KPIs, marketing “stats strip” chrome, a second Starforge “home” besides Dashboard, per-company layout.
 
 ### Settings → Modules (convention)
 

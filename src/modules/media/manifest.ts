@@ -74,6 +74,17 @@ export default defineStarforgeModule({
         statsImportPath: '@/modules/media/dashboard/media-stats',
         statsExportName: 'loadMediaCountsStats',
       },
+      {
+        id: 'media.trend',
+        title: 'Media trend',
+        order: 45,
+        size: 'lg',
+        // Upload windows from sf_media_assets; soft-fail when library unreachable.
+        widgetImportPath: '@/modules/media/dashboard/MediaTrendWidget',
+        widgetExportName: 'MediaTrendWidget',
+        statsImportPath: '@/modules/media/dashboard/media-trend-stats',
+        statsExportName: 'loadMediaTrendStats',
+      },
     ],
   },
   navViews: [

@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { getSiteSettings } from '@/core/settings'
 
 import { DashboardMeter, DashboardSparkline } from '../charts/DashboardCharts'
@@ -94,9 +94,7 @@ export async function UsersStripWidget() {
           </p>
         </div>
       </dl>
-      <p className="sf-dash-hero-link">
-        <Link href={coreAdminPath('/users')}>Open Users</Link>
-      </p>
+      <DashboardCardFooter href={coreAdminPath('/users')} label="Open Users" />
     </div>
   )
 }

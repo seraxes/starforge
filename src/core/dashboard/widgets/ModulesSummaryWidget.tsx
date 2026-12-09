@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
 
 import { loadModulesSummaryStats } from './modules-summary-stats'
@@ -46,9 +46,7 @@ export async function ModulesSummaryWidget() {
           <dd>{disabled}</dd>
         </div>
       </dl>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/settings')}>Open Modules</Link>
-      </p>
+      <DashboardCardFooter href={coreAdminPath('/settings')} label="Open Modules" />
     </div>
   )
 }

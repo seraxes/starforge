@@ -7883,12 +7883,49 @@ button.danger:hover,
 }
 
 .sf-dashboard-card.page-settings-panel-wide,
-.sf-dashboard-card-lg {
+.sf-dashboard-grid > .sf-dashboard-card-lg {
   grid-column: 1 / -1;
+}
+
+/* Size from the card cog: md/sm stay one mosaic column; do not stretch solo md to full width. */
+@media (min-width: 721px) {
+  .admin-settings-mosaic.sf-dashboard-grid > .sf-dashboard-card-md:last-child:nth-child(odd),
+  .admin-settings-mosaic.sf-dashboard-grid > .sf-dashboard-card-sm:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+.sf-dashboard-grid > .sf-dashboard-card-sm .page-settings-panel-head {
+  padding: 0.5rem 0.7rem;
+}
+
+.sf-dashboard-grid > .sf-dashboard-card-sm .page-settings-panel-head h3 {
+  font-size: 0.9rem;
+}
+
+.sf-dashboard-grid > .sf-dashboard-card-sm .page-settings-panel-body {
+  padding: 0.65rem 0.7rem 0.6rem;
 }
 
 .sf-dashboard-card-head h3 {
   margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sf-dashboard-card-options {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.sf-dashboard-card-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.sf-dashboard-card-options-actions {
+  flex-wrap: wrap;
 }
 
 .sf-dashboard-card-body {
@@ -8114,6 +8151,46 @@ button.danger:hover,
   margin: 0 0 1rem;
   color: var(--sf-muted, #9eb1c7);
   font-size: 0.9rem;
+}
+
+.sf-dashboard-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.sf-dashboard-layout-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sf-dashboard-layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  justify-content: flex-start;
+}
+
+.sf-dashboard-layout-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.sf-dashboard-catalog-group {
+  margin: 0.75rem 0 0;
+}
+
+.sf-dashboard-catalog-group-title {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .admin-shell .sf-dashboard .sf-dashboard-card-hero.page-settings-panel {

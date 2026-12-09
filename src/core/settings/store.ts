@@ -16,6 +16,15 @@ export type SiteSettingsWrite = {
   nullMissTtlSec: number
   dashboardRefreshIntervalSec: number
   dashboardOnlineWindowMin: number
+  dashboardLayout: {
+    version: number
+    widgets: Array<{
+      id: string
+      enabled: boolean
+      order: number
+      sizeOverride?: 'sm' | 'md' | 'lg'
+    }>
+  } | null
   realtimeEnabled: boolean
   accountRetentionDays: number
   featureRegistration: boolean

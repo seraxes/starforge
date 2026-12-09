@@ -743,6 +743,13 @@
       "when": 1795884000000,
       "tag": "0106_inspection_i3",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795885000000,
+      "tag": "0107_dashboard_layout",
+      "breakpoints": true
     }
   ]
 }

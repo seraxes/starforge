@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { adminDashboardContributions } from '@/generated/module-registry'
+
 import { placeDashboardInsight } from './layout'
+import { compareDashboardWidgetOrder } from './layout-document'
 import {
   dashboardAreaToAclKey,
   resolveDashboardWidgets,
@@ -40,6 +43,7 @@ describe('resolveDashboardWidgets', () => {
     assert.equal(core[0]?.id, 'attention.rail')
     assert.ok(core.every((w) => w.order < 50))
     assert.ok(core[0]!.order < core[1]!.order)
+    assert.equal(widgets.find((w) => w.id === 'attention.rail')?.pinned, true)
   })
 
   it('keeps soft shells when module toggle is off (moduleEnabled false)', () => {
@@ -80,32 +84,135 @@ describe('resolveDashboardWidgets', () => {
     })
     assert.ok(allowed.filter((w) => w.moduleId === 'platform:dashboard').length >= 2)
   })
+
+  it('applies layout: hide, reorder, sizeOverride; ignores unknown ids', () => {
+    const widgets = resolveDashboardWidgets({
+      enabledModuleIds: ['platform:dashboard', 'product:media'],
+      allowedAreas: null,
+      layout: {
+        version: 1,
+        widgets: [
+          { id: 'media.counts', enabled: true, order: 1, sizeOverride: 'lg' },
+          { id: 'attention.rail', enabled: true, order: 2 },
+          { id: 'users.strip', enabled: false, order: 3 },
+          { id: 'ghost.card', enabled: true, order: 0 },
+        ],
+      },
+    })
+    assert.equal(widgets.some((w) => w.id === 'ghost.card'), false)
+    assert.equal(widgets.some((w) => w.id === 'users.strip'), false)
+    assert.equal(widgets[0]?.id, 'media.counts')
+    assert.equal(widgets[0]?.size, 'lg')
+    assert.equal(widgets[1]?.id, 'attention.rail')
+  })
+
+  it('keeps attention.rail when layout tries to disable it', () => {
+    const widgets = resolveDashboardWidgets({
+      enabledModuleIds: ['platform:dashboard'],
+      allowedAreas: null,
+      layout: {
+        version: 1,
+        widgets: [
+          { id: 'attention.rail', enabled: false, order: 99 },
+          { id: 'users.strip', enabled: true, order: 1 },
+        ],
+      },
+    })
+    assert.ok(widgets.some((w) => w.id === 'attention.rail'))
+    assert.equal(widgets.find((w) => w.id === 'users.strip')?.order, 1)
+  })
+
+  it('keeps attention.rail when the saved layout omits it', () => {
+    const widgets = resolveDashboardWidgets({
+      allowedAreas: null,
+      layout: {
+        version: 1,
+        widgets: [{ id: 'users.strip', enabled: true, order: 1 }],
+      },
+    })
+    assert.ok(widgets.some((w) => w.id === 'attention.rail'))
+    assert.ok(widgets.some((w) => w.id === 'users.strip'))
+    assert.equal(widgets.some((w) => w.id === 'host.pulse'), false)
+  })
+
+  it('null layout matches the full catalog in manifest order and size', () => {
+    const widgets = resolveDashboardWidgets({ layout: null, allowedAreas: null })
+    const expected = adminDashboardContributions.slice().sort(compareDashboardWidgetOrder)
+    assert.deepEqual(
+      widgets.map((widget) => ({
+        id: widget.id,
+        moduleId: widget.moduleId,
+        order: widget.order,
+        size: widget.size,
+      })),
+      expected.map((entry) => ({
+        id: entry.id,
+        moduleId: entry.moduleId,
+        order: entry.order,
+        size: entry.size,
+      })),
+    )
+  })
+
+  it('drops ACL-denied widgets even when the layout enables them', () => {
+    const widgets = resolveDashboardWidgets({
+      allowedAreas: new Set(['admin.dashboard'] as const),
+      layout: {
+        version: 1,
+        widgets: [
+          { id: 'payments.sales', enabled: true, order: 1 },
+          { id: 'events.upcoming', enabled: true, order: 2 },
+          { id: 'attention.rail', enabled: true, order: 3 },
+        ],
+      },
+    })
+    assert.equal(widgets.some((widget) => widget.id === 'payments.sales'), false)
+    assert.equal(widgets.some((widget) => widget.id === 'events.upcoming'), false)
+    assert.ok(widgets.some((widget) => widget.id === 'attention.rail'))
+  })
+
+  it('keeps a soft shell when layout enables a module that is off', () => {
+    const widgets = resolveDashboardWidgets({
+      enabledModuleIds: ['platform:dashboard'],
+      allowedAreas: null,
+      layout: {
+        version: 1,
+        widgets: [
+          { id: 'email.sent', enabled: true, order: 1 },
+          { id: 'attention.rail', enabled: true, order: 2 },
+        ],
+      },
+    })
+    const email = widgets.find((widget) => widget.id === 'email.sent')
+    assert.ok(email)
+    assert.equal(email.moduleEnabled, false)
+    assert.equal(widgets.find((widget) => widget.id === 'attention.rail')?.moduleEnabled, true)
+  })
 })
 
 describe('placeDashboardInsight', () => {
-  it('parks compact cards in the row under user metrics', () => {
+  it('keeps layout order — size no longer relocates sm cards', () => {
     const placed = placeDashboardInsight([
       { id: 'attention.rail', order: 5, size: 'lg' },
       { id: 'users.strip', order: 10, size: 'lg' },
       { id: 'payments.sales', order: 12, size: 'lg' },
       { id: 'users.latest', order: 20, size: 'lg' },
       { id: 'email.sent', order: 39, size: 'sm' },
-      { id: 'performance.glance', order: 40, size: 'sm' },
-      { id: 'forms.submissions', order: 42, size: 'sm' },
-      { id: 'media.counts', order: 44, size: 'sm' },
+      { id: 'marketplace.listings', order: 80, size: 'sm' },
     ])
     assert.deepEqual(
       placed.before.map((widget) => widget.id),
-      ['attention.rail', 'users.strip'],
+      [
+        'attention.rail',
+        'users.strip',
+        'payments.sales',
+        'users.latest',
+        'email.sent',
+        'marketplace.listings',
+      ],
     )
-    assert.deepEqual(
-      placed.insight.map((widget) => widget.id),
-      ['email.sent', 'performance.glance', 'forms.submissions', 'media.counts'],
-    )
-    assert.deepEqual(
-      placed.after.map((widget) => widget.id),
-      ['payments.sales', 'users.latest'],
-    )
+    assert.equal(placed.insight.length, 0)
+    assert.equal(placed.after.length, 0)
   })
 
   it('leaves the grid unchanged when nothing is compact', () => {

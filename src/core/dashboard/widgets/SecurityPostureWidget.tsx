@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 import { DashboardSoftPlaceholder } from '@/core/dashboard/widgets/DashboardSoftPlaceholder'
 
 import { SECURITY_DASHBOARD_ROWS, loadSecurityPostureStats } from './security-stats'
@@ -39,9 +39,10 @@ export async function SecurityPostureWidget() {
           </div>
         ))}
       </dl>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/settings/security')}>Open Security settings</Link>
-      </p>
+      <DashboardCardFooter
+        href={coreAdminPath('/settings/security')}
+        label="Open Security settings"
+      />
     </div>
   )
 }

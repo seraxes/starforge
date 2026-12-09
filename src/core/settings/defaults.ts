@@ -204,17 +204,30 @@ export function clampNullMissTtlSec(raw: unknown): number {
 }
 
 /**
- * Dashboard soft-refresh interval (seconds). Site Settings → Performance.
+ * Dashboard soft-refresh interval (seconds). Site Settings → Dashboard.
  * `/admin` client poll / `router.refresh` honors this knob (D4).
  */
 export const DEFAULT_DASHBOARD_REFRESH_INTERVAL_SEC = 60
 export const DASHBOARD_REFRESH_INTERVAL_SEC_MIN = 15
 export const DASHBOARD_REFRESH_INTERVAL_SEC_MAX = 600
 
-/** Online-now session activity window (minutes). Site Settings → Performance. */
+/** Online-now session activity window (minutes). Site Settings → Dashboard. */
 export const DEFAULT_DASHBOARD_ONLINE_WINDOW_MIN = 15
 export const DASHBOARD_ONLINE_WINDOW_MIN_MIN = 5
 export const DASHBOARD_ONLINE_WINDOW_MIN_MAX = 120
+
+/** Editable Dashboard layout (null = catalog defaults). */
+export type DashboardLayoutWidgetSetting = {
+  id: string
+  enabled: boolean
+  order: number
+  sizeOverride?: 'sm' | 'md' | 'lg'
+}
+
+export type DashboardLayoutSetting = {
+  version: 1
+  widgets: DashboardLayoutWidgetSetting[]
+}
 
 export function clampDashboardRefreshIntervalSec(raw: unknown): number {
   const n = coerceFiniteNumber(raw)
@@ -286,14 +299,18 @@ export type SiteSettingsData = {
    */
   nullMissTtlSec: number
   /**
-   * Dashboard soft-refresh interval (seconds). Site Settings → Performance.
-   * Host reads this in D0; client poll / RSC refresh is D4.
+   * Dashboard soft-refresh interval (seconds). Site Settings → Dashboard.
    */
   dashboardRefreshIntervalSec: number
   /**
-   * “Online now” session activity window (minutes). Site Settings → Performance.
+   * “Online now” session activity window (minutes). Site Settings → Dashboard.
    */
   dashboardOnlineWindowMin: number
+  /**
+   * Editable Dashboard card layout. Null → all catalog widgets in manifest order.
+   * Instance-wide for now; later plans may add a scope key without reshaping widgets[].
+   */
+  dashboardLayout: DashboardLayoutSetting | null
   /**
    * When false, RealtimePort publish is a no-op fan-out and SSE refuses connections.
    * Site Settings → Performance. Redis fanout (later) stays env-selected.
@@ -341,6 +358,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsData = {
   nullMissTtlSec: DEFAULT_NULL_MISS_TTL_SEC,
   dashboardRefreshIntervalSec: DEFAULT_DASHBOARD_REFRESH_INTERVAL_SEC,
   dashboardOnlineWindowMin: DEFAULT_DASHBOARD_ONLINE_WINDOW_MIN,
+  dashboardLayout: null,
   realtimeEnabled: DEFAULT_REALTIME_ENABLED,
   accountRetentionDays: DEFAULT_ACCOUNT_RETENTION_DAYS,
   features: { ...DEFAULT_FEATURE_FLAGS },

@@ -82,6 +82,7 @@ export default async function AdminSettingsPerformancePage() {
         trusted proxy hops, and cache backend stay in{' '}
         <Link href="/admin/site-chrome/environment">Environment</Link>. Other topics:{' '}
         <Link href="/admin/settings">Modules</Link>,{' '}
+        <Link href="/admin/settings/dashboard">Dashboard</Link>,{' '}
         <Link href="/admin/settings/admin-ux">Admin UX</Link>,{' '}
         <Link href="/admin/settings/auth">Auth</Link>,{' '}
         <Link href="/admin/settings/security">Security</Link>.
@@ -92,8 +93,6 @@ export default async function AdminSettingsPerformancePage() {
         publishedCacheEnabled={settings.publishedCacheEnabled}
         publishedCacheTtlSec={settings.publishedCacheTtlSec}
         nullMissTtlSec={settings.nullMissTtlSec}
-        dashboardRefreshIntervalSec={settings.dashboardRefreshIntervalSec}
-        dashboardOnlineWindowMin={settings.dashboardOnlineWindowMin}
         realtimeEnabled={settings.realtimeEnabled}
         realtimeAdapterLabel={realtime.label}
         ports={ports}

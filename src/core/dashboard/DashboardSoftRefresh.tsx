@@ -12,14 +12,14 @@ import {
 } from './soft-refresh'
 
 type Props = {
-  /** Site Settings → Performance `dashboardRefreshIntervalSec` (15–600). */
+  /** Site Settings → Dashboard `dashboardRefreshIntervalSec` (15–600). */
   intervalSec: number
   /** ISO timestamp from the initial SSR render. */
   initialRefreshedAt: string
 }
 
 /**
- * D4: soft-refresh `/admin` via `router.refresh()` on the Performance interval.
+ * Soft-refresh `/admin` via `router.refresh()` on the Dashboard settings interval.
  * Pauses while the tab is hidden; refreshes immediately on become-visible when overdue.
  * Owns the “Last refreshed” line so the label updates with each poll.
  */
@@ -81,7 +81,7 @@ export function DashboardSoftRefresh({ intervalSec, initialRefreshedAt }: Props)
       <time dateTime={refreshedAt.toISOString()}>{formatDashboardRefreshedAt(refreshedAt)}</time>
       <span className="sf-dashboard-stat-hint">
         {' '}
-        · refresh interval {clampedSec}s (Settings → Performance)
+        · refresh interval {clampedSec}s (Settings → Dashboard)
       </span>
     </p>
   )

@@ -1,7 +1,7 @@
 import React from 'react'
-import Link from 'next/link'
 
 import { coreAdminPath } from '@/core/admin-paths'
+import { DashboardCardFooter } from '@/core/dashboard/DashboardCardFooter'
 
 import { loadHostPulseStats } from './host-pulse-stats'
 
@@ -40,9 +40,10 @@ export async function HostPulseWidget() {
           <dd>{databaseLabel}</dd>
         </div>
       </dl>
-      <p className="sf-dashboard-card-foot">
-        <Link href={coreAdminPath('/site-chrome/environment')}>Open Environment</Link>
-      </p>
+      <DashboardCardFooter
+        href={coreAdminPath('/site-chrome/environment')}
+        label="Open Environment"
+      />
     </div>
   )
 }

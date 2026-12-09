@@ -11,6 +11,7 @@ import { DashboardSoftRefresh } from '@/core/dashboard/DashboardSoftRefresh'
 import {
   getAdminAccessViewer,
   listViewerAllowedAdminResources,
+  viewerMayAccessAdminResource,
   type AclAdminResourceKey,
 } from '@/core/acl'
 import {
@@ -45,10 +46,16 @@ export default async function CoreAdminDashboardPage() {
   const widgets = resolveDashboardWidgets({
     enabledModuleIds,
     allowedAreas: allowed,
+    layout: settings.dashboardLayout,
   })
 
   const refreshedAt = new Date()
   const refreshSec = settings.dashboardRefreshIntervalSec
+  const canEditLayout = await viewerMayAccessAdminResource(
+    viewer,
+    'admin.settings',
+    'manage',
+  )
 
   return (
     <section className="admin-section admin-layouts-full sf-dashboard">
@@ -57,19 +64,30 @@ export default async function CoreAdminDashboardPage() {
           <h2>Dashboard</h2>
           <p className="lede admin-lede">Site performance at a glance.</p>
         </div>
-        <DashboardSoftRefresh
-          intervalSec={refreshSec}
-          initialRefreshedAt={refreshedAt.toISOString()}
-        />
+        <div className="sf-dashboard-page-actions admin-control-row">
+          <Link
+            href={`${CORE_ADMIN_ROOT}/settings/dashboard`}
+            className="gantry-toolbar-btn"
+          >
+            Customize
+          </Link>
+          <DashboardSoftRefresh
+            intervalSec={refreshSec}
+            initialRefreshedAt={refreshedAt.toISOString()}
+          />
+        </div>
       </header>
       <p className="sf-dashboard-page-note">
         Module cards use soft placeholders when a pack is off under{' '}
-        <Link href={`${CORE_ADMIN_ROOT}/settings`}>Settings → Modules</Link>. Brochure pages live
+        <Link href={`${CORE_ADMIN_ROOT}/settings`}>Settings → Modules</Link>. Enable or disable
+        cards under{' '}
+        <Link href={`${CORE_ADMIN_ROOT}/settings/dashboard`}>Settings → Dashboard</Link>
+        {canEditLayout ? '; size, order, and hide use each card’s cog' : ''}. Brochure pages live
         at <Link href={`${CORE_ADMIN_ROOT}/pages`}>Pages</Link>.
       </p>
 
       {widgets.length > 0 ? (
-        <DashboardWidgetGrid widgets={widgets} />
+        <DashboardWidgetGrid widgets={widgets} canEditLayout={canEditLayout} />
       ) : (
         <p className="sf-dashboard-empty lede admin-lede">
           No dashboard cards yet. Enable modules under Settings → Modules to add Media, Email, and

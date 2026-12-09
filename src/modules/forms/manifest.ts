@@ -80,6 +80,17 @@ export default defineStarforgeModule({
         statsImportPath: '@/modules/forms/dashboard/forms-stats',
         statsExportName: 'loadFormsSubmissionsStats',
       },
+      {
+        id: 'forms.trend',
+        title: 'Forms trend',
+        order: 43,
+        size: 'lg',
+        // Dashboard ACL only — trend windows; deep-link to submissions inbox.
+        widgetImportPath: '@/modules/forms/dashboard/FormsTrendWidget',
+        widgetExportName: 'FormsTrendWidget',
+        statsImportPath: '@/modules/forms/dashboard/forms-trend-stats',
+        statsExportName: 'loadFormsTrendStats',
+      },
     ],
   },
   apiRoutes: [
