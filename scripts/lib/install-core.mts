@@ -22,15 +22,7 @@ export const STARFORGE_SERVICE_USER = 'starforge'
 export function ensureInstallerUmask(): number {
   return process.umask(0o022)
 }
-export const ROOT_OWNER = 'root:root'
 export const SERVICE_OWNER = `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`
-
-/**
- * Installer + source trees stay root-owned so the service user cannot edit
- * files that later run as root (install.sh, scripts/starforge-host.mts).
- */
-export const ROOT_OWNED_FILE_NAMES = ['install.sh'] as const
-export const ROOT_OWNED_TREE_NAMES = ['scripts', 'src', 'packages', 'public'] as const
 
 /**
  * Directories the app writes. Create them with `install -d -o starforge`
@@ -43,30 +35,15 @@ export const SERVICE_USER_DIR_NAMES = [
   '.next',
   '.starforge',
   '.npm',
-  // prebuild modules:generate writes here while npm run build runs as starforge.
-  'src/generated',
 ] as const
 
 export function serviceUserDirs(targetDir: string): string[] {
   return SERVICE_USER_DIR_NAMES.map((name) => path.join(targetDir, name))
 }
 
-export function rootOwnedFiles(targetDir: string): string[] {
-  return ROOT_OWNED_FILE_NAMES.map((name) => path.join(targetDir, name))
-}
-
-export function rootOwnedTrees(targetDir: string): string[] {
-  return ROOT_OWNED_TREE_NAMES.map((name) => path.join(targetDir, name))
-}
-
-/** `chown -R starforge:starforge <dir>` for a writable app directory (never the install root). */
+/** `chown -R starforge:starforge <dir>` so unpacked files are not left owned by root. */
 export function serviceTreeChownArgs(dir: string): string[] {
   return ['-R', SERVICE_OWNER, dir]
-}
-
-/** `chown root:root <file>` or `chown -R root:root <dir>`. */
-export function rootTreeChownArgs(target: string, recursive: boolean): string[] {
-  return recursive ? ['-R', ROOT_OWNER, target] : [ROOT_OWNER, target]
 }
 
 /** `install -d -o starforge -g starforge -m 755 <dir>` */
@@ -75,30 +52,18 @@ export function serviceUserMkdirArgs(dir: string): string[] {
 }
 
 /**
- * After unpack: root owns install.sh, scripts/, src/, packages/, and public/
- * (mode 755). starforge owns media/, .starforge/, .next/, node_modules/,
- * .npm/, and src/generated/ (modules:generate during build). Never recursively
- * chown the install root to starforge.
+ * After unpack: the whole install tree is starforge-owned (plan + 30c50b20).
+ * Then ensure writable app dirs exist as starforge. Do not leave src/, scripts/,
+ * or packages/ as root — npm run build (modules:generate) runs as starforge.
  */
 export function serviceUserTreePlans(targetDir: string): { command: string; args: string[] }[] {
-  const plans: { command: string; args: string[] }[] = []
-
-  for (const file of rootOwnedFiles(targetDir)) {
-    plans.push({ command: 'chown', args: rootTreeChownArgs(file, false) })
-    plans.push({ command: 'chmod', args: ['755', file] })
-  }
-
-  for (const dir of rootOwnedTrees(targetDir)) {
-    plans.push({ command: 'chown', args: rootTreeChownArgs(dir, true) })
-    plans.push({ command: 'chmod', args: ['-R', '755', dir] })
-  }
-
-  for (const dir of serviceUserDirs(targetDir)) {
-    plans.push({ command: 'install', args: serviceUserMkdirArgs(dir) })
-    plans.push({ command: 'chown', args: serviceTreeChownArgs(dir) })
-  }
-
-  return plans
+  return [
+    { command: 'chown', args: serviceTreeChownArgs(targetDir) },
+    ...serviceUserDirs(targetDir).map((dir) => ({
+      command: 'install',
+      args: serviceUserMkdirArgs(dir),
+    })),
+  ]
 }
 
 /**

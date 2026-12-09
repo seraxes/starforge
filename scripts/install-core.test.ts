@@ -17,11 +17,7 @@ import {
   assertEnvKeysAllowed,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
-  ROOT_OWNER,
   SERVICE_OWNER,
-  rootOwnedFiles,
-  rootOwnedTrees,
-  rootTreeChownArgs,
   serviceTreeChownArgs,
   serviceUserDirs,
   serviceUserExecPlans,
@@ -152,22 +148,9 @@ describe('install-core npm ci refuses root', () => {
 })
 
 describe('install-core npm runs as starforge in the install directory', () => {
-  it('pass: ownership plan keeps root on install.sh/scripts and starforge on writable dirs', () => {
+  it('pass: ownership plan chowns the install tree to starforge', () => {
     const root = '/var/www/starforge'
-    assert.deepEqual(rootTreeChownArgs(path.join(root, 'install.sh'), false), [
-      ROOT_OWNER,
-      path.join(root, 'install.sh'),
-    ])
-    assert.deepEqual(rootTreeChownArgs(path.join(root, 'scripts'), true), [
-      '-R',
-      ROOT_OWNER,
-      path.join(root, 'scripts'),
-    ])
-    assert.deepEqual(serviceTreeChownArgs(path.join(root, 'media')), [
-      '-R',
-      SERVICE_OWNER,
-      path.join(root, 'media'),
-    ])
+    assert.deepEqual(serviceTreeChownArgs(root), ['-R', SERVICE_OWNER, root])
     assert.deepEqual(serviceUserMkdirArgs(path.join(root, 'node_modules')), [
       '-d',
       '-o',
@@ -179,75 +162,28 @@ describe('install-core npm runs as starforge in the install directory', () => {
       path.join(root, 'node_modules'),
     ])
     assert.deepEqual(
-      rootOwnedFiles(root),
-      [path.join(root, 'install.sh')],
-    )
-    assert.deepEqual(
-      rootOwnedTrees(root),
-      ['scripts', 'src', 'packages', 'public'].map((name) => path.join(root, name)),
-    )
-    assert.deepEqual(
       serviceUserDirs(root),
-      ['media', 'node_modules', '.next', '.starforge', '.npm', 'src/generated'].map((name) =>
+      ['media', 'node_modules', '.next', '.starforge', '.npm'].map((name) =>
         path.join(root, name),
       ),
     )
 
     const plans = serviceUserTreePlans(root)
     assert.ok(
-      !plans.some(
-        (plan) =>
-          plan.command === 'chown' &&
-          plan.args.includes(SERVICE_OWNER) &&
-          plan.args.at(-1) === root,
-      ),
-      'must not recursively chown the install root to starforge',
-    )
-    assert.ok(
-      plans.some(
-        (plan) =>
-          plan.command === 'chown' &&
-          plan.args.includes(ROOT_OWNER) &&
-          plan.args.at(-1) === path.join(root, 'install.sh'),
-      ),
-    )
-    assert.ok(
       plans.some(
         (plan) =>
           plan.command === 'chown' &&
           plan.args.includes('-R') &&
-          plan.args.includes(ROOT_OWNER) &&
-          plan.args.at(-1) === path.join(root, 'scripts'),
+          plan.args.includes(SERVICE_OWNER) &&
+          plan.args.at(-1) === root,
       ),
+      'must recursively chown the install root to starforge',
     )
-    for (const name of ['src', 'packages', 'public'] as const) {
-      assert.ok(
-        plans.some(
-          (plan) =>
-            plan.command === 'chown' &&
-            plan.args.includes(ROOT_OWNER) &&
-            plan.args.at(-1) === path.join(root, name),
-        ),
-        name,
-      )
-    }
-    for (const name of [
-      'media',
-      'node_modules',
-      '.next',
-      '.starforge',
-      '.npm',
-      'src/generated',
-    ] as const) {
-      assert.ok(
-        plans.some(
-          (plan) =>
-            plan.command === 'chown' &&
-            plan.args.includes(SERVICE_OWNER) &&
-            plan.args.at(-1) === path.join(root, name),
-        ),
-        name,
-      )
+    assert.ok(
+      !plans.some((plan) => plan.args.some((arg) => String(arg).includes('root:'))),
+      'must not chown any path to root',
+    )
+    for (const name of ['media', 'node_modules', '.next', '.starforge', '.npm'] as const) {
       assert.ok(
         plans.some(
           (plan) =>
