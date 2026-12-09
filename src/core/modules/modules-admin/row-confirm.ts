@@ -1,7 +1,7 @@
 /**
- * Confirm for Settings → Modules Remove and Core Update.
- * Both use AdminConfirmDialog; the form posts `modulesConfirm` (id or `core`).
- * Install and pack Update do not require `modulesConfirm`.
+ * Confirm for Settings → Modules Remove.
+ * Remove: UI uses AdminConfirmDialog; the form posts `modulesConfirm=id`.
+ * Install, pack Update, and Core Update do not require `modulesConfirm`.
  */
 
 export type ModulesRowConfirmAction =
@@ -16,8 +16,7 @@ export type ModulesRowConfirmResult =
 
 /**
  * Remove: `modulesConfirm` must equal the module id.
- * Core Update: `modulesConfirm` must equal `core`.
- * Install / Update: always accepted (field unused).
+ * Install / Update / Core Update: always accepted (field unused).
  */
 export function checkModulesRowConfirm(input: {
   action: ModulesRowConfirmAction
@@ -26,7 +25,11 @@ export function checkModulesRowConfirm(input: {
 }): ModulesRowConfirmResult {
   const confirm = input.confirm.trim()
 
-  if (input.action === 'install' || input.action === 'update') {
+  if (
+    input.action === 'install' ||
+    input.action === 'update' ||
+    input.action === 'core-update'
+  ) {
     return { ok: true }
   }
 
@@ -36,16 +39,6 @@ export function checkModulesRowConfirm(input: {
       return {
         ok: false,
         error: 'Type the module id to confirm Remove.',
-      }
-    }
-    return { ok: true }
-  }
-
-  if (input.action === 'core-update') {
-    if (confirm !== 'core') {
-      return {
-        ok: false,
-        error: 'Type core to confirm Core Update.',
       }
     }
     return { ok: true }

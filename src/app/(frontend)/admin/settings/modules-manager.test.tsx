@@ -362,7 +362,7 @@ describe('modules manager list (M4)', () => {
     assert.doesNotMatch(checkedSlice, /from the local catalog/)
   })
 
-  it('rejects a confirm value other than the module id or core', () => {
+  it('rejects a confirm value other than the module id; Core Update needs none', () => {
     assert.equal(
       checkModulesRowConfirm({
         action: 'remove',
@@ -374,9 +374,9 @@ describe('modules manager list (M4)', () => {
     assert.equal(
       checkModulesRowConfirm({
         action: 'core-update',
-        confirm: 'Core',
+        confirm: '',
       }).ok,
-      false,
+      true,
     )
     assert.equal(
       checkModulesRowConfirm({
@@ -386,16 +386,9 @@ describe('modules manager list (M4)', () => {
       }).ok,
       true,
     )
-    assert.equal(
-      checkModulesRowConfirm({
-        action: 'core-update',
-        confirm: 'core',
-      }).ok,
-      true,
-    )
   })
 
-  it('Remove and Core Update use hidden modulesConfirm for the dialog; Install has none', () => {
+  it('Remove uses a hidden modulesConfirm for the dialog; Install and Core Update have none', () => {
     const view = buildView()
     const html = renderToStaticMarkup(
       <ModulesManagerList
@@ -430,13 +423,8 @@ describe('modules manager list (M4)', () => {
       html.indexOf('data-module-id="product:events"'),
     )
     assert.match(coreSlice, />Update</)
-    assert.match(coreSlice, /name="modulesConfirm"/)
-    assert.match(
-      coreSlice,
-      /type="hidden"[^>]*name="modulesConfirm"|name="modulesConfirm"[^>]*type="hidden"/,
-    )
+    assert.doesNotMatch(coreSlice, /name="modulesConfirm"/)
     assert.doesNotMatch(coreSlice, /Type core to confirm/)
-    assert.doesNotMatch(coreSlice, /<label class="settings-field">[\s\S]*Confirm/)
   })
 
   it('parses accepted/done/failed state and still parses a file with no state', () => {
