@@ -194,6 +194,55 @@ describe('modules manager list (M4)', () => {
     assert.doesNotMatch(memberHtml, />Remove</)
   })
 
+  it('greys out Install and names missing hard dependencies', () => {
+    const catalog: ModuleCatalogRow[] = [
+      ...CATALOG,
+      row({
+        id: 'product:profiles',
+        label: 'Profiles',
+        package: '@seraxes/module-profiles',
+        requires: ['product:forms'],
+      }),
+      row({
+        id: 'product:social',
+        label: 'Social',
+        package: '@seraxes/module-social',
+        requires: ['product:profiles', 'product:forms'],
+      }),
+    ]
+    const result = check({ catalog })
+    const allowlist = ['product:media', 'product:forms']
+    const plan = planModulesRows({
+      check: result,
+      installedCoreVersion: '0.1.0',
+      allowlist,
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+      },
+    })
+    const view = buildModulesAdminView({ plan, check: result, allowlist })
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        rowFormAction={async () => undefined}
+      />,
+    )
+    const profiles = html.slice(
+      html.indexOf('data-module-id="product:profiles"'),
+      html.indexOf('data-module-id="product:social"'),
+    )
+    const social = html.slice(html.indexOf('data-module-id="product:social"'))
+    assert.doesNotMatch(profiles, /data-modules-needs/)
+    assert.doesNotMatch(profiles, /data-modules-update="disabled"/)
+    assert.match(profiles, />Install</)
+    assert.match(social, /Needs Profiles/)
+    assert.match(social, /data-modules-needs="1"/)
+    assert.match(social, /data-modules-update="disabled"/)
+    assert.match(social, />Install</)
+  })
+
   it('greys out Update when already latest and omits available version', () => {
     const view = buildView({
       installedCoreVersion: '0.2.0',

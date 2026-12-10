@@ -33,7 +33,7 @@ export const ACL_ADMIN_RESOURCES = [
   { key: 'admin.support', label: 'Support' },
   { key: 'admin.resources', label: 'Resources' },
   { key: 'admin.inspection', label: 'Inspection' },
-  { key: 'admin.maps', label: 'TacMap' },
+  { key: 'admin.maps', label: 'Maps' },
   { key: 'admin.media', label: 'Media library' },
   { key: 'admin.redirects', label: 'Redirects' },
   { key: 'admin.layouts', label: 'Layouts' },

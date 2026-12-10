@@ -151,7 +151,25 @@ function validEnvValues(
 }
 
 describe('modules-apply install adds requires', () => {
-  it('pass: install of events adds product:forms to the allowlist plan', () => {
+  it('fail: install is refused when a hard require is not installed', () => {
+    const ids = ['product:media']
+    const plan = planModulesApply({
+      action: 'install',
+      id: 'product:events',
+      check: check(),
+      installedCoreVersion: '0.1.0',
+      allowlistIds: ids,
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+      },
+      allowlistFile: allowlistFile(ids),
+    })
+    assert.equal(plan.ok, false)
+    if (plan.ok) return
+    assert.match(plan.detail, /needs Forms installed first/)
+  })
+
+  it('pass: install of events keeps Forms and adds only Events', () => {
     const ids = ['product:media', 'product:forms']
     const plan = planModulesApply({
       action: 'install',

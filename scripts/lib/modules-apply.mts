@@ -116,11 +116,16 @@ export type RunModulesApplyPlanOpts = {
 /**
  * Live `npm view <name>@<version> version`. The printed version must equal the pin.
  */
-export function viewNpmPackageVersion(name: string, version: string): string {
+export function viewNpmPackageVersion(
+  name: string,
+  version: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const spec = `${name}@${version}`
   const result = spawnSync('npm', ['view', spec, 'version'], {
     encoding: 'utf8',
     shell: process.platform === 'win32',
+    env,
   })
   if (result.status !== 0) {
     const detail =

@@ -164,9 +164,23 @@ describe('modules-row-plan (M3)', () => {
     const events = pack('product:events', result)
     assert.equal(events.action, 'install')
     assert.ok(events.install)
-    assert.ok(events.install.ids.includes('product:events'))
-    assert.ok(events.install.ids.includes('product:forms'))
+    assert.deepEqual(events.install.ids, ['product:events'])
+    assert.deepEqual(events.missingRequires, [])
     assert.equal(events.remove, null)
+  })
+
+  it('missing hard require blocks install and names it', () => {
+    const result = plan({
+      allowlist: ['product:media', 'page-content'],
+    })
+    const events = pack('product:events', result)
+    assert.equal(events.action, 'install')
+    assert.equal(events.install, null)
+    assert.deepEqual(events.missingRequires, ['product:forms'])
+    const list = pack('event-list', result)
+    assert.ok(list.missingRequires.includes('product:events'))
+    assert.ok(list.missingRequires.includes('product:forms'))
+    assert.equal(list.install, null)
   })
 
   it('older pack version → update', () => {

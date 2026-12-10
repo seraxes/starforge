@@ -406,6 +406,22 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
       : resolveAllowlistIdsFromFile(input.allowlistFile),
   )
 
+  if (
+    (action === 'install' || action === 'update') &&
+    row.missingRequires.length
+  ) {
+    const names = row.missingRequires
+      .map((dep) => input.check.catalog.find((r) => r.id === dep)?.label || dep)
+      .join(', ')
+    const self = catalogRow.label.trim() || id
+    const verb = action === 'update' ? 'Update' : 'Install'
+    return fail(
+      action,
+      id,
+      `${verb} ${self} needs ${names} installed first.`,
+    )
+  }
+
   if (action === 'install') {
     if (row.action !== 'install' || !row.install) {
       return fail(action, id, `Install is not available for ${id}`)
@@ -435,7 +451,7 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
       runsSeed: false,
       createsOwner: false,
       dropsSfTables: false,
-      detail: `Install ${id} (+ requires) then sync, migrate, build, restart`,
+      detail: `Install ${id} then sync, migrate, build, restart`,
     }
   }
 

@@ -198,8 +198,8 @@
   {
     "id": "live-map",
     "kind": "particle",
-    "label": "TacMap",
-    "description": "Tactical Maps live session (roster teams). Needs product:maps. Join shares GPS with same team only.",
+    "label": "Live map",
+    "description": "Maps live session (roster teams). Needs Maps. Join shares GPS with same team only.",
     "package": "",
     "parentPackage": "@seraxes/module-maps",
     "version": "0.1.0",
@@ -479,8 +479,8 @@
   {
     "id": "product:maps",
     "kind": "product",
-    "label": "TacMap",
-    "description": "Tactical Maps (TacMap) — venue pins, closed live rooms (roster teams), MapProvider. Leaflet + OSM first.",
+    "label": "Maps",
+    "description": "Maps — venue pins, closed live rooms (roster teams), MapProvider. Leaflet + OSM first.",
     "package": "@seraxes/module-maps",
     "parentPackage": "",
     "version": "0.1.0",

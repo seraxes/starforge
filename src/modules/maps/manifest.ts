@@ -1,16 +1,17 @@
 import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
- * product:maps — TacMap (Tactical Maps): venue pins + closed live rooms + MapProvider.
+ * product:maps — Maps: venue pins + closed live rooms + MapProvider.
+ * TacMap is a per-map mode, not this pack's name.
  * Implementation lives in `@seraxes/module-maps`; schema and messages stay here.
  */
 export default defineStarforgeModule({
   id: 'product:maps',
   kind: 'product',
   layer: 'base',
-  label: 'TacMap',
+  label: 'Maps',
   description:
-    'Tactical Maps (TacMap) — venue pins, closed live rooms (roster teams), MapProvider. Leaflet + OSM first.',
+    'Maps — venue pins, closed live rooms (roster teams), MapProvider. Leaflet + OSM first.',
   version: '0.2.1',
   defaultEnabled: true,
   i18n: {
@@ -19,12 +20,12 @@ export default defineStarforgeModule({
   requires: ['product:media'],
   navViews: [
     { key: 'events', label: 'Events', href: '/events' },
-    { key: 'admin', label: 'TacMap', href: '/admin/maps' },
+    { key: 'admin', label: 'Maps', href: '/admin/maps' },
   ],
   admin: {
     navGroup: {
       id: 'maps',
-      label: 'TacMap',
+      label: 'Maps',
       href: '/admin/maps',
       expandable: true,
       order: 49,
@@ -39,7 +40,7 @@ export default defineStarforgeModule({
         exact: true,
       },
     ],
-    areas: [{ key: 'maps', label: 'TacMap' }],
+    areas: [{ key: 'maps', label: 'Maps' }],
     routes: [
       {
         path: 'maps',

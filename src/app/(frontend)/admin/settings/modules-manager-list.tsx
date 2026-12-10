@@ -136,6 +136,7 @@ function RowActionForm({
   label,
   variant,
   disabled,
+  disabledTitle,
   onTaskStart,
 }: {
   action?: (formData: FormData) => void | Promise<void>
@@ -145,8 +146,9 @@ function RowActionForm({
   label: string
   variant?: 'save' | 'muted'
   onTaskStart?: (action: string, moduleId?: string) => void
-  /** Greyed out — shown when already latest (no submit). */
+  /** Greyed out — already latest, or a hard dependency is not installed. */
   disabled?: boolean
+  disabledTitle?: string
 }) {
   const className =
     variant === 'save'
@@ -163,7 +165,10 @@ function RowActionForm({
         className="gantry-toolbar-btn settings-modules-action-disabled"
         disabled
         aria-disabled="true"
-        title={disabled ? 'Already the latest version' : undefined}
+        title={
+          disabledTitle ??
+          (disabled ? 'Already the latest version' : undefined)
+        }
         data-modules-update="disabled"
       >
         {label}
@@ -263,6 +268,11 @@ function PackRowMeta({ row }: { row: ModulesAdminPackView }) {
         <span className="settings-modules-desc">{row.description}</span>
       ) : null}
       <span className="settings-flag-desc">{formatPackVersions(row)}</span>
+      {row.missingRequireLabels.length ? (
+        <span className="settings-hint" data-modules-needs="1">
+          Needs {row.missingRequireLabels.join(', ')}
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -283,10 +293,17 @@ function OptionalPackRow({
   rowFormAction?: (formData: FormData) => void | Promise<void>
 }) {
   const showInstall = row.action === 'install'
-  const updateAvailable = packUpdateAvailable(row)
+  const needsHint = row.missingRequireLabels.length
+    ? `Needs ${row.missingRequireLabels.join(', ')}`
+    : ''
+  const updateAvailable = packUpdateAvailable(row) && !needsHint
   const showUpdate = updateAvailable
   const showUpdateDisabled =
-    row.installed && !row.locked && !row.unpackaged && !showInstall && !updateAvailable
+    row.installed &&
+    !row.locked &&
+    !row.unpackaged &&
+    !showInstall &&
+    !updateAvailable
   const showRemove = Boolean(row.remove)
   const showActions =
     showInstall || showUpdate || showUpdateDisabled || showRemove
@@ -312,6 +329,8 @@ function OptionalPackRow({
                 pending={pending}
                 label="Install"
                 variant="save"
+                disabled={Boolean(needsHint)}
+                disabledTitle={needsHint || undefined}
                 onTaskStart={onTaskStart}
               />
             ) : null}
@@ -324,6 +343,7 @@ function OptionalPackRow({
                 label="Update"
                 variant="save"
                 disabled={showUpdateDisabled}
+                disabledTitle={needsHint || undefined}
                 onTaskStart={onTaskStart}
               />
             ) : null}

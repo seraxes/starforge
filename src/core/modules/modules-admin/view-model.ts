@@ -27,6 +27,8 @@ export type ModulesAdminPackView = ModulesPackRowPlan & {
   installed: boolean
   /** True when the catalog has no package / parent package yet. */
   unpackaged: boolean
+  /** Labels for `missingRequires`, catalog order of those ids. */
+  missingRequireLabels: string[]
 }
 
 export type ModulesAdminView = {
@@ -89,6 +91,9 @@ export function buildModulesAdminView(input: {
       description: cat?.description?.trim() ?? '',
       installed: allow.has(row.id),
       unpackaged: !packageName,
+      missingRequireLabels: row.missingRequires.map(
+        (dep) => byId.get(dep)?.label?.trim() || dep,
+      ),
     }
   })
 

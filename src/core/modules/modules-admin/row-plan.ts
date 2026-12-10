@@ -9,15 +9,16 @@
  * installed Core; same version or empty coreVersion → none. Never install,
  * never remove. No action updates Core and a pack together.
  *
- * Pack rows: install | update | remove | none. Install names the id plus its
- * transitive requires. Remove of a particle drops that id only; the parent
+ * Pack rows: install | update | remove | none. Install is one id. Hard
+ * `requires` that are not already installed block Install and Update
+ * (`missingRequires`). Optional requires do not. Remove of a particle drops
+ * that id only; the parent
  * package is named for modules:sync only when no remaining allowlisted id
  * still uses it. Locked ids, unpackaged ids, and ids still required by another
  * allowlisted id have no Remove.
  */
 
 import {
-  closeModuleRequires,
   requiresEdges,
   transitiveRequires,
   type RequiresNode,
@@ -39,7 +40,7 @@ export type ModulesCoreRowPlan = {
 }
 
 export type ModulesInstallPlan = {
-  /** Id plus transitive hard requires (closeModuleRequires). */
+  /** The clicked id only. Hard requires must already be installed. */
   ids: string[]
 }
 
@@ -62,8 +63,14 @@ export type ModulesPackRowPlan = {
   installedVersion: string | null
   package: string
   parentPackage: string
-  /** Set when action is install. */
+  /** Set when action is install and every hard require is already installed. */
   install: ModulesInstallPlan | null
+  /**
+   * Hard `requires` (transitive) that are not on the allowlist.
+   * Install and Update stay closed until these are installed.
+   * Optional requires are not listed.
+   */
+  missingRequires: string[]
   /** Set when Remove is offered (alone or with update). */
   remove: ModulesRemovePlan | null
 }
@@ -165,7 +172,6 @@ function planPackRow(input: {
   allowlist: ReadonlySet<string>
   installedPackVersions: Readonly<Record<string, string>>
   edges: Map<string, readonly string[]>
-  nodes: readonly RequiresNode[]
   catalogById: Map<string, ModuleCatalogRow>
 }): ModulesPackRowPlan {
   const { row } = input
@@ -173,6 +179,9 @@ function planPackRow(input: {
   const installedVersion = packageName
     ? (input.installedPackVersions[packageName] ?? null)
     : null
+  const missingRequires = transitiveRequires(row.id, input.edges)
+    .filter((dep) => !input.allowlist.has(dep))
+    .sort()
   const base: Omit<ModulesPackRowPlan, 'action' | 'install' | 'remove'> = {
     kind: 'pack',
     id: row.id,
@@ -181,6 +190,7 @@ function planPackRow(input: {
     installedVersion,
     package: row.package,
     parentPackage: row.parentPackage,
+    missingRequires,
   }
 
   // Locked, or not packaged yet → no action.
@@ -191,11 +201,18 @@ function planPackRow(input: {
   const onAllowlist = input.allowlist.has(row.id)
 
   if (!onAllowlist) {
-    const closed = closeModuleRequires([row.id], input.nodes)
+    if (missingRequires.length) {
+      return {
+        ...base,
+        action: 'install',
+        install: null,
+        remove: null,
+      }
+    }
     return {
       ...base,
       action: 'install',
-      install: { ids: closed.ids },
+      install: { ids: [row.id] },
       remove: null,
     }
   }
@@ -278,7 +295,6 @@ export function planModulesRows(input: PlanModulesRowsInput): ModulesRowsPlan {
       allowlist,
       installedPackVersions: input.installedPackVersions,
       edges,
-      nodes,
       catalogById,
     }),
   )

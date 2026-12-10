@@ -1,6 +1,6 @@
 import withSerwistInit from '@serwist/next'
 import type { NextConfig } from 'next'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import createNextIntlPlugin from 'next-intl/plugin'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -11,6 +11,19 @@ const withNextIntl = createNextIntlPlugin('./src/core/i18n/request.ts')
 
 const __filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(__filename)
+
+/**
+ * Profiles optionally loads Maps. When the package is not installed, alias the
+ * client door to a stub so Install can build. Installing Maps removes the alias
+ * on the next build and the real map components load.
+ */
+const mapsClientStub = path.join(dirname, 'src/modules/maps/optional-client-stub.tsx')
+const mapsPackageInstalled = existsSync(
+  path.join(dirname, 'node_modules/@seraxes/module-maps/package.json'),
+)
+const mapsResolveAlias = mapsPackageInstalled
+  ? {}
+  : { '@seraxes/module-maps/api': mapsClientStub }
 
 /** product:pwa — Serwist builds `public/sw.js`; registration is owned by PwaRegister. */
 const withSerwist = withSerwistInit({
@@ -121,11 +134,16 @@ const nextConfig: NextConfig = {
       '.js': ['.ts', '.tsx', '.js', '.jsx'],
       '.mjs': ['.mts', '.mjs'],
     }
+    webpackConfig.resolve.alias = {
+      ...webpackConfig.resolve.alias,
+      ...mapsResolveAlias,
+    }
 
     return webpackConfig
   },
   turbopack: {
     root: path.resolve(dirname),
+    resolveAlias: mapsResolveAlias,
   },
 }
 

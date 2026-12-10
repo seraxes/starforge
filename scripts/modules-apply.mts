@@ -329,7 +329,8 @@ async function main(): Promise<void> {
         },
         {
           previousAllowlist: allowlistFile,
-          viewPackageVersion: viewNpmPackageVersion,
+          viewPackageVersion: (name, version) =>
+            viewNpmPackageVersion(name, version, npmEnv),
         },
       )
       if (!ran.ok) fail(ran.detail)
