@@ -402,20 +402,29 @@ describe('modules manager list (M4)', () => {
 
   it('shows from stable or from the local catalog next to last checked', () => {
     const stableHtml = renderToStaticMarkup(
-      <ModulesManagerList view={buildView({ check: { source: 'stable' } })} />,
+      <ModulesManagerList
+        view={buildView({ check: { source: 'stable' } })}
+        isAppAdmin
+      />,
     )
     assert.match(stableHtml, /data-testid="modules-last-checked"/)
     assert.match(stableHtml, /from stable/)
     assert.doesNotMatch(stableHtml, /from the local catalog/)
 
     const localHtml = renderToStaticMarkup(
-      <ModulesManagerList view={buildView({ check: { source: 'local' } })} />,
+      <ModulesManagerList
+        view={buildView({ check: { source: 'local' } })}
+        isAppAdmin
+      />,
     )
     assert.match(localHtml, /from the local catalog/)
     assert.doesNotMatch(localHtml, /from stable/)
 
     const nullHtml = renderToStaticMarkup(
-      <ModulesManagerList view={buildView({ check: { source: null } })} />,
+      <ModulesManagerList
+        view={buildView({ check: { source: null } })}
+        isAppAdmin
+      />,
     )
     assert.doesNotMatch(nullHtml, /from stable/)
     assert.doesNotMatch(nullHtml, /from the local catalog/)
@@ -428,7 +437,9 @@ describe('modules manager list (M4)', () => {
         source: null,
       },
     })
-    const html = renderToStaticMarkup(<ModulesManagerList view={view} />)
+    const html = renderToStaticMarkup(
+      <ModulesManagerList view={view} isAppAdmin />,
+    )
     assert.match(html, /data-testid="modules-last-checked"/)
     const checkedAt = html.indexOf('data-testid="modules-last-checked"')
     const checkedEnd = html.indexOf('</span>', checkedAt)

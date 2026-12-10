@@ -23,6 +23,10 @@ import {
   type ModulesRowsPlan,
   type PlanModulesRowsInput,
 } from './row-plan'
+import {
+  parseModulesTaskProgress,
+  type ModulesTaskProgress,
+} from './task-progress'
 
 export type ModulesAdminLoadDeps = {
   /** Override result path (tests / local). Defaults to `<root>/.starforge/modules-check-result.json`. */
@@ -90,6 +94,20 @@ export function readModulesCheckResultFromDisk(
   const body = readFile(resultPath)
   if (body == null) return null
   return parseModulesCheckResultJson(body)
+}
+
+/**
+ * Latest host / install.sh progress line for Settings → Modules.
+ * Used on page load so a post-restart reload can show Complete without
+ * waiting on a stale Server Action poll.
+ */
+export function readModulesTaskProgressFromDisk(
+  rootDir: string = process.cwd(),
+  readFile: (filePath: string) => string | null = defaultReadFile,
+): ModulesTaskProgress | null {
+  const body = readFile(path.join(rootDir, '.starforge', 'modules-progress.json'))
+  if (body == null) return null
+  return parseModulesTaskProgress(body)
 }
 
 /**

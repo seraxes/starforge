@@ -9,6 +9,7 @@ import {
   readModulesTaskProgress,
   type ModulesAdminActionState,
 } from '@/core/modules/modules-admin/actions'
+import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-progress'
 import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
 
 import { useNotifySavedOnOk } from '../admin-toast'
@@ -16,10 +17,17 @@ import {
   ModulesManagerList,
   type ModulesTaskProgressView,
 } from './modules-manager-list'
+import {
+  hydrateModulesTask,
+  modulesTaskIsComplete,
+  shouldReloadAfterPollMisses,
+} from './modules-task-hydrate'
 
 type Props = {
   view: ModulesAdminView
   isAppAdmin: boolean
+  /** Disk progress from the server render (survives Core Update exchange). */
+  initialProgress?: ModulesTaskProgress | null
 }
 
 const initialState: ModulesAdminActionState = {}
@@ -27,6 +35,7 @@ const initialState: ModulesAdminActionState = {}
 /** Survives the service restart so the page can still reach Complete. */
 const TASK_STORAGE_KEY = 'sf-modules-task'
 const TASK_DONE_KEY = 'sf-modules-task-done'
+const TASK_RELOAD_KEY = 'sf-modules-task-reloaded'
 const TASK_DONE_TTL_MS = 2 * 60 * 1000
 
 type StoredCompletion = {
@@ -77,6 +86,24 @@ function writeStoredCompletion(target: string, label: string): void {
     const record: StoredCompletion = { target, label, at: Date.now() }
     sessionStorage.setItem(TASK_DONE_KEY, JSON.stringify(record))
     sessionStorage.removeItem(TASK_STORAGE_KEY)
+    sessionStorage.removeItem(TASK_RELOAD_KEY)
+  } catch {
+    /* private mode */
+  }
+}
+
+function readReloadedTarget(): string {
+  try {
+    return sessionStorage.getItem(TASK_RELOAD_KEY)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeReloadedTarget(target: string): void {
+  try {
+    if (target) sessionStorage.setItem(TASK_RELOAD_KEY, target)
+    else sessionStorage.removeItem(TASK_RELOAD_KEY)
   } catch {
     /* private mode */
   }
@@ -97,8 +124,10 @@ function labelForTaskTarget(target: string, view: ModulesAdminView): string {
  * showing the new value without a hard reload.
  * After the host accepts, polling continues until progress is done or failed.
  * Row errors stay in the per-row progress console (same slot as %).
+ * Across Core Update the Server Action id dies with the exchange — hydrate
+ * from the progress file on reload, and force one reload when polls go dark.
  */
-export function ModulesManager({ view, isAppAdmin }: Props) {
+export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Props) {
   const router = useRouter()
   const [checkState, checkAction, checkPending] = useActionState(
     modulesCheckNowAction,
@@ -139,11 +168,28 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
   const lastRowErrorRef = useRef<string | null>(null)
   const liveViewRef = useRef(liveView)
   liveViewRef.current = liveView
+  const seenLiveProgressRef = useRef(false)
+  const pollMissesRef = useRef(0)
 
   const followProgress =
     rowPending ||
     started ||
     (Boolean(rowState.accepted) && !taskDone && !task?.error && !rowState.error)
+
+  const markComplete = (target: string) => {
+    const label = labelForTaskTarget(target, liveViewRef.current)
+    writeStoredCompletion(target, label)
+    setCompletionLabel(label)
+    setTaskDone(true)
+    setStarted(false)
+    setTask({
+      target,
+      label: 'Complete',
+      percent: 100,
+      complete: true,
+    })
+    taskTargetRef.current = target
+  }
 
   // Host refused before accept — keep the row console on the started target.
   useEffect(() => {
@@ -183,24 +229,32 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     const tick = async () => {
       try {
         const next = await readModulesTaskProgress()
-        if (cancel || !next) return
-        if (next.state === 'done') {
-          const label = labelForTaskTarget(next.target, liveViewRef.current)
-          writeStoredCompletion(next.target, label)
-          setCompletionLabel(label)
-          setTaskDone(true)
-          setStarted(false)
-          setTask({
-            target: next.target,
-            label: 'Complete',
-            percent: 100,
-            complete: true,
-          })
-          taskTargetRef.current = next.target
+        if (cancel) return
+        if (!next) {
+          pollMissesRef.current += 1
+          const target = taskTargetRef.current
+          if (
+            target &&
+            shouldReloadAfterPollMisses({
+              misses: pollMissesRef.current,
+              seenLiveProgress: seenLiveProgressRef.current,
+              alreadyReloadedForTarget: readReloadedTarget() === target,
+            })
+          ) {
+            writeReloadedTarget(target)
+            window.location.reload()
+          }
+          return
+        }
+        pollMissesRef.current = 0
+        seenLiveProgressRef.current = true
+        if (modulesTaskIsComplete(next)) {
+          markComplete(next.target)
           return
         }
         if (next.state === 'failed') {
           writeStoredTaskTarget('')
+          writeReloadedTarget('')
           setTaskDone(false)
           setStarted(false)
           setTask({
@@ -219,7 +273,20 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
         })
         taskTargetRef.current = next.target
       } catch {
-        /* The service restarts during Update. Keep the last line. */
+        if (cancel) return
+        pollMissesRef.current += 1
+        const target = taskTargetRef.current
+        if (
+          target &&
+          shouldReloadAfterPollMisses({
+            misses: pollMissesRef.current,
+            seenLiveProgress: seenLiveProgressRef.current,
+            alreadyReloadedForTarget: readReloadedTarget() === target,
+          })
+        ) {
+          writeReloadedTarget(target)
+          window.location.reload()
+        }
       }
     }
     void tick()
@@ -230,28 +297,58 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     }
   }, [followProgress])
 
-  // The service restart reloads the page. Remember a fresh success and show it again.
+  // After exchange the document reloads. Prefer disk progress + stored keys.
   useEffect(() => {
     const done = readStoredCompletion()
-    if (done) {
-      taskTargetRef.current = done.target
-      setCompletionLabel(done.label)
+    const hydrated = hydrateModulesTask({
+      storedDoneTarget: done?.target ?? '',
+      storedTarget: readStoredTaskTarget(),
+      initial: initialProgress,
+    })
+
+    if (hydrated.kind === 'complete') {
+      const label =
+        done?.label || labelForTaskTarget(hydrated.target, liveViewRef.current)
+      writeStoredCompletion(hydrated.target, label)
+      taskTargetRef.current = hydrated.target
+      setCompletionLabel(label)
       setTaskDone(true)
       setStarted(false)
       setTask({
-        target: done.target,
+        target: hydrated.target,
         label: 'Complete',
         percent: 100,
         complete: true,
       })
       return
     }
-    const saved = readStoredTaskTarget()
-    if (!saved) return
-    taskTargetRef.current = saved
-    setStarted(true)
-    setTask((current) => current ?? { target: saved, label: 'Working', percent: 0 })
-  }, [])
+
+    if (hydrated.kind === 'failed') {
+      writeStoredTaskTarget('')
+      taskTargetRef.current = hydrated.target
+      setTaskDone(false)
+      setStarted(false)
+      setTask({
+        target: hydrated.target,
+        label: hydrated.label,
+        percent: hydrated.percent,
+        error: hydrated.error,
+      })
+      return
+    }
+
+    if (hydrated.kind === 'follow') {
+      taskTargetRef.current = hydrated.target
+      writeStoredTaskTarget(hydrated.target)
+      seenLiveProgressRef.current = hydrated.percent > 0 || hydrated.label !== 'Working'
+      setStarted(true)
+      setTask({
+        target: hydrated.target,
+        label: hydrated.label,
+        percent: hydrated.percent,
+      })
+    }
+  }, [initialProgress])
 
   const onTaskStart = (action: string, moduleId?: string) => {
     if (
@@ -265,6 +362,7 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     const target = action === 'core-update' ? 'core' : (moduleId ?? '')
     taskTargetRef.current = target
     writeStoredTaskTarget(target)
+    writeReloadedTarget('')
     try {
       sessionStorage.removeItem(TASK_DONE_KEY)
     } catch {
@@ -272,6 +370,8 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     }
     setCompletionLabel('')
     lastRowErrorRef.current = null
+    seenLiveProgressRef.current = false
+    pollMissesRef.current = 0
     setTaskDone(false)
     setStarted(true)
     setTask({

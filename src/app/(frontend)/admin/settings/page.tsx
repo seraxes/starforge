@@ -2,7 +2,10 @@ import React from 'react'
 
 import { getAdminSession } from '@/core/auth/admin-session'
 import { userIsAppAdmin } from '@/core/auth/admin'
-import { loadModulesAdminPageData } from '@/core/modules/modules-admin/load'
+import {
+  loadModulesAdminPageData,
+  readModulesTaskProgressFromDisk,
+} from '@/core/modules/modules-admin/load'
 import { buildModulesAdminView } from '@/core/modules/modules-admin/view-model'
 import { ModulesManager } from './modules-manager'
 
@@ -23,6 +26,7 @@ export default async function AdminSettingsModulesPage() {
     check: data.check,
     allowlist: data.allowlist,
   })
+  const initialProgress = isAppAdmin ? readModulesTaskProgressFromDisk() : null
 
   return (
     <section className="admin-section admin-layouts-full">
@@ -34,7 +38,11 @@ export default async function AdminSettingsModulesPage() {
       </p>
 
       <div className="admin-settings-mosaic">
-        <ModulesManager view={view} isAppAdmin={isAppAdmin} />
+        <ModulesManager
+          view={view}
+          isAppAdmin={isAppAdmin}
+          initialProgress={initialProgress}
+        />
       </div>
     </section>
   )
