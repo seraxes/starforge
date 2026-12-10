@@ -19,6 +19,7 @@ import {
 } from './modules-manager-list'
 import {
   hydrateModulesTask,
+  modulesAdminViewKey,
   modulesTaskIsComplete,
   shouldReloadAfterPollMisses,
 } from './modules-task-hydrate'
@@ -143,13 +144,14 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     toastErrors: false,
   })
 
-  const viewKey = `${view.checkedAt}:${view.checkError ?? ''}:${view.core.action}:${view.rows.length}`
+  const viewKey = modulesAdminViewKey(view)
   const [propsEpoch, setPropsEpoch] = useState(viewKey)
   const [propView, setPropView] = useState(view)
   if (viewKey !== propsEpoch) {
     setPropsEpoch(viewKey)
     setPropView(view)
   }
+  const refreshedAfterCompleteRef = useRef(false)
 
   const liveView: ModulesAdminView = checkState.checkedAt
     ? {
@@ -209,7 +211,17 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
   }, [rowState.error])
 
   useEffect(() => {
-    if (checkPending || rowPending || followProgress || task?.complete) return
+    if (checkPending || rowPending || followProgress) return
+    // After Install/Update finishes, refresh so Install becomes Update/Remove.
+    // Do not skip refresh just because Complete is on screen.
+    if (task?.complete) {
+      if (!refreshedAfterCompleteRef.current) {
+        refreshedAfterCompleteRef.current = true
+        router.refresh()
+      }
+      return
+    }
+    refreshedAfterCompleteRef.current = false
     if (checkState.ok || checkState.error || task?.error) {
       router.refresh()
     }
@@ -372,6 +384,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     lastRowErrorRef.current = null
     seenLiveProgressRef.current = false
     pollMissesRef.current = 0
+    refreshedAfterCompleteRef.current = false
     setTaskDone(false)
     setStarted(true)
     setTask({

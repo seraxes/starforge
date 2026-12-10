@@ -3,8 +3,11 @@ import { describe, it } from 'node:test'
 
 import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-progress'
 
+import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
+
 import {
   hydrateModulesTask,
+  modulesAdminViewKey,
   modulesTaskIsComplete,
   shouldReloadAfterPollMisses,
 } from './modules-task-hydrate'
@@ -162,5 +165,63 @@ describe('modulesTaskIsComplete', () => {
       modulesTaskIsComplete({ state: 'done', percent: 100, error: 'nope' }),
       false,
     )
+  })
+})
+
+describe('modulesAdminViewKey', () => {
+  function baseView(
+    row: Partial<ModulesAdminView['rows'][number]> & { id: string },
+  ): ModulesAdminView {
+    return {
+      core: {
+        id: 'core',
+        label: 'Core',
+        description: '',
+        action: 'update',
+        installedVersion: '0.1.33',
+        stableVersion: '0.1.34',
+        package: '@seraxes/core',
+      } as ModulesAdminView['core'],
+      coreBundled: [],
+      rows: [
+        {
+          id: row.id,
+          action: row.action ?? 'install',
+          installed: row.installed ?? false,
+          installedVersion: row.installedVersion ?? null,
+          catalogVersion: '1.0.0',
+          remove: row.remove ?? false,
+          locked: false,
+          unpackaged: false,
+          package: '@seraxes/module-x',
+          parentPackage: '',
+          missingRequires: [],
+          missingRequireLabels: [],
+          catalogKind: 'product',
+          label: row.id,
+          description: '',
+        } as ModulesAdminView['rows'][number],
+      ],
+      checkedAt: '2026-12-10T00:00:00.000Z',
+      checkError: null,
+      checkSource: 'stable',
+      hasChecked: true,
+    }
+  }
+
+  it('pass: Install → installed changes the view key', () => {
+    const before = modulesAdminViewKey(
+      baseView({ id: 'product:maps', action: 'install', installed: false }),
+    )
+    const after = modulesAdminViewKey(
+      baseView({
+        id: 'product:maps',
+        action: 'none',
+        installed: true,
+        installedVersion: '0.1.0',
+        remove: true,
+      }),
+    )
+    assert.notEqual(before, after)
   })
 })

@@ -5,6 +5,28 @@
  */
 
 import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-progress'
+import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
+
+/**
+ * Cache key for the Modules list props. Must change when a pack Install
+ * flips the row from Install → Update/Remove, not only when Check now runs.
+ */
+export function modulesAdminViewKey(view: ModulesAdminView): string {
+  const packs = view.rows
+    .map(
+      (row) =>
+        `${row.id}:${row.action}:${row.installed ? '1' : '0'}:${row.installedVersion ?? ''}:${row.remove ? '1' : '0'}`,
+    )
+    .join(',')
+  return [
+    view.checkedAt,
+    view.checkError ?? '',
+    view.core.action,
+    view.core.installedVersion,
+    String(view.rows.length),
+    packs,
+  ].join('|')
+}
 
 export type HydratedModulesTask =
   | {
