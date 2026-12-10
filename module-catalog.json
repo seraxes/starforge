@@ -47,7 +47,7 @@
     "id": "cookie-settings",
     "kind": "particle",
     "label": "Cookie settings",
-    "description": "Reopen cookie preferences after a choice exists. Needs product:consent. Seed places it in Footer.",
+    "description": "Reopen cookie preferences after a choice exists. Needs product:consent. Seed places it in Footer. Button classes are listed in the particle config popup.",
     "package": "",
     "parentPackage": "@seraxes/module-consent",
     "version": "0.1.0",
@@ -685,7 +685,7 @@
     "description": "Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.",
     "package": "@seraxes/module-social",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:profiles",
       "product:media",
@@ -768,7 +768,7 @@
     "description": "Album cover images from product:social. Scope: logged-in user, selected groups, or all visible. Image only.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -781,7 +781,7 @@
     "description": "Accepted friends list with a requests link. Needs product:social. Links to /feed and /feed/people.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -791,10 +791,10 @@
     "id": "social-groups",
     "kind": "particle",
     "label": "Social groups",
-    "description": "Groups list with cover + avatar. Scope: logged-in user, selected group ids, or all. Needs product:social.",
+    "description": "Groups list with optional full-width cover + avatar. Scope: logged-in user, selected group ids, or all. Needs product:social.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -807,7 +807,7 @@
     "description": "Member header (cover, name, follow, menu) for the current /feed URL. Needs product:social. Stream stays on the member page.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -820,7 +820,7 @@
     "description": "Member personal info (Details, about, links) for the current /feed URL. Needs product:social.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -833,7 +833,7 @@
     "description": "Albums for the member on the current /feed URL. Needs product:social.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -846,7 +846,7 @@
     "description": "Accepted friends for the member on the current /feed URL. Needs product:social.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -856,10 +856,10 @@
     "id": "social-pages",
     "kind": "particle",
     "label": "Social pages",
-    "description": "Pages list with cover + avatar. Scope: logged-in user (liked), selected page ids, or all. Needs product:social.",
+    "description": "Pages list with optional full-width cover + avatar. Scope: logged-in user (liked), selected page ids, or all. Needs product:social.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],
@@ -872,7 +872,7 @@
     "description": "Active stories tray. Needs product:social. Links to /feed/stories.",
     "package": "",
     "parentPackage": "@seraxes/module-social",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "requires": [
       "product:social"
     ],

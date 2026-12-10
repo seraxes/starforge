@@ -2,13 +2,12 @@ import React from 'react'
 import Link from 'next/link'
 import { getLocale } from 'next-intl/server'
 
-import { getAccessViewer } from '@/core/acl/access'
 import { getAppSession } from '@/core/auth/session'
 import { isAppLocale } from '@/core/i18n/locales'
 import { withLocalePrefix } from '@/core/i18n/path'
 import type { StarforgeModule } from '@/core/modules/types'
 import { MODULE_IDS, isCatalogModuleEnabled } from '@/core/settings'
-import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
+import { personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { pageHref } from '../pages'
 import {
@@ -84,23 +83,15 @@ export const socialPagesModule: StarforgeModule = {
           ? await listPagesForParticle(SOCIAL_PAGES_PARTICLE_FETCH_CAP)
           : await listMyLikedPages(userId, SOCIAL_PAGES_PARTICLE_FETCH_CAP)
 
-    const viewer = await getAccessViewer()
-    const personas = await getPersonas(
-      rows.map((row) => row.ownerUserId),
-      viewer,
-    )
-
-    const items: SocialEntityCard[] = rows.map((row) => {
-      const persona = personas.get(row.ownerUserId)
-      return {
-        key: row.pageId,
-        href: withLocalePrefix(pageHref(row.slug), locale),
-        title: row.name,
-        imageSrc: personaMediaSrc(row.coverMediaId) || null,
-        avatarSrc: personaMediaSrc(persona?.avatarMediaId) || null,
-        avatarLabel: row.name,
-      }
-    })
+    // Page avatar only — never the owner profile photo. No avatar → no circle.
+    const items: SocialEntityCard[] = rows.map((row) => ({
+      key: row.pageId,
+      href: withLocalePrefix(pageHref(row.slug), locale),
+      title: row.name,
+      imageSrc: personaMediaSrc(row.coverMediaId) || null,
+      avatarSrc: personaMediaSrc(row.avatarMediaId) || null,
+      avatarLabel: row.name,
+    }))
 
     return React.createElement(
       'section',

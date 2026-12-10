@@ -68,3 +68,30 @@ export async function checkSocialWriteRateLimit(
 export function clearSocialWriteRateLimitBuckets(): void {
   clearMemoryRateLimitBuckets()
 }
+
+/** Handle availability checks — separate bucket from member writes. */
+export const SOCIAL_HANDLE_CHECK_RATE_LIMIT_MAX_DEFAULT = 30
+export const SOCIAL_HANDLE_CHECK_RATE_LIMIT_WINDOW_SEC_DEFAULT = 60
+
+export const SOCIAL_HANDLE_CHECK_RATE_LIMITED_MESSAGE =
+  'Too many handle checks — wait a moment and try again.'
+
+/**
+ * Consume one handle-check token for this user + client IP.
+ * Key: `social-handle-check:${userId}:${clientIp}`.
+ */
+export async function checkSocialHandleCheckRateLimit(
+  userId: string,
+  requestHeaders: Headers,
+  options?: { limit?: number; windowSec?: number },
+): Promise<RateLimitResult> {
+  const limit = options?.limit ?? SOCIAL_HANDLE_CHECK_RATE_LIMIT_MAX_DEFAULT
+  const windowSec =
+    options?.windowSec ?? SOCIAL_HANDLE_CHECK_RATE_LIMIT_WINDOW_SEC_DEFAULT
+  const uid = userId.trim() || 'anonymous'
+  const ip = clientIp(requestHeaders)
+  return getRateLimiter().consume(`social-handle-check:${uid}:${ip}`, {
+    limit,
+    windowSec,
+  })
+}

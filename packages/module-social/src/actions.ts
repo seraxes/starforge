@@ -23,7 +23,9 @@ import { searchPublicPersonas } from '@/modules/profiles/api.server'
 import { sanitizeRichHtml } from '@/modules/rich-editor/api.server'
 
 import {
+  checkSocialHandleCheckRateLimit,
   checkSocialWriteRateLimit,
+  SOCIAL_HANDLE_CHECK_RATE_LIMITED_MESSAGE,
   SOCIAL_WRITE_RATE_LIMITED_MESSAGE,
 } from './rate-limit'
 
@@ -66,13 +68,26 @@ import {
 import { viewerMayModerateSocialContent } from './staff-grant'
 import {
   addPageAdmin,
+  adminUpdatePage,
+  approvePageHandle,
+  cancelPageHandlePending,
+  checkPageHandleAvailability,
+  claimPageHandle,
   createPage,
+  createPageDraft,
   createPageWallPostInDb,
+  deletePage,
+  deletePageDraft,
   isUserPageAdmin,
   likePage,
+  listOwnPageDrafts,
+  publishPage,
+  rejectPageHandle,
   setPageCover,
   setPageVerified,
   unlikePage,
+  updatePageDraft,
+  updatePageSettings,
 } from './pages-store'
 import {
   approvePendingPost,
@@ -1044,6 +1059,18 @@ export type SocialPageActionState = {
   pageId?: string
   postId?: string
   slug?: string
+  /** Handle claim field feedback (taken / reserved / …). */
+  handleAvailability?: string
+  handle?: string
+  mode?: 'auto' | 'review'
+  message?: string
+}
+
+export type SocialPageHandleCheckState = {
+  error?: string
+  ok?: boolean
+  availability?: string
+  handle?: string
 }
 
 /** Create a page from `/feed/pages`. */
@@ -1058,7 +1085,6 @@ export async function createPageAction(
 
   const name = String(formData.get('name') ?? '').trim()
   const description = String(formData.get('description') ?? '').trim()
-  const sitePageId = String(formData.get('sitePageId') ?? '').trim() || null
   if (!name) return { error: 'Name your page.' }
 
   const { loadSocialModuleSettings } = await import('./settings')
@@ -1070,12 +1096,13 @@ export async function createPageAction(
     Boolean(staff?.user?.id),
   )
 
+  // Member create never sets sitePageId — staff link CMS pages from the admin editor.
   const result = await createPage(
     {
       name,
       ownerUserId: gate.userId,
       description,
-      sitePageId,
+      sitePageId: null,
     },
     { canCreate },
   )
@@ -1090,6 +1117,379 @@ export async function createPageAction(
   }
 
   revalidatePath('/feed/pages')
+  return { ok: true, pageId: result.page.id, slug: result.page.slug }
+}
+
+function pageWizardActionError(reason: string): string {
+  switch (reason) {
+    case 'email_unverified':
+      return 'Verify your email before creating a page.'
+    case 'draft_cap':
+      return 'You already have the maximum number of page drafts.'
+    case 'publish_cap':
+      return 'You have reached the page publish limit for the last 7 days.'
+    case 'unknown_category':
+      return 'Choose a page category.'
+    case 'not_draft':
+      return 'That page is not a draft.'
+    case 'not_owner':
+      return 'Only the page owner can do that.'
+    case 'banned':
+      return 'You cannot create a page while banned.'
+    case 'disabled':
+      return 'Pages are turned off.'
+    case 'not_allowed':
+      return 'Only staff can create pages.'
+    case 'not_found':
+      return 'Page not found.'
+    default:
+      return 'Could not update the page.'
+  }
+}
+
+/** Create a page draft (wizard). Verified email + pack caps required. */
+export async function createPageDraftAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const session = await getAppSession()
+  const emailVerified = Boolean(
+    (session?.user as { emailVerified?: boolean } | undefined)?.emailVerified,
+  )
+
+  const name = String(formData.get('name') ?? '').trim()
+  const description = String(formData.get('description') ?? '').trim()
+  const categoryId = String(formData.get('categoryId') ?? '').trim() || null
+  const avatarMediaId = String(formData.get('avatarMediaId') ?? '').trim() || null
+  const coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+
+  const { loadSocialModuleSettings } = await import('./settings')
+  const { actorMayCreateSocialEntity } = await import('./pack-settings')
+  const pack = await loadSocialModuleSettings()
+  const staff = await requireAdminArea('admin.social', 'manage')
+  const canCreate = actorMayCreateSocialEntity(
+    pack.settings.pageWhoCanCreate,
+    Boolean(staff?.user?.id),
+  )
+
+  const result = await createPageDraft(
+    {
+      ownerUserId: gate.userId,
+      name,
+      description,
+      categoryId,
+      avatarMediaId,
+      coverMediaId,
+    },
+    { emailVerified, canCreate },
+  )
+  if (!result.ok) return { error: pageWizardActionError(result.reason) }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true, pageId: result.page.id, slug: result.page.slug }
+}
+
+/** Update a draft (owner or Social staff). */
+export async function updatePageDraftAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const categoryRaw = formData.get('categoryId')
+  const nameRaw = formData.get('name')
+  const descriptionRaw = formData.get('description')
+  const avatarRaw = formData.get('avatarMediaId')
+  const coverRaw = formData.get('coverMediaId')
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await updatePageDraft(
+    {
+      pageId,
+      actorUserId: gate.userId,
+      ...(categoryRaw != null
+        ? { categoryId: String(categoryRaw).trim() || null }
+        : {}),
+      ...(nameRaw != null ? { name: String(nameRaw) } : {}),
+      ...(descriptionRaw != null ? { description: String(descriptionRaw) } : {}),
+      ...(avatarRaw != null
+        ? { avatarMediaId: String(avatarRaw).trim() || null }
+        : {}),
+      ...(coverRaw != null ? { coverMediaId: String(coverRaw).trim() || null } : {}),
+    },
+    { staffOverride },
+  )
+  if (!result.ok) return { error: pageWizardActionError(result.reason) }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true, pageId: result.page.id, slug: result.page.slug }
+}
+
+/** List own drafts — used by server components; thin wrapper for actions. */
+export async function listOwnPageDraftsAction(): Promise<
+  | { ok: true; drafts: Awaited<ReturnType<typeof listOwnPageDrafts>> }
+  | { ok: false; error: string }
+> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { ok: false, error: gate.error }
+  const drafts = await listOwnPageDrafts(gate.userId)
+  return { ok: true, drafts }
+}
+
+/** Delete own draft (owner or Social staff). Media files stay. */
+export async function deletePageDraftAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await deletePageDraft(pageId, gate.userId, { staffOverride })
+  if (!result.ok) return { error: pageWizardActionError(result.reason) }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true, pageId: result.page.id, slug: result.page.slug }
+}
+
+/** Publish a draft. Cap + flip + ledger in one transaction. Idempotent when active. */
+export async function publishPageAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await publishPage(
+    { pageId, actorUserId: gate.userId },
+    { staffOverride },
+  )
+  if (!result.ok) return { error: pageWizardActionError(result.reason) }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true, pageId: result.page.id, slug: result.page.slug }
+}
+
+function pageHandleActionError(reason: string): string {
+  switch (reason) {
+    case 'taken':
+      return 'That handle is taken.'
+    case 'reserved':
+      return 'That handle is reserved.'
+    case 'pending_cap':
+      return 'You already have the maximum number of pending handle requests.'
+    case 'change_too_soon':
+      return 'You cannot change this page handle yet. Wait for the cool-down period.'
+    case 'already_pending':
+      return 'This page already has a pending handle request.'
+    case 'no_pending':
+      return 'There is no pending handle request to cancel.'
+    case 'not_active':
+      return 'Publish the page before claiming a handle.'
+    case 'not_owner':
+      return 'Only the page owner can do that.'
+    case 'not_found':
+      return 'Page not found.'
+    case 'invalid':
+      return 'Enter a valid handle.'
+    default:
+      return 'Could not update the handle.'
+  }
+}
+
+/** Debounced availability check — own rate-limit bucket. */
+export async function checkPageHandleAction(
+  _prev: SocialPageHandleCheckState,
+  formData: FormData,
+): Promise<SocialPageHandleCheckState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const limited = await checkSocialHandleCheckRateLimit(gate.userId, await headers())
+  if (!limited.ok) return { error: SOCIAL_HANDLE_CHECK_RATE_LIMITED_MESSAGE }
+
+  const handle = String(formData.get('handle') ?? '')
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  const result = await checkPageHandleAvailability(handle, {
+    forPageId: pageId || undefined,
+  })
+  return {
+    ok: true,
+    availability: result.availability,
+    handle: result.handle,
+  }
+}
+
+/** Claim or request a page handle (page settings). No admin audit on member request. */
+export async function claimPageHandleAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  const handle = String(formData.get('handle') ?? '')
+  if (!pageId) return { error: 'Missing page.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await claimPageHandle(
+    { pageId, actorUserId: gate.userId, handle },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    return {
+      error: pageHandleActionError(result.reason),
+      handleAvailability: result.availability ?? result.reason,
+    }
+  }
+
+  if (!result.alreadyActive) {
+    try {
+      const session = await getAppSession()
+      const email =
+        typeof session?.user?.email === 'string' ? session.user.email.trim() : ''
+      const { emitPageHandleRequestedEmail } = await import('./email')
+      await emitPageHandleRequestedEmail({
+        pageId: result.page.id,
+        handle: result.handle,
+        requesterUserId: gate.userId,
+        status: result.mode === 'auto' ? 'active' : 'pending',
+        requesterEmail: email,
+      })
+    } catch {
+      // Soft-fail — claim already committed.
+    }
+  }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.id}`)
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return {
+    ok: true,
+    pageId: result.page.id,
+    slug: result.page.slug,
+    handle: result.handle,
+    mode: result.mode,
+    message:
+      result.mode === 'review'
+        ? 'Handle request submitted for review.'
+        : result.alreadyActive
+          ? 'That handle is already active on this page.'
+          : 'Handle claimed.',
+  }
+}
+
+/** Owner cancels a pending handle request. */
+export async function cancelPageHandlePendingAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await cancelPageHandlePending(pageId, gate.userId, {
+    staffOverride,
+  })
+  if (!result.ok) return { error: pageHandleActionError(result.reason) }
+
+  revalidatePath(`/feed/p/${result.page.id}`)
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return {
+    ok: true,
+    pageId: result.page.id,
+    slug: result.page.slug,
+    message: 'Handle request cancelled.',
+  }
+}
+
+/** Owner / admin update name, description, or avatar (setup checklist / settings). */
+export async function updatePageSettingsAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const nameRaw = formData.get('name')
+  const descriptionRaw = formData.get('description')
+  const avatarRaw = formData.get('avatarMediaId')
+  const avatarFrameRaw = formData.get('avatarFrameJson')
+
+  let avatarFrame: { x: number; y: number; zoom: number } | null | undefined
+  if (avatarFrameRaw != null && String(avatarFrameRaw).trim()) {
+    const { normalizeImageFrame, parseImageFrameJson } = await import(
+      '@/modules/media/api.server'
+    )
+    avatarFrame = normalizeImageFrame(parseImageFrameJson(avatarFrameRaw))
+  } else if (avatarRaw != null && !String(avatarRaw).trim()) {
+    avatarFrame = null
+  }
+
+  if (avatarRaw != null) {
+    const avatarMediaId = String(avatarRaw).trim()
+    if (avatarMediaId && !(await memberOwnsMedia(gate.userId, avatarMediaId))) {
+      return { error: 'Choose a photo you uploaded.' }
+    }
+  }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await updatePageSettings(
+    {
+      pageId,
+      actorUserId: gate.userId,
+      ...(nameRaw != null ? { name: String(nameRaw) } : {}),
+      ...(descriptionRaw != null ? { description: String(descriptionRaw) } : {}),
+      ...(avatarRaw != null
+        ? { avatarMediaId: String(avatarRaw).trim() || null }
+        : {}),
+      ...(avatarFrame !== undefined ? { avatarFrame } : {}),
+    },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_admin') {
+      return { error: 'Only page admins can edit these settings.' }
+    }
+    return { error: pageWizardActionError(result.reason) }
+  }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.id}`)
+  revalidatePath(`/feed/p/${result.page.slug}`)
   return { ok: true, pageId: result.page.id, slug: result.page.slug }
 }
 
@@ -2861,5 +3261,269 @@ export async function setSocialPageVerifiedAction(
   revalidatePath('/admin/social/pages')
   revalidatePath('/feed/pages')
   revalidatePath('/feed/p')
+  return { ok: true }
+}
+
+async function lookupUserEmail(userId: string): Promise<string> {
+  const id = userId.trim()
+  if (!id) return ''
+  try {
+    const { db } = await import('@/core/db')
+    const { sfUsers } = await import('@/core/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const rows = await db
+      .select({ email: sfUsers.email })
+      .from(sfUsers)
+      .where(eq(sfUsers.id, id))
+      .limit(1)
+    return typeof rows[0]?.email === 'string' ? rows[0].email.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
+/** Staff save on `/admin/social/pages/[id]`. Stays on admin; audits social.page.update. */
+export async function adminUpdateSocialPageAction(
+  _prev: SocialSettingsActionState,
+  formData: FormData,
+): Promise<SocialSettingsActionState> {
+  const site = await getSiteSettings()
+  if (!isCatalogModuleEnabled(site, MODULE_IDS.social)) {
+    return { error: 'Social is disabled.' }
+  }
+
+  const session = await requireAdminArea('admin.social', 'edit')
+  const actorUserId = session?.user?.id ? String(session.user.id).trim() : ''
+  if (!actorUserId) {
+    return { error: 'Sign in with Social admin access (Users → ACL) or as an app admin.' }
+  }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const { normalizeImageFrame, parseImageFrameJson } = await import(
+    '@/modules/media/api.server'
+  )
+  const avatarMediaId = String(formData.get('avatarMediaId') ?? '').trim() || null
+  const coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+  const avatarFrameRaw = formData.get('avatarFrameJson')
+  const coverFrameRaw = formData.get('coverFrameJson')
+  const avatarFrame =
+    avatarMediaId && avatarFrameRaw != null && String(avatarFrameRaw).trim()
+      ? normalizeImageFrame(parseImageFrameJson(avatarFrameRaw))
+      : avatarMediaId
+        ? undefined
+        : null
+  const coverFrame =
+    coverMediaId && coverFrameRaw != null && String(coverFrameRaw).trim()
+      ? normalizeImageFrame(parseImageFrameJson(coverFrameRaw))
+      : coverMediaId
+        ? undefined
+        : null
+
+  const result = await adminUpdatePage(
+    {
+      pageId,
+      actorUserId,
+      name: String(formData.get('name') ?? ''),
+      description: String(formData.get('description') ?? ''),
+      categoryId: String(formData.get('categoryId') ?? '').trim() || null,
+      avatarMediaId,
+      ...(avatarFrame !== undefined ? { avatarFrame } : {}),
+      coverMediaId,
+      ...(coverFrame !== undefined ? { coverFrame } : {}),
+      sitePageId: String(formData.get('sitePageId') ?? '').trim() || null,
+    },
+    { staffOverride: true },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_found') return { error: 'Page not found.' }
+    if (result.reason === 'unknown_category') return { error: 'Unknown category.' }
+    if (result.reason === 'not_admin') return { error: 'Not allowed.' }
+    return { error: 'Could not save the page.' }
+  }
+
+  try {
+    const { recordAdminAudit } = await import('@/core/audit')
+    await recordAdminAudit({
+      actorId: actorUserId,
+      action: 'social.page.update',
+      target: { type: 'social-page', id: result.page.id },
+    })
+  } catch {
+    // Soft-fail — save already committed.
+  }
+
+  revalidatePath('/admin/social/pages')
+  revalidatePath(`/admin/social/pages/${result.page.id}`)
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.id}`)
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true, message: 'Page saved.' }
+}
+
+/** Staff delete on `/admin/social/pages/[id]`. Audits social.page.delete. */
+export async function adminDeleteSocialPageAction(
+  _prev: SocialSettingsActionState,
+  formData: FormData,
+): Promise<SocialSettingsActionState> {
+  const site = await getSiteSettings()
+  if (!isCatalogModuleEnabled(site, MODULE_IDS.social)) {
+    return { error: 'Social is disabled.' }
+  }
+
+  const session = await requireAdminArea('admin.social', 'edit')
+  const actorUserId = session?.user?.id ? String(session.user.id).trim() : ''
+  if (!actorUserId) {
+    return { error: 'Sign in with Social admin access (Users → ACL) or as an app admin.' }
+  }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const result = await deletePage(pageId, actorUserId, { staffOverride: true })
+  if (!result.ok) {
+    if (result.reason === 'not_found') return { error: 'Page not found.' }
+    if (result.reason === 'not_allowed' || result.reason === 'not_owner') {
+      return { error: 'Not allowed.' }
+    }
+    return { error: 'Could not delete the page.' }
+  }
+
+  try {
+    const { recordAdminAudit } = await import('@/core/audit')
+    await recordAdminAudit({
+      actorId: actorUserId,
+      action: 'social.page.delete',
+      target: { type: 'social-page', id: result.page.id },
+    })
+  } catch {
+    // Soft-fail — delete already committed.
+  }
+
+  revalidatePath('/admin/social/pages')
+  revalidatePath('/admin/social/pages/handles')
+  revalidatePath('/feed/pages')
+  revalidatePath('/feed/p')
+  return { ok: true, message: 'Page deleted.' }
+}
+
+/** Staff approve a pending page handle. Audits + slice 6 email trigger. */
+export async function approveSocialPageHandleAction(
+  _prev: SocialModerationActionState,
+  formData: FormData,
+): Promise<SocialModerationActionState> {
+  const site = await getSiteSettings()
+  if (!isCatalogModuleEnabled(site, MODULE_IDS.social)) {
+    return { error: 'Social is disabled.' }
+  }
+
+  const session = await requireAdminArea('admin.social', 'manage')
+  const actorUserId = session?.user?.id ? String(session.user.id).trim() : ''
+  if (!actorUserId) {
+    return { error: 'Sign in with Social admin access (Users → ACL) or as an app admin.' }
+  }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const result = await approvePageHandle(pageId, actorUserId)
+  if (!result.ok) {
+    if (result.reason === 'taken') return { error: 'That handle is already taken.' }
+    if (result.reason === 'reserved') return { error: 'That handle is reserved.' }
+    if (result.reason === 'no_pending') return { error: 'No pending handle request.' }
+    if (result.reason === 'not_found') return { error: 'Page not found.' }
+    if (result.reason === 'not_active') return { error: 'Page is not active.' }
+    return { error: 'Could not approve the handle.' }
+  }
+
+  try {
+    const { recordAdminAudit } = await import('@/core/audit')
+    await recordAdminAudit({
+      actorId: actorUserId,
+      action: 'social.page.handle.approve',
+      target: { type: 'social-page', id: result.page.id },
+    })
+  } catch {
+    // Soft-fail — approve already committed.
+  }
+
+  try {
+    const { emitPageHandleRequestedEmail } = await import('./email')
+    await emitPageHandleRequestedEmail({
+      pageId: result.page.id,
+      handle: result.handle,
+      requesterUserId: result.pending.requesterUserId,
+      status: 'active',
+      requesterEmail: await lookupUserEmail(result.pending.requesterUserId),
+    })
+  } catch {
+    // Soft-fail — approve already committed.
+  }
+
+  revalidatePath('/admin/social/pages')
+  revalidatePath('/admin/social/pages/handles')
+  revalidatePath(`/admin/social/pages/${result.page.id}`)
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.id}`)
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true }
+}
+
+/** Staff reject a pending page handle. Audits + slice 6 email trigger. */
+export async function rejectSocialPageHandleAction(
+  _prev: SocialModerationActionState,
+  formData: FormData,
+): Promise<SocialModerationActionState> {
+  const site = await getSiteSettings()
+  if (!isCatalogModuleEnabled(site, MODULE_IDS.social)) {
+    return { error: 'Social is disabled.' }
+  }
+
+  const session = await requireAdminArea('admin.social', 'manage')
+  const actorUserId = session?.user?.id ? String(session.user.id).trim() : ''
+  if (!actorUserId) {
+    return { error: 'Sign in with Social admin access (Users → ACL) or as an app admin.' }
+  }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const result = await rejectPageHandle(pageId, actorUserId)
+  if (!result.ok) {
+    if (result.reason === 'no_pending') return { error: 'No pending handle request.' }
+    if (result.reason === 'not_found') return { error: 'Page not found.' }
+    return { error: 'Could not reject the handle.' }
+  }
+
+  try {
+    const { recordAdminAudit } = await import('@/core/audit')
+    await recordAdminAudit({
+      actorId: actorUserId,
+      action: 'social.page.handle.reject',
+      target: { type: 'social-page', id: result.page.id },
+    })
+  } catch {
+    // Soft-fail — reject already committed.
+  }
+
+  try {
+    const { emitPageHandleRequestedEmail } = await import('./email')
+    await emitPageHandleRequestedEmail({
+      pageId: result.page.id,
+      handle: result.pending.handle,
+      requesterUserId: result.pending.requesterUserId,
+      status: 'rejected',
+      requesterEmail: await lookupUserEmail(result.pending.requesterUserId),
+    })
+  } catch {
+    // Soft-fail — reject already committed.
+  }
+
+  revalidatePath('/admin/social/pages')
+  revalidatePath('/admin/social/pages/handles')
+  revalidatePath(`/admin/social/pages/${result.page.id}`)
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.id}`)
   return { ok: true }
 }

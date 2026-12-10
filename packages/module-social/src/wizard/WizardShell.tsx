@@ -1,0 +1,356 @@
+'use client'
+
+import React, { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+
+import { withLocalePrefix } from '@/core/i18n/path'
+
+import {
+  createWizardState,
+  goBack,
+  goNext,
+  goTo,
+  hydrateWizardFromStepId,
+  setWizardValues,
+  skipOptionalStep,
+} from './state'
+import { pageWizardDraftHref, pageWizardNewHref } from './paths'
+import type {
+  WizardPreviewProps,
+  WizardState,
+  WizardStepDefinition,
+} from './types'
+
+const DESKTOP_MQ = '(min-width: 768px)'
+
+export type WizardShellProps<TValues extends Record<string, unknown>> = {
+  steps: WizardStepDefinition<TValues>[]
+  /** Step id from the URL (refresh restore). */
+  stepId: string | null
+  /** Dummy id gate for this slice — real owner/staff check lands later. */
+  draftId?: string | null
+  locale: string
+  initialValues?: Partial<TValues>
+  Preview?: React.ComponentType<WizardPreviewProps<TValues>>
+  /** Optional labels (slice 8 will move these into message packs). */
+  labels?: {
+    back?: string
+    next?: string
+    skip?: string
+    progress?: string
+  }
+}
+
+function useIsDesktop(): boolean {
+  const [desktop, setDesktop] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia(DESKTOP_MQ)
+    const apply = () => setDesktop(mq.matches)
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [])
+  return desktop
+}
+
+export function WizardShell<TValues extends Record<string, unknown>>({
+  steps,
+  stepId,
+  draftId = null,
+  locale,
+  initialValues,
+  Preview,
+  labels,
+}: WizardShellProps<TValues>) {
+  const router = useRouter()
+  const desktop = useIsDesktop()
+  const pagerRef = useRef<HTMLDivElement | null>(null)
+  const syncingScroll = useRef(false)
+  const leaveLock = useRef(false)
+  const draftIdRef = useRef(draftId ?? null)
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(draftId ?? null)
+
+  const [state, setState] = useState<WizardState<TValues>>(() =>
+    hydrateWizardFromStepId(steps, stepId, initialValues),
+  )
+  const stateRef = useRef(state)
+
+  const current = steps[state.currentIndex]
+  const backLabel = labels?.back ?? 'Back'
+  const nextLabel = labels?.next ?? 'Next'
+  const skipLabel = labels?.skip ?? 'Skip'
+  const progressLabel = labels?.progress ?? 'Progress'
+
+  const hrefForStep = (id: string, idForDraft: string | null) => {
+    const path = idForDraft
+      ? pageWizardDraftHref(idForDraft, id)
+      : pageWizardNewHref(id)
+    return withLocalePrefix(path, locale)
+  }
+
+  const runLeave = async (
+    leftStepId: string | null,
+    values: TValues,
+    currentDraftId: string | null,
+  ): Promise<string | null> => {
+    if (!leftStepId || leaveLock.current) return currentDraftId
+    const step = steps.find((row) => row.id === leftStepId)
+    if (!step?.onLeave) return currentDraftId
+    leaveLock.current = true
+    try {
+      const result = await step.onLeave({
+        values,
+        stepId: leftStepId,
+        draftId: currentDraftId,
+      })
+      const nextId =
+        result && typeof result === 'object' && typeof result.draftId === 'string'
+          ? result.draftId.trim() || null
+          : currentDraftId
+      return nextId ?? currentDraftId
+    } finally {
+      leaveLock.current = false
+    }
+  }
+
+  const syncUrl = (next: WizardState<TValues>, idForDraft: string | null) => {
+    const step = steps[next.currentIndex]
+    if (!step) return
+    router.replace(hrefForStep(step.id, idForDraft))
+  }
+
+  useEffect(() => {
+    if (desktop || !pagerRef.current) return
+    const node = pagerRef.current
+    const target = node.children[state.currentIndex] as HTMLElement | undefined
+    if (!target) return
+    syncingScroll.current = true
+    target.scrollIntoView({ block: 'start', behavior: 'auto' })
+    const timer = window.setTimeout(() => {
+      syncingScroll.current = false
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [desktop, state.currentIndex])
+
+  const applyState = (next: WizardState<TValues>, leftStepId: string | null) => {
+    const previous = stateRef.current
+    setState(next)
+    stateRef.current = next
+    void (async () => {
+      try {
+        let id = draftIdRef.current
+        if (leftStepId) {
+          id = await runLeave(leftStepId, next.values, id)
+          if (id !== draftIdRef.current) {
+            draftIdRef.current = id
+            setActiveDraftId(id)
+          }
+        }
+        syncUrl(next, id)
+      } catch {
+        // Draft create / update failed — stay on the step we tried to leave.
+        setState(previous)
+        stateRef.current = previous
+        syncUrl(previous, draftIdRef.current)
+      }
+    })()
+  }
+
+  const handleGoTo = (index: number) => {
+    const next = goTo(steps, state, index)
+    if (next.currentIndex === state.currentIndex) return
+    applyState(next, null)
+  }
+
+  const handleBack = () => {
+    const next = goBack(steps, state)
+    if (next.currentIndex === state.currentIndex) return
+    applyState(next, null)
+  }
+
+  const handleNext = () => {
+    const result = goNext(steps, state)
+    applyState(result.state, result.leftStepId)
+  }
+
+  const handleSkip = () => {
+    const result = skipOptionalStep(steps, state)
+    applyState(result.state, result.leftStepId)
+  }
+
+  const handleSetValues = (patch: Partial<TValues>) => {
+    const result = setWizardValues(steps, state, patch)
+    applyState(result.state, result.leftStepId)
+  }
+
+  const onPagerScroll = () => {
+    if (desktop || syncingScroll.current || !pagerRef.current) return
+    const node = pagerRef.current
+    const height = node.clientHeight || 1
+    const index = Math.round(node.scrollTop / height)
+    if (index === state.currentIndex) return
+    handleGoTo(index)
+  }
+
+  if (!current) {
+    return (
+      <div className="sf-social-wizard">
+        <p className="sf-social-inline-error" role="alert">
+          Wizard has no steps.
+        </p>
+      </div>
+    )
+  }
+
+  const progressPct =
+    steps.length <= 1
+      ? 100
+      : Math.round((state.currentIndex / (steps.length - 1)) * 100)
+
+  const StepBody = current.component
+  const canSkip = Boolean(current.optional)
+  const isLast = state.currentIndex >= steps.length - 1
+
+  return (
+    <div
+      className={
+        desktop
+          ? 'sf-social-wizard sf-social-wizard--desktop'
+          : 'sf-social-wizard sf-social-wizard--mobile'
+      }
+    >
+      <header className="sf-social-wizard-progress" aria-label={progressLabel}>
+        <div
+          className="sf-social-wizard-progress-bar"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct}
+        >
+          <span
+            className="sf-social-wizard-progress-fill"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <p className="sf-social-wizard-progress-label">
+          {current.title}
+          <span className="sf-social-wizard-progress-count">
+            {state.currentIndex + 1} / {steps.length}
+          </span>
+        </p>
+      </header>
+
+      {desktop ? (
+        <div className="sf-social-wizard-desktop-layout">
+          <div className="sf-social-wizard-card">
+            <h1 className="sf-social-wizard-title">{current.title}</h1>
+            <StepBody
+              values={state.values}
+              status={state.statuses[state.currentIndex] ?? 'untouched'}
+              draftId={activeDraftId}
+              setValues={handleSetValues}
+            />
+            <div className="sf-social-wizard-actions">
+              <button
+                type="button"
+                className="sf-social-btn sf-social-btn-ghost"
+                onClick={handleBack}
+              >
+                {backLabel}
+              </button>
+              {canSkip ? (
+                <button
+                  type="button"
+                  className="sf-social-btn"
+                  onClick={handleSkip}
+                >
+                  {skipLabel}
+                </button>
+              ) : null}
+              {!isLast ? (
+                <button
+                  type="button"
+                  className="sf-social-btn sf-social-btn-primary"
+                  onClick={handleNext}
+                >
+                  {nextLabel}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {Preview ? (
+            <Preview
+              values={state.values}
+              currentStepId={current.id}
+              draftId={activeDraftId}
+            />
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <div
+            ref={pagerRef}
+            className="sf-social-wizard-pager"
+            onScroll={onPagerScroll}
+          >
+            {steps.map((step, index) => {
+              const Body = step.component
+              const active = index === state.currentIndex
+              return (
+                <section
+                  key={step.id}
+                  className="sf-social-wizard-snap"
+                  data-step={step.id}
+                  aria-hidden={!active}
+                >
+                  <h1 className="sf-social-wizard-title">{step.title}</h1>
+                  {active ? (
+                    <Body
+                      values={state.values}
+                      status={state.statuses[index] ?? 'untouched'}
+                      draftId={activeDraftId}
+                      setValues={handleSetValues}
+                    />
+                  ) : (
+                    <div className="sf-social-wizard-step-body sf-social-wizard-step-body--inert" />
+                  )}
+                </section>
+              )
+            })}
+          </div>
+          <div className="sf-social-wizard-actions sf-social-wizard-actions--sticky">
+            <button
+              type="button"
+              className="sf-social-btn sf-social-btn-ghost"
+              onClick={handleBack}
+            >
+              {backLabel}
+            </button>
+            {canSkip ? (
+              <button type="button" className="sf-social-btn" onClick={handleSkip}>
+                {skipLabel}
+              </button>
+            ) : null}
+            {!isLast ? (
+              <button
+                type="button"
+                className="sf-social-btn sf-social-btn-primary"
+                onClick={handleNext}
+              >
+                {nextLabel}
+              </button>
+            ) : null}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Reset helper for tests / callers that need a fresh machine. */
+export function buildInitialWizardState<TValues extends Record<string, unknown>>(
+  steps: WizardStepDefinition<TValues>[],
+  initialValues?: Partial<TValues>,
+) {
+  return createWizardState(steps, initialValues)
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect } from 'react'
+import React, { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -13,6 +13,10 @@ import {
   type SocialSettingsActionState,
 } from '../actions'
 import {
+  PAGE_HANDLE_APPROVAL_MODES,
+  type PageHandleApprovalMode,
+} from '../handles'
+import {
   SOCIAL_CREATOR_ROLES,
   type SocialModuleSettings,
 } from '../pack-settings'
@@ -20,7 +24,11 @@ import {
 type PageRow = {
   id: string
   name: string
-  slug: string
+  status: string
+  categoryId: string
+  /** Active handle, or empty when the public address is the id URL. */
+  handle: string
+  listed: boolean
   ownerUserId: string
   sitePageId: string
   verifiedAt: string
@@ -37,6 +45,11 @@ const initialModeration: SocialModerationActionState = {}
 const CREATOR_LABEL: Record<(typeof SOCIAL_CREATOR_ROLES)[number], string> = {
   members: 'Members',
   staff: 'Staff only',
+}
+
+const HANDLE_APPROVAL_LABEL: Record<PageHandleApprovalMode, string> = {
+  auto: 'Auto-accept',
+  review: 'Require review',
 }
 
 function SaveButton({ pending }: { pending: boolean }) {
@@ -85,6 +98,43 @@ export function SocialPagesSettingsForm({ settings, pages }: Props) {
   useEffect(() => {
     if (state.ok) router.refresh()
   }, [state, router])
+
+  // Controlled so a successful action form-reset cannot snap back to the
+  // mount-time defaultValue before router.refresh brings the saved settings.
+  const [pageDraftsPerUser, setPageDraftsPerUser] = useState(
+    String(settings.pageDraftsPerUser),
+  )
+  useEffect(() => {
+    setPageDraftsPerUser(String(settings.pageDraftsPerUser))
+  }, [settings.pageDraftsPerUser])
+
+  const [pagePublishesPer7Days, setPagePublishesPer7Days] = useState(
+    String(settings.pagePublishesPer7Days),
+  )
+  useEffect(() => {
+    setPagePublishesPer7Days(String(settings.pagePublishesPer7Days))
+  }, [settings.pagePublishesPer7Days])
+
+  const [pageHandleApprovalMode, setPageHandleApprovalMode] = useState(
+    settings.pageHandleApprovalMode,
+  )
+  useEffect(() => {
+    setPageHandleApprovalMode(settings.pageHandleApprovalMode)
+  }, [settings.pageHandleApprovalMode])
+
+  const [pageHandleChangeIntervalDays, setPageHandleChangeIntervalDays] = useState(
+    String(settings.pageHandleChangeIntervalDays),
+  )
+  useEffect(() => {
+    setPageHandleChangeIntervalDays(String(settings.pageHandleChangeIntervalDays))
+  }, [settings.pageHandleChangeIntervalDays])
+
+  const [pageHandlePendingPerUser, setPageHandlePendingPerUser] = useState(
+    String(settings.pageHandlePendingPerUser),
+  )
+  useEffect(() => {
+    setPageHandlePendingPerUser(String(settings.pageHandlePendingPerUser))
+  }, [settings.pageHandlePendingPerUser])
 
   return (
     <>
@@ -138,6 +188,95 @@ export function SocialPagesSettingsForm({ settings, pages }: Props) {
                 />
                 <span>New pages need approval</span>
               </label>
+              <label className="settings-field">
+                <span>Stored drafts per user</span>
+                <input
+                  type="number"
+                  name="pageDraftsPerUser"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={pageDraftsPerUser}
+                  disabled={pending}
+                  onChange={(event) => setPageDraftsPerUser(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Page publishes per user per 7 days</span>
+                <input
+                  type="number"
+                  name="pagePublishesPer7Days"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={pagePublishesPer7Days}
+                  disabled={pending}
+                  onChange={(event) => setPagePublishesPer7Days(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Handle approval mode</span>
+                <select
+                  name="pageHandleApprovalMode"
+                  value={pageHandleApprovalMode}
+                  disabled={pending}
+                  onChange={(event) =>
+                    setPageHandleApprovalMode(
+                      event.target.value as PageHandleApprovalMode,
+                    )
+                  }
+                >
+                  {PAGE_HANDLE_APPROVAL_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {HANDLE_APPROVAL_LABEL[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="settings-hint">
+                Auto-accept writes the handle immediately. Require review holds one
+                pending request until staff decide on{' '}
+                <Link href="/admin/social/pages/handles">Page handles</Link>. Separate
+                from “New pages need approval” (verified badge).
+              </p>
+              <label className="settings-field">
+                <span>Handle change interval (days)</span>
+                <input
+                  type="number"
+                  name="pageHandleChangeIntervalDays"
+                  min={0}
+                  max={365}
+                  step={1}
+                  value={pageHandleChangeIntervalDays}
+                  disabled={pending}
+                  onChange={(event) =>
+                    setPageHandleChangeIntervalDays(event.target.value)
+                  }
+                />
+              </label>
+              <p className="settings-hint">
+                Default 30 days (about one month). 0 allows an immediate change. The
+                previous active handle becomes retired and stays reserved.
+              </p>
+              <label className="settings-field">
+                <span>Pending handle requests per user</span>
+                <input
+                  type="number"
+                  name="pageHandlePendingPerUser"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={pageHandlePendingPerUser}
+                  disabled={pending}
+                  onChange={(event) =>
+                    setPageHandlePendingPerUser(event.target.value)
+                  }
+                />
+              </label>
+              <p className="settings-hint">
+                Default 3. Cap is checked in the same transaction as the pending row.
+                One pending request per page still applies. 0 = no per-user cap.
+              </p>
               <label className="settings-field settings-flag">
                 <input
                   type="checkbox"
@@ -174,28 +313,59 @@ export function SocialPagesSettingsForm({ settings, pages }: Props) {
             <h3>Page list</h3>
           </header>
           <div className="page-settings-panel-body">
+            <p className="settings-hint">
+              Title and Edit open the admin editor (not the public wizard).{' '}
+              <Link href="/admin/social/pages/handles">Pending handles</Link>.
+            </p>
             {pages.length === 0 ? (
               <p className="layout-muted settings-hint">No pages yet.</p>
             ) : (
               <ul className="admin-inline-actions" style={{ listStyle: 'none', padding: 0 }}>
-                {pages.map((row) => (
-                  <li
-                    key={row.id}
-                    className="admin-control-row"
-                    style={{ marginTop: '0.75rem' }}
-                  >
-                    <span>
-                      <code>{row.name}</code>
-                      <span className="settings-hint">
-                        {' '}
-                        — owner {row.ownerUserId}
-                        {row.sitePageId ? ` · site ${row.sitePageId}` : ''}
-                        {row.verifiedAt ? ' · verified' : ''}
+                {pages.map((row) => {
+                  const urlLabel = row.handle
+                    ? `/${row.handle}`
+                    : 'id URL'
+                  return (
+                    <li
+                      key={row.id}
+                      className="admin-control-row"
+                      style={{ marginTop: '0.75rem', flexWrap: 'wrap' }}
+                    >
+                      <span>
+                        <Link href={`/admin/social/pages/${row.id}`}>
+                          <strong>{row.name || '(untitled)'}</strong>
+                        </Link>
+                        <span className="settings-hint">
+                          {' '}
+                          — {row.status}
+                          {row.categoryId ? ` · ${row.categoryId}` : ''}
+                          {` · ${urlLabel}`}
+                          {` · ${row.listed ? 'listed' : 'unlisted'}`}
+                          {` · owner ${row.ownerUserId}`}
+                          {row.verifiedAt ? ' · verified' : ''}
+                        </span>
                       </span>
-                    </span>
-                    <VerifyPageButton pageId={row.id} verified={Boolean(row.verifiedAt)} />
-                  </li>
-                ))}
+                      <span className="admin-control-row">
+                        <Link
+                          href={`/admin/social/pages/${row.id}`}
+                          className="gantry-toolbar-btn"
+                        >
+                          Edit
+                        </Link>
+                        <Link
+                          href={`/feed/p/${encodeURIComponent(row.handle || row.id)}`}
+                          className="gantry-toolbar-btn"
+                        >
+                          View
+                        </Link>
+                        <VerifyPageButton
+                          pageId={row.id}
+                          verified={Boolean(row.verifiedAt)}
+                        />
+                      </span>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>

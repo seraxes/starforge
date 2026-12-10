@@ -10,6 +10,7 @@ import {
   SOCIAL_FRIEND_REQUESTED_TRIGGER,
   SOCIAL_GROUP_ANNOUNCED_TRIGGER,
   SOCIAL_GROUP_INVITED_TRIGGER,
+  SOCIAL_PAGE_HANDLE_REQUESTED_TRIGGER,
 } from './triggers'
 
 export {
@@ -17,6 +18,7 @@ export {
   SOCIAL_FRIEND_REQUESTED_TRIGGER,
   SOCIAL_GROUP_ANNOUNCED_TRIGGER,
   SOCIAL_GROUP_INVITED_TRIGGER,
+  SOCIAL_PAGE_HANDLE_REQUESTED_TRIGGER,
 }
 
 export async function emitFriendRequestedEmail(payload: {
@@ -118,5 +120,34 @@ export async function emitGroupAnnouncedEmail(payload: {
     })
   } catch {
     // Soft-fail — the announcement pin must not depend on mail.
+  }
+}
+
+/** Notify the requester after a page handle claim / staff decide. Soft-fail. */
+export async function emitPageHandleRequestedEmail(payload: {
+  pageId: string
+  handle: string
+  requesterUserId: string
+  /** Member claim: active|pending. Staff queue: active|rejected. */
+  status: 'active' | 'pending' | 'rejected'
+  requesterEmail?: string
+}): Promise<void> {
+  try {
+    const { emitEmailTrigger, isEmailManagerEnabled } = await import(
+      '@/modules/email-manager/api.server'
+    )
+    if (!(await isEmailManagerEnabled())) return
+    await emitEmailTrigger({
+      triggerKey: SOCIAL_PAGE_HANDLE_REQUESTED_TRIGGER,
+      payload: {
+        pageId: payload.pageId,
+        handle: payload.handle,
+        requesterUserId: payload.requesterUserId,
+        status: payload.status,
+        requesterEmail: payload.requesterEmail ?? '',
+      },
+    })
+  } catch {
+    // Soft-fail — handle claim must not depend on mail.
   }
 }

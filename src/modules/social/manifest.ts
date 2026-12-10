@@ -40,7 +40,7 @@ export default defineStarforgeModule({
   label: 'Social',
   description:
     'Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.',
-  version: '0.1.0',
+  version: '0.2.0',
   defaultEnabled: false,
   i18n: {
     namespaces: ['product:social'],
@@ -167,6 +167,16 @@ export default defineStarforgeModule({
         pageExportName: 'default',
       },
       {
+        path: 'social/pages/handles',
+        pageImportPath: '@/modules/social/admin/SocialPageHandlesPage',
+        pageExportName: 'default',
+      },
+      {
+        path: 'social/pages/[id]',
+        pageImportPath: '@/modules/social/admin/SocialPageEditPage',
+        pageExportName: 'default',
+      },
+      {
         path: 'social/media',
         pageImportPath: '@/modules/social/admin/SocialMediaSettingsPage',
         pageExportName: 'default',
@@ -207,6 +217,21 @@ export default defineStarforgeModule({
     {
       path: 'feed/pages',
       pageImportPath: '@/modules/social/public/SocialPagesPage',
+      reexport: ['generateMetadata'],
+    },
+    {
+      path: 'feed/pages/new',
+      pageImportPath: '@/modules/social/public/SocialPageWizardNewPage',
+      reexport: ['generateMetadata'],
+    },
+    {
+      path: 'feed/pages/new/[step]',
+      pageImportPath: '@/modules/social/public/SocialPageWizardNewPage',
+      reexport: ['generateMetadata'],
+    },
+    {
+      path: 'feed/pages/d/[id]/[step]',
+      pageImportPath: '@/modules/social/public/SocialPageWizardDraftPage',
       reexport: ['generateMetadata'],
     },
     {

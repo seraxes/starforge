@@ -19,6 +19,16 @@ import {
   CHALLENGE_LENGTH_DAYS_MAX,
   CHALLENGE_LENGTH_DAYS_MIN,
 } from './challenge'
+import {
+  PAGE_HANDLE_APPROVAL_MODES,
+  PAGE_HANDLE_CHANGE_INTERVAL_DAYS_DEFAULT,
+  PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MAX,
+  PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MIN,
+  PAGE_HANDLE_PENDING_PER_USER_DEFAULT,
+  PAGE_HANDLE_PENDING_PER_USER_MAX,
+  PAGE_HANDLE_PENDING_PER_USER_MIN,
+  type PageHandleApprovalMode,
+} from './handles'
 import { isPostAudience, POST_AUDIENCES, POST_MEDIA_IMAGE_MAX, type PostAudience, type PostKind } from './posts'
 import {
   DEFAULT_REACTION_ICON_COLORS,
@@ -118,6 +128,16 @@ export type SocialGroupJoinRule = (typeof SOCIAL_GROUP_JOIN_RULES)[number]
 export const SOCIAL_MAX_GROUP_MEMBERS_DEFAULT = 0
 export const SOCIAL_MAX_GROUP_MEMBERS_MIN = 0
 export const SOCIAL_MAX_GROUP_MEMBERS_MAX = 100_000
+
+/** Stored page drafts per user (wizard slice 3). */
+export const SOCIAL_PAGE_DRAFTS_PER_USER_DEFAULT = 5
+export const SOCIAL_PAGE_DRAFTS_PER_USER_MIN = 0
+export const SOCIAL_PAGE_DRAFTS_PER_USER_MAX = 50
+
+/** Page publishes per user in a rolling 7×24h window (wizard slice 3). */
+export const SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_DEFAULT = 3
+export const SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MIN = 0
+export const SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MAX = 50
 
 /** Max media items in one album (slice 15e). */
 export const SOCIAL_MAX_ALBUM_ITEMS_DEFAULT = 50
@@ -246,6 +266,19 @@ export type SocialModuleSettings = {
   allowPages: boolean
   pageWhoCanCreate: SocialCreatorRole
   pagesNeedApproval: boolean
+  /** Stored drafts per user (wizard). Default 5. */
+  pageDraftsPerUser: number
+  /** Page publishes per user per rolling 7 days (wizard). Default 3. */
+  pagePublishesPer7Days: number
+  /**
+   * Handle claim mode for pages. `auto` accepts immediately; `review` holds a
+   * pending row until staff decide (/admin/social/pages/handles).
+   */
+  pageHandleApprovalMode: PageHandleApprovalMode
+  /** Days before an owner may change an active handle again. Default 30 (≈1 month). */
+  pageHandleChangeIntervalDays: number
+  /** Pending handle requests per user (0 = no cap). Default 3. */
+  pageHandlePendingPerUser: number
   allowPageLikes: boolean
   /** Slice 15e — stories / albums / media / challenge. */
   allowStories: boolean
@@ -333,6 +366,11 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowPages: true,
   pageWhoCanCreate: 'members',
   pagesNeedApproval: false,
+  pageDraftsPerUser: SOCIAL_PAGE_DRAFTS_PER_USER_DEFAULT,
+  pagePublishesPer7Days: SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_DEFAULT,
+  pageHandleApprovalMode: 'auto',
+  pageHandleChangeIntervalDays: PAGE_HANDLE_CHANGE_INTERVAL_DAYS_DEFAULT,
+  pageHandlePendingPerUser: PAGE_HANDLE_PENDING_PER_USER_DEFAULT,
   allowPageLikes: true,
   allowStories: true,
   storyTrayStyle: 'panels',
@@ -361,6 +399,11 @@ export type SocialPackSettingsRefuseReason =
   | 'invalid_auto_hide_threshold'
   | 'invalid_group_creator'
   | 'invalid_page_creator'
+  | 'invalid_page_drafts_cap'
+  | 'invalid_page_publishes_cap'
+  | 'invalid_page_handle_approval'
+  | 'invalid_page_handle_interval'
+  | 'invalid_page_handle_pending_cap'
   | 'invalid_group_join_rule'
   | 'invalid_max_group_members'
   | 'invalid_max_album_items'
@@ -523,6 +566,54 @@ function readSettings(
     mode,
   )
   if (pageWhoCanCreate === 'invalid') return 'invalid_page_creator'
+
+  const pageDraftsPerUser = readBoundedInt(
+    obj.pageDraftsPerUser,
+    DEFAULT_SOCIAL_MODULE_SETTINGS.pageDraftsPerUser,
+    SOCIAL_PAGE_DRAFTS_PER_USER_MIN,
+    SOCIAL_PAGE_DRAFTS_PER_USER_MAX,
+    mode,
+  )
+  if (pageDraftsPerUser === 'invalid') return 'invalid_page_drafts_cap'
+
+  const pagePublishesPer7Days = readBoundedInt(
+    obj.pagePublishesPer7Days,
+    DEFAULT_SOCIAL_MODULE_SETTINGS.pagePublishesPer7Days,
+    SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MIN,
+    SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MAX,
+    mode,
+  )
+  if (pagePublishesPer7Days === 'invalid') return 'invalid_page_publishes_cap'
+
+  const pageHandleApprovalMode = readChoice(
+    obj.pageHandleApprovalMode,
+    PAGE_HANDLE_APPROVAL_MODES,
+    DEFAULT_SOCIAL_MODULE_SETTINGS.pageHandleApprovalMode,
+    mode,
+  )
+  if (pageHandleApprovalMode === 'invalid') return 'invalid_page_handle_approval'
+
+  const pageHandleChangeIntervalDays = readBoundedInt(
+    obj.pageHandleChangeIntervalDays,
+    DEFAULT_SOCIAL_MODULE_SETTINGS.pageHandleChangeIntervalDays,
+    PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MIN,
+    PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MAX,
+    mode,
+  )
+  if (pageHandleChangeIntervalDays === 'invalid') {
+    return 'invalid_page_handle_interval'
+  }
+
+  const pageHandlePendingPerUser = readBoundedInt(
+    obj.pageHandlePendingPerUser,
+    DEFAULT_SOCIAL_MODULE_SETTINGS.pageHandlePendingPerUser,
+    PAGE_HANDLE_PENDING_PER_USER_MIN,
+    PAGE_HANDLE_PENDING_PER_USER_MAX,
+    mode,
+  )
+  if (pageHandlePendingPerUser === 'invalid') {
+    return 'invalid_page_handle_pending_cap'
+  }
 
   const defaultGroupJoinRule = readChoice(
     obj.defaultGroupJoinRule,
@@ -756,6 +847,11 @@ function readSettings(
       obj.pagesNeedApproval,
       DEFAULT_SOCIAL_MODULE_SETTINGS.pagesNeedApproval,
     ),
+    pageDraftsPerUser,
+    pagePublishesPer7Days,
+    pageHandleApprovalMode,
+    pageHandleChangeIntervalDays,
+    pageHandlePendingPerUser,
     allowPageLikes: readFlag(
       obj.allowPageLikes,
       DEFAULT_SOCIAL_MODULE_SETTINGS.allowPageLikes,
@@ -849,6 +945,16 @@ export function socialPackSettingsError(reason: SocialPackSettingsRefuseReason):
       return 'Group creators must be members or staff.'
     case 'invalid_page_creator':
       return 'Page creators must be members or staff.'
+    case 'invalid_page_drafts_cap':
+      return `Stored drafts per user must be a whole number from ${SOCIAL_PAGE_DRAFTS_PER_USER_MIN} to ${SOCIAL_PAGE_DRAFTS_PER_USER_MAX}.`
+    case 'invalid_page_publishes_cap':
+      return `Page publishes per 7 days must be a whole number from ${SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MIN} to ${SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MAX}.`
+    case 'invalid_page_handle_approval':
+      return 'Handle approval mode must be auto or review.'
+    case 'invalid_page_handle_interval':
+      return `Handle change interval must be a whole number from ${PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MIN} to ${PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MAX} days.`
+    case 'invalid_page_handle_pending_cap':
+      return `Pending handle requests per user must be a whole number from ${PAGE_HANDLE_PENDING_PER_USER_MIN} to ${PAGE_HANDLE_PENDING_PER_USER_MAX}.`
     case 'invalid_group_join_rule':
       return 'Default group join rule must be open or closed.'
     case 'invalid_max_group_members':
@@ -1063,12 +1169,17 @@ export function socialGroupsSettingsFromForm(formData: FormData): Record<string,
   }
 }
 
-/** Pages pack form fields (slice 15d). Verified list is a separate action. */
+/** Pages pack form fields (slice 15d + wizard handle settings). Verified list is a separate action. */
 export function socialPagesSettingsFromForm(formData: FormData): Record<string, unknown> {
   return {
     allowPages: formData.get('allowPages') === '1',
     pageWhoCanCreate: formData.get('pageWhoCanCreate'),
     pagesNeedApproval: formData.get('pagesNeedApproval') === '1',
+    pageDraftsPerUser: formData.get('pageDraftsPerUser'),
+    pagePublishesPer7Days: formData.get('pagePublishesPer7Days'),
+    pageHandleApprovalMode: formData.get('pageHandleApprovalMode'),
+    pageHandleChangeIntervalDays: formData.get('pageHandleChangeIntervalDays'),
+    pageHandlePendingPerUser: formData.get('pageHandlePendingPerUser'),
     allowPageLikes: formData.get('allowPageLikes') === '1',
   }
 }

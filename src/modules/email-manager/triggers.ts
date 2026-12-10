@@ -418,6 +418,15 @@ export const BUILTIN_EMAIL_TRIGGERS: readonly EmailTriggerDef[] = [
     payloadFields: ['groupId', 'postId', 'actorUserId'],
   },
   {
+    key: 'product:social/page.handle.requested',
+    label: 'Page handle requested',
+    moduleCategory: 'social',
+    moduleId: 'product:social',
+    description:
+      'Fired after a member claims or requests a page handle (auto-accepted or pending review), and after staff approve or reject a pending request. status is active|pending|rejected. Mail failure must not roll back the claim. No admin audit on the member request.',
+    payloadFields: ['pageId', 'handle', 'requesterUserId', 'status', 'requesterEmail'],
+  },
+  {
     key: 'product:onboarding/account_invite',
     label: 'Onboarding account invite',
     moduleCategory: 'other',

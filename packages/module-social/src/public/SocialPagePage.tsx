@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { setRequestLocale } from 'next-intl/server'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import React from 'react'
 
 import { getAccessViewer } from '@/core/acl/access'
@@ -11,18 +11,29 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { FramedImage } from '@/modules/media/api'
+import {
+  DEFAULT_IMAGE_FRAME,
+  FramedImage,
+  normalizeImageFrame,
+} from '@/modules/media/api'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
 import { readEntityCoverFrame } from '../groups'
-import { isPageAdminRow } from '../pages'
+import { pageHandleChangeAllowed } from '../handles'
+import {
+  isPageAdminRow,
+  pageSetupChecklistItems,
+  readPageShellTabs,
+} from '../pages'
 import {
   countPageLikes,
+  findActivePageHandleValue,
   findPageAdmin,
-  findPageBySlug,
   findPageLike,
+  findPendingPageHandle,
   listPageWallPosts,
+  resolvePublicPageBySegment,
 } from '../pages-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { socialPublicNavFlags } from '../pack-settings'
@@ -34,6 +45,10 @@ import { EntityCoverEditor } from './EntityCoverEditor'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { HostedEventsPanel } from './HostedEventsPanel'
+import { PageAvatar } from './PageAvatar'
+import { PageHandleClaimForm } from './PageHandleClaimForm'
+import { PageOwnerSettings } from './PageOwnerSettings'
+import { PageSetupChecklist } from './PageSetupChecklist'
 import {
   AddPageAdminForm,
   LikePageButton,
@@ -59,12 +74,20 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
     return { title: `Not found — ${siteName}` }
   }
 
-  const page = await findPageBySlug(slug)
-  if (!page) return { title: `Not found — ${siteName}` }
+  const session = await getAppSession()
+  const userId = session?.user?.id ? String(session.user.id).trim() : ''
+  const staffCanOpenDraft = userId
+    ? await viewerMayModerateSocialContent(userId)
+    : false
+  const resolved = await resolvePublicPageBySegment(slug, {
+    viewerUserId: userId,
+    staffCanOpenDraft,
+  })
+  if (resolved.kind !== 'page') return { title: `Not found — ${siteName}` }
 
   return {
-    title: page.name,
-    description: page.description || `Page on ${siteName}.`,
+    title: resolved.page.name,
+    description: resolved.page.description || `Page on ${siteName}.`,
   }
 }
 
@@ -91,10 +114,20 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
   const pack = await loadSocialModuleSettings()
   if (!pack.settings.allowPages) notFound()
 
-  const page = await findPageBySlug(slug)
-  if (!page) notFound()
-
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
+  const staffCanManage = userId
+    ? await viewerMayModerateSocialContent(userId)
+    : false
+  const resolved = await resolvePublicPageBySegment(slug, {
+    viewerUserId: userId,
+    staffCanOpenDraft: staffCanManage,
+  })
+  if (resolved.kind === 'not_found') notFound()
+  if (resolved.kind === 'redirect') {
+    permanentRedirect(withLocalePrefix(resolved.to, locale))
+  }
+  const page = resolved.page
+
   const pagePath = withLocalePrefix(`/feed/p/${page.slug}`, locale)
   redirectGuestIfSocialLockdown({
     locale,
@@ -110,23 +143,35 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
   })
   const eventsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.events)
 
-  const [admin, like, likeCount, staffCanManage] = await Promise.all([
+  const [admin, like, likeCount, activeHandle, pendingHandle] = await Promise.all([
     userId ? findPageAdmin(page.id, userId) : Promise.resolve(null),
     userId ? findPageLike(page.id, userId) : Promise.resolve(null),
     countPageLikes(page.id),
-    userId ? viewerMayModerateSocialContent(userId) : Promise.resolve(false),
+    findActivePageHandleValue(page.id),
+    findPendingPageHandle(page.id),
   ])
   const isAdmin = isPageAdminRow(admin)
+  const isOwner = Boolean(userId) && page.ownerUserId === userId
+  const canManageSettings = isAdmin || staffCanManage
   const isLiker = Boolean(like)
   const canSeeWall = isAdmin || isLiker
   const canEditCover = isAdmin || staffCanManage
+
+  const shellTabs = readPageShellTabs(page.extensions)
   const activeTab = resolveEntityTab(
     query.tab,
     eventsEnabled,
     canSeeWall ? 'wall' : 'about',
+    shellTabs,
   )
   const coverSrc = pageCoverMediaSrc(page.coverMediaId)
   const coverFrame = coverSrc ? readEntityCoverFrame(page.extensions) : null
+  const avatarFrameRaw = page.extensions?.avatarFrame
+  const avatarFrame = normalizeImageFrame(
+    avatarFrameRaw && typeof avatarFrameRaw === 'object'
+      ? avatarFrameRaw
+      : DEFAULT_IMAGE_FRAME,
+  )
   const tabFlags = socialPublicNavFlags(pack.settings)
 
   const posts =
@@ -145,6 +190,22 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     await Promise.all(
       albums.map(async (album) => [album.id, await listAlbumItems(album.id)] as const),
     ),
+  )
+
+  const hasHandle = Boolean(activeHandle) || Boolean(pendingHandle)
+  const checklistItems =
+    page.status === 'active' && (isOwner || staffCanManage)
+      ? pageSetupChecklistItems({
+          avatarMediaId: page.avatarMediaId,
+          description: page.description,
+          hasHandle,
+        })
+      : []
+  const settingsHref = `${pagePath}#page-settings`
+  const handleHref = `${pagePath}#page-handle`
+  const canChangeHandle = pageHandleChangeAllowed(
+    page.handleChangedAt,
+    pack.settings.pageHandleChangeIntervalDays,
   )
 
   const likeBlock = !userId ? (
@@ -172,68 +233,95 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     </div>
   )
 
+  const coverBlock = canEditCover ? (
+    <EntityCoverEditor
+      kind="page"
+      entityId={page.id}
+      coverMediaId={page.coverMediaId}
+      coverFrame={coverFrame}
+      coverSrc={coverSrc || null}
+    />
+  ) : coverSrc ? (
+    <div className="sf-social-entity-cover">
+      {coverFrame ? (
+        <FramedImage
+          src={coverSrc}
+          frame={coverFrame}
+          shape="wide"
+          alt=""
+          className="sf-social-entity-cover-frame"
+        />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={coverSrc} alt="" className="sf-social-entity-cover-img" />
+      )}
+    </div>
+  ) : (
+    <div
+      className="sf-social-entity-cover sf-social-entity-cover-empty"
+      aria-hidden="true"
+    />
+  )
+
   return (
     <div className="sf-social-feed-page sf-social-entity-page sf-social-page-detail">
       <FeedTabs locale={locale} active="pages" {...tabFlags} />
       <div className="sf-social-feed-column">
-        <header className="sf-social-entity-header">
-          {canEditCover ? (
-            <EntityCoverEditor
-              kind="page"
-              entityId={page.id}
-              coverMediaId={page.coverMediaId}
-              coverFrame={coverFrame}
-              coverSrc={coverSrc || null}
-            />
-          ) : coverSrc ? (
-            <div className="sf-social-entity-cover">
-              {coverFrame ? (
-                <FramedImage
-                  src={coverSrc}
-                  frame={coverFrame}
-                  shape="wide"
-                  alt=""
-                  className="sf-social-entity-cover-frame"
-                />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={coverSrc} alt="" className="sf-social-entity-cover-img" />
-              )}
+        <header className="sf-social-entity-header sf-social-page-header">
+          <div className="sf-social-page-header-cover">
+            {coverBlock}
+            <div className="sf-social-page-header-identity">
+              <PageAvatar
+                mediaId={page.avatarMediaId}
+                frame={avatarFrame}
+                size={88}
+                className="sf-social-page-header-avatar"
+                alt=""
+              />
+              <div className="sf-social-entity-header-body">
+                <p className="sf-social-entity-crumb layout-muted">
+                  <Link href={withLocalePrefix('/feed/pages', locale)}>Pages</Link>
+                </p>
+                <h1 className="sf-social-entity-title">
+                  {page.name}
+                  {page.verifiedAt ? (
+                    <span className="sf-social-entity-verified layout-muted">
+                      {' '}
+                      · verified
+                    </span>
+                  ) : null}
+                </h1>
+                <p className="sf-social-entity-meta layout-muted">
+                  {activeHandle ? (
+                    <span className="sf-social-entity-visibility">@{activeHandle}</span>
+                  ) : page.verifiedAt ? (
+                    <span className="sf-social-entity-visibility">verified</span>
+                  ) : (
+                    <span className="sf-social-entity-visibility">page</span>
+                  )}
+                  <span aria-hidden="true"> · </span>
+                  <span>
+                    {likeCount} {likeCount === 1 ? 'like' : 'likes'}
+                  </span>
+                </p>
+              </div>
             </div>
-          ) : (
-            <div
-              className="sf-social-entity-cover sf-social-entity-cover-empty"
-              aria-hidden="true"
-            />
-          )}
-          <div className="sf-social-entity-header-body">
-            <p className="sf-social-entity-crumb layout-muted">
-              <Link href={withLocalePrefix('/feed/pages', locale)}>Pages</Link>
-            </p>
-            <h1 className="sf-social-entity-title">
-              {page.name}
-              {page.verifiedAt ? (
-                <span className="sf-social-entity-verified layout-muted"> · verified</span>
-              ) : null}
-            </h1>
-            <p className="sf-social-entity-meta layout-muted">
-              {page.verifiedAt ? (
-                <span className="sf-social-entity-visibility">verified</span>
-              ) : (
-                <span className="sf-social-entity-visibility">page</span>
-              )}
-              <span aria-hidden="true"> · </span>
-              <span>
-                {likeCount} {likeCount === 1 ? 'like' : 'likes'}
-              </span>
-            </p>
           </div>
         </header>
+
+        {checklistItems.length > 0 ? (
+          <PageSetupChecklist
+            items={checklistItems}
+            settingsHref={settingsHref}
+            handleHref={handleHref}
+          />
+        ) : null}
 
         <SocialEntityTabs
           baseHref={pagePath}
           active={activeTab}
           showCalendar={eventsEnabled}
+          tabs={shellTabs}
         />
 
         {activeTab === 'about' ? (
@@ -246,6 +334,24 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
             {likeBlock}
             {!canSeeWall && userId ? (
               <p className="layout-muted">Like this page to see its wall.</p>
+            ) : null}
+            {canManageSettings ? (
+              <>
+                <PageOwnerSettings
+                  pageId={page.id}
+                  description={page.description}
+                  avatarMediaId={page.avatarMediaId}
+                  avatarFrame={avatarFrame}
+                />
+                {page.status === 'active' && (isOwner || staffCanManage) ? (
+                  <PageHandleClaimForm
+                    pageId={page.id}
+                    activeHandle={activeHandle}
+                    pendingHandle={pendingHandle?.handle ?? null}
+                    canChange={canChangeHandle}
+                  />
+                ) : null}
+              </>
             ) : null}
           </section>
         ) : null}

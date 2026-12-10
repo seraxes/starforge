@@ -50,7 +50,6 @@ export function SocialEntityCards({
     <>
       <ul className={`${className}-list sf-social-entity-list`}>
         {visible.map((item) => {
-          const initial = item.avatarLabel.trim().slice(0, 1).toUpperCase() || '?'
           const cardClass = showImages
             ? `${className}-item sf-social-entity-item sf-social-entity-card has-cover`
             : `${className}-item sf-social-entity-item sf-social-entity-card no-cover`
@@ -76,14 +75,14 @@ export function SocialEntityCards({
                 </Link>
               ) : null}
               <div className="sf-social-entity-body">
-                <Link
-                  href={item.href}
-                  className={`${className}-avatar-link sf-social-entity-avatar-link`}
-                  tabIndex={-1}
-                  aria-hidden
-                >
-                  {item.avatarSrc ? (
-                    // eslint-disable-next-line @next/next/no-img-element
+                {item.avatarSrc ? (
+                  <Link
+                    href={item.href}
+                    className={`${className}-avatar-link sf-social-entity-avatar-link`}
+                    tabIndex={-1}
+                    aria-hidden
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={item.avatarSrc}
                       alt=""
@@ -91,12 +90,8 @@ export function SocialEntityCards({
                       width={40}
                       height={40}
                     />
-                  ) : (
-                    <span className="sf-social-entity-avatar sf-social-entity-avatar-empty">
-                      {initial}
-                    </span>
-                  )}
-                </Link>
+                  </Link>
+                ) : null}
                 <Link
                   href={item.href}
                   className={`${className}-name sf-social-entity-title`}

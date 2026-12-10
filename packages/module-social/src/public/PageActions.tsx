@@ -1,12 +1,11 @@
 'use client'
 
-import React, { useActionState, useRef } from 'react'
+import { useActionState, useRef } from 'react'
 
 import { EmojiInsertButton } from '@/modules/rich-editor/api'
 
 import {
   addPageAdminAction,
-  createPageAction,
   createPageWallPostAction,
   likePageAction,
   unlikePageAction,
@@ -14,62 +13,6 @@ import {
 } from '../actions'
 
 const initial: SocialPageActionState = {}
-
-export function CreatePageForm() {
-  const [open, setOpen] = React.useState(false)
-  const [state, action, pending] = useActionState(createPageAction, initial)
-  return (
-    <div className="sf-social-directory-create">
-      <button
-        type="button"
-        className="sf-social-directory-create-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? 'Close' : 'Create a page'}
-      </button>
-      {open ? (
-        <form action={action} className="sf-social-create-page">
-          <label className="settings-field">
-            <span>Name</span>
-            <input type="text" name="name" maxLength={120} required disabled={pending} />
-          </label>
-          <label className="settings-field">
-            <span>Description</span>
-            <textarea name="description" rows={2} maxLength={2000} disabled={pending} />
-          </label>
-          <label className="settings-field">
-            <span>Site page id (optional)</span>
-            <input
-              type="text"
-              name="sitePageId"
-              maxLength={120}
-              disabled={pending}
-              placeholder="Editorial page id"
-            />
-          </label>
-          <div className="sf-social-directory-create-actions">
-            <button
-              type="submit"
-              className="sf-social-directory-create-submit"
-              disabled={pending}
-            >
-              {pending ? 'Creating…' : 'Create page'}
-            </button>
-          </div>
-          {state.error ? (
-            <p className="sf-social-inline-error" role="alert">
-              {state.error}
-            </p>
-          ) : null}
-          {state.ok && state.slug ? (
-            <p className="sf-social-inline-ok">Page created.</p>
-          ) : null}
-        </form>
-      ) : null}
-    </div>
-  )
-}
 
 export function LikePageButton({ pageId }: { pageId: string }) {
   const [state, action, pending] = useActionState(likePageAction, initial)

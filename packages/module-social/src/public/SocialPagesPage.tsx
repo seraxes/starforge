@@ -17,9 +17,10 @@ import { listPagesDirectory } from '../pages-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { actorMayCreateSocialEntity, socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { pageWizardNewHref } from '../wizard/paths'
 import { FeedTabs } from './FeedTabs'
+import { PageAvatar } from './PageAvatar'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
-import { CreatePageForm } from './PageActions'
 
 type Args = {
   params: Promise<{ locale: string }>
@@ -95,7 +96,14 @@ export default async function SocialPagesPage({ params }: Args) {
       <div className="sf-social-directory-shell">
         <div className="sf-social-directory-toolbar">
           {userId && canCreate ? (
-            <CreatePageForm />
+            <div className="sf-social-directory-create">
+              <Link
+                className="sf-social-directory-create-toggle"
+                href={withLocalePrefix(pageWizardNewHref('category'), locale)}
+              >
+                {t('createPage')}
+              </Link>
+            </div>
           ) : userId ? null : (
             <p className="sf-social-directory-signin">
               <Link className="sf-social-cta" href={loginHref}>
@@ -141,7 +149,16 @@ export default async function SocialPagesPage({ params }: Args) {
                         />
                       )}
                       <span className="sf-social-directory-card-body">
-                        <span className="sf-social-directory-card-title">{page.name}</span>
+                        <span className="sf-social-directory-card-identity">
+                          <PageAvatar
+                            mediaId={page.avatarMediaId}
+                            size={40}
+                            className="sf-social-directory-card-avatar"
+                          />
+                          <span className="sf-social-directory-card-title">
+                            {page.name}
+                          </span>
+                        </span>
                         <span className="sf-social-directory-card-meta">
                           {likeCount} like{likeCount === 1 ? '' : 's'}
                         </span>

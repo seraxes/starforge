@@ -1,0 +1,189 @@
+import type {
+  WizardState,
+  WizardStepDefinition,
+  WizardStepStatus,
+} from './types'
+
+function cloneStatuses(statuses: WizardStepStatus[]): WizardStepStatus[] {
+  return statuses.slice()
+}
+
+/** Highest consecutive completed index (`valid` | `skipped`) from the start; `-1` when none. */
+export function furthestValidIndex(statuses: readonly WizardStepStatus[]): number {
+  let furthest = -1
+  for (let i = 0; i < statuses.length; i += 1) {
+    const status = statuses[i]
+    if (status === 'valid' || status === 'skipped') {
+      furthest = i
+      continue
+    }
+    break
+  }
+  return furthest
+}
+
+/** Forward may reach this index (furthest completed + 1), clamped to the last step. */
+export function maxReachableIndex(
+  statuses: readonly WizardStepStatus[],
+  stepCount: number,
+): number {
+  if (stepCount <= 0) return 0
+  return Math.min(furthestValidIndex(statuses) + 1, stepCount - 1)
+}
+
+export function createWizardState<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  initialValues?: Partial<TValues>,
+): WizardState<TValues> {
+  return {
+    values: { ...(initialValues ?? {}) } as TValues,
+    currentIndex: 0,
+    statuses: steps.map(() => 'untouched' as WizardStepStatus),
+  }
+}
+
+/**
+ * Resume from a URL step id. Earlier steps become `skipped` so forward gating
+ * still works after a refresh that lost local values.
+ */
+export function hydrateWizardFromStepId<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  stepId: string | null | undefined,
+  initialValues?: Partial<TValues>,
+): WizardState<TValues> {
+  const found = stepId
+    ? steps.findIndex((step) => step.id === stepId)
+    : 0
+  const currentIndex = found >= 0 ? found : 0
+  return {
+    values: { ...(initialValues ?? {}) } as TValues,
+    currentIndex,
+    statuses: steps.map((_, i) =>
+      i < currentIndex ? ('skipped' as const) : ('untouched' as const),
+    ),
+  }
+}
+
+export function validateStepAt<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+  index: number,
+): { ok: true } | { ok: false } {
+  const step = steps[index]
+  if (!step) return { ok: false }
+  const parsed = step.schema.safeParse(state.values)
+  return parsed.success ? { ok: true } : { ok: false }
+}
+
+/**
+ * Single navigation entry for Back, Next, swipe, and scroll-snap.
+ * Back is always allowed within the step list. Forward clamps to
+ * `furthestValid + 1`.
+ */
+export function goTo<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+  targetIndex: number,
+): WizardState<TValues> {
+  if (steps.length === 0) return state
+  const maxForward = maxReachableIndex(state.statuses, steps.length)
+  let nextIndex = Math.trunc(targetIndex)
+  if (!Number.isFinite(nextIndex)) nextIndex = state.currentIndex
+  if (nextIndex < 0) nextIndex = 0
+  if (nextIndex > maxForward) nextIndex = maxForward
+  if (nextIndex > steps.length - 1) nextIndex = steps.length - 1
+  if (nextIndex === state.currentIndex) return state
+  return { ...state, currentIndex: nextIndex }
+}
+
+/** Back from step 0 stays put. */
+export function goBack<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+): WizardState<TValues> {
+  return goTo(steps, state, state.currentIndex - 1)
+}
+
+/**
+ * Validate the current step, mark `valid` / `invalid`, and on success advance
+ * via `goTo`. Returns whether the leave hook should run for the left step.
+ */
+export function goNext<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+): { state: WizardState<TValues>; leftStepId: string | null } {
+  const step = steps[state.currentIndex]
+  if (!step) return { state, leftStepId: null }
+
+  const parsed = step.schema.safeParse(state.values)
+  if (!parsed.success) {
+    const statuses = cloneStatuses(state.statuses)
+    statuses[state.currentIndex] = 'invalid'
+    return { state: { ...state, statuses }, leftStepId: null }
+  }
+
+  const statuses = cloneStatuses(state.statuses)
+  statuses[state.currentIndex] = 'valid'
+  const marked: WizardState<TValues> = { ...state, statuses }
+  const advanced = goTo(steps, marked, state.currentIndex + 1)
+  const left =
+    advanced.currentIndex !== state.currentIndex ? step.id : null
+  return { state: advanced, leftStepId: left }
+}
+
+/** Optional step: mark `skipped` and advance. Required steps are refused. */
+export function skipOptionalStep<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+): { state: WizardState<TValues>; leftStepId: string | null } {
+  const step = steps[state.currentIndex]
+  if (!step?.optional) return { state, leftStepId: null }
+
+  const statuses = cloneStatuses(state.statuses)
+  statuses[state.currentIndex] = 'skipped'
+  const marked: WizardState<TValues> = { ...state, statuses }
+  const advanced = goTo(steps, marked, state.currentIndex + 1)
+  const left =
+    advanced.currentIndex !== state.currentIndex ? step.id : null
+  return { state: advanced, leftStepId: left }
+}
+
+/**
+ * Merge values into the current step. When `autoAdvance` is set and the step
+ * first becomes valid, advance once via `goTo`.
+ */
+export function setWizardValues<TValues extends Record<string, unknown>>(
+  steps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+  patch: Partial<TValues>,
+): { state: WizardState<TValues>; leftStepId: string | null } {
+  const step = steps[state.currentIndex]
+  if (!step) return { state, leftStepId: null }
+
+  const values = { ...state.values, ...patch } as TValues
+  const withValues: WizardState<TValues> = { ...state, values }
+  const parsed = step.schema.safeParse(values)
+  const statuses = cloneStatuses(state.statuses)
+  const wasComplete =
+    state.statuses[state.currentIndex] === 'valid' ||
+    state.statuses[state.currentIndex] === 'skipped'
+
+  if (!parsed.success) {
+    if (state.statuses[state.currentIndex] !== 'untouched') {
+      statuses[state.currentIndex] = 'invalid'
+    }
+    return { state: { ...withValues, statuses }, leftStepId: null }
+  }
+
+  statuses[state.currentIndex] = 'valid'
+  const marked: WizardState<TValues> = { ...withValues, statuses }
+
+  if (step.autoAdvance && !wasComplete) {
+    const advanced = goTo(steps, marked, state.currentIndex + 1)
+    const left =
+      advanced.currentIndex !== state.currentIndex ? step.id : null
+    return { state: advanced, leftStepId: left }
+  }
+
+  return { state: marked, leftStepId: null }
+}

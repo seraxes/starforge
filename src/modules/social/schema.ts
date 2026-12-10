@@ -18,6 +18,8 @@
  * Slice 13: group categories, groups, membership (wall posts + invite).
  * Slice 14: group ranks, documents, announcement pin, member rankId.
  * Slice 15: pages, page admins, page likes (unique userId+pageId); page posts.
+ * Page wizard slice 1: page status/avatar/category/discoveryExempt, handles,
+ *   publish ledger (rolling 7-day cap).
  * Slice 16: stories (24h) + story views (unique userId+storyId); social.sweep expiry.
  * Slice 17: albums (member/group/page) + album items (mediaId; files stay in Media).
  * Slice 18: share (sharedPostId) + link preview columns on sf_social_posts.
@@ -645,6 +647,8 @@ export const sfSocialGroupDocuments = pgTable(
 /**
  * Social page (wall for likers + admins). Optional sitePageId links an editorial
  * product:pages row (plain text id, no FK). User ids are plain text.
+ * Wizard slice 1: draft|active status, category config id, page avatar, discovery
+ * grandfather flag, publish / handle-change timestamps.
  */
 export const sfSocialPages = pgTable(
   'sf_social_pages',
@@ -654,9 +658,22 @@ export const sfSocialPages = pgTable(
     slug: text('slug').notNull(),
     description: text('description').notNull().default(''),
     coverMediaId: text('cover_media_id'),
+    /** Page avatar media id — not the owner profile photo. Plain text, no FK. */
+    avatarMediaId: text('avatar_media_id'),
     ownerUserId: text('owner_user_id').notNull(),
     /** Optional editorial page id from product:pages — plain text, no FK. */
     sitePageId: text('site_page_id'),
+    /** draft | active — default active so pre-wizard rows stay public. */
+    status: text('status').notNull().default('active'),
+    /** Platform page category config id (plain text, no FK). */
+    categoryId: text('category_id'),
+    /**
+     * Directory / particle listing grandfather. Migration sets true on rows that
+     * already existed; new pages stay false and need avatar + description.
+     */
+    discoveryExempt: boolean('discovery_exempt').notNull().default(false),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    handleChangedAt: timestamp('handle_changed_at', { withTimezone: true }),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     /** Hero / vertical extras — not new columns. */
     extensions: jsonb('extensions').$type<Record<string, unknown>>().notNull().default({}),
@@ -670,6 +687,69 @@ export const sfSocialPages = pgTable(
     uniqueIndex('sf_social_pages_slug_uidx').on(table.slug),
     index('sf_social_pages_owner_idx').on(table.ownerUserId),
     index('sf_social_pages_site_page_idx').on(table.sitePageId),
+    index('sf_social_pages_status_idx').on(table.status),
+    index('sf_social_pages_category_idx').on(table.categoryId),
+    index('sf_social_pages_avatar_media_idx').on(table.avatarMediaId),
+  ],
+)
+
+/**
+ * Social handle claim (page now; group later). Status pending | active | retired |
+ * rejected. Retired stays reserved forever — never returns to available.
+ * Unique (kind, handle) for pending/active/retired. One pending row per entity.
+ */
+export const sfSocialHandles = pgTable(
+  'sf_social_handles',
+  {
+    id: text('id').primaryKey(),
+    /** page | group */
+    kind: text('kind').notNull(),
+    /** Page or group id — plain text, no FK. */
+    entityId: text('entity_id').notNull(),
+    handle: text('handle').notNull(),
+    /** pending | active | retired | rejected */
+    status: text('status').notNull(),
+    requesterUserId: text('requester_user_id').notNull(),
+    decidedByUserId: text('decided_by_user_id'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('sf_social_handles_kind_handle_hold_uidx')
+      .on(table.kind, table.handle)
+      .where(sql`${table.status} IN ('pending', 'active', 'retired')`),
+    uniqueIndex('sf_social_handles_kind_entity_pending_uidx')
+      .on(table.kind, table.entityId)
+      .where(sql`${table.status} = 'pending'`),
+    index('sf_social_handles_entity_idx').on(table.kind, table.entityId),
+    index('sf_social_handles_status_idx').on(table.status),
+    index('sf_social_handles_requester_idx').on(table.requesterUserId),
+  ],
+)
+
+/**
+ * Page publish ledger for the rolling 7×24h create cap.
+ * Survives page deletion — no delete path from page remove.
+ */
+export const sfSocialPagePublishEvents = pgTable(
+  'sf_social_page_publish_events',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    /** Page id at publish time — plain text; may outlive the page row. */
+    pageId: text('page_id').notNull(),
+    publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index('sf_social_page_publish_events_user_published_idx').on(
+      table.userId,
+      table.publishedAt,
+    ),
+    index('sf_social_page_publish_events_page_idx').on(table.pageId),
   ],
 )
 

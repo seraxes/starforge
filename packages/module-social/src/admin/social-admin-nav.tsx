@@ -35,7 +35,7 @@ const TABS: { id: SocialAdminTab; label: string; href: string; title: string }[]
     id: 'pages',
     label: 'Pages',
     href: '/admin/social/pages',
-    title: 'Pages creation rules, likes, and verified list',
+    title: 'Pages creation rules, list, editor, and handle queue',
   },
   {
     id: 'media',

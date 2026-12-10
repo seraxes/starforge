@@ -750,6 +750,13 @@
       "when": 1795885000000,
       "tag": "0107_dashboard_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1795886000000,
+      "tag": "0108_social_page_wizard_slice1",
+      "breakpoints": true
     }
   ]
 }

@@ -29,8 +29,10 @@ import {
   sfSocialGroupMembers,
   sfSocialGroups,
   sfSocialMembers,
+  sfSocialHandles,
   sfSocialPageAdmins,
   sfSocialPageLikes,
+  sfSocialPagePublishEvents,
   sfSocialPages,
   sfSocialPostMedia,
   sfSocialPosts,
@@ -166,6 +168,29 @@ export async function exportOwnSocialRecordFromDb(
       .select()
       .from(sfSocialPageLikes)
       .where(eq(sfSocialPageLikes.userId, id))
+
+    const ownedPageIdsForExport = (
+      tables.sf_social_pages as { id: string }[]
+    ).map((row) => row.id)
+    tables.sf_social_handles = await db
+      .select()
+      .from(sfSocialHandles)
+      .where(
+        ownedPageIdsForExport.length > 0
+          ? or(
+              eq(sfSocialHandles.requesterUserId, id),
+              and(
+                eq(sfSocialHandles.kind, 'page'),
+                inArray(sfSocialHandles.entityId, ownedPageIdsForExport),
+              ),
+            )
+          : eq(sfSocialHandles.requesterUserId, id),
+      )
+
+    tables.sf_social_page_publish_events = await db
+      .select()
+      .from(sfSocialPagePublishEvents)
+      .where(eq(sfSocialPagePublishEvents.userId, id))
 
     tables.sf_social_stories = await db
       .select()
@@ -442,6 +467,26 @@ export async function purgeOwnSocialRecordInDb(input: {
       // Categories stay — site-owned.
 
       if (ownedPageIds.length > 0) {
+        // Retire active/retired holds; drop pending/rejected (never public).
+        const ownedHandles = await tx
+          .select()
+          .from(sfSocialHandles)
+          .where(
+            and(
+              eq(sfSocialHandles.kind, 'page'),
+              inArray(sfSocialHandles.entityId, ownedPageIds),
+            ),
+          )
+        for (const row of ownedHandles) {
+          if (row.status === 'active' || row.status === 'retired') {
+            await tx
+              .update(sfSocialHandles)
+              .set({ status: 'retired', updatedAt: new Date() })
+              .where(eq(sfSocialHandles.id, row.id))
+          } else {
+            await tx.delete(sfSocialHandles).where(eq(sfSocialHandles.id, row.id))
+          }
+        }
         await tx
           .delete(sfSocialPageLikes)
           .where(inArray(sfSocialPageLikes.pageId, ownedPageIds))
@@ -450,6 +495,16 @@ export async function purgeOwnSocialRecordInDb(input: {
           .where(inArray(sfSocialPageAdmins.pageId, ownedPageIds))
         await tx.delete(sfSocialPages).where(inArray(sfSocialPages.id, ownedPageIds))
       }
+      // Requester-only pending/rejected holds (never public).
+      await tx
+        .delete(sfSocialHandles)
+        .where(
+          and(
+            eq(sfSocialHandles.requesterUserId, userId),
+            inArray(sfSocialHandles.status, ['pending', 'rejected']),
+          ),
+        )
+      // Publish ledger stays — rolling cap must not reset.
       await tx
         .delete(sfSocialPageLikes)
         .where(eq(sfSocialPageLikes.userId, userId))

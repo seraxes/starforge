@@ -51,6 +51,11 @@ describe('social groups / pages settings (slice 15d)', () => {
       allowPages: true,
       pageWhoCanCreate: 'members',
       pagesNeedApproval: false,
+      pageDraftsPerUser: 5,
+      pagePublishesPer7Days: 3,
+      pageHandleApprovalMode: 'auto',
+      pageHandleChangeIntervalDays: 30,
+      pageHandlePendingPerUser: 3,
       allowPageLikes: true,
     })
     assert.equal(saved.ok, true)
@@ -65,6 +70,11 @@ describe('social groups / pages settings (slice 15d)', () => {
     assert.equal(saved.settings.allowPages, true)
     assert.equal(saved.settings.pageWhoCanCreate, 'members')
     assert.equal(saved.settings.pagesNeedApproval, false)
+    assert.equal(saved.settings.pageDraftsPerUser, 5)
+    assert.equal(saved.settings.pagePublishesPer7Days, 3)
+    assert.equal(saved.settings.pageHandleApprovalMode, 'auto')
+    assert.equal(saved.settings.pageHandleChangeIntervalDays, 30)
+    assert.equal(saved.settings.pageHandlePendingPerUser, 3)
     assert.equal(saved.settings.allowPageLikes, true)
     assert.equal(actorMayCreateSocialEntity('staff', false), false)
     assert.equal(actorMayCreateSocialEntity('staff', true), true)

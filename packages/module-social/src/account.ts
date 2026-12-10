@@ -24,6 +24,10 @@ import type {
 import type { GroupDocumentRecord, GroupRankRecord } from './group-tools'
 import type { MemberRecord } from './members'
 import type {
+  PagePublishEventRecord,
+  SocialHandleRecord,
+} from './handles'
+import type {
   PageAdminRecord,
   PageLikeRecord,
   PageRecord,
@@ -68,6 +72,8 @@ export const SOCIAL_ACCOUNT_TABLE_NAMES = [
   'sf_social_pages',
   'sf_social_page_admins',
   'sf_social_page_likes',
+  'sf_social_handles',
+  'sf_social_page_publish_events',
   'sf_social_stories',
   'sf_social_story_views',
   'sf_social_story_mentions',
@@ -108,6 +114,8 @@ export type AccountGroupDocumentRow = GroupDocumentRecord
 export type AccountPageRow = PageRecord
 export type AccountPageAdminRow = PageAdminRecord
 export type AccountPageLikeRow = PageLikeRecord
+export type AccountHandleRow = SocialHandleRecord
+export type AccountPagePublishEventRow = PagePublishEventRecord
 export type AccountStoryRow = StoryRecord
 export type AccountStoryViewRow = StoryViewRecord
 export type AccountStoryMentionRow = StoryMentionRecord
@@ -143,6 +151,8 @@ export type SocialAccountBag = {
   pages: Map<string, AccountPageRow>
   pageAdmins: Map<string, AccountPageAdminRow>
   pageLikes: Map<string, AccountPageLikeRow>
+  handles: Map<string, AccountHandleRow>
+  pagePublishEvents: Map<string, AccountPagePublishEventRow>
   stories: Map<string, AccountStoryRow>
   storyViews: Map<string, AccountStoryViewRow>
   storyMentions: Map<string, AccountStoryMentionRow>
@@ -222,6 +232,8 @@ function emptyBag(): SocialAccountBag {
     pages: new Map(),
     pageAdmins: new Map(),
     pageLikes: new Map(),
+    handles: new Map(),
+    pagePublishEvents: new Map(),
     stories: new Map(),
     storyViews: new Map(),
     storyMentions: new Map(),
@@ -609,6 +621,53 @@ export const SOCIAL_ACCOUNT_REGISTRY: readonly SocialAccountTableHandlers[] = [
     },
   },
   {
+    table: 'sf_social_handles',
+    exportRows: (bag, userId) => {
+      const owned = ownedPageIds(bag, userId)
+      return [...bag.handles.values()].filter(
+        (row) =>
+          row.requesterUserId === userId ||
+          (row.kind === 'page' && owned.has(row.entityId)),
+      )
+    },
+    hide: () => {
+      /* keep rows — retired stays reserved */
+    },
+    purge: (bag, userId) => {
+      const owned = ownedPageIds(bag, userId)
+      for (const [id, row] of bag.handles) {
+        const onOwnedPage = row.kind === 'page' && owned.has(row.entityId)
+        if (onOwnedPage) {
+          if (row.status === 'active' || row.status === 'retired') {
+            // Active → retired so the value stays reserved after the page is gone.
+            bag.handles.set(id, { ...row, status: 'retired' })
+          } else {
+            // pending / rejected were never public.
+            bag.handles.delete(id)
+          }
+          continue
+        }
+        if (
+          row.requesterUserId === userId &&
+          (row.status === 'pending' || row.status === 'rejected')
+        ) {
+          bag.handles.delete(id)
+        }
+      }
+    },
+  },
+  {
+    table: 'sf_social_page_publish_events',
+    exportRows: (bag, userId) =>
+      [...bag.pagePublishEvents.values()].filter((row) => row.userId === userId),
+    hide: () => {
+      /* keep rows — ledger survives page delete */
+    },
+    purge: () => {
+      /* keep rows — rolling cap must not reset when the page or account is purged */
+    },
+  },
+  {
     table: 'sf_social_stories',
     exportRows: (bag, userId) =>
       [...bag.stories.values()].filter((row) => row.authorUserId === userId),
@@ -903,7 +962,11 @@ export function purgeOwnSocialRecord(
     'sf_social_group_categories',
     'sf_social_page_likes',
     'sf_social_page_admins',
+    // Handles before pages so owned-page retirement still sees the page row.
+    'sf_social_handles',
     'sf_social_pages',
+    // Publish ledger has no purge delete — still listed for registry completeness.
+    'sf_social_page_publish_events',
     'sf_social_story_views',
     // Story tags before stories so authorship is still known.
     'sf_social_story_mentions',
@@ -958,6 +1021,8 @@ export function createAccountMemory(opts?: {
   seedPage: (row: AccountPageRow) => void
   seedPageAdmin: (row: AccountPageAdminRow) => void
   seedPageLike: (row: AccountPageLikeRow) => void
+  seedHandle: (row: AccountHandleRow) => void
+  seedPagePublishEvent: (row: AccountPagePublishEventRow) => void
   seedStory: (row: AccountStoryRow) => void
   seedStoryView: (row: AccountStoryViewRow) => void
   seedStoryMention: (row: AccountStoryMentionRow) => void
@@ -1042,6 +1107,12 @@ export function createAccountMemory(opts?: {
     },
     seedPageLike: (row) => {
       bag.pageLikes.set(row.id, row)
+    },
+    seedHandle: (row) => {
+      bag.handles.set(row.id, row)
+    },
+    seedPagePublishEvent: (row) => {
+      bag.pagePublishEvents.set(row.id, row)
     },
     seedStory: (row) => {
       bag.stories.set(row.id, row)

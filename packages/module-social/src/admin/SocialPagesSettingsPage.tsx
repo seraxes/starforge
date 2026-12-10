@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
 import { socialPackAdminPage } from '../pack-settings'
-import { listPagesDirectory } from '../pages-store'
+import { listAdminPages } from '../pages-store'
 import { loadSocialModuleSettings } from '../settings'
 import { SocialAdminNav } from './social-admin-nav'
 import { SocialPagesSettingsForm } from './social-pages-settings-form'
@@ -14,7 +14,7 @@ export const metadata = {
   description: 'Social pages creation rules, likes, and verified list.',
 }
 
-/** product:social pages admin (slice 15d). */
+/** product:social pages admin (slice 15d + page wizard slice 7). */
 export default async function SocialPagesSettingsPage() {
   const site = await getSiteSettings()
   const on = isCatalogModuleEnabled(site, MODULE_IDS.social)
@@ -48,7 +48,7 @@ export default async function SocialPagesSettingsPage() {
 
   const [loaded, directory] = await Promise.all([
     loadSocialModuleSettings(),
-    listPagesDirectory({ limit: 100 }),
+    listAdminPages({ limit: 100 }),
   ])
 
   return (
@@ -56,8 +56,10 @@ export default async function SocialPagesSettingsPage() {
       <SocialAdminNav active="pages" />
       <h2>Pages</h2>
       <p className="lede admin-lede">
-        Creation rules, likes on/off, and the verified page list with optional site-page id.
-        Module on/off: <Link href="/admin/settings">Settings → Modules</Link>.
+        Creation rules, likes, and the page list. Edit stays under{' '}
+        <code>/admin/social/pages/[id]</code>. Pending handles:{' '}
+        <Link href="/admin/social/pages/handles">Page handles</Link>. Module
+        on/off: <Link href="/admin/settings">Settings → Modules</Link>.
       </p>
       {loaded.isFallback ? (
         <p className="layout-muted">
@@ -67,13 +69,16 @@ export default async function SocialPagesSettingsPage() {
       ) : null}
       <SocialPagesSettingsForm
         settings={loaded.settings}
-        pages={directory.map(({ page }) => ({
-          id: page.id,
-          name: page.name,
-          slug: page.slug,
-          ownerUserId: page.ownerUserId,
-          sitePageId: page.sitePageId ?? '',
-          verifiedAt: page.verifiedAt?.toISOString() ?? '',
+        pages={directory.map(({ page: row, activeHandle, listed }) => ({
+          id: row.id,
+          name: row.name,
+          status: row.status,
+          categoryId: row.categoryId ?? '',
+          handle: activeHandle ?? '',
+          listed,
+          ownerUserId: row.ownerUserId,
+          sitePageId: row.sitePageId ?? '',
+          verifiedAt: row.verifiedAt?.toISOString() ?? '',
         }))}
       />
     </section>
