@@ -60,6 +60,34 @@ export type HostProgressWrite =
       error: string
     }
 
+const FAILURE_LOG_SECRET =
+  /(NODE_AUTH_TOKEN|GITHUB_TOKEN|_authToken|ghp_|github_pat_)/i
+
+/**
+ * Last lines of an update log for the Modules page. Drops token lines.
+ * The socket reply stays a fixed sentence; this text is the progress error.
+ */
+export function tailUpdateLog(
+  body: string,
+  maxLines = 40,
+  maxChars = 3500,
+): string {
+  const lines = body
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() && !FAILURE_LOG_SECRET.test(line))
+  let text = lines.slice(-maxLines).join('\n').trim()
+  if (text.length > maxChars) text = text.slice(text.length - maxChars).trim()
+  return text
+}
+
+/** Fixed sentence plus the update log, when there is one. */
+export function formatHostFailure(summary: string, logTail: string): string {
+  const tail = logTail.trim()
+  if (!tail || tail === summary) return summary
+  return `${summary}\n${tail}`
+}
+
 /**
  * Fixed socket error sentences. Never include a path, registry URL, or npm output.
  */
@@ -96,6 +124,8 @@ export type HostCommandCallbacks = {
 export type HostCommandSessionOpts = {
   /** Production checks install.sh on disk. Tests inject. */
   installShExists?: () => boolean
+  /** Child log tail, read after install.sh exits. Shown with the failure sentence. */
+  readFailureLog?: () => string
 }
 
 type ParsedHostCommand =
@@ -171,6 +201,7 @@ function parseHostCommandLine(
 export function createHostCommandSession(opts: HostCommandSessionOpts = {}) {
   let childRunning = false
   const installShExists = opts.installShExists ?? (() => true)
+  const readFailureLog = opts.readFailureLog ?? (() => '')
 
   return {
     isChildRunning(): boolean {
@@ -216,7 +247,10 @@ export function createHostCommandSession(opts: HostCommandSessionOpts = {}) {
             action: command.action,
             target: command.target,
             actorId: command.actorId,
-            error: hostFailureMessage(command.command),
+            error: formatHostFailure(
+              hostFailureMessage(command.command),
+              readFailureLog(),
+            ),
           })
           return
         }

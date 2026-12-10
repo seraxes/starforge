@@ -25,6 +25,7 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readFileSync,
   unlinkSync,
   writeSync,
 } from 'node:fs'
@@ -41,6 +42,7 @@ import {
   HOST_SOCKET_DIR_MODE,
   HOST_SOCKET_MODE,
   createHostCommandSession,
+  tailUpdateLog,
   type HostProgressWrite,
 } from './lib/starforge-host.mts'
 
@@ -214,6 +216,14 @@ function main(): void {
   const installSh = path.join(ROOT, 'install.sh')
   const session = createHostCommandSession({
     installShExists: () => existsSync(installSh),
+    readFailureLog: () => {
+      try {
+        if (!existsSync(HOST_LOG_PATH)) return ''
+        return tailUpdateLog(readFileSync(HOST_LOG_PATH, 'utf8'))
+      } catch {
+        return ''
+      }
+    },
   })
 
   const server = net.createServer((socket) => {

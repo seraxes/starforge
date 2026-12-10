@@ -13,8 +13,10 @@ import {
   HOST_SOCKET_DIR_MODE,
   HOST_SOCKET_MODE,
   createHostCommandSession,
+  formatHostFailure,
   hostFailureMessage,
   hostSocketReply,
+  tailUpdateLog,
   type HostProgressWrite,
   type HostSocketReply,
 } from './lib/starforge-host.mts'
@@ -66,6 +68,48 @@ describe('starforge-host fixed socket replies', () => {
     assert.equal(reply.error, 'Module apply failed.')
     assert.equal(reply.error.includes('stderr'), false)
     assert.equal(reply.error.includes('registry'), false)
+  })
+})
+
+describe('starforge-host failure log', () => {
+  it('pass: progress error keeps the summary and the log tail', () => {
+    const tail = tailUpdateLog(
+      [
+        'npm notice token NODE_AUTH_TOKEN=ghp_secret',
+        'src/next.config.ts(12,5): error TS2322: Type undefined is not assignable',
+        'Failed to type check.',
+      ].join('\n'),
+    )
+    assert.equal(tail.includes('ghp_'), false)
+    assert.match(tail, /TS2322/)
+    assert.match(tail, /Failed to type check/)
+    const text = formatHostFailure(HOST_ERROR_CORE_UPDATE_FAILED, tail)
+    assert.match(text, /^Core update failed\.\n/)
+    assert.match(text, /TS2322/)
+  })
+
+  it('pass: a failed child writes the log into progress', () => {
+    const session = createHostCommandSession({
+      installShExists: () => true,
+      readFailureLog: () => 'Failed to type check.\nnext.config.ts error TS2322',
+    })
+    const progress: HostProgressWrite[] = []
+    session.handleLine(
+      JSON.stringify({ cmd: 'core-update', actorId: 'admin-1' }),
+      {
+        writeProgress: (p) => {
+          progress.push(p)
+        },
+        reply: () => undefined,
+        spawn: (_args, onExit) => {
+          onExit(1)
+        },
+      },
+    )
+    const failed = progress.find((p) => p.state === 'failed')
+    assert.ok(failed && failed.state === 'failed')
+    assert.match(failed.error, /Core update failed\./)
+    assert.match(failed.error, /TS2322/)
   })
 })
 

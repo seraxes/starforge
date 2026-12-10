@@ -384,7 +384,10 @@ function runAsStarforge(
     for (const plan of serviceUserExecPlans(command, args)) {
       const result = runCapture(plan.command, plan.args, { cwd: opts.cwd, env })
       if (result.ok) return
-      lastDetail = result.stderr || result.stdout
+      lastDetail = [result.stdout, result.stderr]
+        .map((part) => (typeof part === 'string' ? part.trim() : ''))
+        .filter(Boolean)
+        .join('\n')
       // A real npm/build failure must not be retried. Retry only when the launcher is missing.
       if (result.status !== null) {
         fail(`${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${lastDetail}`)
@@ -403,7 +406,12 @@ function runAsStarforge(
   }
   const result = runCapture(command, args, { cwd: opts.cwd, env: opts.env })
   if (!result.ok) {
-    fail(`${command} ${args.join(' ')} failed: ${result.stderr || result.stdout}`)
+    fail(
+      `${command} ${args.join(' ')} failed: ${[result.stdout, result.stderr]
+        .map((part) => (typeof part === 'string' ? part.trim() : ''))
+        .filter(Boolean)
+        .join('\n')}`,
+    )
   }
 }
 

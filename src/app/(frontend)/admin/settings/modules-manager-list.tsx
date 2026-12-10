@@ -114,7 +114,7 @@ function RowActionBar({
       >
         {progress ? (
           error ? (
-            <span>{error}</span>
+            <span className="settings-modules-progress-log">{error}</span>
           ) : (
             <span className="settings-modules-progress-shimmer">
               <span className="settings-modules-progress-pct">{progress.percent}%</span>
