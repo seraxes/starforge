@@ -21,7 +21,7 @@ const mapsClientStub = path.join(dirname, 'src/modules/maps/optional-client-stub
 const mapsPackageInstalled = existsSync(
   path.join(dirname, 'node_modules/@seraxes/module-maps/package.json'),
 )
-const mapsResolveAlias = mapsPackageInstalled
+const mapsResolveAlias: Record<string, string> = mapsPackageInstalled
   ? {}
   : { '@seraxes/module-maps/api': mapsClientStub }
 
