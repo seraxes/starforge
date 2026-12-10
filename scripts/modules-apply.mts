@@ -24,6 +24,7 @@ import {
 import {
   parseModulesApplyArgv,
   planModulesApply,
+  planModulesApplyBatch,
   resolveAllowlistIdsFromFile,
   runModulesApplyPlan,
   viewNpmPackageVersion,
@@ -284,19 +285,31 @@ async function main(): Promise<void> {
       const allowlistIds = resolveAllowlistIdsFromFile(allowlistFile)
       const check = readCheck(resolveCheckResultPath())
 
-      const plan = planModulesApply({
-        action: parsed.action,
-        id: parsed.id,
-        check,
-        installedCoreVersion: readInstalledCoreVersion(rootDir),
-        allowlistIds,
-        installedPackVersions: readInstalledPackVersions(rootDir),
-        allowlistFile,
-      })
+      const plan =
+        parsed.action === 'batch'
+          ? planModulesApplyBatch({
+              ids: parsed.ids,
+              check,
+              installedCoreVersion: readInstalledCoreVersion(rootDir),
+              allowlistIds,
+              installedPackVersions: readInstalledPackVersions(rootDir),
+              allowlistFile,
+            })
+          : planModulesApply({
+              action: parsed.action,
+              id: parsed.id,
+              check,
+              installedCoreVersion: readInstalledCoreVersion(rootDir),
+              allowlistIds,
+              installedPackVersions: readInstalledPackVersions(rootDir),
+              allowlistFile,
+            })
 
       if (!plan.ok) fail(plan.detail)
 
       log(plan.detail)
+      const progressAction = parsed.action === 'batch' ? 'update' : parsed.action
+      const progressId = parsed.action === 'batch' ? 'batch' : parsed.id
       const progressKey: Record<string, string> = {
         'modules-sync': 'sync',
         'db-migrate': 'migrate',
@@ -308,7 +321,7 @@ async function main(): Promise<void> {
         {
           snapshotAllowlist: () => readFileSync(allowlistPath),
           writeAllowlist: (file) => {
-            reportPackProgress(rootDir, parsed.action, parsed.id, 'allowlist')
+            reportPackProgress(rootDir, progressAction, progressId, 'allowlist')
             writeFileSync(
               allowlistPath,
               `${JSON.stringify(file, null, 2)}\n`,
@@ -322,7 +335,7 @@ async function main(): Promise<void> {
           },
           runStep: (step) => {
             const key = progressKey[step.phase]
-            if (key) reportPackProgress(rootDir, parsed.action, parsed.id, key)
+            if (key) reportPackProgress(rootDir, progressAction, progressId, key)
             log(`step ${step.phase}: ${step.args.join(' ')}`)
             runStep(step, rootDir, npmEnv)
           },

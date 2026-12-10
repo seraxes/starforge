@@ -3969,6 +3969,25 @@ body:has(.admin-shell) > main {
   color: inherit;
 }
 
+.admin-shell .settings-modules-pass-check {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.65rem;
+}
+
+.admin-shell .settings-modules-pass-row {
+  margin-top: 0.75rem;
+  justify-content: flex-end;
+}
+
+.admin-shell .settings-modules-progress-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--sf-admin-ok, var(--sf-ok, #1f7a3a));
+  font-weight: 600;
+}
+
 .admin-shell .settings-modules-progress-log {
   display: block;
   max-width: 36rem;

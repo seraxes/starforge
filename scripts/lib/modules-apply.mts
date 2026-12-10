@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process'
 import {
   MODULES_APPLY_SERVICE_UNIT,
   planModulesApply,
+  planModulesApplyBatch,
   planModulesApplySteps,
   registryPinsAddedOrBumped,
   resolveAllowlistIdsFromFile,
@@ -56,6 +57,7 @@ import { SYSTEMD_UNIT_NAME } from './install-service.mts'
 export {
   MODULES_APPLY_SERVICE_UNIT,
   planModulesApply,
+  planModulesApplyBatch,
   planModulesApplySteps,
   registryPinsAddedOrBumped,
   resolveAllowlistIdsFromFile,
@@ -303,10 +305,21 @@ export async function runModulesApplyIfSocketPresent(opts: {
 
 export function parseModulesApplyArgv(argv: readonly string[]): {
   ok: true
-  action: ModulesApplyAction
+  action: ModulesApplyAction | 'batch'
   id: string
+  ids: string[]
 } | { ok: false; detail: string } {
   const action = String(argv[0] ?? '').trim()
+  if (action === 'batch') {
+    const ids = argv
+      .slice(1)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    if (!ids.length) {
+      return { ok: false, detail: 'Batch apply needs at least one module id.' }
+    }
+    return { ok: true, action: 'batch', id: 'batch', ids }
+  }
   const id = String(argv[1] ?? '').trim()
   if (
     action !== 'install' &&
@@ -315,7 +328,7 @@ export function parseModulesApplyArgv(argv: readonly string[]): {
   ) {
     return {
       ok: false,
-      detail: 'Usage: modules apply <install|update|remove> <id>',
+      detail: 'Usage: modules apply <install|update|remove> <id> | modules apply batch <id>...',
     }
   }
   if (!id) {
@@ -324,7 +337,7 @@ export function parseModulesApplyArgv(argv: readonly string[]): {
   if (argv.length > 2) {
     return { ok: false, detail: 'Apply accepts exactly one id.' }
   }
-  return { ok: true, action, id }
+  return { ok: true, action, id, ids: [id] }
 }
 
 /**

@@ -20,6 +20,13 @@ export type HostSockModulesApplyCommand = {
   actorId: string
 }
 
+export type HostSockModulesBatchCommand = {
+  cmd: 'modules-apply'
+  action: 'batch'
+  ids: string[]
+  actorId: string
+}
+
 export type HostSockCoreUpdateCommand = {
   cmd: 'core-update'
   actorId: string
@@ -27,6 +34,7 @@ export type HostSockCoreUpdateCommand = {
 
 export type HostSockCommand =
   | HostSockModulesApplyCommand
+  | HostSockModulesBatchCommand
   | HostSockCoreUpdateCommand
 
 export type HostSockResult =

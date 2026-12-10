@@ -73,6 +73,7 @@ export function tailUpdateLog(
   maxChars = 3500,
 ): string {
   const lines = body
+    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
     .split(/\r?\n/)
     .map((line) => line.trimEnd())
     .filter((line) => line.trim() && !FAILURE_LOG_SECRET.test(line))
@@ -160,6 +161,7 @@ function parseHostCommandLine(
     cmd?: unknown
     action?: unknown
     id?: unknown
+    ids?: unknown
     actorId?: unknown
   }
   const actorId = String(body.actorId ?? '').trim()
@@ -178,6 +180,19 @@ function parseHostCommandLine(
   }
   if (cmd === 'modules-apply') {
     const action = String(body.action ?? '').trim()
+    if (action === 'batch') {
+      const ids = Array.isArray(body.ids)
+        ? body.ids.map((entry) => String(entry).trim()).filter(Boolean)
+        : []
+      if (!ids.length) return { ok: false, error: 'modules-apply batch requires ids' }
+      return {
+        command: 'modules-apply',
+        action: 'update',
+        target: 'batch',
+        actorId,
+        args: ['modules', 'apply', 'batch', ...ids],
+      }
+    }
     const id = String(body.id ?? '').trim()
     if (action !== 'install' && action !== 'update' && action !== 'remove') {
       return { ok: false, error: 'modules-apply requires install|update|remove' }

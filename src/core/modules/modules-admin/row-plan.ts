@@ -313,3 +313,36 @@ export function planModulesRows(input: PlanModulesRowsInput): ModulesRowsPlan {
 export function refuseMultiIdModulesClick(ids: readonly string[]): boolean {
   return ids.length !== 1
 }
+
+/**
+ * A pack row may join one shared Install/Update pass.
+ * An install with missing hard deps may join only when each of those deps is
+ * also an install row (the admin can check them in the same pass).
+ * Core is never a pack row.
+ */
+export function packRowJoinsPass(
+  row: {
+    id: string
+    action: string
+    locked: boolean
+    catalogVersion: string
+    installedVersion: string | null
+    missingRequires: readonly string[]
+  },
+  rows: readonly { id: string; action: string; locked: boolean }[],
+): boolean {
+  if (row.locked || row.id === 'core') return false
+  if (row.action === 'update') {
+    return (
+      row.missingRequires.length === 0 &&
+      isVersionNewer(row.catalogVersion, row.installedVersion ?? '')
+    )
+  }
+  if (row.action !== 'install') return false
+  return row.missingRequires.every((dep) =>
+    rows.some(
+      (other) =>
+        other.id === dep && other.action === 'install' && !other.locked,
+    ),
+  )
+}

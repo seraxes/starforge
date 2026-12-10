@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url'
 
 import { DEFAULT_HOST_SOCK_PATH } from './lib/modules-apply.mts'
 import {
+  bumpModulesTaskProgress,
   writeModulesTaskHostProgress,
 } from './lib/modules-task-progress.mts'
 import {
@@ -112,6 +113,18 @@ function writeProgress(progress: HostProgressWrite): void {
       }`,
     )
   }
+}
+
+/** Load the tree that Core Update just swapped in. Detached so this process can exit. */
+function reloadHostAfterCoreUpdate(args: string[], status: number | null): void {
+  if (process.platform === 'win32') return
+  if (status !== 0) return
+  if (!args.includes('core-update')) return
+  const child = spawn('systemctl', ['restart', 'starforge-host.service'], {
+    detached: true,
+    stdio: 'ignore',
+  })
+  child.unref()
 }
 
 function spawnInstallSh(
@@ -245,7 +258,18 @@ function main(): void {
         spawn: (args, onExit) => {
           const label = args.join(' ')
           log(`accepted ${label}`)
-          spawnInstallSh(args, onExit)
+          const stopTick = setInterval(() => {
+            try {
+              bumpModulesTaskProgress(ROOT)
+            } catch {
+              /* a tick must not take down the helper */
+            }
+          }, 1000)
+          spawnInstallSh(args, (status, error) => {
+            clearInterval(stopTick)
+            onExit(status, error)
+            reloadHostAfterCoreUpdate(args, error ? 1 : status)
+          })
         },
       })
     })

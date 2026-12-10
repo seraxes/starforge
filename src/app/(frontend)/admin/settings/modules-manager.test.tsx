@@ -182,6 +182,8 @@ describe('modules manager list (M4)', () => {
       adminHtml.indexOf('data-module-id="notice-bar"'),
     )
     assert.match(noticeSlice, />Install</)
+    assert.match(eventsSlice, /data-testid="modules-pack-pass"/)
+    assert.match(adminHtml, /data-testid="modules-apply-selected"/)
 
     const memberHtml = renderToStaticMarkup(
       <ModulesManagerList view={view} isAppAdmin={false} />,
@@ -343,6 +345,28 @@ describe('modules manager list (M4)', () => {
     assert.match(coreSlice, /settings-modules-progress-shimmer/)
     assert.match(coreSlice, /12%/)
     assert.match(coreSlice, /Downloading core package/)
+
+    const doneHtml = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        progress={{
+          target: 'core',
+          label: 'Complete',
+          percent: 100,
+          complete: true,
+        }}
+        rowFormAction={async () => undefined}
+      />,
+    )
+    const doneSlice = doneHtml.slice(
+      doneHtml.indexOf('data-module-id="core"'),
+      doneHtml.indexOf('modules-core-bundled'),
+    )
+    assert.match(doneSlice, /settings-modules-progress-complete/)
+    assert.match(doneSlice, /100%/)
+    assert.match(doneSlice, /Complete/)
+    assert.doesNotMatch(doneSlice, /settings-modules-progress-shimmer/)
     const progressAt = coreSlice.indexOf('settings-modules-progress')
     const buttonAt = coreSlice.indexOf('>Update<')
     assert.ok(progressAt >= 0 && buttonAt > progressAt)

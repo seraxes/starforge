@@ -20,7 +20,9 @@ import {
   coreUpdateSkipsModulesSync,
   executeModulesApplyIfSocketPresent,
   planModulesApply,
+  planModulesApplyBatch,
   planModulesApplySteps,
+  parseModulesApplyArgv,
   planModulesCoreUpdateSteps,
   planUpdatePreservation,
   runModulesApplyIfSocketPresent,
@@ -149,6 +151,124 @@ function validEnvValues(
     ...overrides,
   }
 }
+
+describe('modules-apply batch pass', () => {
+  it('pass: two updates share one sync, build, and restart', () => {
+    const ids = ['product:media', 'product:forms', 'product:events', 'notice-bar']
+    const plan = planModulesApplyBatch({
+      ids: ['product:events', 'notice-bar'],
+      check: check(),
+      installedCoreVersion: '0.1.0',
+      allowlistIds: ids,
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+        '@seraxes/module-events': '1.0.0',
+        '@seraxes/module-notice-bar': '1.0.0',
+      },
+      allowlistFile: allowlistFile(ids, {
+        'product:events': {
+          name: '@seraxes/module-events',
+          version: '1.0.0',
+          localPath: 'packages/module-events',
+        },
+        'notice-bar': {
+          name: '@seraxes/module-notice-bar',
+          version: '1.0.0',
+          localPath: 'packages/module-notice-bar',
+        },
+      }),
+    })
+    assert.equal(plan.ok, true)
+    if (!plan.ok) return
+    assert.equal(plan.id, 'batch')
+    assert.equal(plan.steps.length, 4)
+    assert.equal(plan.steps[0]?.phase, 'modules-sync')
+    assert.equal(plan.steps[2]?.phase, 'build')
+    assert.equal(plan.steps[3]?.phase, 'restart')
+    assert.equal(plan.nextAllowlist.registryPackages?.['product:events']?.version, '2.0.0')
+    assert.equal(plan.nextAllowlist.registryPackages?.['notice-bar']?.version, '1.2.0')
+  })
+
+  it('fail: install without its dependency is refused', () => {
+    const catalog: ModuleCatalogRow[] = [
+      ...CATALOG,
+      row({
+        id: 'product:profiles',
+        label: 'Profiles',
+        package: '@seraxes/module-profiles',
+        requires: ['product:forms'],
+      }),
+      row({
+        id: 'product:social',
+        label: 'Social',
+        package: '@seraxes/module-social',
+        requires: ['product:profiles'],
+      }),
+    ]
+    const ids = ['product:media', 'product:forms']
+    const plan = planModulesApplyBatch({
+      ids: ['product:social'],
+      check: check({ catalog }),
+      installedCoreVersion: '0.1.0',
+      allowlistIds: ids,
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+      },
+      allowlistFile: allowlistFile(ids),
+    })
+    assert.equal(plan.ok, false)
+    if (plan.ok) return
+    assert.match(plan.detail, /needs Profiles installed first/)
+  })
+
+  it('pass: install and its dependency in one pass are both added', () => {
+    const catalog: ModuleCatalogRow[] = [
+      ...CATALOG,
+      row({
+        id: 'product:profiles',
+        label: 'Profiles',
+        package: '@seraxes/module-profiles',
+        requires: ['product:forms'],
+      }),
+      row({
+        id: 'product:social',
+        label: 'Social',
+        package: '@seraxes/module-social',
+        requires: ['product:profiles'],
+      }),
+    ]
+    const ids = ['product:media', 'product:forms']
+    const plan = planModulesApplyBatch({
+      ids: ['product:social', 'product:profiles'],
+      check: check({ catalog }),
+      installedCoreVersion: '0.1.0',
+      allowlistIds: ids,
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+      },
+      allowlistFile: allowlistFile(ids),
+    })
+    assert.equal(plan.ok, true)
+    if (!plan.ok) return
+    const next = plan.nextAllowlist.modules ?? []
+    const profilesAt = next.indexOf('product:profiles')
+    const socialAt = next.indexOf('product:social')
+    assert.ok(profilesAt >= 0 && socialAt >= 0)
+    assert.equal(plan.steps.filter((step) => step.phase === 'build').length, 1)
+  })
+
+  it('pass: batch argv accepts many ids; a single apply still refuses a second id', () => {
+    const batch = parseModulesApplyArgv(['batch', 'product:events', 'notice-bar'])
+    assert.equal(batch.ok, true)
+    if (!batch.ok) return
+    assert.deepEqual(batch.ids, ['product:events', 'notice-bar'])
+    const single = parseModulesApplyArgv(['update', 'product:events', 'notice-bar'])
+    assert.equal(single.ok, false)
+  })
+})
 
 describe('modules-apply install adds requires', () => {
   it('fail: install is refused when a hard require is not installed', () => {

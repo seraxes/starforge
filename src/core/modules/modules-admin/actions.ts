@@ -183,6 +183,23 @@ export async function modulesRowAction(
     return { ok: true, accepted: true }
   }
 
+  if (action === 'batch') {
+    const ids = formData
+      .getAll('moduleIds')
+      .map((entry) => String(entry).trim())
+      .filter(Boolean)
+    if (!ids.length) return { error: 'Select at least one module.' }
+    const ran = await sendToHost({
+      cmd: 'modules-apply',
+      action: 'batch',
+      ids,
+      actorId: gate.userId,
+    })
+    revalidatePath('/admin/settings')
+    if (!ran.ok) return { error: ran.error }
+    return { ok: true, accepted: true }
+  }
+
   if (!moduleId) {
     return { error: 'Missing module id.' }
   }

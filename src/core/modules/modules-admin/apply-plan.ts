@@ -18,6 +18,10 @@ import {
   isRegistryPinnedVersion,
 } from './registry-pin'
 import {
+  requiresEdges,
+  transitiveRequires,
+} from '@/core/modules/requires-graph'
+import {
   packageNameForCatalogRow,
   planModulesRows,
   refuseMultiIdModulesClick,
@@ -511,5 +515,147 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
     createsOwner: false,
     dropsSfTables: false,
     detail: `Remove ${id} then sync, migrate, build, restart`,
+  }
+}
+
+function orderSelectedIds(
+  ids: readonly string[],
+  edges: Map<string, readonly string[]>,
+): { ok: true; ordered: string[] } | { ok: false; detail: string } {
+  const selected = new Set(ids)
+  const indegree = new Map<string, number>()
+  const children = new Map<string, string[]>()
+  for (const id of ids) {
+    indegree.set(id, 0)
+    children.set(id, [])
+  }
+  for (const id of ids) {
+    for (const dep of transitiveRequires(id, edges)) {
+      if (!selected.has(dep)) continue
+      indegree.set(id, (indegree.get(id) ?? 0) + 1)
+      children.get(dep)?.push(id)
+    }
+  }
+  const queue = ids.filter((id) => (indegree.get(id) ?? 0) === 0)
+  const ordered: string[] = []
+  while (queue.length) {
+    queue.sort((a, b) => a.localeCompare(b))
+    const id = queue.shift()
+    if (!id) break
+    ordered.push(id)
+    for (const child of children.get(id) ?? []) {
+      const next = (indegree.get(child) ?? 1) - 1
+      indegree.set(child, next)
+      if (next === 0) queue.push(child)
+    }
+  }
+  if (ordered.length !== ids.length) {
+    return { ok: false, detail: 'Selected modules depend on each other in a cycle.' }
+  }
+  return { ok: true, ordered }
+}
+
+/**
+ * One pass for several pack Installs and Updates. One allowlist write, then
+ * the same sync, migrate, build, and restart. Core is refused. An install
+ * whose hard deps are missing is refused unless those deps are in this pass.
+ */
+export function planModulesApplyBatch(
+  input: Omit<PlanModulesApplyInput, 'action' | 'id'> & { ids: readonly string[] },
+): ModulesApplyPlan {
+  const ids = uniqSorted(input.ids)
+  if (!ids.length) return fail('update', 'batch', 'Select at least one module.')
+  if (ids.includes('core')) {
+    return fail('update', 'batch', 'Core Update stays its own pass.')
+  }
+
+  const planInput: PlanModulesRowsInput = {
+    check: input.check,
+    installedCoreVersion: input.installedCoreVersion,
+    allowlist: input.allowlistIds,
+    installedPackVersions: input.installedPackVersions,
+  }
+  const rowsPlan = planModulesRows(planInput)
+  const allowlist = new Set(
+    input.allowlistIds.length
+      ? input.allowlistIds
+      : resolveAllowlistIdsFromFile(input.allowlistFile),
+  )
+  const selected = new Set(ids)
+  const edges = requiresEdges(
+    input.check.catalog.map((row) => ({ id: row.id, requires: row.requires })),
+  )
+
+  for (const id of ids) {
+    const row = rowsPlan.rows.find((entry) => entry.id === id)
+    const catalogRow = input.check.catalog.find((entry) => entry.id === id)
+    if (!row || !catalogRow) {
+      return fail('update', 'batch', `Unknown module id: ${id}`)
+    }
+    if (row.locked || !packageNameForCatalogRow(row)) {
+      return fail('update', 'batch', `${catalogRow.label || id} cannot be applied in a pack pass.`)
+    }
+    const installed = allowlist.has(id)
+    if (installed) {
+      if (row.action !== 'update') {
+        return fail('update', 'batch', `Update is not available for ${catalogRow.label || id}.`)
+      }
+    } else if (row.action !== 'install') {
+      return fail('update', 'batch', `Install is not available for ${catalogRow.label || id}.`)
+    }
+    const unmet = row.missingRequires.filter(
+      (dep) => !allowlist.has(dep) && !selected.has(dep),
+    )
+    if (unmet.length) {
+      const names = unmet
+        .map((dep) => input.check.catalog.find((entry) => entry.id === dep)?.label || dep)
+        .join(', ')
+      return fail(
+        'update',
+        'batch',
+        `${catalogRow.label || id} needs ${names} installed first.`,
+      )
+    }
+  }
+
+  const orderedIds = orderSelectedIds(ids, edges)
+  if (!orderedIds.ok) return fail('update', 'batch', orderedIds.detail)
+
+  let file = input.allowlistFile
+  let idsNow = uniqSorted([...allowlist])
+  for (const id of orderedIds.ordered) {
+    const catalogRow = input.check.catalog.find((entry) => entry.id === id)
+    if (!catalogRow) return fail('update', 'batch', `Unknown module id: ${id}`)
+    const action = idsNow.includes(id) ? 'update' : 'install'
+    if (action === 'install') {
+      const pin = installRecordPin(catalogRow)
+      if (pin) {
+        const refused = refuseBadRecordPin('install', id, pin)
+        if (refused) return fail('update', 'batch', refused.detail)
+      }
+      idsNow = uniqSorted([...idsNow, id])
+      file = ensureRegistryPackage(withCustomAllowlistIds(file, idsNow), catalogRow)
+    } else {
+      const pin = updateRecordPin(catalogRow)
+      if (pin) {
+        const refused = refuseBadRecordPin('update', id, pin)
+        if (refused) return fail('update', 'batch', refused.detail)
+      }
+      file = bumpRegistryVersion(file, catalogRow)
+    }
+  }
+
+  return {
+    ok: true,
+    action: 'update',
+    id: 'batch',
+    nextAllowlist: file,
+    writesAllowlist: true,
+    packageToRemove: null,
+    steps: planModulesApplySteps({ serviceUnit: input.serviceUnit }),
+    runsSeed: false,
+    createsOwner: false,
+    dropsSfTables: false,
+    detail: `Apply ${ids.length} modules then sync, migrate, build, restart`,
   }
 }

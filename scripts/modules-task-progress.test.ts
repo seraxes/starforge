@@ -2,6 +2,9 @@
  * Module Manager task progress: one line and a whole-task percent.
  */
 import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import {
@@ -10,6 +13,11 @@ import {
   modulesTaskProgressStep,
   parseModulesTaskProgress,
 } from '../src/core/modules/modules-admin/task-progress.ts'
+import {
+  advanceModulesTaskPercent,
+  bumpModulesTaskProgress,
+  writeModulesTaskProgress,
+} from './lib/modules-task-progress.mts'
 
 describe('modules task progress', () => {
   it('core update names the download first and finishes at 100', () => {
@@ -43,5 +51,24 @@ describe('modules task progress', () => {
     assert.equal(parsed?.percent, 100)
     assert.equal(parsed?.label, 'Building')
     assert.equal(parseModulesTaskProgress('nope'), null)
+  })
+
+  it('a running task advances one percent and does not jump to the step percent', () => {
+    assert.equal(advanceModulesTaskPercent(0), 1)
+    assert.equal(advanceModulesTaskPercent(98), 99)
+    assert.equal(advanceModulesTaskPercent(99), 99)
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-progress-'))
+    writeModulesTaskProgress(root, {
+      target: 'core',
+      action: 'core-update',
+      kind: 'core',
+      key: 'build',
+    })
+    const first = bumpModulesTaskProgress(root)
+    const second = bumpModulesTaskProgress(root)
+    assert.equal(first?.label, 'Building')
+    assert.equal(first?.percent, 1)
+    assert.equal(second?.percent, 2)
+    assert.notEqual(second?.percent, modulesTaskProgressStep('core', 'build').percent)
   })
 })

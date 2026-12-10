@@ -113,6 +113,35 @@ describe('starforge-host failure log', () => {
   })
 })
 
+describe('starforge-host batch apply', () => {
+  it('pass: batch ids are forwarded as one modules apply', () => {
+    const session = createHostCommandSession({ installShExists: () => true })
+    let args: string[] = []
+    session.handleLine(
+      JSON.stringify({
+        cmd: 'modules-apply',
+        action: 'batch',
+        ids: ['product:events', 'product:profiles'],
+        actorId: 'admin-1',
+      }),
+      {
+        writeProgress: () => undefined,
+        reply: () => undefined,
+        spawn: (next) => {
+          args = [...next]
+        },
+      },
+    )
+    assert.deepEqual(args, [
+      'modules',
+      'apply',
+      'batch',
+      'product:events',
+      'product:profiles',
+    ])
+  })
+})
+
 describe('starforge-host accept before spawn', () => {
   it('pass: reply callback runs before spawn with accepted true', () => {
     const session = createHostCommandSession({

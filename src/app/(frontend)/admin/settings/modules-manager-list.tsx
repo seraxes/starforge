@@ -8,7 +8,10 @@
 import React, { useRef, useState } from 'react'
 
 import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
-import { isVersionNewer } from '@/core/modules/modules-admin/row-plan'
+import {
+  isVersionNewer,
+  packRowJoinsPass,
+} from '@/core/modules/modules-admin/row-plan'
 import {
   modulesKindLabel,
   type ModulesAdminCoreView,
@@ -23,6 +26,8 @@ export type ModulesTaskProgressView = {
   percent: number
   /** Host refuse / failed apply — shown in the same console slot (no %). */
   error?: string
+  /** Update finished. Stays on screen at 100%. */
+  complete?: boolean
 }
 
 export type ModulesManagerListProps = {
@@ -97,7 +102,8 @@ function RowActionBar({
   progress?: ModulesTaskProgressView | null
 }) {
   const error = progress?.error?.trim() || ''
-  const live = Boolean(progress && !error)
+  const complete = Boolean(progress?.complete) && !error
+  const live = Boolean(progress && !error && !complete)
   return (
     <div className="settings-modules-row-actions page-settings-actions">
       <p
@@ -115,6 +121,11 @@ function RowActionBar({
         {progress ? (
           error ? (
             <span className="settings-modules-progress-log">{error}</span>
+          ) : complete ? (
+            <span className="settings-modules-progress-complete">
+              <span className="settings-modules-progress-pct">100%</span>
+              <span>Complete</span>
+            </span>
           ) : (
             <span className="settings-modules-progress-shimmer">
               <span className="settings-modules-progress-pct">{progress.percent}%</span>
@@ -284,6 +295,9 @@ function OptionalPackRow({
   progress,
   onTaskStart,
   rowFormAction,
+  canJoinPass,
+  checked,
+  onToggle,
 }: {
   row: ModulesAdminPackView
   isAppAdmin: boolean
@@ -291,6 +305,9 @@ function OptionalPackRow({
   progress?: ModulesTaskProgressView | null
   onTaskStart?: (action: string, moduleId?: string) => void
   rowFormAction?: (formData: FormData) => void | Promise<void>
+  canJoinPass?: boolean
+  checked?: boolean
+  onToggle?: (id: string, on: boolean) => void
 }) {
   const showInstall = row.action === 'install'
   const needsHint = row.missingRequireLabels.length
@@ -317,6 +334,17 @@ function OptionalPackRow({
     >
       <div className="settings-modules-row-main">
         <div className="settings-modules-toggle">
+          {isAppAdmin && canJoinPass ? (
+            <label className="settings-modules-pass-check">
+              <input
+                type="checkbox"
+                checked={Boolean(checked)}
+                disabled={pending}
+                data-testid="modules-pack-pass"
+                onChange={(event) => onToggle?.(row.id, event.target.checked)}
+              />
+            </label>
+          ) : null}
           <PackRowMeta row={row} />
         </div>
         {isAppAdmin && showActions ? (
@@ -376,6 +404,22 @@ export function ModulesManagerList({
   checkNowFormAction,
   rowFormAction,
 }: ModulesManagerListProps) {
+  const [selected, setSelected] = useState<string[]>([])
+  const selectable = new Set(
+    view.rows
+      .filter((row) => packRowJoinsPass(row, view.rows))
+      .map((row) => row.id),
+  )
+  const chosen = selected.filter((id) => selectable.has(id))
+  const toggle = (id: string, on: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (on) next.add(id)
+      else next.delete(id)
+      return [...next]
+    })
+  }
+
   return (
     <article className="page-settings-panel" data-section="modules-install">
       <header className="page-settings-panel-head">
@@ -386,8 +430,10 @@ export function ModulesManagerList({
           Installable software for this instance. The first row is Core (
           <code>@seraxes/core</code>), with default modules and built-in
           particles nested under it. Other rows come from the last git{' '}
-          <code>stable</code> check. One click is one row. Install, Update, and
-          Remove ask the host helper on{' '}
+          <code>stable</code> check. Check the packs to install or update
+          together, then apply them in one pass. Core Update stays its own
+          button. Remove stays on the row. Install, Update, and Remove ask the
+          host helper on{' '}
           <code>/run/starforge/host.sock</code> (app admin only).
         </p>
 
@@ -509,9 +555,34 @@ export function ModulesManagerList({
               progress={progress}
               onTaskStart={onTaskStart}
               rowFormAction={rowFormAction}
+              canJoinPass={selectable.has(row.id)}
+              checked={chosen.includes(row.id)}
+              onToggle={toggle}
             />
           ))}
         </ul>
+        {isAppAdmin && rowFormAction ? (
+          <form
+            className="admin-control-row settings-modules-pass-row"
+            action={rowFormAction}
+            onSubmit={() => onTaskStart?.('update', 'batch')}
+          >
+            <input type="hidden" name="modulesAction" value="batch" />
+            {chosen.map((id) => (
+              <input key={id} type="hidden" name="moduleIds" value={id} />
+            ))}
+            <RowActionBar progress={progress?.target === 'batch' ? progress : null}>
+              <button
+                type="submit"
+                className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                disabled={pending || chosen.length === 0}
+                data-testid="modules-apply-selected"
+              >
+                Apply selected{chosen.length ? ` (${chosen.length})` : ''}
+              </button>
+            </RowActionBar>
+          </form>
+        ) : null}
       </div>
     </article>
   )

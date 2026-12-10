@@ -24,6 +24,73 @@ type Props = {
 
 const initialState: ModulesAdminActionState = {}
 
+/** Survives the service restart so the page can still reach Complete. */
+const TASK_STORAGE_KEY = 'sf-modules-task'
+const TASK_DONE_KEY = 'sf-modules-task-done'
+const TASK_DONE_TTL_MS = 2 * 60 * 1000
+
+type StoredCompletion = {
+  target: string
+  label: string
+  at: number
+}
+
+function readStoredTaskTarget(): string {
+  try {
+    return sessionStorage.getItem(TASK_STORAGE_KEY)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStoredTaskTarget(target: string): void {
+  try {
+    if (target) sessionStorage.setItem(TASK_STORAGE_KEY, target)
+    else sessionStorage.removeItem(TASK_STORAGE_KEY)
+  } catch {
+    /* private mode */
+  }
+}
+
+function readStoredCompletion(): StoredCompletion | null {
+  try {
+    const raw = sessionStorage.getItem(TASK_DONE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<StoredCompletion>
+    if (
+      typeof parsed.target !== 'string' ||
+      typeof parsed.label !== 'string' ||
+      typeof parsed.at !== 'number' ||
+      Date.now() - parsed.at > TASK_DONE_TTL_MS
+    ) {
+      sessionStorage.removeItem(TASK_DONE_KEY)
+      return null
+    }
+    return { target: parsed.target, label: parsed.label, at: parsed.at }
+  } catch {
+    return null
+  }
+}
+
+function writeStoredCompletion(target: string, label: string): void {
+  try {
+    const record: StoredCompletion = { target, label, at: Date.now() }
+    sessionStorage.setItem(TASK_DONE_KEY, JSON.stringify(record))
+    sessionStorage.removeItem(TASK_STORAGE_KEY)
+  } catch {
+    /* private mode */
+  }
+}
+
+function labelForTaskTarget(target: string, view: ModulesAdminView): string {
+  if (target === 'core') return 'Core'
+  if (target === 'batch') return 'Selected modules'
+  const row =
+    view.rows.find((entry) => entry.id === target) ??
+    view.coreBundled.find((entry) => entry.id === target)
+  return row?.label?.trim() || target
+}
+
 /**
  * Client shell for Check now + row actions.
  * Check time after submit comes from the action state so the control keeps
@@ -67,8 +134,11 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
   const [task, setTask] = useState<ModulesTaskProgressView | null>(null)
   const [started, setStarted] = useState(false)
   const [taskDone, setTaskDone] = useState(false)
+  const [completionLabel, setCompletionLabel] = useState('')
   const taskTargetRef = useRef<string>('')
   const lastRowErrorRef = useRef<string | null>(null)
+  const liveViewRef = useRef(liveView)
+  liveViewRef.current = liveView
 
   const followProgress =
     rowPending ||
@@ -93,8 +163,8 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
   }, [rowState.error])
 
   useEffect(() => {
-    if (checkPending || rowPending || followProgress) return
-    if (checkState.ok || checkState.error || taskDone || task?.error) {
+    if (checkPending || rowPending || followProgress || task?.complete) return
+    if (checkState.ok || checkState.error || task?.error) {
       router.refresh()
     }
   }, [
@@ -102,7 +172,7 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     rowPending,
     followProgress,
     checkState,
-    taskDone,
+    task?.complete,
     task?.error,
     router,
   ])
@@ -115,13 +185,22 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
         const next = await readModulesTaskProgress()
         if (cancel || !next) return
         if (next.state === 'done') {
+          const label = labelForTaskTarget(next.target, liveViewRef.current)
+          writeStoredCompletion(next.target, label)
+          setCompletionLabel(label)
           setTaskDone(true)
           setStarted(false)
-          setTask(null)
-          taskTargetRef.current = ''
+          setTask({
+            target: next.target,
+            label: 'Complete',
+            percent: 100,
+            complete: true,
+          })
+          taskTargetRef.current = next.target
           return
         }
         if (next.state === 'failed') {
+          writeStoredTaskTarget('')
           setTaskDone(false)
           setStarted(false)
           setTask({
@@ -151,6 +230,29 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     }
   }, [followProgress])
 
+  // The service restart reloads the page. Remember a fresh success and show it again.
+  useEffect(() => {
+    const done = readStoredCompletion()
+    if (done) {
+      taskTargetRef.current = done.target
+      setCompletionLabel(done.label)
+      setTaskDone(true)
+      setStarted(false)
+      setTask({
+        target: done.target,
+        label: 'Complete',
+        percent: 100,
+        complete: true,
+      })
+      return
+    }
+    const saved = readStoredTaskTarget()
+    if (!saved) return
+    taskTargetRef.current = saved
+    setStarted(true)
+    setTask((current) => current ?? { target: saved, label: 'Working', percent: 0 })
+  }, [])
+
   const onTaskStart = (action: string, moduleId?: string) => {
     if (
       action !== 'install' &&
@@ -162,6 +264,13 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
     }
     const target = action === 'core-update' ? 'core' : (moduleId ?? '')
     taskTargetRef.current = target
+    writeStoredTaskTarget(target)
+    try {
+      sessionStorage.removeItem(TASK_DONE_KEY)
+    } catch {
+      /* private mode */
+    }
+    setCompletionLabel('')
     lastRowErrorRef.current = null
     setTaskDone(false)
     setStarted(true)
@@ -194,10 +303,9 @@ export function ModulesManager({ view, isAppAdmin }: Props) {
         </p>
       ) : null}
       {pending ? <p className="field-hint">Working…</p> : null}
-      {taskDone && !task?.error ? (
+      {task?.complete && completionLabel ? (
         <p className="admin-inline-ok" role="status">
-          Apply requested. The host helper runs sync / Core update and may
-          restart the service.
+          {completionLabel} completed successfully.
         </p>
       ) : null}
     </div>
