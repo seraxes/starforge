@@ -3956,8 +3956,8 @@ body:has(.admin-shell) > main {
 }
 
 .admin-shell .settings-modules-progress-error {
-  align-self: center;
-  width: fit-content;
+  align-self: stretch;
+  width: 100%;
   max-width: 100%;
   padding: 0.28rem 0.6rem;
   border-radius: var(--sf-admin-radius, 4px);
@@ -3990,7 +3990,8 @@ body:has(.admin-shell) > main {
 
 .admin-shell .settings-modules-progress-log {
   display: block;
-  max-width: 36rem;
+  width: 100%;
+  max-width: 100%;
   max-height: 16rem;
   overflow: auto;
   white-space: pre-wrap;

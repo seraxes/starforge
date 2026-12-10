@@ -592,7 +592,7 @@ export function planModulesApplyBatch(
     if (!row || !catalogRow) {
       return fail('update', 'batch', `Unknown module id: ${id}`)
     }
-    if (row.locked || !packageNameForCatalogRow(row)) {
+    if (row.locked || !packageNameForCatalogRow(catalogRow)) {
       return fail('update', 'batch', `${catalogRow.label || id} cannot be applied in a pack pass.`)
     }
     const installed = allowlist.has(id)
