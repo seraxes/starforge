@@ -22,8 +22,11 @@ export {
 } from './check-argv'
 export {
   CORE_PACKAGE_NAME,
+  expandModulesInstallAllIds,
+  packRowJoinsPass,
   planModulesRows,
   refuseMultiIdModulesClick,
+  type ExpandModulesInstallAllResult,
   type ModulesRowsPlan,
   type ModulesCoreRowPlan,
   type ModulesPackRowPlan,

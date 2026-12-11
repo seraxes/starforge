@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation'
 import {
   modulesCheckNowAction,
   modulesRowAction,
-  readModulesTaskProgress,
   type ModulesAdminActionState,
 } from '@/core/modules/modules-admin/actions'
 import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-progress'
@@ -18,6 +17,7 @@ import {
   type ModulesTaskProgressView,
 } from './modules-manager-list'
 import {
+  fetchModulesTaskProgress,
   hydrateModulesTask,
   modulesAdminViewKey,
   modulesTaskIsComplete,
@@ -240,7 +240,8 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     let cancel = false
     const tick = async () => {
       try {
-        const next = await readModulesTaskProgress()
+        // Plain GET survives Core Update; Server Action ids die with exchange.
+        const next = await fetchModulesTaskProgress()
         if (cancel) return
         if (!next) {
           pollMissesRef.current += 1

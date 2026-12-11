@@ -6,10 +6,13 @@
 
 export {
   CORE_PACKAGE_NAME,
+  expandModulesInstallAllIds,
   isVersionNewer,
   packageNameForCatalogRow,
+  packRowJoinsPass,
   planModulesRows,
   refuseMultiIdModulesClick,
+  type ExpandModulesInstallAllResult,
   type ModulesCoreRowPlan,
   type ModulesInstallPlan,
   type ModulesPackRowPlan,

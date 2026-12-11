@@ -346,3 +346,147 @@ export function packRowJoinsPass(
     ),
   )
 }
+
+export type ExpandModulesInstallAllResult = {
+  /** Deps before dependents; empty when nothing left to install. */
+  ids: string[]
+  /** Set when a hard require cannot join this install pass. */
+  refusedDetail?: string
+}
+
+function catalogRowBelongsToPackage(
+  row: ModuleCatalogRow,
+  familyPackage: string,
+): boolean {
+  if (!familyPackage) return false
+  const own = packageNameForCatalogRow(row)
+  if (own === familyPackage) return true
+  if (row.package.trim() === familyPackage) return true
+  if (row.parentPackage.trim() === familyPackage) return true
+  return false
+}
+
+function orderInstallAllIds(
+  ids: readonly string[],
+  edges: Map<string, readonly string[]>,
+): { ok: true; ordered: string[] } | { ok: false; detail: string } {
+  const selected = new Set(ids)
+  const indegree = new Map<string, number>()
+  const children = new Map<string, string[]>()
+  for (const id of ids) {
+    indegree.set(id, 0)
+    children.set(id, [])
+  }
+  for (const id of ids) {
+    for (const dep of transitiveRequires(id, edges)) {
+      if (!selected.has(dep)) continue
+      indegree.set(id, (indegree.get(id) ?? 0) + 1)
+      children.get(dep)?.push(id)
+    }
+  }
+  const queue = ids.filter((id) => (indegree.get(id) ?? 0) === 0)
+  const ordered: string[] = []
+  while (queue.length) {
+    queue.sort((a, b) => a.localeCompare(b))
+    const id = queue.shift()
+    if (!id) break
+    ordered.push(id)
+    for (const child of children.get(id) ?? []) {
+      const next = (indegree.get(child) ?? 1) - 1
+      indegree.set(child, next)
+      if (next === 0) queue.push(child)
+    }
+  }
+  if (ordered.length !== ids.length) {
+    return {
+      ok: false,
+      detail: 'Selected modules depend on each other in a cycle.',
+    }
+  }
+  return { ok: true, ordered }
+}
+
+/**
+ * Ids for Install all on a pack row: the pack (if still installable), related
+ * particles that share its npm package / parentPackage, and unmet hard
+ * requires that can install in the same pass. Empty when nothing remains.
+ */
+export function expandModulesInstallAllIds(input: {
+  rootId: string
+  catalog: readonly ModuleCatalogRow[]
+  rows: readonly ModulesPackRowPlan[]
+}): ExpandModulesInstallAllResult {
+  const rootId = input.rootId.trim()
+  if (!rootId || rootId === 'core') return { ids: [] }
+
+  const catalogById = new Map(input.catalog.map((row) => [row.id, row]))
+  const planById = new Map(input.rows.map((row) => [row.id, row]))
+  const rootCatalog = catalogById.get(rootId)
+  if (!rootCatalog) return { ids: [] }
+
+  const familyPackage = packageNameForCatalogRow(rootCatalog)
+  if (!familyPackage) return { ids: [] }
+
+  const edges = requiresEdges(
+    input.catalog.map((row) => ({ id: row.id, requires: row.requires })),
+  )
+
+  const canInstall = (id: string): boolean => {
+    const plan = planById.get(id)
+    const cat = catalogById.get(id)
+    if (!plan || !cat) return false
+    if (plan.locked || id === 'core') return false
+    if (plan.action !== 'install') return false
+    return Boolean(packageNameForCatalogRow(cat))
+  }
+
+  const selected = new Set<string>()
+  for (const cat of input.catalog) {
+    if (!catalogRowBelongsToPackage(cat, familyPackage)) continue
+    if (canInstall(cat.id)) selected.add(cat.id)
+  }
+
+  const queue = [...selected]
+  while (queue.length) {
+    const id = queue.shift()
+    if (!id) break
+    const plan = planById.get(id)
+    if (!plan) continue
+    for (const dep of plan.missingRequires) {
+      if (selected.has(dep)) continue
+      if (canInstall(dep)) {
+        selected.add(dep)
+        queue.push(dep)
+        continue
+      }
+      const label = catalogById.get(dep)?.label?.trim() || dep
+      const rootLabel = rootCatalog.label.trim() || rootId
+      return {
+        ids: [],
+        refusedDetail: `${rootLabel} needs ${label} installed first.`,
+      }
+    }
+  }
+
+  if (!selected.size) return { ids: [] }
+
+  for (const id of selected) {
+    const plan = planById.get(id)
+    if (!plan) continue
+    const unmet = plan.missingRequires.filter((dep) => !selected.has(dep))
+    if (unmet.length) {
+      const names = unmet
+        .map((dep) => catalogById.get(dep)?.label?.trim() || dep)
+        .join(', ')
+      const rootLabel = rootCatalog.label.trim() || rootId
+      return {
+        ids: [],
+        refusedDetail: `${rootLabel} needs ${names} installed first.`,
+      }
+    }
+  }
+
+  const ordered = orderInstallAllIds([...selected], edges)
+  if (!ordered.ok) return { ids: [], refusedDetail: ordered.detail }
+  return { ids: ordered.ordered }
+}

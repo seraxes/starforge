@@ -144,14 +144,22 @@ describe('shouldReloadAfterPollMisses', () => {
     )
   })
 
-  it('fail: does not reload twice for the same target', () => {
+  it('pass: retries reload at 2x threshold when the first hit downtime', () => {
     assert.equal(
       shouldReloadAfterPollMisses({
-        misses: 10,
+        misses: 7,
         seenLiveProgress: true,
         alreadyReloadedForTarget: true,
       }),
       false,
+    )
+    assert.equal(
+      shouldReloadAfterPollMisses({
+        misses: 8,
+        seenLiveProgress: true,
+        alreadyReloadedForTarget: true,
+      }),
+      true,
     )
   })
 })

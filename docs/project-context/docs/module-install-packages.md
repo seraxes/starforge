@@ -16,7 +16,7 @@ Architecture placement (Core host, base modules, advanced modules, Hero) is [sf-
 | --- | --- | --- | --- |
 | **1. Install / sync** | Setup or deploy | `starforge.modules.json` → `npm run modules:sync` | Adds/removes `@seraxes/module-*` deps (GitHub Packages or local `packages/`) so unused packs are not on disk |
 | **2. Generate** | `predev` / `prebuild` | `npm run modules:generate` | Writes `src/generated/module-registry*.ts` with `import()` loaders only for allowlisted ids |
-| **3. Admin install** | Admin → Settings → Modules | Last git `stable` check vs installed `@seraxes/core` and this allowlist. The check runs daily and from Check now | Core row: Update only, via `install.sh update`. One optional module or particle: Install, Update, or Remove. Install and Update are legal only when the installed Core satisfies that pack version’s `core` floor ([2026-12-09-pack-core-version-floor](./decisions/2026-12-09-pack-core-version-floor.md)). The catalog field and the refusal are not in tree yet. Remove drops the id and `modules:sync` removes the package when nothing left uses it. Default pack and core particles have no Remove. Tables stay. No update-everything button. Core Update does not bump packs |
+| **3. Admin install** | Admin → Settings → Modules | Last git `stable` check vs installed `@seraxes/core` and this allowlist. The check runs daily and from Check now | Core row: Update only, via `install.sh update`. One optional module or particle: Install, Update, or Remove. **Install all** on a pack runs one batch pass for that pack, its `parentPackage` / same-package particles, and unmet hard requires. Install and Update are legal only when the installed Core satisfies that pack version’s `core` floor ([2026-12-09-pack-core-version-floor](./decisions/2026-12-09-pack-core-version-floor.md)). The catalog field and the refusal are not in tree yet. Remove drops the id and `modules:sync` removes the package when nothing left uses it. Default pack and core particles have no Remove. Tables stay. No update-everything button. Core Update does not bump packs |
 
 Mental model for operators:
 
@@ -24,7 +24,7 @@ Mental model for operators:
 2. Choose optional modules (edit JSON or `npm run modules:wizard`)
 3. Sync pulls **only** those packages from GitHub Packages
 4. Migrate, seed, run
-5. In Admin → Settings → Modules, Update Core on its own, or Install, Update, or Remove one optional module or particle. Remove rebuilds without that package. The default pack stays. Core Update does not sync optional packs
+5. In Admin → Settings → Modules, Update Core on its own, or Install, Update, or Remove one optional module or particle (or Install all for a pack plus its particles and unmet hard requires in one batch). Remove rebuilds without that package. The default pack stays. Core Update does not sync optional packs
 
 Local monorepo development keeps every `packages/module-*` on `file:` and does **not** set `STARFORGE_MODULE_SOURCE=registry`.
 

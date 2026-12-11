@@ -4,7 +4,10 @@
  * progress file on reload, and force one reload when polls go dark.
  */
 
-import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-progress'
+import {
+  parseModulesTaskProgress,
+  type ModulesTaskProgress,
+} from '@/core/modules/modules-admin/task-progress'
 import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
 
 /**
@@ -102,7 +105,11 @@ export function hydrateModulesTask(opts: {
   return { kind: 'idle' }
 }
 
-/** True when in-flight polls have gone dark long enough to need a fresh document. */
+/**
+ * True when in-flight polls have gone dark long enough to need a fresh document.
+ * The first reload often hits while Core Update is still exchanging — allow a
+ * second try at 2× threshold so Complete is not stuck until a manual refresh.
+ */
 export function shouldReloadAfterPollMisses(opts: {
   misses: number
   seenLiveProgress: boolean
@@ -110,9 +117,29 @@ export function shouldReloadAfterPollMisses(opts: {
   threshold?: number
 }): boolean {
   if (!opts.seenLiveProgress) return false
-  if (opts.alreadyReloadedForTarget) return false
   const threshold = opts.threshold ?? 4
-  return opts.misses >= threshold
+  if (opts.misses < threshold) return false
+  if (!opts.alreadyReloadedForTarget) return true
+  return opts.misses >= threshold * 2 && opts.misses % threshold === 0
+}
+
+/**
+ * Read Modules progress over a plain GET so Core Update can finish Complete
+ * after exchange without a living Server Action id on the old document.
+ */
+export async function fetchModulesTaskProgress(): Promise<ModulesTaskProgress | null> {
+  try {
+    const res = await fetch('/api/admin/modules-progress', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+    if (res.status === 204) return null
+    if (!res.ok) return null
+    const body = (await res.json()) as unknown
+    return parseModulesTaskProgress(JSON.stringify(body))
+  } catch {
+    return null
+  }
 }
 
 /** Progress that means the task finished successfully. */

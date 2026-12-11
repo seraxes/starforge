@@ -54,6 +54,22 @@ const CATALOG: ModuleCatalogRow[] = [
     requires: ['product:forms'],
   }),
   row({
+    id: 'event-list',
+    kind: 'particle',
+    label: 'Event list',
+    parentPackage: '@seraxes/module-events',
+    version: '2.0.0',
+    requires: ['product:events'],
+  }),
+  row({
+    id: 'event-calendar',
+    kind: 'particle',
+    label: 'Event calendar',
+    parentPackage: '@seraxes/module-events',
+    version: '2.0.0',
+    requires: ['product:events'],
+  }),
+  row({
     id: 'notice-bar',
     kind: 'particle',
     label: 'Notice bar',
@@ -194,6 +210,47 @@ describe('modules manager list (M4)', () => {
     assert.doesNotMatch(memberHtml, />Install</)
     assert.doesNotMatch(memberHtml, />Update</)
     assert.doesNotMatch(memberHtml, />Remove</)
+  })
+
+  it('shows Install all for a pack with related particles and hard deps', () => {
+    const view = buildView({
+      allowlist: ['product:media', 'product:forms', 'page-content'],
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+      },
+    })
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        checkNowFormAction={async () => undefined}
+        rowFormAction={async () => undefined}
+      />,
+    )
+    assert.match(
+      html,
+      /Install all on a pack pulls its hard dependencies and related particles/,
+    )
+    const eventsSlice = html.slice(
+      html.indexOf('data-module-id="product:events"'),
+      html.indexOf('data-module-id="event-list"'),
+    )
+    assert.match(eventsSlice, /data-testid="modules-install-all"/)
+    assert.match(eventsSlice, /data-modules-install-all="product:events"/)
+    assert.match(eventsSlice, /Install all \(3\)/)
+    assert.match(
+      eventsSlice,
+      /name="modulesAction"[^>]*value="batch"|value="batch"[^>]*name="modulesAction"/,
+    )
+    assert.match(
+      eventsSlice,
+      /name="moduleIds"[^>]*value="product:events"|value="product:events"[^>]*name="moduleIds"/,
+    )
+    assert.match(eventsSlice, /value="event-list"/)
+    assert.match(eventsSlice, /value="event-calendar"/)
+    assert.doesNotMatch(html, /data-modules-install-all="event-list"/)
+    assert.doesNotMatch(html, /data-modules-install-all="notice-bar"/)
   })
 
   it('greys out Install and names missing hard dependencies', () => {

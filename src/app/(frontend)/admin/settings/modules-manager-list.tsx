@@ -8,7 +8,9 @@
 import React, { useRef, useState } from 'react'
 
 import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
+import type { ModuleCatalogRow } from '@/core/modules/modules-admin/catalog-row'
 import {
+  expandModulesInstallAllIds,
   isVersionNewer,
   packRowJoinsPass,
 } from '@/core/modules/modules-admin/row-plan'
@@ -18,6 +20,22 @@ import {
   type ModulesAdminPackView,
   type ModulesAdminView,
 } from '@/core/modules/modules-admin/view-model'
+
+/** Catalog stubs for Install all expansion (server re-orders via real requires). */
+function catalogStubsForInstallAll(
+  rows: readonly ModulesAdminPackView[],
+): ModuleCatalogRow[] {
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.catalogKind || 'product',
+    label: row.label,
+    package: row.package,
+    parentPackage: row.parentPackage,
+    version: row.catalogVersion,
+    requires: [],
+    locked: row.locked,
+  }))
+}
 
 export type ModulesTaskProgressView = {
   /** `core` or a catalog id. */
@@ -290,6 +308,7 @@ function PackRowMeta({ row }: { row: ModulesAdminPackView }) {
 
 function OptionalPackRow({
   row,
+  allRows,
   isAppAdmin,
   pending,
   progress,
@@ -300,6 +319,7 @@ function OptionalPackRow({
   onToggle,
 }: {
   row: ModulesAdminPackView
+  allRows: readonly ModulesAdminPackView[]
   isAppAdmin: boolean
   pending?: boolean
   progress?: ModulesTaskProgressView | null
@@ -322,8 +342,45 @@ function OptionalPackRow({
     !showInstall &&
     !updateAvailable
   const showRemove = Boolean(row.remove)
+  // Install all is on the package owner row only (own `package`), not particles.
+  const isPackageOwner = Boolean(row.package.trim())
+  const familyPackage = row.package.trim()
+  const hasPackageFamily = Boolean(
+    isPackageOwner &&
+      familyPackage &&
+      allRows.some(
+        (other) =>
+          other.id !== row.id &&
+          !other.locked &&
+          !other.unpackaged &&
+          (other.package === familyPackage ||
+            other.parentPackage === familyPackage),
+      ),
+  )
+  const installAll = isPackageOwner
+    ? expandModulesInstallAllIds({
+        rootId: row.id,
+        catalog: catalogStubsForInstallAll(allRows),
+        rows: allRows,
+      })
+    : { ids: [] as string[] }
+  const showInstallAllEnabled =
+    Boolean(rowFormAction) &&
+    isPackageOwner &&
+    installAll.ids.length >= 2 &&
+    !installAll.refusedDetail
+  const showInstallAllDisabled =
+    Boolean(rowFormAction) &&
+    isPackageOwner &&
+    Boolean(installAll.refusedDetail) &&
+    hasPackageFamily
+  const showInstallAll = showInstallAllEnabled || showInstallAllDisabled
   const showActions =
-    showInstall || showUpdate || showUpdateDisabled || showRemove
+    showInstall ||
+    showInstallAll ||
+    showUpdate ||
+    showUpdateDisabled ||
+    showRemove
 
   return (
     <li
@@ -361,6 +418,38 @@ function OptionalPackRow({
                 disabledTitle={needsHint || undefined}
                 onTaskStart={onTaskStart}
               />
+            ) : null}
+            {showInstallAllEnabled && rowFormAction ? (
+              <form
+                action={rowFormAction}
+                onSubmit={() => onTaskStart?.('update', 'batch')}
+              >
+                <input type="hidden" name="modulesAction" value="batch" />
+                {installAll.ids.map((id) => (
+                  <input key={id} type="hidden" name="moduleIds" value={id} />
+                ))}
+                <button
+                  type="submit"
+                  className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                  disabled={pending}
+                  data-testid="modules-install-all"
+                  data-modules-install-all={row.id}
+                >
+                  Install all ({installAll.ids.length})
+                </button>
+              </form>
+            ) : null}
+            {showInstallAllDisabled ? (
+              <button
+                type="button"
+                className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                disabled
+                title={installAll.refusedDetail}
+                data-testid="modules-install-all"
+                data-modules-install-all={row.id}
+              >
+                Install all
+              </button>
             ) : null}
             {showUpdate || showUpdateDisabled ? (
               <RowActionForm
@@ -431,9 +520,10 @@ export function ModulesManagerList({
           <code>@seraxes/core</code>), with default modules and built-in
           particles nested under it. Other rows come from the last git{' '}
           <code>stable</code> check. Check the packs to install or update
-          together, then apply them in one pass. Core Update stays its own
-          button. Remove stays on the row. Install, Update, and Remove ask the
-          host helper on{' '}
+          together, then apply them in one pass. Install all on a pack pulls
+          its hard dependencies and related particles in that same pass. Core
+          Update stays its own button. Remove stays on the row. Install,
+          Update, and Remove ask the host helper on{' '}
           <code>/run/starforge/host.sock</code> (app admin only).
         </p>
 
@@ -550,6 +640,7 @@ export function ModulesManagerList({
             <OptionalPackRow
               key={row.id}
               row={row}
+              allRows={view.rows}
               isAppAdmin={isAppAdmin}
               pending={pending}
               progress={progress}

@@ -8,6 +8,7 @@ import type { ModuleCatalogRow } from './lib/module-catalog.mts'
 import type { ModulesCheckResult } from './lib/modules-check.mts'
 import {
   CORE_PACKAGE_NAME,
+  expandModulesInstallAllIds,
   planModulesRows,
   refuseMultiIdModulesClick,
   type PlanModulesRowsInput,
@@ -86,6 +87,36 @@ const CATALOG: ModuleCatalogRow[] = [
     package: '@seraxes/module-payments',
     version: '1.0.0',
     requires: ['product:forms'],
+  }),
+  row({
+    id: 'product:profiles',
+    label: 'Profiles',
+    package: '@seraxes/module-profiles',
+    version: '1.0.0',
+    requires: ['product:media'],
+  }),
+  row({
+    id: 'product:social',
+    label: 'Social',
+    package: '@seraxes/module-social',
+    version: '1.0.0',
+    requires: ['product:profiles', 'product:media', 'product:forms'],
+  }),
+  row({
+    id: 'social-albums',
+    kind: 'particle',
+    label: 'Social albums',
+    parentPackage: '@seraxes/module-social',
+    version: '1.0.0',
+    requires: ['product:social'],
+  }),
+  row({
+    id: 'social-pages',
+    kind: 'particle',
+    label: 'Social pages',
+    parentPackage: '@seraxes/module-social',
+    version: '1.0.0',
+    requires: ['product:social'],
   }),
   row({
     id: 'product:fleet',
@@ -324,5 +355,102 @@ describe('modules-row-plan (M3)', () => {
     assert.equal(refuseMultiIdModulesClick(['notice-bar']), false)
     assert.equal(refuseMultiIdModulesClick(['a', 'b']), true)
     assert.equal(refuseMultiIdModulesClick([]), true)
+  })
+
+  it('pass: Install all expands Social to Profiles, pack, and particles', () => {
+    const result = plan({
+      allowlist: ['product:media', 'product:forms', 'page-content'],
+    })
+    const expanded = expandModulesInstallAllIds({
+      rootId: 'product:social',
+      catalog: CATALOG,
+      rows: result.rows,
+    })
+    assert.equal(expanded.refusedDetail, undefined)
+    assert.deepEqual(expanded.ids, [
+      'product:profiles',
+      'product:social',
+      'social-albums',
+      'social-pages',
+    ])
+  })
+
+  it('pass: Install all on installed Social keeps remaining particles only', () => {
+    const result = plan({
+      allowlist: [
+        'product:media',
+        'product:forms',
+        'page-content',
+        'product:profiles',
+        'product:social',
+      ],
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+        '@seraxes/module-profiles': '1.0.0',
+        '@seraxes/module-social': '1.0.0',
+      },
+    })
+    const expanded = expandModulesInstallAllIds({
+      rootId: 'product:social',
+      catalog: CATALOG,
+      rows: result.rows,
+    })
+    assert.equal(expanded.refusedDetail, undefined)
+    assert.deepEqual(expanded.ids, ['social-albums', 'social-pages'])
+  })
+
+  it('pass: Install all is empty when the family is already installed', () => {
+    const result = plan({
+      allowlist: [
+        'product:media',
+        'product:forms',
+        'page-content',
+        'product:profiles',
+        'product:social',
+        'social-albums',
+        'social-pages',
+      ],
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+        '@seraxes/module-profiles': '1.0.0',
+        '@seraxes/module-social': '1.0.0',
+      },
+    })
+    const expanded = expandModulesInstallAllIds({
+      rootId: 'product:social',
+      catalog: CATALOG,
+      rows: result.rows,
+    })
+    assert.deepEqual(expanded.ids, [])
+    assert.equal(expanded.refusedDetail, undefined)
+  })
+
+  it('fail: Install all refuses when a hard require cannot install in-pass', () => {
+    const catalog: ModuleCatalogRow[] = [
+      ...CATALOG.filter((entry) => entry.id !== 'product:profiles'),
+      row({
+        id: 'product:profiles',
+        label: 'Profiles',
+        version: '1.0.0',
+      }),
+    ]
+    const result = planModulesRows({
+      check: check({ catalog }),
+      installedCoreVersion: '0.1.0',
+      allowlist: ['product:media', 'product:forms', 'page-content'],
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+      },
+    })
+    const expanded = expandModulesInstallAllIds({
+      rootId: 'product:social',
+      catalog,
+      rows: result.rows,
+    })
+    assert.deepEqual(expanded.ids, [])
+    assert.match(expanded.refusedDetail ?? '', /Profiles/)
   })
 })
