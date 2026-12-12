@@ -230,7 +230,7 @@ function RowActionForm({
           return
         }
         gestureStartedRef.current = true
-        queuePromise.resolve().then(() => {
+        Promise.resolve().then(() => {
           gestureStartedRef.current = false
         })
       }}
