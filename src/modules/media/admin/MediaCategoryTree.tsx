@@ -190,51 +190,51 @@ export function MediaCategoryTree({
         <h3>Folders</h3>
       </header>
       <div className="page-settings-panel-body">
-      <ul className="sf-media-folder-list">
-        <li>
-          <div className={`sf-media-tree-row${activeId === 'all' ? ' is-current' : ''}`}>
-            <span className="sf-media-tree-toggle is-leaf" aria-hidden="true" />
-            <button
-              type="button"
-              className={`sf-media-folder-item${activeId === 'all' ? ' is-current' : ''}`}
-              disabled={busy}
-              aria-current={activeId === 'all' ? 'page' : undefined}
-              onClick={() => onSelect('all')}
-            >
-              All media
-            </button>
-          </div>
-        </li>
-        {tree.map((node) => (
-          <TreeNode
-            key={node.id}
-            node={node}
-            activeId={activeId}
-            busy={busy}
-            depth={0}
-            expanded={expanded}
-            toggle={toggle}
-            onSelect={onSelect}
-            onCreate={onCreate}
-            onRename={onRename}
-            onRequestDelete={(n) => setPendingDelete({ id: n.id, title: n.title })}
-          />
-        ))}
-      </ul>
-      <div className="sf-media-tree-create-root">
-        <button
-          type="button"
-          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-          disabled={busy}
-          onClick={() => {
-            const title = window.prompt('New root folder name')
-            if (!title?.trim()) return
-            onCreate({ title: title.trim(), parentId: null })
-          }}
-        >
-          New folder
-        </button>
-      </div>
+        <ul className="sf-media-folder-list">
+          <li>
+            <div className={`sf-media-tree-row${activeId === 'all' ? ' is-current' : ''}`}>
+              <span className="sf-media-tree-toggle is-leaf" aria-hidden="true" />
+              <button
+                type="button"
+                className={`sf-media-folder-item${activeId === 'all' ? ' is-current' : ''}`}
+                disabled={busy}
+                aria-current={activeId === 'all' ? 'page' : undefined}
+                onClick={() => onSelect('all')}
+              >
+                All media
+              </button>
+            </div>
+          </li>
+          {tree.map((node) => (
+            <TreeNode
+              key={node.id}
+              node={node}
+              activeId={activeId}
+              busy={busy}
+              depth={0}
+              expanded={expanded}
+              toggle={toggle}
+              onSelect={onSelect}
+              onCreate={onCreate}
+              onRename={onRename}
+              onRequestDelete={(n) => setPendingDelete({ id: n.id, title: n.title })}
+            />
+          ))}
+        </ul>
+        <div className="sf-media-tree-create-root">
+          <button
+            type="button"
+            className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+            disabled={busy}
+            onClick={() => {
+              const title = window.prompt('New root folder name')
+              if (!title?.trim()) return
+              onCreate({ title: title.trim(), parentId: null })
+            }}
+          >
+            New folder
+          </button>
+        </div>
       </div>
 
       <AdminConfirmDialog
@@ -242,7 +242,7 @@ export function MediaCategoryTree({
         title="Delete folder?"
         message={
           pendingDelete
-            ? `Delete folder “${pendingDelete.title}”? It must be empty.`
+            ? `Delete folder "${pendingDelete.title}"? It must be empty.`
             : ''
         }
         confirmLabel="Delete"
