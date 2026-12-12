@@ -185,8 +185,11 @@ export function MediaCategoryTree({
   }
 
   return (
-    <aside className="sf-media-folder-nav" aria-label="Media folders">
-      <h3 className="admin-settings-panel-title">Folders</h3>
+    <aside className="sf-media-folder-nav page-settings-panel" aria-label="Media folders">
+      <header className="page-settings-panel-head">
+        <h3>Folders</h3>
+      </header>
+      <div className="page-settings-panel-body">
       <ul className="sf-media-folder-list">
         <li>
           <div className={`sf-media-tree-row${activeId === 'all' ? ' is-current' : ''}`}>
@@ -231,6 +234,7 @@ export function MediaCategoryTree({
         >
           New folder
         </button>
+      </div>
       </div>
 
       <AdminConfirmDialog

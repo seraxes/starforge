@@ -22,10 +22,13 @@ export function MediaTagAdmin({ tags, chrome, busy, error, onCreate, onRename }:
   const [draft, setDraft] = useState('')
 
   return (
-    <section className="sf-media-tag-admin" aria-label={chrome.tagsHeading}>
-      <h3 className="admin-settings-panel-title">{chrome.tagsHeading}</h3>
+    <section className="sf-media-tag-admin page-settings-panel" aria-label={chrome.tagsHeading}>
+      <header className="page-settings-panel-head">
+        <h3>{chrome.tagsHeading}</h3>
+      </header>
+      <div className="page-settings-panel-body">
       <form
-        className="sf-media-tag-create"
+        className="sf-media-tag-create admin-control-row"
         onSubmit={(e) => {
           e.preventDefault()
           const next = title.trim()
@@ -59,7 +62,7 @@ export function MediaTagAdmin({ tags, chrome, busy, error, onCreate, onRename }:
               <li key={tag.id} className="sf-media-tag-row">
                 {editing ? (
                   <form
-                    className="sf-media-tag-create"
+                    className="sf-media-tag-create admin-control-row"
                     onSubmit={(e) => {
                       e.preventDefault()
                       const next = draft.trim()
@@ -124,6 +127,7 @@ export function MediaTagAdmin({ tags, chrome, busy, error, onCreate, onRename }:
           {error}
         </p>
       ) : null}
+      </div>
     </section>
   )
 }

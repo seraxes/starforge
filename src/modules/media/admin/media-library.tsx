@@ -649,17 +649,17 @@ export function MediaLibraryClient({
         <div className="sf-media-library-main">
           <div className="admin-settings-mosaic">
             <form
-              className="sf-media-library-filters"
+              className="sf-media-library-filters page-settings-panel"
               onSubmit={(e) => {
                 e.preventDefault()
                 startTransition(() => router.push(filterHref))
               }}
             >
-              <div className="sf-media-library-toolbar">
-                <h3 className="admin-settings-panel-title">Filter</h3>
-                <div className="sf-media-library-toolbar-controls admin-control-row">
+              <header className="page-settings-panel-head">
+                <h3>Filter</h3>
+                <div className="sf-media-library-head-controls admin-control-row">
                   <label className="sf-media-page-size">
-                    <span className="layout-muted">{chrome.pageSizeLabel}</span>
+                    <span>{chrome.pageSizeLabel}</span>
                     <select
                       value={String(pageSize)}
                       disabled={busy}
@@ -702,161 +702,165 @@ export function MediaLibraryClient({
                     </button>
                   </div>
                 </div>
-              </div>
-              <p className="layout-muted">
-                Browsing <strong>{activeFolderLabel}</strong>
-                {category !== 'all' ? (
-                  <>
-                    {' '}
-                    —{' '}
+              </header>
+              <div className="page-settings-panel-body">
+                <p className="layout-muted sf-media-library-browse">
+                  Browsing <strong>{activeFolderLabel}</strong>
+                  {category !== 'all' ? (
+                    <>
+                      {' '}
+                      —{' '}
+                      <button
+                        type="button"
+                        className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+                        disabled={busy}
+                        onClick={() => selectCategory('all')}
+                      >
+                        Show all folders
+                      </button>
+                    </>
+                  ) : null}
+                  . Purpose chips + tag AND/OR refine within the folder.
+                </p>
+
+                <div className="sf-media-purpose-chips" role="group" aria-label="Purpose">
+                  <button
+                    type="button"
+                    className={`sf-media-chip${purposeDraft === 'all' || !purposeDraft ? ' is-active' : ''}`}
+                    disabled={busy}
+                    aria-pressed={purposeDraft === 'all' || !purposeDraft}
+                    onClick={() => {
+                      setPurposeDraft('all')
+                      pushFilter({ purpose: 'all' })
+                    }}
+                  >
+                    All purposes
+                  </button>
+                  {MEDIA_PURPOSES.map((p) => (
                     <button
+                      key={p.value}
                       type="button"
+                      className={`sf-media-chip${purposeDraft === p.value ? ' is-active' : ''}`}
+                      disabled={busy}
+                      aria-pressed={purposeDraft === p.value}
+                      onClick={() => {
+                        setPurposeDraft(p.value)
+                        pushFilter({ purpose: p.value })
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="sf-media-library-filters-row">
+                  <label className="settings-field">
+                    <span>Tags</span>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const id = e.target.value
+                        if (id) toggleTagFilter(id)
+                        e.target.value = ''
+                      }}
+                      disabled={tagOptions.length === 0 || busy}
+                    >
+                      <option value="">Add tag filter…</option>
+                      {tagOptions.map((t) => (
+                        <option key={t.id} value={t.id} disabled={activeTagIds.includes(t.id)}>
+                          {t.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="settings-field">
+                    <span>Tag match</span>
+                    <select
+                      value={tagModeDraft}
+                      disabled={busy || activeTagIds.length < 2}
+                      onChange={(e) => {
+                        const mode = e.target.value === 'and' ? 'and' : 'or'
+                        setTagModeDraft(mode)
+                        pushFilter({ tag: tagDraft || 'all', tagMode: mode })
+                      }}
+                    >
+                      <option value="or">Any tag (OR)</option>
+                      <option value="and">All tags (AND)</option>
+                    </select>
+                  </label>
+                  <label className="settings-field sf-media-library-search">
+                    <span>Search</span>
+                    <input
+                      type="search"
+                      value={qDraft}
+                      onChange={(e) => setQDraft(e.target.value)}
+                      placeholder="Alt or filename"
+                    />
+                  </label>
+                  <div className="sf-media-library-filters-actions admin-control-row">
+                    <button
+                      type="submit"
                       className="gantry-toolbar-btn gantry-toolbar-btn-muted"
                       disabled={busy}
-                      onClick={() => selectCategory('all')}
                     >
-                      Show all folders
+                      Filter
                     </button>
-                  </>
-                ) : null}
-                . Purpose chips + tag AND/OR refine within the folder.
-              </p>
-
-              <div className="sf-media-purpose-chips" role="group" aria-label="Purpose">
-                <button
-                  type="button"
-                  className={`sf-media-chip${purposeDraft === 'all' || !purposeDraft ? ' is-active' : ''}`}
-                  disabled={busy}
-                  aria-pressed={purposeDraft === 'all' || !purposeDraft}
-                  onClick={() => {
-                    setPurposeDraft('all')
-                    pushFilter({ purpose: 'all' })
-                  }}
-                >
-                  All purposes
-                </button>
-                {MEDIA_PURPOSES.map((p) => (
-                  <button
-                    key={p.value}
-                    type="button"
-                    className={`sf-media-chip${purposeDraft === p.value ? ' is-active' : ''}`}
-                    disabled={busy}
-                    aria-pressed={purposeDraft === p.value}
-                    onClick={() => {
-                      setPurposeDraft(p.value)
-                      pushFilter({ purpose: p.value })
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="sf-media-library-filters-row">
-                <label>
-                  <span>Tags</span>
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const id = e.target.value
-                      if (id) toggleTagFilter(id)
-                      e.target.value = ''
-                    }}
-                    disabled={tagOptions.length === 0 || busy}
-                  >
-                    <option value="">Add tag filter…</option>
-                    {tagOptions.map((t) => (
-                      <option key={t.id} value={t.id} disabled={activeTagIds.includes(t.id)}>
-                        {t.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Tag match</span>
-                  <select
-                    value={tagModeDraft}
-                    disabled={busy || activeTagIds.length < 2}
-                    onChange={(e) => {
-                      const mode = e.target.value === 'and' ? 'and' : 'or'
-                      setTagModeDraft(mode)
-                      pushFilter({ tag: tagDraft || 'all', tagMode: mode })
-                    }}
-                  >
-                    <option value="or">Any tag (OR)</option>
-                    <option value="and">All tags (AND)</option>
-                  </select>
-                </label>
-                <label className="sf-media-library-search">
-                  <span>Search</span>
-                  <input
-                    type="search"
-                    value={qDraft}
-                    onChange={(e) => setQDraft(e.target.value)}
-                    placeholder="Alt or filename"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-                  disabled={busy}
-                >
-                  Filter
-                </button>
-                {filtersActive ? (
-                  <button
-                    type="button"
-                    className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-                    disabled={busy}
-                    onClick={() =>
-                      startTransition(() =>
-                        router.push(
-                          libraryHref({
-                            category,
-                            purpose: 'all',
-                            tag: 'all',
-                            tagMode: 'or',
-                            q: '',
-                            view,
-                            pageSize,
-                          }),
-                        ),
-                      )
-                    }
-                  >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-
-              {activeTagIds.length ? (
-                <div className="sf-media-tag-filter-chips" role="list" aria-label="Active tags">
-                  {activeTagIds.map((id) => {
-                    const label = tagOptions.find((t) => t.id === id)?.title || id
-                    return (
+                    {filtersActive ? (
                       <button
-                        key={id}
                         type="button"
-                        className="sf-media-chip is-active"
-                        role="listitem"
+                        className="gantry-toolbar-btn gantry-toolbar-btn-muted"
                         disabled={busy}
-                        title={`Remove ${label}`}
-                        onClick={() => toggleTagFilter(id)}
+                        onClick={() =>
+                          startTransition(() =>
+                            router.push(
+                              libraryHref({
+                                category,
+                                purpose: 'all',
+                                tag: 'all',
+                                tagMode: 'or',
+                                q: '',
+                                view,
+                                pageSize,
+                              }),
+                            ),
+                          )
+                        }
                       >
-                        {label} ×
+                        Clear
                       </button>
-                    )
-                  })}
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
 
-              {tagOptions.length === 0 ? (
-                <p className="layout-muted">{chrome.tagFilterEmpty}</p>
-              ) : null}
+                {activeTagIds.length ? (
+                  <div className="sf-media-tag-filter-chips" role="list" aria-label="Active tags">
+                    {activeTagIds.map((id) => {
+                      const label = tagOptions.find((t) => t.id === id)?.title || id
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          className="sf-media-chip is-active"
+                          role="listitem"
+                          disabled={busy}
+                          title={`Remove ${label}`}
+                          onClick={() => toggleTagFilter(id)}
+                        >
+                          {label} ×
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+
+                {tagOptions.length === 0 ? (
+                  <p className="layout-muted settings-hint">{chrome.tagFilterEmpty}</p>
+                ) : null}
+              </div>
             </form>
 
             <form
-              className="sf-media-library-upload"
+              className="sf-media-library-upload page-settings-panel"
               action={uploadAction}
               onSubmit={(e) => {
                 setUploadHint(null)
@@ -879,14 +883,17 @@ export function MediaLibraryClient({
                 }
               }}
             >
-              <h3>Upload</h3>
+              <header className="page-settings-panel-head">
+                <h3>Upload</h3>
+              </header>
+              <div className="page-settings-panel-body">
               {!storage.ready ? (
                 <p className="form-error" role="alert">
                   {storage.detail ||
                     'Media storage is not ready. Check Media → Settings (local disk or S3).'}
                 </p>
               ) : (
-                <p className="layout-muted">{chrome.uploadIntro}</p>
+                <p className="layout-muted settings-hint">{chrome.uploadIntro}</p>
               )}
               <input type="hidden" name="libraryDocuments" value="1" />
               <MediaFileField
@@ -978,6 +985,7 @@ export function MediaLibraryClient({
                   {uploadState.error}
                 </p>
               ) : null}
+              </div>
             </form>
           </div>
 
