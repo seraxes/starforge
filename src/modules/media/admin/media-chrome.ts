@@ -32,6 +32,7 @@ export type MediaLibraryChrome = {
   storageS3: string
   storageBoth: string
   storageMissing: string
+  pageSizeLabel: string
   pagePrev: string
   pageNext: string
   pageStatus: string
@@ -95,6 +96,7 @@ export function buildMediaLibraryChrome(
     storageS3: t('storageS3'),
     storageBoth: t('storageBoth'),
     storageMissing: t('storageMissing'),
+    pageSizeLabel: t('pageSizeLabel'),
     pagePrev: t('pagePrev'),
     pageNext: t('pageNext'),
     pageStatus: t('pageStatus', { page: '{page}', pages: '{pages}' }),

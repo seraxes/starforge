@@ -30,9 +30,12 @@ import {
 } from '@/core/media/categories'
 import {
   ADMIN_LIBRARY_ACCEPT,
+  MEDIA_LIBRARY_PAGE_SIZE,
+  MEDIA_LIBRARY_PAGE_SIZES,
   isAdminLibraryUploadAllowed,
   mediaAdminFileHref,
   mediaLibraryPreviewKind,
+  type MediaLibraryPageSize,
 } from '@/core/media/library-files'
 import {
   parseMediaTagFilter,
@@ -65,7 +68,7 @@ type Props = {
   totalDocs: number
   page: number
   totalPages: number
-  pageSize: number
+  pageSize: MediaLibraryPageSize
   chrome: MediaLibraryChrome
   storage: MediaStorageInfo
   /** Per-asset blob presence: local / S3 / both / missing. */
@@ -95,6 +98,7 @@ function libraryHref(next: {
   q?: string
   view?: MediaLibraryView
   page?: number
+  pageSize?: MediaLibraryPageSize
 }): string {
   const params = new URLSearchParams()
   const c = next.category ?? 'all'
@@ -103,12 +107,14 @@ function libraryHref(next: {
   const serialized = serializeMediaTagFilter(tagFilter)
   const query = next.q ?? ''
   const view = next.view ?? 'mosaic'
+  const pageSize = next.pageSize ?? MEDIA_LIBRARY_PAGE_SIZE
   if (c && c !== 'all') params.set('category', c)
   if (p && p !== 'all') params.set('purpose', p)
   if (serialized.tag) params.set('tag', serialized.tag)
   if (serialized.tagMode) params.set('tagMode', serialized.tagMode)
   if (query.trim()) params.set('q', query.trim())
   if (view && view !== 'mosaic') params.set('view', view)
+  if (pageSize !== MEDIA_LIBRARY_PAGE_SIZE) params.set('perPage', String(pageSize))
   if (next.page && next.page > 1) params.set('page', String(next.page))
   const qs = params.toString()
   return qs ? `/admin/media?${qs}` : '/admin/media'
@@ -370,8 +376,9 @@ export function MediaLibraryClient({
         tagMode: tagModeDraft,
         q: qDraft,
         view,
+        pageSize,
       }),
-    [category, purposeDraft, tagDraft, tagModeDraft, qDraft, view],
+    [category, purposeDraft, tagDraft, tagModeDraft, qDraft, view, pageSize],
   )
 
   const activeTagIds = parseMediaTagFilter(tag === 'all' ? '' : tag, tagMode).ids
@@ -390,6 +397,7 @@ export function MediaLibraryClient({
     tagMode?: MediaTagMatchMode
     q?: string
     view?: MediaLibraryView
+    pageSize?: MediaLibraryPageSize
   }) {
     const href = libraryHref({
       category: next.category ?? category,
@@ -398,8 +406,57 @@ export function MediaLibraryClient({
       tagMode: next.tagMode ?? tagModeDraft,
       q: next.q ?? qDraft,
       view: next.view ?? view,
+      pageSize: next.pageSize ?? pageSize,
     })
     startTransition(() => router.push(href))
+  }
+
+  function pushPage(nextPage: number) {
+    startTransition(() =>
+      router.push(
+        libraryHref({
+          category,
+          purpose,
+          tag,
+          tagMode,
+          q,
+          view,
+          pageSize,
+          page: nextPage,
+        }),
+      ),
+    )
+  }
+
+  function renderPager(placement: 'top' | 'bottom') {
+    if (totalPages <= 1) return null
+    return (
+      <div
+        className={`sf-media-library-pager${placement === 'top' ? ' is-top' : ''}`}
+        role="navigation"
+        aria-label={placement === 'top' ? 'Pages top' : 'Pages bottom'}
+      >
+        <button
+          type="button"
+          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+          disabled={busy || page <= 1}
+          onClick={() => pushPage(page - 1)}
+        >
+          {chrome.pagePrev}
+        </button>
+        <span className="layout-muted">
+          {fillMediaChrome(chrome.pageStatus, { page, pages: totalPages })}
+        </span>
+        <button
+          type="button"
+          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+          disabled={busy || page >= totalPages}
+          onClick={() => pushPage(page + 1)}
+        >
+          {chrome.pageNext}
+        </button>
+      </div>
+    )
   }
 
   function selectCategory(nextCategory: string) {
@@ -600,29 +657,50 @@ export function MediaLibraryClient({
             >
               <div className="sf-media-library-toolbar">
                 <h3 className="admin-settings-panel-title">Filter</h3>
-                <div
-                  className="sf-media-view-toggle"
-                  role="group"
-                  aria-label="Library view"
-                >
-                  <button
-                    type="button"
-                    className={`gantry-toolbar-btn gantry-toolbar-btn-muted${view === 'mosaic' ? ' is-active' : ''}`}
-                    disabled={busy || view === 'mosaic'}
-                    aria-pressed={view === 'mosaic'}
-                    onClick={() => pushFilter({ view: 'mosaic' })}
+                <div className="sf-media-library-toolbar-controls admin-control-row">
+                  <label className="sf-media-page-size">
+                    <span className="layout-muted">{chrome.pageSizeLabel}</span>
+                    <select
+                      value={String(pageSize)}
+                      disabled={busy}
+                      aria-label={chrome.pageSizeLabel}
+                      onChange={(e) => {
+                        const next = Number(e.target.value)
+                        if (next !== 50 && next !== 100 && next !== 200) return
+                        pushFilter({ pageSize: next })
+                      }}
+                    >
+                      {MEDIA_LIBRARY_PAGE_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div
+                    className="sf-media-view-toggle"
+                    role="group"
+                    aria-label="Library view"
                   >
-                    Mosaic
-                  </button>
-                  <button
-                    type="button"
-                    className={`gantry-toolbar-btn gantry-toolbar-btn-muted${view === 'list' ? ' is-active' : ''}`}
-                    disabled={busy || view === 'list'}
-                    aria-pressed={view === 'list'}
-                    onClick={() => pushFilter({ view: 'list' })}
-                  >
-                    List
-                  </button>
+                    <button
+                      type="button"
+                      className={`gantry-toolbar-btn gantry-toolbar-btn-muted${view === 'mosaic' ? ' is-active' : ''}`}
+                      disabled={busy || view === 'mosaic'}
+                      aria-pressed={view === 'mosaic'}
+                      onClick={() => pushFilter({ view: 'mosaic' })}
+                    >
+                      Mosaic
+                    </button>
+                    <button
+                      type="button"
+                      className={`gantry-toolbar-btn gantry-toolbar-btn-muted${view === 'list' ? ' is-active' : ''}`}
+                      disabled={busy || view === 'list'}
+                      aria-pressed={view === 'list'}
+                      onClick={() => pushFilter({ view: 'list' })}
+                    >
+                      List
+                    </button>
+                  </div>
                 </div>
               </div>
               <p className="layout-muted">
@@ -740,6 +818,7 @@ export function MediaLibraryClient({
                             tagMode: 'or',
                             q: '',
                             view,
+                            pageSize,
                           }),
                         ),
                       )
@@ -996,6 +1075,8 @@ export function MediaLibraryClient({
             </p>
           ) : null}
 
+          {renderPager('top')}
+
           <div
             className={`sf-media-library-grid${view === 'list' ? ' is-list' : ' is-mosaic'}`}
             role="list"
@@ -1147,57 +1228,7 @@ export function MediaLibraryClient({
             })}
           </div>
 
-          {totalPages > 1 ? (
-            <div className="sf-media-library-pager" role="navigation" aria-label="Pages">
-              <button
-                type="button"
-                className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-                disabled={busy || page <= 1}
-                onClick={() =>
-                  startTransition(() =>
-                    router.push(
-                      libraryHref({
-                        category,
-                        purpose,
-                        tag,
-                        tagMode,
-                        q,
-                        view,
-                        page: page - 1,
-                      }),
-                    ),
-                  )
-                }
-              >
-                {chrome.pagePrev}
-              </button>
-              <span className="layout-muted">
-                {fillMediaChrome(chrome.pageStatus, { page, pages: totalPages })}
-              </span>
-              <button
-                type="button"
-                className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-                disabled={busy || page >= totalPages}
-                onClick={() =>
-                  startTransition(() =>
-                    router.push(
-                      libraryHref({
-                        category,
-                        purpose,
-                        tag,
-                        tagMode,
-                        q,
-                        view,
-                        page: page + 1,
-                      }),
-                    ),
-                  )
-                }
-              >
-                {chrome.pageNext}
-              </button>
-            </div>
-          ) : null}
+          {renderPager('bottom')}
         </div>
       </div>
 

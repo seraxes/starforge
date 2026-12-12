@@ -28,6 +28,7 @@
   "storageS3": "S3",
   "storageBoth": "Local + S3",
   "storageMissing": "Missing",
+  "pageSizeLabel": "Per page",
   "pagePrev": "Previous",
   "pageNext": "Next",
   "pageStatus": "Page {page} of {pages}",

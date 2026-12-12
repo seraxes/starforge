@@ -28,6 +28,7 @@
   "storageS3": "S3",
   "storageBoth": "Helyi + S3",
   "storageMissing": "Hiányzik",
+  "pageSizeLabel": "Oldalanként",
   "pagePrev": "Előző",
   "pageNext": "Következő",
   "pageStatus": "{page}. oldal / {pages}",

@@ -10,7 +10,7 @@ import {
   parseMediaTagFilter,
   serializeMediaTagFilter,
 } from '@/core/media/library-query'
-import { MEDIA_LIBRARY_PAGE_SIZE } from '@/core/media/library-files'
+import { parseMediaLibraryPageSize } from '@/core/media/library-files'
 import { listMedia, listMediaTagOptions } from '@/core/media/resolve'
 import { loadMediaPipelineRules } from '@/core/media/settings-store'
 import { syncMediaCategoryFolders } from '@/core/media/place-asset'
@@ -41,6 +41,7 @@ type Search = Promise<{
   q?: string
   view?: string
   page?: string
+  perPage?: string
 }>
 
 function parsePage(raw: string | undefined): number {
@@ -66,6 +67,7 @@ export default async function MediaLibraryPage({ searchParams }: { searchParams:
   const tagMode = tagFilter.mode
   const q = (params.q ?? '').trim()
   const view = normalizeView(params.view)
+  const pageSize = parseMediaLibraryPageSize(params.perPage)
   let page = parsePage(params.page)
 
   const storage = getMediaStorageInfo()
@@ -117,7 +119,7 @@ export default async function MediaLibraryPage({ searchParams }: { searchParams:
       tag: tag === 'all' ? undefined : tag,
       tagMode,
       q: q || undefined,
-      limit: MEDIA_LIBRARY_PAGE_SIZE,
+      limit: pageSize,
       page,
     }
     let result = await listMedia(query)
@@ -183,7 +185,7 @@ export default async function MediaLibraryPage({ searchParams }: { searchParams:
         totalDocs={totalDocs}
         page={page}
         totalPages={totalPages}
-        pageSize={MEDIA_LIBRARY_PAGE_SIZE}
+        pageSize={pageSize}
         chrome={chrome}
         storage={storage}
         storageLocations={storageLocations}

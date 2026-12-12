@@ -7,8 +7,23 @@
 
 import { isPrivateFormMedia } from './privacy'
 
-/** Page size for `/admin/media`. The list pages past this; Payload's cap stays higher. */
-export const MEDIA_LIBRARY_PAGE_SIZE = 60
+/** Allowed per-page sizes for `/admin/media` (mosaic / list). */
+export const MEDIA_LIBRARY_PAGE_SIZES = [50, 100, 200] as const
+
+export type MediaLibraryPageSize = (typeof MEDIA_LIBRARY_PAGE_SIZES)[number]
+
+/** Default page size for `/admin/media`. */
+export const MEDIA_LIBRARY_PAGE_SIZE: MediaLibraryPageSize = 50
+
+/** Upper bound for `listMedia` when the library requests a page size. */
+export const MEDIA_LIBRARY_PAGE_SIZE_MAX: MediaLibraryPageSize = 200
+
+/** Parse `?perPage=` into an allowed library page size. */
+export function parseMediaLibraryPageSize(raw: string | undefined): MediaLibraryPageSize {
+  const n = Number(raw)
+  if (n === 50 || n === 100 || n === 200) return n
+  return MEDIA_LIBRARY_PAGE_SIZE
+}
 
 /**
  * Admin library `<input accept>`. `image/*` keeps today's image uploads.

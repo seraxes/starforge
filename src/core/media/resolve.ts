@@ -239,7 +239,7 @@ export async function listMedia(opts?: {
   page: number
   totalPages: number
 }> {
-  const limit = Math.min(Math.max(opts?.limit ?? 48, 1), 100)
+  const limit = Math.min(Math.max(opts?.limit ?? 48, 1), 200)
   const page = Math.max(opts?.page ?? 1, 1)
   const tagFilter = parseMediaTagFilter(opts?.tag, opts?.tagMode)
   const { docs: rows, total } = await listMediaAssets({

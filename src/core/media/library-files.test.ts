@@ -2,11 +2,24 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  MEDIA_LIBRARY_PAGE_SIZE,
   isAdminLibraryUploadAllowed,
   mediaAdminFileHref,
   mediaLibraryPreviewKind,
+  parseMediaLibraryPageSize,
   resolveAdminLibraryMime,
 } from './library-files'
+
+describe('parseMediaLibraryPageSize', () => {
+  it('accepts 50, 100, and 200 and defaults to 50', () => {
+    assert.equal(parseMediaLibraryPageSize('50'), 50)
+    assert.equal(parseMediaLibraryPageSize('100'), 100)
+    assert.equal(parseMediaLibraryPageSize('200'), 200)
+    assert.equal(parseMediaLibraryPageSize(undefined), MEDIA_LIBRARY_PAGE_SIZE)
+    assert.equal(parseMediaLibraryPageSize('60'), MEDIA_LIBRARY_PAGE_SIZE)
+    assert.equal(parseMediaLibraryPageSize('999'), MEDIA_LIBRARY_PAGE_SIZE)
+  })
+})
 
 describe('admin library file kinds', () => {
   it('keeps images allowed and blocks SVG', () => {
