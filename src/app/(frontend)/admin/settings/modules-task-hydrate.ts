@@ -180,3 +180,18 @@ export function allowModulesTaskSubmit(opts: {
   if (opts.pending) return false
   return opts.claim()
 }
+
+/**
+ * Poll must ignore a previous apply’s progress file (e.g. failed batch still
+ * on disk) or Core Update’s first click adopts that failure and unlocks
+ * before the new host job is written.
+ */
+export function modulesProgressBelongsToTask(
+  expectedTarget: string,
+  progressTarget: string,
+): boolean {
+  const expected = expectedTarget.trim()
+  const got = progressTarget.trim()
+  if (!expected || !got) return false
+  return expected === got
+}

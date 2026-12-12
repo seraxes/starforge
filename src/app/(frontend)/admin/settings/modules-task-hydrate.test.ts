@@ -10,6 +10,7 @@ import {
   claimModulesTaskSlot,
   hydrateModulesTask,
   modulesAdminViewKey,
+  modulesProgressBelongsToTask,
   modulesTaskIsComplete,
   releaseModulesTaskSlot,
   shouldReloadAfterPollMisses,
@@ -259,5 +260,18 @@ describe('modules task submit lock', () => {
       allowModulesTaskSubmit({ pending: false, claim: () => true }),
       true,
     )
+  })
+})
+
+describe('modulesProgressBelongsToTask', () => {
+  it('pass: same target matches', () => {
+    assert.equal(modulesProgressBelongsToTask('core', 'core'), true)
+    assert.equal(modulesProgressBelongsToTask('batch', 'batch'), true)
+  })
+
+  it('fail: stale batch progress does not belong to a Core Update', () => {
+    assert.equal(modulesProgressBelongsToTask('core', 'batch'), false)
+    assert.equal(modulesProgressBelongsToTask('core', ''), false)
+    assert.equal(modulesProgressBelongsToTask('', 'core'), false)
   })
 })

@@ -21,6 +21,7 @@ import {
   fetchModulesTaskProgress,
   hydrateModulesTask,
   modulesAdminViewKey,
+  modulesProgressBelongsToTask,
   modulesTaskIsComplete,
   releaseModulesTaskSlot,
   shouldReloadAfterPollMisses,
@@ -263,6 +264,12 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
             writeReloadedTarget(target)
             window.location.reload()
           }
+          return
+        }
+        // Stale failed/done from a prior batch must not abort Core Update.
+        if (
+          !modulesProgressBelongsToTask(taskTargetRef.current, next.target)
+        ) {
           return
         }
         pollMissesRef.current = 0

@@ -208,15 +208,31 @@ function RowActionForm({
     )
   }
 
+  const gestureStartedRef = useRef(false)
+
   return (
     <form
       action={action}
       onSubmit={(event) => {
+        if (pending) {
+          event.preventDefault()
+          return
+        }
+        // Duplicate onSubmit in the same gesture must not preventDefault —
+        // that cancels the Server Action from the first call (Core Update).
+        if (gestureStartedRef.current) return
         const ok = allowModulesTaskSubmit({
-          pending,
+          pending: false,
           claim: () => onTaskStart?.(modulesAction, moduleId) !== false,
         })
-        if (!ok) event.preventDefault()
+        if (!ok) {
+          event.preventDefault()
+          return
+        }
+        gestureStartedRef.current = true
+        queuePromise.resolve().then(() => {
+          gestureStartedRef.current = false
+        })
       }}
     >
       <input type="hidden" name="modulesAction" value={modulesAction} />
@@ -432,8 +448,12 @@ function OptionalPackRow({
               <form
                 action={rowFormAction}
                 onSubmit={(event) => {
+                  if (pending) {
+                    event.preventDefault()
+                    return
+                  }
                   const ok = allowModulesTaskSubmit({
-                    pending,
+                    pending: false,
                     claim: () => onTaskStart?.('batch', 'batch') !== false,
                   })
                   if (!ok) event.preventDefault()
@@ -672,8 +692,12 @@ export function ModulesManagerList({
             className="admin-control-row settings-modules-pass-row"
             action={rowFormAction}
             onSubmit={(event) => {
+              if (pending) {
+                event.preventDefault()
+                return
+              }
               const ok = allowModulesTaskSubmit({
-                pending,
+                pending: false,
                 claim: () => onTaskStart?.('batch', 'batch') !== false,
               })
               if (!ok) event.preventDefault()
