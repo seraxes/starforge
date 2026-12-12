@@ -21,6 +21,16 @@ import {
 export const PRODUCT_MODULE_CATALOG: ModuleCatalogItem[] = ALLOWLISTED_PRODUCT_PLATFORM_META
 
 /**
+ * Default-pack stubs that stay off while allowlisted until their slice ships.
+ * Every other allowlisted id is on unless Site Settings stores an explicit false
+ * — Settings → Modules Install replaced the hide switch ([2026-12-12-modules-install-enables](../../../docs/project-context/docs/decisions/2026-12-12-modules-install-enables.md)).
+ */
+export const ALLOWLIST_STUB_OFF_IDS = new Set<string>([
+  'product:posts',
+  'product:draft-preview',
+])
+
+/**
  * Installed catalog for Settings → Modules.
  * Fully derived from generated module-registry metadata (one catalog).
  * Only allowlisted (install/build) modules appear — runtime toggles apply on top.
@@ -79,17 +89,20 @@ export function isCatalogModuleEnabled(
     return Boolean(settings.features[item.featureFlag])
   }
 
+  // Allowlisted ⇒ on unless an explicit false is stored. Stub packs stay off
+  // until their slice sets defaultEnabled / a stored true.
+  const defaultEnabled = !ALLOWLIST_STUB_OFF_IDS.has(id)
   return isModuleToggleEnabled(settings, id, {
-    defaultEnabled: item?.defaultEnabled !== false,
+    defaultEnabled,
     legacyModulesFlag: id === 'notice-bar',
   })
 }
 
 /**
  * Persist catalog defaults for newly allowlisted packs.
- * Missing row + defaultEnabled/required → write `true` so upgrades (e.g.
- * product:email-manager) match Forms/Media without a SQL edit.
- * Explicit `false` is preserved after the one-shot repair below.
+ * Missing row → write `true` so Install (allowlist) registers admin nav and
+ * Navigation module options without a second hide switch. Stub packs
+ * (`ALLOWLIST_STUB_OFF_IDS`) stay unset. Explicit `false` is preserved.
  */
 export function mergeMissingCatalogModuleDefaults(
   toggles: ModuleToggleMap,
@@ -98,10 +111,9 @@ export function mergeMissingCatalogModuleDefaults(
   let changed = false
   for (const item of listInstalledModuleCatalog()) {
     if (typeof next[item.id] === 'boolean') continue
-    if (item.required || item.defaultEnabled !== false) {
-      next[item.id] = true
-      changed = true
-    }
+    if (ALLOWLIST_STUB_OFF_IDS.has(item.id)) continue
+    next[item.id] = true
+    changed = true
   }
   return { toggles: changed ? next : toggles, changed }
 }

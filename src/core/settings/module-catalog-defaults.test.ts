@@ -9,13 +9,15 @@ import {
 import { MODULE_IDS } from './module-toggles'
 
 describe('catalog module toggle defaults', () => {
-  it('backfills missing defaultEnabled product ids as true', () => {
+  it('backfills allowlisted packs as true (Install enables)', () => {
     const { toggles, changed } = mergeMissingCatalogModuleDefaults({})
     assert.equal(changed, true)
     assert.equal(toggles[MODULE_IDS.emailManager], true)
     assert.equal(toggles[MODULE_IDS.forms], true)
     assert.equal(toggles[MODULE_IDS.media], true)
-    // Opt-in later packs stay unset when defaultEnabled is false.
+    // Optional packs with manifest defaultEnabled false still enable once allowlisted.
+    assert.equal(toggles[MODULE_IDS.social], true)
+    // Default-pack stubs stay unset (off) until their slice ships.
     assert.equal(typeof toggles[MODULE_IDS.posts], 'undefined')
   })
 
