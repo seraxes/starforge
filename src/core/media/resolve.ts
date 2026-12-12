@@ -26,6 +26,8 @@ export type ResolvedMedia = {
   categoryLabel?: string | null
   purpose?: MediaPurpose | null
   filename?: string | null
+  /** Relative MediaStorage key (`logos/events/photo.webp`) when known. */
+  path?: string | null
   /** Form / admin private flag. Folder `forms` is also private via `isPrivateFormMedia`. */
   private?: boolean | null
   /** Media-tag ids. */
@@ -109,6 +111,7 @@ export function toResolvedMedia(
     categoryLabel: media.categoryLabel,
     purpose: (media.purpose as MediaPurpose | null | undefined) ?? null,
     filename: media.filename,
+    path: media.path ?? null,
     private: media.private === true,
     ...(media.tagIds.length ? { tagIds: media.tagIds } : {}),
     ...(media.tagLabels.length ? { tagLabels: media.tagLabels } : {}),
@@ -136,6 +139,7 @@ function fallbackResolved(media: MediaDoc): ResolvedMedia {
     categoryLabel: media.categoryLabel,
     purpose: (media.purpose as MediaPurpose | null | undefined) ?? null,
     filename: media.filename,
+    path: media.path ?? null,
     private: media.private === true,
     ...(media.tagIds.length ? { tagIds: media.tagIds } : {}),
     ...(media.tagLabels.length ? { tagLabels: media.tagLabels } : {}),

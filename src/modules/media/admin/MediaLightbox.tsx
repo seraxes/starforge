@@ -14,7 +14,9 @@ import {
 import { MEDIA_FOLDERS, MEDIA_PURPOSES } from '@/core/media/pipeline'
 import type { MediaTagOption, ResolvedMedia } from '@/core/media/resolve'
 
-import type { MediaLibraryChrome } from './media-chrome'
+import type { MediaStorageLocationKind } from '@/core/media/storage-location-label'
+
+import { mediaStorageLocationLabel, type MediaLibraryChrome } from './media-chrome'
 
 export function mediaLightboxSrc(doc: ResolvedMedia): string {
   const gated = mediaAdminFileHref(doc, { inline: true })
@@ -94,6 +96,8 @@ type Props = {
   onDismissSuggestions?: () => void
   /** Phase 2a edit panel. Absent → preview-only (no CMS link). */
   chrome?: MediaLibraryChrome
+  /** Per-asset blob presence from the library page probe. */
+  storageLocations?: Record<string, MediaStorageLocationKind>
   categoryOptions?: CategoryOption[]
   tagOptions?: MediaTagOption[]
   canChooseDecode?: boolean
@@ -130,6 +134,7 @@ export function MediaLightbox({
   applyingSuggestions,
   onDismissSuggestions,
   chrome,
+  storageLocations = {},
   categoryOptions = [],
   tagOptions = [],
   canChooseDecode = false,
@@ -194,6 +199,9 @@ export function MediaLightbox({
     mediaAdminFileHref(doc, { inline: true }) || doc.originalUrl || doc.url || ''
   const openLabel = chrome?.openFile ?? 'Open file'
   const noPreview = chrome?.noPreview ?? 'No preview'
+  const storageLabel = chrome
+    ? mediaStorageLocationLabel(chrome, storageLocations[doc.id])
+    : null
 
   const busy = Boolean(deleting || analyzing || applyingSuggestions || savingDetails || replacingFile)
 
@@ -324,6 +332,12 @@ export function MediaLightbox({
                   <code>{doc.id}</code>
                 </dd>
               </div>
+              {storageLabel ? (
+                <div>
+                  <dt>Storage</dt>
+                  <dd>{storageLabel}</dd>
+                </div>
+              ) : null}
               {doc.mimeType ? (
                 <div>
                   <dt>Type</dt>

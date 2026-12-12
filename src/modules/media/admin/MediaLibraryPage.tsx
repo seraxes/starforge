@@ -15,6 +15,12 @@ import { listMedia, listMediaTagOptions } from '@/core/media/resolve'
 import { loadMediaPipelineRules } from '@/core/media/settings-store'
 import { syncMediaCategoryFolders } from '@/core/media/place-asset'
 import { getMediaStorageInfo } from '@/core/media/storage'
+import {
+  mediaDocStorageKey,
+  mediaStorageLocationKind,
+  probeMediaStorageLocations,
+  type MediaStorageLocationKind,
+} from '@/core/media/storage-location'
 
 import { MediaAdminNav } from './media-admin-nav'
 import { buildMediaLibraryChrome } from './media-chrome'
@@ -127,6 +133,30 @@ export default async function MediaLibraryPage({ searchParams }: { searchParams:
     listError = err instanceof Error ? err.message : 'Failed to load media.'
   }
 
+  const storageLocations: Record<string, MediaStorageLocationKind> = {}
+  try {
+    const keyById = new Map<string, string>()
+    const keys: string[] = []
+    for (const doc of docs) {
+      const key = mediaDocStorageKey(doc)
+      if (!key) {
+        storageLocations[doc.id] = 'missing'
+        continue
+      }
+      keyById.set(doc.id, key)
+      keys.push(key)
+    }
+    const presence = await probeMediaStorageLocations(keys)
+    for (const [id, key] of keyById) {
+      const hit = presence.get(key)
+      storageLocations[id] = hit
+        ? mediaStorageLocationKind(hit)
+        : 'missing'
+    }
+  } catch {
+    // Library still loads; chips stay empty when probes fail.
+  }
+
   const t = await getTranslations('product:media')
   const chrome = buildMediaLibraryChrome(
     (key, values) => (values ? t(key, values) : t(key)),
@@ -156,6 +186,7 @@ export default async function MediaLibraryPage({ searchParams }: { searchParams:
         pageSize={MEDIA_LIBRARY_PAGE_SIZE}
         chrome={chrome}
         storage={storage}
+        storageLocations={storageLocations}
         category={category}
         purpose={purpose}
         tag={tag}

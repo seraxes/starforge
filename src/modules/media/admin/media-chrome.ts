@@ -1,3 +1,5 @@
+import type { MediaStorageLocationKind } from '@/core/media/storage-location-label'
+
 /** Chrome strings for the Media library (phase 2a). Loaded from the module message pack. */
 
 export type MediaLibraryChrome = {
@@ -26,6 +28,10 @@ export type MediaLibraryChrome = {
   noPreview: string
   openFile: string
   privateBadge: string
+  storageLocal: string
+  storageS3: string
+  storageBoth: string
+  storageMissing: string
   pagePrev: string
   pageNext: string
   pageStatus: string
@@ -85,6 +91,10 @@ export function buildMediaLibraryChrome(
     noPreview: t('noPreview'),
     openFile: t('openFile'),
     privateBadge: t('privateBadge'),
+    storageLocal: t('storageLocal'),
+    storageS3: t('storageS3'),
+    storageBoth: t('storageBoth'),
+    storageMissing: t('storageMissing'),
     pagePrev: t('pagePrev'),
     pageNext: t('pageNext'),
     pageStatus: t('pageStatus', { page: '{page}', pages: '{pages}' }),
@@ -119,4 +129,16 @@ export function fillMediaChrome(
   return template.replace(/\{(\w+)\}/g, (_, key: string) =>
     Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : '',
   )
+}
+
+/** Chip label for a probed blob location. */
+export function mediaStorageLocationLabel(
+  chrome: MediaLibraryChrome,
+  kind: MediaStorageLocationKind | undefined,
+): string | null {
+  if (!kind) return null
+  if (kind === 'local') return chrome.storageLocal
+  if (kind === 's3') return chrome.storageS3
+  if (kind === 'both') return chrome.storageBoth
+  return chrome.storageMissing
 }

@@ -30,7 +30,7 @@ Set `REDIS_URL`. Then set the switches that do not follow it on their own.
 
 ## Before a second machine
 
-Same Redis switches as a second process, plus `STARFORGE_MEDIA_STORAGE=s3` and the required `S3_*` keys. Local disk files exist only on the machine that wrote them. Two processes on one machine can keep local disk if they share that directory.
+Same Redis switches as a second process, plus `STARFORGE_MEDIA_STORAGE=s3` and the required `S3_*` keys. Local disk files exist only on the machine that wrote them. Two processes on one machine can keep local disk if they share that directory. Before flipping to S3, backfill existing `/media` blobs with `npm run media:sync-s3` (see [backup-restore](./backup-restore.md)).
 
 Postgres stays one primary, private, not reachable from the public internet. When the copies' connection count is the limit, put a pooler in front of that primary.
 

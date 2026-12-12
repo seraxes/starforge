@@ -44,12 +44,17 @@ import { isPrivateFormMedia } from '@/core/media/privacy'
 import { MEDIA_PURPOSES } from '@/core/media/pipeline'
 import type { MediaTagOption } from '@/core/media/resolve'
 import type { MediaStorageInfo } from '@/core/media/storage'
+import type { MediaStorageLocationKind } from '@/core/media/storage-location-label'
 
 import { MediaCategoryTree } from './MediaCategoryTree'
 import { MediaFileField } from './MediaFileField'
 import { MediaLightbox, type MediaDetailsPatch } from './MediaLightbox'
 import { MediaTagAdmin } from './MediaTagAdmin'
-import { fillMediaChrome, type MediaLibraryChrome } from './media-chrome'
+import {
+  fillMediaChrome,
+  mediaStorageLocationLabel,
+  type MediaLibraryChrome,
+} from './media-chrome'
 
 const empty: MediaActionState = {}
 
@@ -63,6 +68,8 @@ type Props = {
   pageSize: number
   chrome: MediaLibraryChrome
   storage: MediaStorageInfo
+  /** Per-asset blob presence: local / S3 / both / missing. */
+  storageLocations?: Record<string, MediaStorageLocationKind>
   category: string
   purpose: string
   tag: string
@@ -115,6 +122,7 @@ export function MediaLibraryClient({
   pageSize,
   chrome,
   storage,
+  storageLocations = {},
   category,
   purpose,
   tag,
@@ -1028,6 +1036,8 @@ export function MediaLibraryClient({
                 ? MEDIA_PURPOSES.find((p) => p.value === doc.purpose)?.label || doc.purpose
                 : null
               const isSelected = selected.has(doc.id)
+              const storageKind = storageLocations[doc.id]
+              const storageLabel = mediaStorageLocationLabel(chrome, storageKind)
               return (
                 <article
                   key={doc.id}
@@ -1062,6 +1072,22 @@ export function MediaLibraryClient({
                       {doc.alt || doc.filename || doc.id}
                     </strong>
                     <div className="sf-media-library-chips">
+                      {storageLabel ? (
+                        <span
+                          className={`sf-media-chip is-static${storageKind === 'missing' ? ' is-active' : ''}`}
+                          title={
+                            storageKind === 'both'
+                              ? 'Blob is on local disk and in the S3 bucket'
+                              : storageKind === 's3'
+                                ? 'Blob is in the S3 bucket'
+                                : storageKind === 'local'
+                                  ? 'Blob is on local disk'
+                                  : 'Blob was not found on local disk or in the configured bucket'
+                          }
+                        >
+                          {storageLabel}
+                        </span>
+                      ) : null}
                       {isPrivateFormMedia(doc) ? (
                         <span className="sf-media-chip is-active">{chrome.privateBadge}</span>
                       ) : null}
@@ -1185,6 +1211,7 @@ export function MediaLibraryClient({
         <MediaLightbox
           docs={initialDocs}
           index={lightboxIndex}
+          storageLocations={storageLocations}
           onClose={() => {
             setLightboxIndex(null)
             setSuggestions(null)
