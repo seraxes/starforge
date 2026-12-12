@@ -11,6 +11,7 @@ import {
   hydrateModulesTask,
   modulesAdminViewKey,
   modulesProgressBelongsToTask,
+  modulesProgressIsFreshForTask,
   modulesTaskIsComplete,
   releaseModulesTaskSlot,
   shouldReloadAfterPollMisses,
@@ -273,5 +274,79 @@ describe('modulesProgressBelongsToTask', () => {
     assert.equal(modulesProgressBelongsToTask('core', 'batch'), false)
     assert.equal(modulesProgressBelongsToTask('core', ''), false)
     assert.equal(modulesProgressBelongsToTask('', 'core'), false)
+  })
+})
+
+describe('modulesProgressIsFreshForTask', () => {
+  it('pass: progress at or after click is fresh', () => {
+    assert.equal(
+      modulesProgressIsFreshForTask({
+        progressAt: '2026-12-12T15:00:05.000Z',
+        taskStartedAt: '2026-12-12T15:00:00.000Z',
+      }),
+      true,
+    )
+    assert.equal(
+      modulesProgressIsFreshForTask({
+        progressAt: '2026-12-12T15:00:00.000Z',
+        taskStartedAt: '2026-12-12T15:00:00.000Z',
+      }),
+      true,
+    )
+  })
+
+  it('pass: 2s clock skew still counts as fresh', () => {
+    assert.equal(
+      modulesProgressIsFreshForTask({
+        progressAt: '2026-12-12T14:59:59.000Z',
+        taskStartedAt: '2026-12-12T15:00:00.000Z',
+      }),
+      true,
+    )
+  })
+
+  it('fail: progress from before this click is stale', () => {
+    assert.equal(
+      modulesProgressIsFreshForTask({
+        progressAt: '2026-12-12T14:59:00.000Z',
+        taskStartedAt: '2026-12-12T15:00:00.000Z',
+      }),
+      false,
+    )
+    assert.equal(
+      modulesProgressIsFreshForTask({
+        progressAt: 'not-a-date',
+        taskStartedAt: '2026-12-12T15:00:00.000Z',
+      }),
+      false,
+    )
+  })
+})
+
+describe('modulesAdminViewKey stableVersion', () => {
+  it('pass: Core stable bump changes the view key', () => {
+    const base = {
+      core: {
+        id: 'core',
+        label: 'Core',
+        description: '',
+        action: 'update',
+        installedVersion: '0.1.37',
+        stableVersion: '0.1.37',
+        package: '@seraxes/core',
+      } as ModulesAdminView['core'],
+      coreBundled: [],
+      rows: [],
+      checkedAt: '2026-12-12T00:00:00.000Z',
+      checkError: null,
+      checkSource: 'stable',
+      hasChecked: true,
+    } satisfies ModulesAdminView
+    const before = modulesAdminViewKey(base)
+    const after = modulesAdminViewKey({
+      ...base,
+      core: { ...base.core, stableVersion: '0.1.39' },
+    })
+    assert.notEqual(before, after)
   })
 })

@@ -15,6 +15,7 @@ import {
   type HostSockCommand,
 } from './host-sock'
 import {
+  loadModulesAdminPageData,
   readModulesCheckResultFromDisk,
   resolveModulesCheckResultPath,
 } from './load'
@@ -24,6 +25,10 @@ import {
   parseModulesTaskProgress,
   type ModulesTaskProgress,
 } from './task-progress'
+import {
+  buildModulesAdminView,
+  type ModulesAdminView,
+} from './view-model'
 
 export type ModulesAdminActionState = {
   error?: string
@@ -34,6 +39,11 @@ export type ModulesAdminActionState = {
   checkedAt?: string
   /** Check error from the result file after Check now. */
   checkError?: string | null
+  /**
+   * Rebuilt Modules list after Check now — client applies without waiting on
+   * router.refresh / hard reload.
+   */
+  view?: ModulesAdminView
 }
 
 async function requireModulesAppAdmin(): Promise<
@@ -118,11 +128,19 @@ export async function modulesCheckNowAction(
   const result = readModulesCheckResultFromDisk(resultPath)
   revalidatePath('/admin/settings')
 
+  const page = loadModulesAdminPageData()
+  const view = buildModulesAdminView({
+    plan: page.plan,
+    check: page.check,
+    allowlist: page.allowlist,
+  })
+
   if (!ran.ok) {
     return {
       error: ran.error,
-      checkedAt: result?.checkedAt,
+      checkedAt: result?.checkedAt ?? view.checkedAt,
       checkError: result?.error ?? ran.error,
+      view,
     }
   }
 
@@ -131,12 +149,14 @@ export async function modulesCheckNowAction(
       ok: true,
       checkedAt: new Date().toISOString(),
       checkError: 'Check finished but no result file was found.',
+      view,
     }
   }
   return {
     ok: true,
     checkedAt: result.checkedAt,
     checkError: result.error,
+    view,
     ...(result.error ? { error: result.error } : {}),
   }
 }

@@ -22,6 +22,7 @@ import {
   hydrateModulesTask,
   modulesAdminViewKey,
   modulesProgressBelongsToTask,
+  modulesProgressIsFreshForTask,
   modulesTaskIsComplete,
   releaseModulesTaskSlot,
   shouldReloadAfterPollMisses,
@@ -156,20 +157,24 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
   }
   const refreshedAfterCompleteRef = useRef(false)
 
-  const liveView: ModulesAdminView = checkState.checkedAt
-    ? {
-        ...propView,
-        checkedAt: checkState.checkedAt,
-        checkError: checkState.checkError ?? null,
-        hasChecked: true,
-      }
-    : propView
+  const liveView: ModulesAdminView = checkState.view
+    ? checkState.view
+    : checkState.checkedAt
+      ? {
+          ...propView,
+          checkedAt: checkState.checkedAt,
+          checkError: checkState.checkError ?? null,
+          hasChecked: true,
+        }
+      : propView
 
   const [task, setTask] = useState<ModulesTaskProgressView | null>(null)
   const [started, setStarted] = useState(false)
   const [taskDone, setTaskDone] = useState(false)
   const [completionLabel, setCompletionLabel] = useState('')
   const taskTargetRef = useRef<string>('')
+  /** ISO when the current click started — ignore older progress files. */
+  const taskStartedAtRef = useRef<string>('')
   /** Sync lock — Install all must not start a second host job before `pending` paints. */
   const taskBusyRef = useRef(false)
   const lastRowErrorRef = useRef<string | null>(null)
@@ -177,6 +182,31 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
   liveViewRef.current = liveView
   const seenLiveProgressRef = useRef(false)
   const pollMissesRef = useRef(0)
+
+  const clearCompletionUi = () => {
+    try {
+      sessionStorage.removeItem(TASK_DONE_KEY)
+    } catch {
+      /* private mode */
+    }
+    setCompletionLabel('')
+    setTaskDone(false)
+    setTask((current) => (current?.complete ? null : current))
+  }
+
+  // Check now returns a full view — apply it immediately; drop bogus Complete.
+  useEffect(() => {
+    if (!checkState.view) return
+    setPropView(checkState.view)
+    setPropsEpoch(modulesAdminViewKey(checkState.view))
+    clearCompletionUi()
+  }, [checkState.view])
+
+  // While Check now runs, do not keep a stale Complete / 100% line.
+  useEffect(() => {
+    if (!checkPending) return
+    clearCompletionUi()
+  }, [checkPending])
 
   const followProgress =
     rowPending ||
@@ -266,9 +296,17 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
           }
           return
         }
-        // Stale failed/done from a prior batch must not abort Core Update.
+        // Stale failed/done from a prior apply must not abort this click.
         if (
           !modulesProgressBelongsToTask(taskTargetRef.current, next.target)
+        ) {
+          return
+        }
+        if (
+          !modulesProgressIsFreshForTask({
+            progressAt: next.at,
+            taskStartedAt: taskStartedAtRef.current,
+          })
         ) {
           return
         }
@@ -398,19 +436,16 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
           ? 'batch'
           : (moduleId ?? '')
     taskTargetRef.current = target
+    taskStartedAtRef.current = new Date().toISOString()
     writeStoredTaskTarget(target)
     writeReloadedTarget('')
-    try {
-      sessionStorage.removeItem(TASK_DONE_KEY)
-    } catch {
-      /* private mode */
-    }
-    setCompletionLabel('')
-    lastRowErrorRef.current = null
+    clearCompletionUi()
+    // Swallow prior action errors without null (null re-shows the last flash).
+    // Sentinel so a same-string refuse on the next click still paints.
+    lastRowErrorRef.current = '\0swallowed'
     seenLiveProgressRef.current = false
     pollMissesRef.current = 0
     refreshedAfterCompleteRef.current = false
-    setTaskDone(false)
     setStarted(true)
     setTask({
       target,

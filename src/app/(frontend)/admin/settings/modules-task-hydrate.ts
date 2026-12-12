@@ -18,7 +18,7 @@ export function modulesAdminViewKey(view: ModulesAdminView): string {
   const packs = view.rows
     .map(
       (row) =>
-        `${row.id}:${row.action}:${row.installed ? '1' : '0'}:${row.installedVersion ?? ''}:${row.remove ? '1' : '0'}`,
+        `${row.id}:${row.action}:${row.installed ? '1' : '0'}:${row.installedVersion ?? ''}:${row.remove ? '1' : '0'}:${row.catalogVersion}`,
     )
     .join(',')
   return [
@@ -26,6 +26,7 @@ export function modulesAdminViewKey(view: ModulesAdminView): string {
     view.checkError ?? '',
     view.core.action,
     view.core.installedVersion,
+    view.core.stableVersion,
     String(view.rows.length),
     packs,
   ].join('|')
@@ -194,4 +195,19 @@ export function modulesProgressBelongsToTask(
   const got = progressTarget.trim()
   if (!expected || !got) return false
   return expected === got
+}
+
+/**
+ * Progress written before this click is stale — adopting it shows a flash of
+ * the old error or instant 100% Complete without starting the host job.
+ * Allow 2s of clock skew between browser and host.
+ */
+export function modulesProgressIsFreshForTask(opts: {
+  progressAt: string
+  taskStartedAt: string
+}): boolean {
+  const progressMs = Date.parse(opts.progressAt)
+  const startedMs = Date.parse(opts.taskStartedAt)
+  if (!Number.isFinite(progressMs) || !Number.isFinite(startedMs)) return false
+  return progressMs >= startedMs - 2000
 }
