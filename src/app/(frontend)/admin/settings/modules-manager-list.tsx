@@ -21,6 +21,8 @@ import {
   type ModulesAdminView,
 } from '@/core/modules/modules-admin/view-model'
 
+import { allowModulesTaskSubmit } from './modules-task-hydrate'
+
 /** Catalog stubs for Install all expansion (server re-orders via real requires). */
 function catalogStubsForInstallAll(
   rows: readonly ModulesAdminPackView[],
@@ -56,7 +58,8 @@ export type ModulesManagerListProps = {
   pending?: boolean
   /** Live Install / Update line for the row that is running. */
   progress?: ModulesTaskProgressView | null
-  onTaskStart?: (action: string, moduleId?: string) => void
+  /** Return false to block the form submit (already busy). */
+  onTaskStart?: (action: string, moduleId?: string) => boolean | void
   checkNowFormAction?: (formData: FormData) => void | Promise<void>
   rowFormAction?: (formData: FormData) => void | Promise<void>
 }
@@ -174,7 +177,7 @@ function RowActionForm({
   pending?: boolean
   label: string
   variant?: 'save' | 'muted'
-  onTaskStart?: (action: string, moduleId?: string) => void
+  onTaskStart?: (action: string, moduleId?: string) => boolean | void
   /** Greyed out — already latest, or a hard dependency is not installed. */
   disabled?: boolean
   disabledTitle?: string
@@ -208,7 +211,13 @@ function RowActionForm({
   return (
     <form
       action={action}
-      onSubmit={() => onTaskStart?.(modulesAction, moduleId)}
+      onSubmit={(event) => {
+        const ok = allowModulesTaskSubmit({
+          pending,
+          claim: () => onTaskStart?.(modulesAction, moduleId) !== false,
+        })
+        if (!ok) event.preventDefault()
+      }}
     >
       <input type="hidden" name="modulesAction" value={modulesAction} />
       {moduleId ? <input type="hidden" name="moduleId" value={moduleId} /> : null}
@@ -231,7 +240,7 @@ function ModulesRemoveAction({
   moduleId: string
   rowLabel: string
   pending?: boolean
-  onTaskStart?: (action: string, moduleId?: string) => void
+  onTaskStart?: (action: string, moduleId?: string) => boolean | void
 }) {
   const [open, setOpen] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -261,7 +270,7 @@ function ModulesRemoveAction({
         onCancel={() => setOpen(false)}
         onConfirm={() => {
           setOpen(false)
-          onTaskStart?.('remove', moduleId)
+          if (pending || onTaskStart?.('remove', moduleId) === false) return
           formRef.current?.requestSubmit()
         }}
       />
@@ -323,7 +332,7 @@ function OptionalPackRow({
   isAppAdmin: boolean
   pending?: boolean
   progress?: ModulesTaskProgressView | null
-  onTaskStart?: (action: string, moduleId?: string) => void
+  onTaskStart?: (action: string, moduleId?: string) => boolean | void
   rowFormAction?: (formData: FormData) => void | Promise<void>
   canJoinPass?: boolean
   checked?: boolean
@@ -422,7 +431,13 @@ function OptionalPackRow({
             {showInstallAllEnabled && rowFormAction ? (
               <form
                 action={rowFormAction}
-                onSubmit={() => onTaskStart?.('update', 'batch')}
+                onSubmit={(event) => {
+                  const ok = allowModulesTaskSubmit({
+                    pending,
+                    claim: () => onTaskStart?.('batch', 'batch') !== false,
+                  })
+                  if (!ok) event.preventDefault()
+                }}
               >
                 <input type="hidden" name="modulesAction" value="batch" />
                 {installAll.ids.map((id) => (
@@ -656,7 +671,13 @@ export function ModulesManagerList({
           <form
             className="admin-control-row settings-modules-pass-row"
             action={rowFormAction}
-            onSubmit={() => onTaskStart?.('update', 'batch')}
+            onSubmit={(event) => {
+              const ok = allowModulesTaskSubmit({
+                pending,
+                claim: () => onTaskStart?.('batch', 'batch') !== false,
+              })
+              if (!ok) event.preventDefault()
+            }}
           >
             <input type="hidden" name="modulesAction" value="batch" />
             {chosen.map((id) => (

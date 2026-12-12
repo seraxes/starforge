@@ -17,10 +17,12 @@ import {
   type ModulesTaskProgressView,
 } from './modules-manager-list'
 import {
+  claimModulesTaskSlot,
   fetchModulesTaskProgress,
   hydrateModulesTask,
   modulesAdminViewKey,
   modulesTaskIsComplete,
+  releaseModulesTaskSlot,
   shouldReloadAfterPollMisses,
 } from './modules-task-hydrate'
 
@@ -167,6 +169,8 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
   const [taskDone, setTaskDone] = useState(false)
   const [completionLabel, setCompletionLabel] = useState('')
   const taskTargetRef = useRef<string>('')
+  /** Sync lock — Install all must not start a second host job before `pending` paints. */
+  const taskBusyRef = useRef(false)
   const lastRowErrorRef = useRef<string | null>(null)
   const liveViewRef = useRef(liveView)
   liveViewRef.current = liveView
@@ -184,6 +188,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     setCompletionLabel(label)
     setTaskDone(true)
     setStarted(false)
+    releaseModulesTaskSlot(taskBusyRef)
     setTask({
       target,
       label: 'Complete',
@@ -202,6 +207,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     if (!target) return
     setStarted(false)
     setTaskDone(false)
+    releaseModulesTaskSlot(taskBusyRef)
     setTask({
       target,
       label: '',
@@ -270,6 +276,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
           writeReloadedTarget('')
           setTaskDone(false)
           setStarted(false)
+          releaseModulesTaskSlot(taskBusyRef)
           setTask({
             target: next.target,
             label: next.label,
@@ -327,6 +334,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       setCompletionLabel(label)
       setTaskDone(true)
       setStarted(false)
+      releaseModulesTaskSlot(taskBusyRef)
       setTask({
         target: hydrated.target,
         label: 'Complete',
@@ -341,6 +349,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       taskTargetRef.current = hydrated.target
       setTaskDone(false)
       setStarted(false)
+      releaseModulesTaskSlot(taskBusyRef)
       setTask({
         target: hydrated.target,
         label: hydrated.label,
@@ -354,6 +363,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       taskTargetRef.current = hydrated.target
       writeStoredTaskTarget(hydrated.target)
       seenLiveProgressRef.current = hydrated.percent > 0 || hydrated.label !== 'Working'
+      taskBusyRef.current = true
       setStarted(true)
       setTask({
         target: hydrated.target,
@@ -363,16 +373,23 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     }
   }, [initialProgress])
 
-  const onTaskStart = (action: string, moduleId?: string) => {
+  const onTaskStart = (action: string, moduleId?: string): boolean => {
     if (
       action !== 'install' &&
       action !== 'update' &&
       action !== 'remove' &&
-      action !== 'core-update'
+      action !== 'core-update' &&
+      action !== 'batch'
     ) {
-      return
+      return false
     }
-    const target = action === 'core-update' ? 'core' : (moduleId ?? '')
+    if (!claimModulesTaskSlot(taskBusyRef)) return false
+    const target =
+      action === 'core-update'
+        ? 'core'
+        : action === 'batch'
+          ? 'batch'
+          : (moduleId ?? '')
     taskTargetRef.current = target
     writeStoredTaskTarget(target)
     writeReloadedTarget('')
@@ -393,6 +410,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       label: 'Starting',
       percent: 0,
     })
+    return true
   }
 
   const pending = checkPending || followProgress

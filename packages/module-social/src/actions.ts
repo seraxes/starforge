@@ -112,7 +112,7 @@ import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
 import { splitPollOptionInput } from './stage'
 import { canInteract } from './interact'
 import { createStory, deleteStory, recordStoryView } from './stories-store'
-import { createStoryReport } from './reports-store'
+import { createStoryReport, resolveReport } from './reports-store'
 import {
   normalizeMediaIds,
   POST_MEDIA_IMAGE_MAX,

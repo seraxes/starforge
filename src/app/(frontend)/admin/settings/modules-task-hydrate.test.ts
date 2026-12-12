@@ -6,9 +6,12 @@ import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-prog
 import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
 
 import {
+  allowModulesTaskSubmit,
+  claimModulesTaskSlot,
   hydrateModulesTask,
   modulesAdminViewKey,
   modulesTaskIsComplete,
+  releaseModulesTaskSlot,
   shouldReloadAfterPollMisses,
 } from './modules-task-hydrate'
 
@@ -231,5 +234,30 @@ describe('modulesAdminViewKey', () => {
       }),
     )
     assert.notEqual(before, after)
+  })
+})
+
+describe('modules task submit lock', () => {
+  it('pass: first claim wins; second is refused until release', () => {
+    const busy = { current: false }
+    assert.equal(claimModulesTaskSlot(busy), true)
+    assert.equal(claimModulesTaskSlot(busy), false)
+    releaseModulesTaskSlot(busy)
+    assert.equal(claimModulesTaskSlot(busy), true)
+  })
+
+  it('fail: pending or failed claim blocks form submit', () => {
+    assert.equal(
+      allowModulesTaskSubmit({ pending: true, claim: () => true }),
+      false,
+    )
+    assert.equal(
+      allowModulesTaskSubmit({ pending: false, claim: () => false }),
+      false,
+    )
+    assert.equal(
+      allowModulesTaskSubmit({ pending: false, claim: () => true }),
+      true,
+    )
   })
 })

@@ -14,8 +14,8 @@ import {
   timestamp,
 } from 'drizzle-orm/pg-core'
 
-import type { TierPriceRules } from './price-rules'
-import type { EventSeriesPattern } from './series'
+import type { TierPriceRules } from '@seraxes/module-events/price-rules'
+import type { EventSeriesPattern } from '@seraxes/module-events/series'
 
 /** Stored default. `time` is a list of bands; `sold` stays one rule. */
 const EVENT_PRICE_RULES_DEFAULT: TierPriceRules = { time: [], sold: null }

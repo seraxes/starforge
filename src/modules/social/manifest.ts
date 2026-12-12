@@ -40,7 +40,7 @@ export default defineStarforgeModule({
   label: 'Social',
   description:
     'Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.',
-  version: '0.2.0',
+  version: '0.2.1',
   defaultEnabled: false,
   i18n: {
     namespaces: ['product:social'],

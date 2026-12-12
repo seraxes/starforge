@@ -1,6 +1,6 @@
 {
   "name": "@seraxes/module-social",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Starforge optional Social pack — feed, friends, groups, pages, stories, albums, and social-* particles",
   "license": "MIT",
   "type": "module",

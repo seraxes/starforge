@@ -1,7 +1,7 @@
 import React from 'react'
 import Link from 'next/link'
 
-import type { AccessViewer } from '@/core/acl/access'
+import type { AccessViewer } from '@/core/acl'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 

@@ -1,6 +1,6 @@
 import React from 'react'
 
-import type { AccessViewer } from '@/core/acl/access'
+import type { AccessViewer } from '@/core/acl'
 import type { Persona } from '@/modules/profiles/api.server'
 
 import { canViewAlbum } from '../albums'

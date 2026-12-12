@@ -152,3 +152,31 @@ export function modulesTaskIsComplete(progress: {
   if (progress.state === 'done') return true
   return progress.percent >= 100
 }
+
+/**
+ * Sync claim so Install / Install all / Apply selected cannot double-submit
+ * before React re-renders `pending` onto the buttons.
+ * Returns false when a task is already claimed.
+ */
+export function claimModulesTaskSlot(busy: { current: boolean }): boolean {
+  if (busy.current) return false
+  busy.current = true
+  return true
+}
+
+/** Release after Complete, host refuse, or failed progress. */
+export function releaseModulesTaskSlot(busy: { current: boolean }): void {
+  busy.current = false
+}
+
+/**
+ * Form `onSubmit` gate: block when already pending or the sync claim fails.
+ * Returns true when the browser should continue submitting the form.
+ */
+export function allowModulesTaskSubmit(opts: {
+  pending?: boolean
+  claim: () => boolean
+}): boolean {
+  if (opts.pending) return false
+  return opts.claim()
+}

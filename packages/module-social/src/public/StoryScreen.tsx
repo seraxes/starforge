@@ -267,16 +267,18 @@ export function StoryScreen({
 
   if (typeof document === 'undefined' || !current) return null
 
+  // Narrow once so nested handlers keep a definite story (TS does not carry the guard into closures).
+  const story = current
   const icons = reactionIcons ?? DEFAULT_REACTION_ICONS
   const colors = reactionIconColors ?? DEFAULT_REACTION_ICON_COLORS
-  const picked = pickedByStory[current.storyId] ?? null
-  const isVideo = Boolean(current.mimeType?.startsWith('video/'))
-  const muted = soundStoryId !== current.storyId || !soundOn
-  const copied = copiedStoryId === current.storyId
+  const picked = pickedByStory[story.storyId] ?? null
+  const isVideo = Boolean(story.mimeType?.startsWith('video/'))
+  const muted = soundStoryId !== story.storyId || !soundOn
+  const copied = copiedStoryId === story.storyId
 
   function toggleMuted() {
-    if (soundStoryId !== current.storyId) {
-      setSoundStoryId(current.storyId)
+    if (soundStoryId !== story.storyId) {
+      setSoundStoryId(story.storyId)
       setSoundOn(true)
       return
     }
@@ -284,10 +286,10 @@ export function StoryScreen({
   }
 
   const copyHint = storyMenuText(copyLinkHint, {
-    name: current.label,
+    name: story.label,
     hours: String(lifetimeHours),
   })
-  const muteAuthor = storyMenuText(muteAuthorLabel, { name: current.label })
+  const muteAuthor = storyMenuText(muteAuthorLabel, { name: story.label })
 
   function toggleMenu() {
     if (menuOpen) {
@@ -301,15 +303,15 @@ export function StoryScreen({
         right: Math.max(8, window.innerWidth - rect.right),
       })
     }
-    setMenuStoryId(current.storyId)
+    setMenuStoryId(story.storyId)
   }
 
   async function copyStoryLink() {
-    const url = absoluteStoryUrl(current.storyId)
+    const url = absoluteStoryUrl(story.storyId)
     if (!url) return
     try {
       await navigator.clipboard.writeText(url)
-      setCopiedStoryId(current.storyId)
+      setCopiedStoryId(story.storyId)
       setMenuStoryId(null)
     } catch {
       setCopiedStoryId(null)
@@ -317,11 +319,11 @@ export function StoryScreen({
   }
 
   async function shareStory() {
-    const url = absoluteStoryUrl(current.storyId)
+    const url = absoluteStoryUrl(story.storyId)
     if (!url) return
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ url, title: current.label })
+        await navigator.share({ url, title: story.label })
         return
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return
@@ -329,7 +331,7 @@ export function StoryScreen({
     }
     try {
       await navigator.clipboard.writeText(url)
-      setCopiedStoryId(current.storyId)
+      setCopiedStoryId(story.storyId)
     } catch {
       setCopiedStoryId(null)
     }

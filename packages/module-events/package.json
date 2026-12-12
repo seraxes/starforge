@@ -1,6 +1,6 @@
 {
   "name": "@seraxes/module-events",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Starforge optional Events pack — venues, registration, ticket tiers, and event-* particles",
   "license": "MIT",
   "type": "module",
@@ -11,6 +11,8 @@
     "./api": "./src/api.ts",
     "./api.server": "./src/api.server.ts",
     "./boot": "./src/boot.ts",
+    "./price-rules": "./src/price-rules.ts",
+    "./series": "./src/series.ts",
     "./admin/EventsListPage": "./src/admin/EventsListPage.tsx",
     "./admin/EventsCategoriesPage": "./src/admin/EventsCategoriesPage.tsx",
     "./admin/EventsVenuesPage": "./src/admin/EventsVenuesPage.tsx",
