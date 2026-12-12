@@ -1,5 +1,5 @@
 /**
- * Module Manager task progress: one line and a whole-task percent.
+ * Module Manager task progress: stage ceilings, chat log, capped tick.
  */
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -10,7 +10,9 @@ import { describe, it } from 'node:test'
 import {
   CORE_UPDATE_PROGRESS,
   PACK_APPLY_PROGRESS,
+  appendFinishedModulesTaskStep,
   modulesTaskProgressStep,
+  modulesTaskStageCeiling,
   parseModulesTaskProgress,
 } from '../src/core/modules/modules-admin/task-progress.ts'
 import {
@@ -46,29 +48,76 @@ describe('modules task progress', () => {
         label: 'Building',
         percent: 140,
         at: '2026-12-08T00:00:00.000Z',
+        stageKey: 'build',
+        stageCeiling: 88,
+        steps: [{ key: 'migrate', label: 'Migrating database' }],
       }),
     )
     assert.equal(parsed?.percent, 100)
     assert.equal(parsed?.label, 'Building')
+    assert.equal(parsed?.stageKey, 'build')
+    assert.equal(parsed?.stageCeiling, 88)
+    assert.deepEqual(parsed?.steps, [
+      { key: 'migrate', label: 'Migrating database' },
+    ])
     assert.equal(parseModulesTaskProgress('nope'), null)
   })
 
-  it('a running task advances one percent and does not jump to the step percent', () => {
-    assert.equal(advanceModulesTaskPercent(0), 1)
-    assert.equal(advanceModulesTaskPercent(98), 99)
-    assert.equal(advanceModulesTaskPercent(99), 99)
+  it('stage ceiling stops at the band; last stage caps at 99 until done', () => {
+    assert.equal(modulesTaskStageCeiling(12), 12)
+    assert.equal(modulesTaskStageCeiling(88), 88)
+    assert.equal(modulesTaskStageCeiling(100), 99)
+  })
+
+  it('append keeps finished stages in chat order', () => {
+    assert.deepEqual(
+      appendFinishedModulesTaskStep(
+        {
+          stageKey: 'download',
+          label: 'Downloading core package',
+          steps: [],
+        },
+        'stop',
+      ),
+      [{ key: 'download', label: 'Downloading core package' }],
+    )
+  })
+
+  it('a running task advances one percent up to the stage ceiling only', () => {
+    assert.equal(advanceModulesTaskPercent(0, 12), 1)
+    assert.equal(advanceModulesTaskPercent(11, 12), 12)
+    assert.equal(advanceModulesTaskPercent(12, 12), 12)
+    assert.equal(advanceModulesTaskPercent(98, 99), 99)
+    assert.equal(advanceModulesTaskPercent(99, 99), 99)
+
     const root = mkdtempSync(path.join(tmpdir(), 'sf-progress-'))
     writeModulesTaskProgress(root, {
       target: 'core',
       action: 'core-update',
       kind: 'core',
-      key: 'build',
+      key: 'download',
     })
-    const first = bumpModulesTaskProgress(root)
-    const second = bumpModulesTaskProgress(root)
-    assert.equal(first?.label, 'Building')
-    assert.equal(first?.percent, 1)
-    assert.equal(second?.percent, 2)
-    assert.notEqual(second?.percent, modulesTaskProgressStep('core', 'build').percent)
+    let last = bumpModulesTaskProgress(root)
+    for (let i = 0; i < 20; i += 1) {
+      last = bumpModulesTaskProgress(root)
+    }
+    assert.equal(last?.label, 'Downloading core package')
+    assert.equal(last?.stageCeiling, 12)
+    assert.equal(last?.percent, 12)
+
+    const nextStage = writeModulesTaskProgress(root, {
+      target: 'core',
+      action: 'core-update',
+      kind: 'core',
+      key: 'stop',
+    })
+    assert.equal(nextStage.percent, 12)
+    assert.equal(nextStage.stageCeiling, 22)
+    assert.deepEqual(nextStage.steps, [
+      { key: 'download', label: 'Downloading core package' },
+    ])
+    const after = bumpModulesTaskProgress(root)
+    assert.equal(after?.percent, 13)
+    assert.notEqual(after?.percent, modulesTaskProgressStep('core', 'stop').percent)
   })
 })

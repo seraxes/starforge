@@ -7,7 +7,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
+  appendFinishedModulesTaskStep,
   modulesTaskProgressStep,
+  modulesTaskStageCeiling,
   parseModulesTaskProgress,
   type ModulesTaskAction,
   type ModulesTaskProgress,
@@ -38,19 +40,29 @@ function writeProgressFile(
 }
 
 /**
- * One point at a time, and never 100 until the task is done.
- * Long steps used to jump the console (55, then 88) and leave it there.
+ * One point at a time, never past the stage ceiling, never 100 until done.
  */
-export function advanceModulesTaskPercent(current: number): number {
-  if (!Number.isFinite(current) || current < 0) return 1
+export function advanceModulesTaskPercent(
+  current: number,
+  stageCeiling = 99,
+): number {
+  const ceiling = Math.max(
+    0,
+    Math.min(99, Number.isFinite(stageCeiling) ? Math.floor(stageCeiling) : 99),
+  )
+  if (!Number.isFinite(current) || current < 0) {
+    return ceiling > 0 ? 1 : 0
+  }
+  if (current >= ceiling) return ceiling
   const next = Math.floor(current) + 1
-  return next > 99 ? 99 : next
+  return next > ceiling ? ceiling : next
 }
 
 /**
  * Step line from install.sh / modules apply. Keeps actorId from the host's
  * accepted write so a later done read can audit the same admin.
- * The label changes with the step. The percent stays where the 1% tick left it.
+ * Finished stages append to `steps`. Percent ticks only up to this stage's
+ * ceiling until the next stage key is written.
  */
 export function writeModulesTaskProgress(
   rootDir: string,
@@ -64,32 +76,40 @@ export function writeModulesTaskProgress(
   const step = modulesTaskProgressStep(input.kind, input.key)
   const filePath = modulesTaskProgressPath(rootDir)
   const existing = readExistingProgress(filePath)
+  const live =
+    existing && existing.state !== 'done' && existing.state !== 'failed'
+      ? existing
+      : null
+  const steps = appendFinishedModulesTaskStep(live, step.key)
+  const stageCeiling = modulesTaskStageCeiling(step.percent)
   const progress: ModulesTaskProgress = {
     target: input.target,
     action: input.action,
     label: step.label,
-    percent:
-      existing && existing.state !== 'done' && existing.state !== 'failed'
-        ? existing.percent
-        : 0,
+    percent: live?.percent ?? 0,
     at: new Date().toISOString(),
-    ...(existing?.state && existing.state !== 'done' && existing.state !== 'failed'
-      ? { state: existing.state }
-      : {}),
-    ...(existing?.actorId ? { actorId: existing.actorId } : {}),
-    ...(existing?.audited ? { audited: existing.audited } : {}),
+    stageKey: step.key,
+    stageCeiling,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(live?.state ? { state: live.state } : {}),
+    ...(live?.actorId ? { actorId: live.actorId } : {}),
+    ...(live?.audited ? { audited: live.audited } : {}),
   }
   writeProgressFile(filePath, progress)
   return progress
 }
 
-/** While Install / Update is running, move the console forward by 1%. */
+/** While Install / Update is running, move the console forward by 1% (capped). */
 export function bumpModulesTaskProgress(rootDir: string): ModulesTaskProgress | null {
   const filePath = modulesTaskProgressPath(rootDir)
   const existing = readExistingProgress(filePath)
   if (!existing) return null
   if (existing.state === 'done' || existing.state === 'failed') return existing
-  const percent = advanceModulesTaskPercent(existing.percent)
+  const ceiling =
+    typeof existing.stageCeiling === 'number'
+      ? existing.stageCeiling
+      : 99
+  const percent = advanceModulesTaskPercent(existing.percent, ceiling)
   if (percent === existing.percent) return existing
   const progress: ModulesTaskProgress = {
     ...existing,
@@ -120,6 +140,9 @@ export function writeModulesTaskHostProgress(
       at,
       state: 'accepted',
       actorId: input.actorId,
+      stageKey: 'accepted',
+      stageCeiling: 0,
+      steps: [],
     }
     writeProgressFile(filePath, progress)
     return progress
@@ -135,10 +158,26 @@ export function writeModulesTaskHostProgress(
       state: 'failed',
       actorId: input.actorId,
       error: input.error,
+      ...(existing?.stageKey ? { stageKey: existing.stageKey } : {}),
+      ...(existing?.stageCeiling !== undefined
+        ? { stageCeiling: existing.stageCeiling }
+        : {}),
+      ...(existing?.steps?.length ? { steps: existing.steps } : {}),
     }
     writeProgressFile(filePath, progress)
     return progress
   }
+
+  const steps = appendFinishedModulesTaskStep(
+    existing
+      ? {
+          stageKey: existing.stageKey,
+          label: existing.label,
+          steps: existing.steps,
+        }
+      : null,
+    'done',
+  )
 
   const progress: ModulesTaskProgress = {
     target: input.target,
@@ -148,6 +187,9 @@ export function writeModulesTaskHostProgress(
     at,
     state: 'done',
     actorId: input.actorId,
+    stageKey: 'done',
+    stageCeiling: 100,
+    ...(steps.length > 0 ? { steps } : {}),
     ...(existing?.audited ? { audited: existing.audited } : {}),
   }
   writeProgressFile(filePath, progress)

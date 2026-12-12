@@ -1,12 +1,19 @@
 /**
- * One-line progress for Module Manager Install / Update.
- * Percentages are the share of the whole task, not of one step.
- * Host accept/done/failed uses `state`; older files omit it and still parse.
+ * Progress for Module Manager Install / Update.
+ * Percentages are the share of the whole task; each stage has a ceiling.
+ * Finished stages stay in `steps` (chat log). Host accept/done/failed uses
+ * `state`; older files omit new fields and still parse.
  */
 
 export type ModulesTaskAction = 'core-update' | 'install' | 'update' | 'remove'
 
 export type ModulesTaskProgressState = 'accepted' | 'done' | 'failed'
+
+/** One finished stage line in the progress console. */
+export type ModulesTaskProgressStep = {
+  key: string
+  label: string
+}
 
 export type ModulesTaskProgress = {
   /** `core` or a catalog id. */
@@ -25,6 +32,15 @@ export type ModulesTaskProgress = {
   audited?: boolean
   /** Fixed failure sentence when state is failed. */
   error?: string
+  /** Current stage key (`download`, `build`, …). */
+  stageKey?: string
+  /**
+   * Max percent while this stage runs. Tick stops here until the next stage
+   * starts. Last stage uses 99 until host writes done → 100.
+   */
+  stageCeiling?: number
+  /** Finished stages (oldest first) — stay visible above the live line. */
+  steps?: ModulesTaskProgressStep[]
 }
 
 export const CORE_UPDATE_PROGRESS = [
@@ -48,11 +64,51 @@ export const PACK_APPLY_PROGRESS = [
 export function modulesTaskProgressStep(
   kind: 'core' | 'pack',
   key: string,
-): { label: string; percent: number } {
+): { key: string; label: string; percent: number } {
   const list = kind === 'core' ? CORE_UPDATE_PROGRESS : PACK_APPLY_PROGRESS
   const hit = list.find((step) => step.key === key)
-  if (!hit) return { label: 'Working', percent: 0 }
-  return { label: hit.label, percent: hit.percent }
+  if (!hit) return { key: key.trim() || 'working', label: 'Working', percent: 0 }
+  return { key: hit.key, label: hit.label, percent: hit.percent }
+}
+
+/**
+ * Tick ceiling for a stage band. Whole-task 100 is reserved for host `done`.
+ */
+export function modulesTaskStageCeiling(stagePercent: number): number {
+  if (!Number.isFinite(stagePercent) || stagePercent <= 0) return 0
+  const band = Math.max(0, Math.min(100, Math.round(stagePercent)))
+  return band >= 100 ? 99 : band
+}
+
+/**
+ * When the stage key changes, keep the previous line in the chat log.
+ */
+export function appendFinishedModulesTaskStep(
+  existing: Pick<ModulesTaskProgress, 'stageKey' | 'label' | 'steps'> | null,
+  nextKey: string,
+): ModulesTaskProgressStep[] {
+  const steps = [...(existing?.steps ?? [])]
+  const prevKey = existing?.stageKey?.trim() || ''
+  const next = nextKey.trim()
+  const prevLabel = existing?.label?.trim() || ''
+  if (!prevKey || !next || prevKey === next || !prevLabel) return steps
+  if (steps.some((row) => row.key === prevKey)) return steps
+  steps.push({ key: prevKey, label: prevLabel })
+  return steps
+}
+
+function parseSteps(raw: unknown): ModulesTaskProgressStep[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  const out: ModulesTaskProgressStep[] = []
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue
+    const rec = row as { key?: unknown; label?: unknown }
+    const key = typeof rec.key === 'string' ? rec.key.trim() : ''
+    const label = typeof rec.label === 'string' ? rec.label.trim() : ''
+    if (!key || !label) continue
+    out.push({ key, label })
+  }
+  return out.length > 0 ? out : undefined
 }
 
 export function parseModulesTaskProgress(body: string): ModulesTaskProgress | null {
@@ -92,6 +148,15 @@ export function parseModulesTaskProgress(body: string): ModulesTaskProgress | nu
       typeof raw.error === 'string' && raw.error.trim()
         ? raw.error.trim()
         : undefined
+    const stageKey =
+      typeof raw.stageKey === 'string' && raw.stageKey.trim()
+        ? raw.stageKey.trim()
+        : undefined
+    const stageCeiling =
+      typeof raw.stageCeiling === 'number' && Number.isFinite(raw.stageCeiling)
+        ? Math.max(0, Math.min(99, Math.round(raw.stageCeiling)))
+        : undefined
+    const steps = parseSteps(raw.steps)
 
     return {
       target: raw.target.trim(),
@@ -103,6 +168,9 @@ export function parseModulesTaskProgress(body: string): ModulesTaskProgress | nu
       ...(actorId ? { actorId } : {}),
       ...(raw.audited === true ? { audited: true } : {}),
       ...(error ? { error } : {}),
+      ...(stageKey ? { stageKey } : {}),
+      ...(stageCeiling !== undefined ? { stageCeiling } : {}),
+      ...(steps ? { steps } : {}),
     }
   } catch {
     return null

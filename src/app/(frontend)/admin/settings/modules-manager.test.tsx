@@ -387,8 +387,12 @@ describe('modules manager list (M4)', () => {
         isAppAdmin
         progress={{
           target: 'core',
-          label: 'Downloading core package',
-          percent: 12,
+          label: 'Building',
+          percent: 80,
+          steps: [
+            { key: 'download', label: 'Downloading core package' },
+            { key: 'migrate', label: 'Migrating database' },
+          ],
         }}
         rowFormAction={async () => undefined}
       />,
@@ -399,9 +403,14 @@ describe('modules manager list (M4)', () => {
     )
     assert.match(coreSlice, /settings-modules-progress/)
     assert.match(coreSlice, /settings-modules-progress-live/)
-    assert.match(coreSlice, /settings-modules-progress-shimmer/)
-    assert.match(coreSlice, /12%/)
+    assert.match(coreSlice, /settings-modules-progress-stack/)
+    assert.match(coreSlice, /settings-modules-progress-chat/)
+    assert.match(coreSlice, /settings-modules-progress-done-line/)
     assert.match(coreSlice, /Downloading core package/)
+    assert.match(coreSlice, /Migrating database/)
+    assert.match(coreSlice, /settings-modules-progress-shimmer/)
+    assert.match(coreSlice, /80%/)
+    assert.match(coreSlice, /Building/)
 
     const doneHtml = renderToStaticMarkup(
       <ModulesManagerList
@@ -412,6 +421,7 @@ describe('modules manager list (M4)', () => {
           label: 'Complete',
           percent: 100,
           complete: true,
+          steps: [{ key: 'build', label: 'Building' }],
         }}
         rowFormAction={async () => undefined}
       />,
@@ -423,6 +433,7 @@ describe('modules manager list (M4)', () => {
     assert.match(doneSlice, /settings-modules-progress-complete/)
     assert.match(doneSlice, /100%/)
     assert.match(doneSlice, /Complete/)
+    assert.match(doneSlice, /Building/)
     assert.doesNotMatch(doneSlice, /settings-modules-progress-shimmer/)
     const progressAt = coreSlice.indexOf('settings-modules-progress')
     const buttonAt = coreSlice.indexOf('>Update<')

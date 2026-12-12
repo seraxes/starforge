@@ -5,7 +5,7 @@
  * Markup from a ModulesAdminView — no GitHub. Remove uses AdminConfirmDialog.
  */
 
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
 import type { ModuleCatalogRow } from '@/core/modules/modules-admin/catalog-row'
@@ -48,6 +48,8 @@ export type ModulesTaskProgressView = {
   error?: string
   /** Update finished. Stays on screen at 100%. */
   complete?: boolean
+  /** Finished stages (chat log above the live line). */
+  steps?: Array<{ key: string; label: string }>
 }
 
 export type ModulesManagerListProps = {
@@ -125,13 +127,21 @@ function RowActionBar({
   const error = progress?.error?.trim() || ''
   const complete = Boolean(progress?.complete) && !error
   const live = Boolean(progress && !error && !complete)
+  const finished = progress?.steps?.filter((row) => row.label.trim()) ?? []
+  const chatRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = chatRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [finished.length, progress?.label, progress?.percent, complete])
   return (
     <div className="settings-modules-row-actions page-settings-actions">
-      <p
+      <div
         className={[
           'settings-modules-progress',
           error ? 'settings-modules-progress-error' : '',
           live ? 'settings-modules-progress-live' : '',
+          finished.length > 0 ? 'settings-modules-progress-stack' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -142,19 +152,33 @@ function RowActionBar({
         {progress ? (
           error ? (
             <span className="settings-modules-progress-log">{error}</span>
-          ) : complete ? (
-            <span className="settings-modules-progress-complete">
-              <span className="settings-modules-progress-pct">100%</span>
-              <span>Complete</span>
-            </span>
           ) : (
-            <span className="settings-modules-progress-shimmer">
-              <span className="settings-modules-progress-pct">{progress.percent}%</span>
-              <span>{progress.label}</span>
-            </span>
+            <div className="settings-modules-progress-chat" ref={chatRef}>
+              {finished.map((row) => (
+                <span
+                  key={row.key}
+                  className="settings-modules-progress-done-line"
+                >
+                  {row.label}
+                </span>
+              ))}
+              {complete ? (
+                <span className="settings-modules-progress-complete">
+                  <span className="settings-modules-progress-pct">100%</span>
+                  <span>Complete</span>
+                </span>
+              ) : (
+                <span className="settings-modules-progress-shimmer">
+                  <span className="settings-modules-progress-pct">
+                    {progress.percent}%
+                  </span>
+                  <span>{progress.label}</span>
+                </span>
+              )}
+            </div>
           )
         ) : null}
-      </p>
+      </div>
       <div className="settings-modules-row-buttons">{children}</div>
     </div>
   )

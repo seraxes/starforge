@@ -196,18 +196,27 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     started ||
     (Boolean(rowState.accepted) && !taskDone && !task?.error && !rowState.error)
 
-  const markComplete = (target: string) => {
+  const markComplete = (
+    target: string,
+    finishedSteps?: Array<{ key: string; label: string }>,
+  ) => {
     const label = labelForTaskTarget(target, liveViewRef.current)
     writeStoredCompletion(target, label)
     setCompletionLabel(label)
     setTaskDone(true)
     setStarted(false)
     releaseModulesTaskSlot(taskBusyRef)
-    setTask({
-      target,
-      label: 'Complete',
-      percent: 100,
-      complete: true,
+    setTask((current) => {
+      const steps = finishedSteps?.length
+        ? finishedSteps
+        : current?.steps
+      return {
+        target,
+        label: 'Complete',
+        percent: 100,
+        complete: true,
+        ...(steps?.length ? { steps } : {}),
+      }
     })
     taskTargetRef.current = target
   }
@@ -307,7 +316,16 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         pollMissesRef.current = 0
         seenLiveProgressRef.current = true
         if (modulesTaskIsComplete(next)) {
-          markComplete(next.target)
+          const doneSteps = [
+            ...(next.steps ?? []),
+            ...(next.stageKey &&
+            next.label &&
+            next.stageKey !== 'done' &&
+            !(next.steps ?? []).some((row) => row.key === next.stageKey)
+              ? [{ key: next.stageKey, label: next.label }]
+              : []),
+          ]
+          markComplete(next.target, doneSteps)
           return
         }
         if (next.state === 'failed') {
@@ -320,6 +338,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
             label: next.label,
             percent: next.percent,
             error: next.error?.trim() || next.label,
+            ...(next.steps?.length ? { steps: next.steps } : {}),
           })
           taskTargetRef.current = next.target
           return
@@ -328,6 +347,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
           target: next.target,
           label: next.label,
           percent: next.percent,
+          ...(next.steps?.length ? { steps: next.steps } : {}),
         })
         taskTargetRef.current = next.target
       } catch {
@@ -431,6 +451,13 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       target,
       label: 'Starting',
       percent: 0,
+      steps: [],
+    })
+    // Batch / Install all sit at the bottom — bring the console into view.
+    requestAnimationFrame(() => {
+      document
+        .querySelector('[data-testid="modules-task-progress"]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     })
     return true
   }
