@@ -5603,8 +5603,8 @@ body:has(.admin-shell) > main {
 .admin-shell .sf-media-library-card-body {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.65rem 0.75rem 0.85rem;
+  gap: 0.4rem;
+  padding: 0.55rem 0.7rem 0.7rem;
   font-size: 0.82rem;
 }
 
@@ -5613,13 +5613,24 @@ body:has(.admin-shell) > main {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
   line-height: 1.3;
 }
 
 .admin-shell .sf-media-library-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: 0.25rem;
+}
+
+/* Thumbnail meta chips stay as light as the title — not chunky filter chips. */
+.admin-shell .sf-media-library-card .sf-media-chip {
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 0.12rem 0.35rem;
 }
 
 .admin-shell .page-settings-panel-body > .sf-media-library-chips {
