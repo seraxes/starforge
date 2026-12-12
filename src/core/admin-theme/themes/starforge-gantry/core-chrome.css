@@ -4895,11 +4895,25 @@ body:has(.admin-shell) > main {
   }
 }
 
-.admin-shell .sf-media-folder-nav.page-settings-panel {
+/* Folders + Tags stick together when the main column scrolls. */
+.admin-shell .sf-media-library-side {
   position: sticky;
   top: 0.75rem;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: calc(100vh - 1.5rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.admin-shell .sf-media-folder-nav.page-settings-panel {
+  position: static;
   margin: 0;
   padding: 0;
+  flex: 0 0 auto;
 }
 
 .admin-shell .sf-media-folder-list {
@@ -5885,8 +5899,9 @@ body:has(.admin-shell) > main {
 }
 
 .admin-shell .sf-media-tag-admin.page-settings-panel {
-  margin-top: 0.75rem;
+  margin: 0;
   padding: 0;
+  flex: 0 0 auto;
 }
 
 .admin-shell .sf-media-tag-create {
