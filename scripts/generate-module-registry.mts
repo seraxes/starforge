@@ -1762,8 +1762,8 @@ async function writeHostScaffolds(entries: StarforgeModuleManifest[]): Promise<v
   MediaPicker,
   MediaLightbox,
   mediaLightboxSrc,
-  MediaCategoryTree,
 } from '@/modules/media/api'
+export { MediaCategoryTree } from '@/modules/media/admin/MediaCategoryTree'
 export type { MediaPickerValue } from '@/modules/media/api'
 `
     : `import type { ComponentType } from 'react'

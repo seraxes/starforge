@@ -757,6 +757,20 @@
       "when": 1795886000000,
       "tag": "0108_social_page_wizard_slice1",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1795887000000,
+      "tag": "0109_onboarding_trainer_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1795888000000,
+      "tag": "0110_social_base_tables",
+      "breakpoints": true
     }
   ]
 }

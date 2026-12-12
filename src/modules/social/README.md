@@ -10,7 +10,7 @@ Member social feed under `/feed`. Live video belongs to this pack. There is no `
 
 Requires: `product:profiles`, `product:media`, `product:rich-editor`, `product:forms`, `product:email-manager`. `optionalRequires`: `form`, `product:subscriptions`, `product:events`, `product:pages`.
 
-Tables: `sf_social_*`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core. Particles ship inside `@seraxes/module-social` — not extra packages.
+Tables: `sf_social_*`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core (`0110_social_base_tables` creates the base tables that earlier slices only pushed locally; later additive Social migrations stay). Particles ship inside `@seraxes/module-social` — not extra packages.
 
 ## Owns
 

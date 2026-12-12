@@ -6,9 +6,9 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { listWorkers } from '../procedure-store'
 import { ensureOnboardingTrainingPointsFormSeeded } from '../training-form'
 import {
+  listInstructorPeople,
   listQualifications,
   listTrainerSlots,
-  listTrainers,
   listTrainingReports,
   loadTrainingPointsForReport,
 } from '../training-store'
@@ -17,22 +17,29 @@ import { TrainingManager } from './training-manager'
 
 export const metadata = {
   title: 'Training — Onboarding — Starforge',
-  description: 'Training reports, trainer calendar, and qualifications (Onboarding module).',
+  description: 'Training reports and trainer calendar (Onboarding module).',
 }
 
-/** product:onboarding — training reports, trainer calendar, qualifications. */
-export default async function OnboardingTrainingPage() {
+/** product:onboarding — training reports (default) or trainer calendar (?view=calendar). */
+export default async function OnboardingTrainingPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ view?: string }>
+}) {
   const settings = await getSiteSettings()
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.onboarding)) {
     redirect('/admin/settings')
   }
 
+  const params = (await searchParams) ?? {}
+  const view = params.view === 'calendar' ? 'calendar' : 'reports'
+
   await ensureOnboardingTrainingPointsFormSeeded()
 
-  const [reports, slots, trainers, qualifications, workers] = await Promise.all([
+  const [reports, slots, instructors, qualifications, workers] = await Promise.all([
     listTrainingReports(),
     listTrainerSlots(),
-    listTrainers(),
+    listInstructorPeople(),
     listQualifications(),
     listWorkers(),
   ])
@@ -57,14 +64,18 @@ export default async function OnboardingTrainingPage() {
       <OnboardingAdminNav active="training" />
       <h2>Training</h2>
       <p className="lede admin-lede">
-        Practical training reports (14 Forms sections), trainer calendar (max 3 slots per day), and
-        dated qualifications. Points live in Forms; the report keeps the submission id. A pass
-        records a qualification date and does not move the person&apos;s status. Quiz questions stay
-        in Forms — this pack stores the attempt result only. PDF bytes go to Media until Documents
-        exists.
+        {view === 'calendar'
+          ? 'Trainer calendar for our instructor drivers (identity trainer flag). Max 3 slots per instructor per day. Internal person-card events sync slots here.'
+          : 'Practical training reports and qualifications. Points live in Forms; a pass records a qualification date without moving status. Cross-link to the trainer calendar for assignments.'}
       </p>
       <TrainingManager
+        view={view}
         people={people}
+        instructors={instructors.map((i) => ({
+          userId: i.userId,
+          label: i.label,
+          phone: i.phone,
+        }))}
         reports={reports.map((r) => ({
           id: r.id,
           traineeUserId: r.traineeUserId,
@@ -79,7 +90,6 @@ export default async function OnboardingTrainingPage() {
           status: r.status,
           passed: r.passed,
           note: r.note,
-          // Missing submission → no points (empty array; editor still offers catalog blanks).
           checklist: pointsByReportId.get(r.id) ?? [],
           submissionId: r.submissionId,
           mediaId: r.mediaId,
@@ -94,12 +104,7 @@ export default async function OnboardingTrainingPage() {
           traineeUserId: s.traineeUserId,
           kind: s.kind,
           status: s.status,
-        }))}
-        trainers={trainers.map((t) => ({
-          id: t.id,
-          name: t.name,
-          phone: t.phone,
-          linkedUserId: t.linkedUserId,
+          eventId: s.eventId,
         }))}
         qualifications={qualifications.map((q) => ({
           id: q.id,

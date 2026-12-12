@@ -84,6 +84,7 @@ export type EventFieldInput = {
   address?: unknown
   eventDate?: unknown
   eventTime?: unknown
+  instructorUserId?: unknown
   courierName?: unknown
   courierPhone?: unknown
   meetingMode?: unknown
@@ -101,6 +102,7 @@ export type EventFieldValues = {
   address: string
   eventDate: string
   eventTime: string
+  instructorUserId: string
   courierName: string
   courierPhone: string
   meetingMode: OnboardingMeetingMode
@@ -174,6 +176,21 @@ export function validateEventFields(
           ? false
           : defaults?.dueNotice === true
 
+  const instructorUserId = asTrimmed(
+    input.instructorUserId !== undefined
+      ? input.instructorUserId
+      : (defaults?.instructorUserId ?? ''),
+  )
+  const courierNameRaw = asTrimmed(
+    input.courierName !== undefined ? input.courierName : (defaults?.courierName ?? ''),
+  )
+  const courierPhoneRaw = asTrimmed(
+    input.courierPhone !== undefined ? input.courierPhone : (defaults?.courierPhone ?? ''),
+  )
+  // Internal instructor wins: clear free-text courier so we do not duplicate our driver.
+  const courierName = instructorUserId ? '' : courierNameRaw
+  const courierPhone = instructorUserId ? '' : courierPhoneRaw
+
   return {
     ok: true,
     values: {
@@ -182,8 +199,9 @@ export function validateEventFields(
       address: asTrimmed(input.address ?? defaults?.address ?? ''),
       eventDate: asTrimmed(input.eventDate ?? defaults?.eventDate ?? ''),
       eventTime: asTrimmed(input.eventTime ?? defaults?.eventTime ?? ''),
-      courierName: asTrimmed(input.courierName ?? defaults?.courierName ?? ''),
-      courierPhone: asTrimmed(input.courierPhone ?? defaults?.courierPhone ?? ''),
+      instructorUserId,
+      courierName,
+      courierPhone,
       meetingMode: meetingRaw,
       examUrl: asTrimmed(input.examUrl ?? defaults?.examUrl ?? ''),
       applicantResponse,
@@ -197,6 +215,46 @@ export function validateEventFields(
       ),
       dueNotice,
     },
+  }
+}
+
+/**
+ * Internal instructor must be identity.trainer=true.
+ * External (no instructorUserId) keeps courier name/phone only — no calendar slot.
+ */
+export function planEventTrainerAssign(input: {
+  instructorUserId: string
+  instructorIsTrainer: boolean
+  eventDate: string
+}):
+  | {
+      ok: true
+      mode: 'internal' | 'external'
+      shouldSyncSlot: boolean
+      shouldClearSlot: boolean
+    }
+  | { ok: false; error: string } {
+  const instructorUserId = asTrimmed(input.instructorUserId)
+  if (instructorUserId) {
+    if (!input.instructorIsTrainer) {
+      return {
+        ok: false,
+        error: 'Instructor must be one of our trainers (identity trainer flag).',
+      }
+    }
+    const eventDate = asTrimmed(input.eventDate)
+    return {
+      ok: true,
+      mode: 'internal',
+      shouldSyncSlot: Boolean(eventDate),
+      shouldClearSlot: !eventDate,
+    }
+  }
+  return {
+    ok: true,
+    mode: 'external',
+    shouldSyncSlot: false,
+    shouldClearSlot: true,
   }
 }
 

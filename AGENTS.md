@@ -18,6 +18,7 @@ Start here. This file only points to the sources of truth.
 - [Decision template](docs/project-context/docs/decision-template.md) — record an accepted boundary decision.
 - [Decisions](docs/project-context/docs/decisions/) — accepted boundary decisions.
 - [Definition of done](.cursor/rules/sf-definition-of-done.mdc) — lint, area tests, `check:atomic` when required.
+- [Dev / staging workflow](docs/ops/deploy.md#dev--staging-workflow) — local first, then publish and verify on the server; staging is not a remote IDE. Reminder preference in [preferences](docs/project-context/preferences.md).
 
 ## Commands
 

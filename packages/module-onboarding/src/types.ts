@@ -217,6 +217,8 @@ export type OnboardingEventRecord = {
   address: string
   eventDate: string
   eventTime: string
+  /** Internal instructor Core user id when set; empty → external courier fields. */
+  instructorUserId: string
   courierName: string
   courierPhone: string
   meetingMode: OnboardingMeetingMode
@@ -371,8 +373,17 @@ export type OnboardingTrainerSlotRecord = {
   traineeUserId: string
   kind: TrainerSlotKind
   status: TrainerSlotStatus
+  /** Bound procedure event id; empty = calendar-only. */
+  eventId: string
   createdAt: Date
   updatedAt: Date
+}
+
+/** Our instructor (identity.trainer=true) for calendar / event pickers. */
+export type OnboardingInstructorPerson = {
+  userId: string
+  label: string
+  phone: string
 }
 
 /** Document slot on the person — date only; file is a Media id. */

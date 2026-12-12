@@ -37,7 +37,6 @@ export {
 } from './image-frame'
 
 export { MediaLightbox, mediaLightboxSrc } from './admin/MediaLightbox'
-export { MediaCategoryTree } from './admin/MediaCategoryTree'
 
 /** Pure category helpers — safe in client components. */
 export {

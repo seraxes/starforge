@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
@@ -8,7 +9,6 @@ import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
 import {
   createOnboardingTrainerSlotAction,
   recordOnboardingQuizAttemptAction,
-  saveOnboardingTrainerAction,
   saveOnboardingTrainingReportAction,
   updateOnboardingTrainerSlotAction,
   type OnboardingAdminActionState,
@@ -58,9 +58,10 @@ type SlotRow = {
   traineeUserId: string
   kind: TrainerSlotKind
   status: TrainerSlotStatus
+  eventId: string
 }
 
-type TrainerRow = { id: string; name: string; phone: string; linkedUserId: string }
+type InstructorOpt = { userId: string; label: string; phone: string }
 
 type QualRow = {
   id: string
@@ -70,12 +71,48 @@ type QualRow = {
   createdAt: string
 }
 
+type TrainingView = 'reports' | 'calendar'
+
 type Props = {
+  view: TrainingView
   people: PersonOpt[]
   reports: ReportRow[]
   slots: SlotRow[]
-  trainers: TrainerRow[]
+  instructors: InstructorOpt[]
   qualifications: QualRow[]
+}
+
+function TrainingSubNav({ view }: { view: TrainingView }) {
+  return (
+    <nav className="gantry-layouts-nav sf-onboarding-training-subnav" aria-label="Training views">
+      <ul className="gantry-layouts-nav-tabs" role="tablist">
+        <li>
+          <Link
+            href="/admin/onboarding/training"
+            role="tab"
+            aria-selected={view === 'reports'}
+            className={
+              view === 'reports' ? 'gantry-layouts-nav-tab is-active' : 'gantry-layouts-nav-tab'
+            }
+          >
+            <span className="gantry-layouts-nav-tab-label">Reports</span>
+          </Link>
+        </li>
+        <li>
+          <Link
+            href="/admin/onboarding/training?view=calendar"
+            role="tab"
+            aria-selected={view === 'calendar'}
+            className={
+              view === 'calendar' ? 'gantry-layouts-nav-tab is-active' : 'gantry-layouts-nav-tab'
+            }
+          >
+            <span className="gantry-layouts-nav-tab-label">Calendar</span>
+          </Link>
+        </li>
+      </ul>
+    </nav>
+  )
 }
 
 function Feedback({ state }: { state: OnboardingAdminActionState }) {
@@ -618,140 +655,13 @@ function QuizAttemptPanel({ people }: { people: PersonOpt[] }) {
   )
 }
 
-function TrainerPanel({ trainers }: { trainers: TrainerRow[] }) {
-  const router = useRouter()
-  const [open, setOpen] = useState(false)
-  const [formKey, setFormKey] = useState(0)
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [linkedUserId, setLinkedUserId] = useState('')
-  const [state, action, pending] = useActionState(saveOnboardingTrainerAction, initial)
-  useNotifySavedOnOk(state)
-
-  useEffect(() => {
-    if (!state.ok) return
-    setOpen(false)
-    setFormKey((k) => k + 1)
-    setName('')
-    setPhone('')
-    setLinkedUserId('')
-    router.refresh()
-  }, [state.ok, router])
-
-  return (
-    <div>
-      <div className={`sf-onboarding-add-panel${open ? ' is-open' : ''}`}>
-        <section className="outlines-create sf-events-add-panel">
-          <div className="sf-events-add-bar">
-            <button
-              type="button"
-              className={`gantry-toolbar-btn${open ? ' gantry-toolbar-btn-muted' : ' gantry-toolbar-btn-save'}`}
-              aria-expanded={open}
-              onClick={() => setOpen((v) => !v)}
-            >
-              {open ? 'Close' : 'Trainer +'}
-            </button>
-          </div>
-        </section>
-        {open ? (
-          <div className="sf-events-form-mosaic">
-            <form
-              key={formKey}
-              id="sf-onboarding-trainer-form"
-              action={action}
-              className="sf-events-form-mosaic-form"
-            >
-              <fieldset className="settings-fieldset sf-events-form-section sf-events-form-section-wide">
-                <legend>Trainer</legend>
-                <label className="settings-field">
-                  <span>Name</span>
-                  <input
-                    type="text"
-                    name="name"
-                    value={name}
-                    required
-                    disabled={pending}
-                    autoComplete="off"
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </label>
-                <label className="settings-field">
-                  <span>Phone</span>
-                  <input
-                    type="text"
-                    name="phone"
-                    value={phone}
-                    disabled={pending}
-                    autoComplete="off"
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                </label>
-                <label className="settings-field">
-                  <span>Linked Core user id</span>
-                  <input
-                    type="text"
-                    name="linkedUserId"
-                    value={linkedUserId}
-                    disabled={pending}
-                    autoComplete="off"
-                    onChange={(e) => setLinkedUserId(e.target.value)}
-                  />
-                </label>
-              </fieldset>
-            </form>
-            <Feedback state={state} />
-            <div className="sf-events-form-actions admin-action-row page-settings-actions">
-              <button
-                type="button"
-                className="gantry-toolbar-btn gantry-toolbar-btn-muted"
-                disabled={pending}
-                onClick={() => setOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                form="sf-onboarding-trainer-form"
-                className="gantry-toolbar-btn gantry-toolbar-btn-save"
-                disabled={pending}
-              >
-                {pending ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </div>
-      {trainers.length > 0 ? (
-        <div className="outlines-table-wrap">
-          <table className="outlines-table">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Phone</th>
-                <th scope="col">Linked user</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trainers.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.name}</td>
-                  <td>{t.phone || '—'}</td>
-                  <td>{t.linkedUserId || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
 function SlotForm({
   people,
+  instructors,
   slot,
 }: {
   people: PersonOpt[]
+  instructors: InstructorOpt[]
   slot?: SlotRow
 }) {
   const router = useRouter()
@@ -829,6 +739,7 @@ function SlotForm({
         <td colSpan={8}>
           <form key={formKey} id={formId} action={action}>
             <input type="hidden" name="slotId" value={slot.id} />
+            {slot.eventId ? <input type="hidden" name="eventId" value={slot.eventId} /> : null}
             <div className="admin-settings-mosaic">
               <label className="settings-field">
                 <span>Instructor</span>
@@ -840,7 +751,7 @@ function SlotForm({
                   onChange={(e) => setInstructorUserId(e.target.value)}
                 >
                   <option value="">Select…</option>
-                  {people.map((p) => (
+                  {instructors.map((p) => (
                     <option key={p.userId} value={p.userId}>
                       {p.label}
                     </option>
@@ -988,16 +899,18 @@ function SlotForm({
             <fieldset className="settings-fieldset sf-events-form-section sf-events-form-section-wide">
               <legend>Trainer slot</legend>
               <label className="settings-field">
-                <span>Instructor</span>
+                <span>Instructor (our trainers only)</span>
                 <select
                   name="instructorUserId"
                   value={instructorUserId}
                   required
-                  disabled={pending}
+                  disabled={pending || instructors.length === 0}
                   onChange={(e) => setInstructorUserId(e.target.value)}
                 >
-                  <option value="">Select…</option>
-                  {people.map((p) => (
+                  <option value="">
+                    {instructors.length === 0 ? 'No trainers flagged yet' : 'Select…'}
+                  </option>
+                  {instructors.map((p) => (
                     <option key={p.userId} value={p.userId}>
                       {p.label}
                     </option>
@@ -1117,107 +1030,133 @@ function SlotForm({
 }
 
 export function TrainingManager({
+  view,
   people,
   reports,
   slots,
-  trainers,
+  instructors,
   qualifications,
 }: Props) {
   return (
-    <div className="sf-onboarding-training admin-settings-mosaic">
-      <div className="page-settings-panel page-settings-panel-wide">
-        <div className="page-settings-panel-head">
-          <h3>Reports</h3>
-        </div>
-        <div className="page-settings-panel-body">
-          <ReportForm people={people} />
-          <div className="admin-settings-mosaic-section">
-            <QuizAttemptPanel people={people} />
-          </div>
-          {reports.length === 0 ? (
-            <p className="settings-hint">No training reports yet.</p>
-          ) : (
-            <ul className="sf-ads-entity-list">
-              {reports.map((report) => (
-                <li key={report.id}>
-                  <ReportForm people={people} report={report} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      <div className="page-settings-panel page-settings-panel-wide">
-        <div className="page-settings-panel-head">
-          <h3>Trainer calendar</h3>
-        </div>
-        <div className="page-settings-panel-body">
-          <TrainerPanel trainers={trainers} />
-          <div className="admin-settings-mosaic-section">
-            <SlotForm people={people} />
-          </div>
-          {slots.length > 0 ? (
-            <div className="outlines-table-wrap">
-              <table className="outlines-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Instructor</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Index</th>
-                    <th scope="col">Start</th>
-                    <th scope="col">Kind</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Trainee</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {slots.map((slot) => (
-                    <SlotForm key={slot.id} people={people} slot={slot} />
-                  ))}
-                </tbody>
-              </table>
+    <div className="sf-onboarding-training">
+      <TrainingSubNav view={view} />
+      <div className="admin-settings-mosaic">
+        {view === 'reports' ? (
+          <>
+            <div className="page-settings-panel page-settings-panel-wide">
+              <div className="page-settings-panel-head">
+                <h3>Reports</h3>
+                <p className="settings-hint">
+                  <Link href="/admin/onboarding/training?view=calendar">Open trainer calendar →</Link>
+                </p>
+              </div>
+              <div className="page-settings-panel-body">
+                <ReportForm people={people} />
+                <div className="admin-settings-mosaic-section">
+                  <QuizAttemptPanel people={people} />
+                </div>
+                {reports.length === 0 ? (
+                  <p className="settings-hint">No training reports yet.</p>
+                ) : (
+                  <ul className="sf-ads-entity-list">
+                    {reports.map((report) => (
+                      <li key={report.id}>
+                        <ReportForm people={people} report={report} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
-          ) : (
-            <p className="settings-hint">No trainer slots yet.</p>
-          )}
-        </div>
-      </div>
 
-      <div className="page-settings-panel page-settings-panel-wide">
-        <div className="page-settings-panel-head">
-          <h3>Qualifications</h3>
-        </div>
-        <div className="page-settings-panel-body">
-          {qualifications.length === 0 ? (
-            <p className="settings-hint">
-              No qualifications yet. A checklist pass or quiz pass records a date here without
-              moving status.
-            </p>
-          ) : (
-            <div className="outlines-table-wrap">
-              <table className="outlines-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Person</th>
-                    <th scope="col">Source</th>
-                    <th scope="col">Qualified date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {qualifications.map((q) => (
-                    <tr key={q.id}>
-                      <td>{personLabel(people, q.userId)}</td>
-                      <td>{q.source}</td>
-                      <td>{q.qualifiedDate || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="page-settings-panel page-settings-panel-wide">
+              <div className="page-settings-panel-head">
+                <h3>Qualifications</h3>
+              </div>
+              <div className="page-settings-panel-body">
+                {qualifications.length === 0 ? (
+                  <p className="settings-hint">
+                    No qualifications yet. A checklist pass or quiz pass records a date here without
+                    moving status.
+                  </p>
+                ) : (
+                  <div className="outlines-table-wrap">
+                    <table className="outlines-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Person</th>
+                          <th scope="col">Source</th>
+                          <th scope="col">Qualified date</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {qualifications.map((q) => (
+                          <tr key={q.id}>
+                            <td>{personLabel(people, q.userId)}</td>
+                            <td>{q.source}</td>
+                            <td>{q.qualifiedDate || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
-        </div>
+          </>
+        ) : (
+          <div className="page-settings-panel page-settings-panel-wide">
+            <div className="page-settings-panel-head">
+              <h3>Trainer calendar</h3>
+              <p className="settings-hint">
+                Our instructors only (identity trainer flag). Bound slots come from person-card
+                events.{' '}
+                <Link href="/admin/onboarding/training">← Open training reports</Link>
+              </p>
+            </div>
+            <div className="page-settings-panel-body">
+              {instructors.length === 0 ? (
+                <p className="settings-hint">
+                  No instructors yet. Flag a driver as trainer on their person facts / Active
+                  Drivers first.
+                </p>
+              ) : null}
+              <div className="admin-settings-mosaic-section">
+                <SlotForm people={people} instructors={instructors} />
+              </div>
+              {slots.length > 0 ? (
+                <div className="outlines-table-wrap">
+                  <table className="outlines-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Instructor</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Index</th>
+                        <th scope="col">Start</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Trainee</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {slots.map((slot) => (
+                        <SlotForm
+                          key={slot.id}
+                          people={people}
+                          instructors={instructors}
+                          slot={slot}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="settings-hint">No trainer slots yet.</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

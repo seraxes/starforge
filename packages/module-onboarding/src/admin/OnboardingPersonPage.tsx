@@ -35,6 +35,7 @@ import {
 import { statusListLabel } from '../status-rules'
 import { personCardStepStatusIds } from '../status-unlocks'
 import { ensureSeededTags, listTags } from '../tag-store'
+import { listInstructorPeople } from '../training-store'
 import { PersonManager } from './person-manager'
 
 export const metadata = {
@@ -80,6 +81,7 @@ export default async function OnboardingPersonPage({ params }: { params: Params 
     enabled: row.enabled,
     templateId: row.templateId,
   }))
+  const instructors = await listInstructorPeople().catch(() => [])
 
   const currentStatus = statuses.find((status) => status.id === card.worker!.statusId)
   const openSteps = await listOpenStepsForUser(userId).catch(() => [])
@@ -188,6 +190,7 @@ export default async function OnboardingPersonPage({ params }: { params: Params 
           address: e.address,
           eventDate: e.eventDate,
           eventTime: e.eventTime,
+          instructorUserId: e.instructorUserId,
           courierName: e.courierName,
           courierPhone: e.courierPhone,
           meetingMode: e.meetingMode,
@@ -225,6 +228,11 @@ export default async function OnboardingPersonPage({ params }: { params: Params 
           sentAt: m.sentAt.toISOString(),
         }))}
         kindOptions={kindOptions}
+        instructors={instructors.map((row) => ({
+          userId: row.userId,
+          label: row.label,
+          phone: row.phone,
+        }))}
         documentSlots={card.documentSlots.map((s) => ({
           kind: s.kind,
           mediaId: s.mediaId,

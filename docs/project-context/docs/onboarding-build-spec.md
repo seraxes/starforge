@@ -112,8 +112,10 @@ Hang on the Core user id. Names below are the decision-level shape for a later s
 | Save log | Report id, actor, action `save`, time. |
 | Qualification | Created on checklist pass or quiz pass, with a date. No live table today — this slice adds it. Does not change status. |
 | Quiz | Forms definition in quiz mode (correct answers + pass mark). This pack stores the attempt id and the result. It does not store questions. |
-| Trainer person | Name, phone, linked Core user id. |
-| Trainer slot | Instructor, date, slot index (max 3), start time, location code, trainee, kind `ridealong` \| `induction`, status `pending` \| `accepted` \| `cancelled`. |
+| Our instructor | Identity `trainer=true` on the Core user (Active Drivers / person facts). Not a parallel trainer-people row. |
+| Trainer slot | `instructorUserId` (must be trainer), date, slot index (max 3), start time, location code, trainee, kind `ridealong` \| `induction`, status `pending` \| `accepted` \| `cancelled`; optional `eventId` when bound to a procedure event. Calendar = our trainers only. |
+| External trainer | Event-only `courierName` / `courierPhone` when `instructorUserId` is empty. No slot. Still selectable on the person card. |
+| Legacy `sf_onboarding_trainers` | Not the internal instructor source. Do not create a row for a flagged driver. |
 | PDF | Rendered in this pack until Documents slice 3. Bytes go to Media (`mediaId`). |
 
 ## Status forms
@@ -133,9 +135,16 @@ A status with no intake (for example banned) has no form. Procedure dates, the t
 
 ## Event confirmation
 
-On the event card, the applicant or staff save one or more requested dates. Confirmation is a separate slot: depot (a Fleet station, address filled from it), date, time, trainer name, and trainer phone. Until that slot is saved, confirmation stays empty.
+On the event card, the applicant or staff save one or more requested dates. Confirmation is a separate slot: depot (a Fleet station, address filled from it), date, time, and trainer.
 
-Email on the card opens the confirmation for that event type. Subject and body are the Email Manager starter with the slot filled in (date, time, depot, address, trainer). Staff may edit the filled text, send it, or copy the subject and body. Send goes through Email Manager and is written to the person’s log. A new event type gets its own starter. Onboarding does not keep a second template store.
+Trainer is dual ([2026-12-10-onboarding-trainer-identity](./decisions/2026-12-10-onboarding-trainer-identity.md)):
+
+- **Internal (our oktatófutár):** pick a Core user with identity `trainer=true`. Store `instructorUserId`. Resolve name/phone for mail from Core + identity. Create or link one `sf_onboarding_trainer_slots` row for that instructor/date (trainee = the person on the event). That assignment appears on the Training calendar.
+- **External:** leave `instructorUserId` empty; save free-text `courierName` / `courierPhone` on the event only. No trainer slot and no calendar column. Still selectable (including recall of past external courier pairs).
+
+Until confirmation is saved, confirmation stays empty.
+
+Email on the card opens the confirmation for that event type. Subject and body are the Email Manager starter with the slot filled in (date, time, depot, address, trainer name/phone). Staff may edit the filled text, send it, or copy the subject and body. Send goes through Email Manager and is written to the person’s log. A new event type gets its own starter. Onboarding does not keep a second template store.
 
 ## Forms and mail (settings, not hardcoded ids)
 

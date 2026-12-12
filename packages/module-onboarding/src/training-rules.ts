@@ -435,6 +435,7 @@ export type TrainerSlotFieldInput = {
   traineeUserId?: unknown
   kind?: unknown
   status?: unknown
+  eventId?: unknown
 }
 
 export type TrainerSlotFieldValues = {
@@ -446,11 +447,13 @@ export type TrainerSlotFieldValues = {
   traineeUserId: string
   kind: TrainerSlotKind
   status: TrainerSlotStatus
+  eventId: string
 }
 
 export function validateTrainerSlotFields(
   input: TrainerSlotFieldInput,
   defaults?: Partial<TrainerSlotFieldValues>,
+  options?: { instructorIsTrainer?: boolean },
 ): { ok: true; values: TrainerSlotFieldValues } | { ok: false; error: string } {
   const index = validateTrainerSlotIndex(input.slotIndex ?? defaults?.slotIndex ?? 1)
   if (!index.ok) return index
@@ -470,6 +473,13 @@ export function validateTrainerSlotFields(
   )
   if (!instructorUserId) return { ok: false, error: 'Instructor user id is required.' }
 
+  if (options?.instructorIsTrainer === false) {
+    return {
+      ok: false,
+      error: 'Instructor must be one of our trainers (identity trainer flag).',
+    }
+  }
+
   return {
     ok: true,
     values: {
@@ -481,7 +491,39 @@ export function validateTrainerSlotFields(
       traineeUserId: asTrimmed(input.traineeUserId ?? defaults?.traineeUserId ?? ''),
       kind: kindRaw,
       status: statusRaw,
+      eventId: asTrimmed(input.eventId ?? defaults?.eventId ?? ''),
     },
+  }
+}
+
+/**
+ * When an internal event has a confirmed day, plan the bound trainer slot fields.
+ */
+export function planBoundTrainerSlotFromEvent(input: {
+  eventId: string
+  instructorUserId: string
+  traineeUserId: string
+  eventDate: string
+  eventTime?: string
+  location?: string
+  existingSlotIndex?: number
+}): TrainerSlotFieldValues {
+  return {
+    instructorUserId: asTrimmed(input.instructorUserId),
+    slotDate: asTrimmed(input.eventDate),
+    slotIndex:
+      typeof input.existingSlotIndex === 'number' &&
+      Number.isFinite(input.existingSlotIndex) &&
+      input.existingSlotIndex >= 1 &&
+      input.existingSlotIndex <= 3
+        ? Math.floor(input.existingSlotIndex)
+        : 1,
+    startTime: asTrimmed(input.eventTime),
+    locationCode: asTrimmed(input.location),
+    traineeUserId: asTrimmed(input.traineeUserId),
+    kind: 'ridealong',
+    status: 'pending',
+    eventId: asTrimmed(input.eventId),
   }
 }
 

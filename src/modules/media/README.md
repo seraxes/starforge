@@ -30,7 +30,8 @@ Ports (storage, pipeline, analysis, actions) in `src/core/media` — Core hosts.
 
 ## Public door
 
-- `@/modules/media/api` — `MediaPicker`, `MemberMediaPicker`, `ImageFrameEditor`, `FramedImage`, `MediaLightbox`, `MediaCategoryTree`, image-frame helpers (`DEFAULT_IMAGE_FRAME`, `normalizeImageFrame`, `parseImageFrameJson`, `computeImageFrameLayout`, `imageFrameLayoutStyle`, `imageFrameImgStyle`, `mediaFrameSrc`, `mediaLightboxSrc`), category/tag helpers (`flattenCategoryOptions`, `findCategoryInTree`, `normalizeMediaPurposeFilter`, `parseMediaTagFilter`, `serializeMediaTagFilter`), related types
+- `@/modules/media/api` — `MediaPicker`, `MemberMediaPicker`, `ImageFrameEditor`, `FramedImage`, `MediaLightbox`, image-frame helpers (`DEFAULT_IMAGE_FRAME`, `normalizeImageFrame`, `parseImageFrameJson`, `computeImageFrameLayout`, `imageFrameLayoutStyle`, `imageFrameImgStyle`, `mediaFrameSrc`, `mediaLightboxSrc`), category/tag helpers (`flattenCategoryOptions`, `findCategoryInTree`, `normalizeMediaPurposeFilter`, `parseMediaTagFilter`, `serializeMediaTagFilter`), related types
+- `@/generated/module-media-host` — host admin scaffold (`MediaPicker`, `MediaLightbox`, `MediaCategoryTree`); folder tree stays admin-only, not on the Forms/Profiles public door
 - `@/modules/media/api.server` — `findMediaById`, `listMedia`, `listMediaTagOptions`, `preferredMediaUrl`, `resolveMediaBind`, `resolveMediaById`, `toResolvedMedia`, `MEMBER_UPLOAD_MAX_BYTES`, `listMemberMedia`, `memberOwnsMedia`, frame helpers, `ImageFrame` type
 
 Client code must not import `api.server`. Forms, Layout Styles/Logo, Events, Profiles, and Marketplace bind **`mediaId`** only.

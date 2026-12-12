@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 import {
   isOutcomeAllowedForKind,
   outcomesForEventKind,
+  planEventTrainerAssign,
   statusIdAfterEventOutcome,
   validateEventFields,
   validateInviteFields,
@@ -62,6 +63,59 @@ describe('onboarding event fields', () => {
     assert.equal(bad.ok, false)
     if (bad.ok) return
     assert.match(bad.error, /kind/i)
+  })
+})
+
+describe('onboarding event trainer assign', () => {
+  it('accepts an internal trainer with a date and plans a slot sync', () => {
+    const plan = planEventTrainerAssign({
+      instructorUserId: 'user_trainer',
+      instructorIsTrainer: true,
+      eventDate: '2026-12-15',
+    })
+    assert.equal(plan.ok, true)
+    if (!plan.ok) return
+    assert.equal(plan.mode, 'internal')
+    assert.equal(plan.shouldSyncSlot, true)
+    assert.equal(plan.shouldClearSlot, false)
+  })
+
+  it('refuses an instructor who is not flagged trainer', () => {
+    const plan = planEventTrainerAssign({
+      instructorUserId: 'user_driver',
+      instructorIsTrainer: false,
+      eventDate: '2026-12-15',
+    })
+    assert.equal(plan.ok, false)
+    if (plan.ok) return
+    assert.match(plan.error, /trainer/i)
+  })
+
+  it('keeps external courier path with no slot', () => {
+    const plan = planEventTrainerAssign({
+      instructorUserId: '',
+      instructorIsTrainer: false,
+      eventDate: '2026-12-15',
+    })
+    assert.equal(plan.ok, true)
+    if (!plan.ok) return
+    assert.equal(plan.mode, 'external')
+    assert.equal(plan.shouldSyncSlot, false)
+    assert.equal(plan.shouldClearSlot, true)
+  })
+
+  it('clears internal courier text when instructorUserId is set', () => {
+    const ok = validateEventFields({
+      kind: 'ridealong',
+      instructorUserId: 'user_trainer',
+      courierName: 'Should Clear',
+      courierPhone: '+36111',
+    })
+    assert.equal(ok.ok, true)
+    if (!ok.ok) return
+    assert.equal(ok.values.instructorUserId, 'user_trainer')
+    assert.equal(ok.values.courierName, '')
+    assert.equal(ok.values.courierPhone, '')
   })
 })
 

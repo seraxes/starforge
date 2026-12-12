@@ -25,7 +25,7 @@ last_verified: 2026-12-04
 
 ## Agreed decisions (shared)
 
-1. **Training** lives inside Onboarding. No separate training pack.
+1. **Training** lives inside Onboarding. No separate training pack. Our instructors are identity `trainer=true` Core users; the Training calendar is their slots only; external trainers stay event-local courier name/phone with no slot ([2026-12-10-onboarding-trainer-identity](./decisions/2026-12-10-onboarding-trainer-identity.md)).
 2. **The person is the Core user.** Name and email always come from that user. Onboarding and Fleet do not keep a second copy of the account.
 3. **Person facts travel through public doors.** No new Core port. Fleet `optionalRequires` Onboarding and reads phone, driver code, bookable, home-run, trainer, and Clearquote from `@/modules/onboarding/api`. Onboarding `optionalRequires` Fleet and reads the station list from `@/modules/fleet/api`. Neither pack hard-requires the other, turns the other on, or reads the other’s tables.
 4. **Bookable** is the Onboarding status flag only. Seeded `active` is on. A car assignment does not make a recruiting, inactive, closed, or banned person bookable. Onboarding off means not bookable. Fleet checks vehicle access itself.

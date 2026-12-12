@@ -48,6 +48,7 @@ type EventRow = {
   address: string
   eventDate: string
   eventTime: string
+  instructorUserId: string
   courierName: string
   courierPhone: string
   meetingMode: string
@@ -59,6 +60,8 @@ type EventRow = {
   requestedSubmissionId: string
   dueNotice: boolean
 }
+
+type InstructorOpt = { userId: string; label: string; phone: string }
 
 type NoteRow = { id: string; body: string; authorUserId: string; createdAt: string }
 type FollowUpRow = { id: string; tags: string[]; note: string; reminderStatus: string }
@@ -117,6 +120,8 @@ type Props = {
   mailLogs: MailRow[]
   documentSlots: DocumentSlotRow[]
   kindOptions: KindOption[]
+  /** Our trainers (identity.trainer=true) for internal event assign. */
+  instructors: InstructorOpt[]
 }
 
 
@@ -157,12 +162,14 @@ function EventCard({
   personEmail,
   event,
   kindOptions,
+  instructors,
 }: {
   userId: string
   personName: string
   personEmail: string
   event?: EventRow
   kindOptions: KindOption[]
+  instructors: InstructorOpt[]
 }) {
   const router = useRouter()
   const isNew = !event
@@ -198,6 +205,9 @@ function EventCard({
   const [alsoTrial, setAlsoTrial] = useState(event?.alsoTrial === true)
   const [dueNotice, setDueNotice] = useState(event?.dueNotice === true)
   const [outcome, setOutcome] = useState(event?.outcome ?? '')
+  const [instructorUserId, setInstructorUserId] = useState(event?.instructorUserId ?? '')
+  const [courierName, setCourierName] = useState(event?.courierName ?? '')
+  const [courierPhone, setCourierPhone] = useState(event?.courierPhone ?? '')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [draftSubject, setDraftSubject] = useState('')
   const [draftBody, setDraftBody] = useState('')
@@ -221,6 +231,9 @@ function EventCard({
     setAlsoTrial(event?.alsoTrial === true)
     setDueNotice(event?.dueNotice === true)
     setOutcome(event?.outcome ?? '')
+    setInstructorUserId(event?.instructorUserId ?? '')
+    setCourierName(event?.courierName ?? '')
+    setCourierPhone(event?.courierPhone ?? '')
   }, [event, choiceSignature])
 
   useEffect(() => {
@@ -307,23 +320,52 @@ function EventCard({
             />
           </label>
           <label className="settings-field">
-            <span>Courier name</span>
+            <span>Our trainer (optional)</span>
+            <select
+              name="instructorUserId"
+              value={instructorUserId}
+              disabled={busy}
+              onChange={(e) => {
+                const next = e.target.value
+                setInstructorUserId(next)
+                if (next) {
+                  setCourierName('')
+                  setCourierPhone('')
+                }
+              }}
+            >
+              <option value="">External / none — use name &amp; phone below</option>
+              {instructors.map((row) => (
+                <option key={row.userId} value={row.userId}>
+                  {row.label}
+                  {row.phone ? ` · ${row.phone}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="settings-field">
+            <span>External courier name</span>
             <input
               type="text"
               name="courierName"
-              defaultValue={event?.courierName ?? ''}
-              disabled={busy}
+              value={courierName}
+              disabled={busy || Boolean(instructorUserId)}
+              onChange={(e) => setCourierName(e.target.value)}
             />
           </label>
           <label className="settings-field">
-            <span>Courier phone</span>
+            <span>External courier phone</span>
             <input
               type="text"
               name="courierPhone"
-              defaultValue={event?.courierPhone ?? ''}
-              disabled={busy}
+              value={courierPhone}
+              disabled={busy || Boolean(instructorUserId)}
+              onChange={(e) => setCourierPhone(e.target.value)}
             />
           </label>
+          <p className="settings-hint">
+            Our trainer syncs a calendar slot when the date is set. External stays on this card only.
+          </p>
           <label className="settings-field">
             <span>Meeting mode</span>
             <select
@@ -847,6 +889,7 @@ export function PersonManager({
   mailLogs,
   documentSlots,
   kindOptions,
+  instructors,
 }: Props) {
   const router = useRouter()
   const [noteState, noteAction, notePending] = useActionState(createOnboardingNoteAction, initial)
@@ -998,6 +1041,7 @@ export function PersonManager({
                 personName={personName}
                 personEmail={personEmail}
                 kindOptions={kindOptions}
+                instructors={instructors}
               />
             ) : null}
             {events.length === 0 && !addEventOpen ? (
@@ -1011,6 +1055,7 @@ export function PersonManager({
                 personEmail={personEmail}
                 event={event}
                 kindOptions={kindOptions}
+                instructors={instructors}
               />
             ))}
           </div>

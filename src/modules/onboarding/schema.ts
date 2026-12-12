@@ -212,6 +212,9 @@ export const sfOnboardingIdentityFacts = pgTable(
 /**
  * Procedure event card hung on the Core user id.
  * Outcome is the event’s own result — it never advances the person’s main status.
+ * Trainer assign (slice 32 stub): internal instructorUserId (identity trainer=true + slot)
+ * or external courierName/courierPhone only (no slot). See decision
+ * 2026-12-10-onboarding-trainer-identity.
  */
 export const sfOnboardingEvents = pgTable(
   'sf_onboarding_events',
@@ -226,6 +229,15 @@ export const sfOnboardingEvents = pgTable(
     eventDate: text('event_date').notNull().default(''),
     /** Local time HH:MM when set. */
     eventTime: text('event_time').notNull().default(''),
+    /**
+     * Internal instructor Core user id (identity.trainer must be true).
+     * Empty → external courierName/courierPhone only (no calendar slot).
+     */
+    instructorUserId: text('instructor_user_id').notNull().default(''),
+    /**
+     * External trainer display only when instructorUserId is empty (slice 32).
+     * Internal trainers resolve name/phone from Core + identity — do not duplicate here.
+     */
     courierName: text('courier_name').notNull().default(''),
     courierPhone: text('courier_phone').notNull().default(''),
     /** onsite | online */
@@ -251,6 +263,7 @@ export const sfOnboardingEvents = pgTable(
     index('sf_onboarding_events_kind_idx').on(table.kind),
     index('sf_onboarding_events_date_idx').on(table.eventDate),
     index('sf_onboarding_events_outcome_idx').on(table.outcome),
+    index('sf_onboarding_events_instructor_idx').on(table.instructorUserId),
   ],
 )
 
@@ -481,14 +494,18 @@ export const sfOnboardingQuizAttempts = pgTable(
   ],
 )
 
-/** Trainer person — display name/phone plus optional linked Core user id. */
+/**
+ * Legacy trainer catalog — NOT the source of truth for our instructors.
+ * Our instructors = identity_facts.trainer on the Core user.
+ * Do not create a row for a flagged driver (decision 2026-12-10-onboarding-trainer-identity).
+ */
 export const sfOnboardingTrainers = pgTable(
   'sf_onboarding_trainers',
   {
     id: text('id').primaryKey(),
     name: text('name').notNull().default(''),
     phone: text('phone').notNull().default(''),
-    /** Linked Core user id (plain text). */
+    /** Linked Core user id (plain text). Legacy only — prefer identity.trainer. */
     linkedUserId: text('linked_user_id').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -505,11 +522,15 @@ export const sfOnboardingTrainers = pgTable(
 /**
  * Trainer calendar slot. Slot index max 3 (1–3). Index 4 is refused.
  * Kind: ridealong | induction. Status: pending | accepted | cancelled.
+ * instructorUserId must be identity trainer=true (our driver only).
+ * External event trainers never get a row here.
+ * Slice 32 adds optional eventId binding to sf_onboarding_events.
  */
 export const sfOnboardingTrainerSlots = pgTable(
   'sf_onboarding_trainer_slots',
   {
     id: text('id').primaryKey(),
+    /** Core user id of our instructor (identity.trainer must be true). */
     instructorUserId: text('instructor_user_id').notNull().default(''),
     /** Calendar day YYYY-MM-DD. */
     slotDate: text('slot_date').notNull().default(''),
@@ -522,6 +543,8 @@ export const sfOnboardingTrainerSlots = pgTable(
     kind: text('kind').notNull().default('ridealong'),
     /** pending | accepted | cancelled */
     status: text('status').notNull().default('pending'),
+    /** Bound procedure event id (plain text). Empty = calendar-only slot. */
+    eventId: text('event_id').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
@@ -533,6 +556,7 @@ export const sfOnboardingTrainerSlots = pgTable(
     index('sf_onboarding_trainer_slots_date_idx').on(table.slotDate),
     index('sf_onboarding_trainer_slots_trainee_idx').on(table.traineeUserId),
     index('sf_onboarding_trainer_slots_status_idx').on(table.status),
+    index('sf_onboarding_trainer_slots_event_idx').on(table.eventId),
     uniqueIndex('sf_onboarding_trainer_slots_instructor_date_index_uidx').on(
       table.instructorUserId,
       table.slotDate,

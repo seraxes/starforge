@@ -63,7 +63,7 @@ function TreeNode({
             disabled={busy}
             onClick={() => toggle(node.id)}
           >
-            {isOpen ? '▾' : '▸'}
+            {isOpen ? '\u25BE' : '\u25B8'}
           </button>
         ) : (
           <span className="sf-media-tree-toggle is-leaf" aria-hidden="true" />
@@ -106,7 +106,7 @@ function TreeNode({
               onRename({ id: node.id, title: title.trim() })
             }}
           >
-            ✎
+            {'\u270E'}
           </button>
           {!reserved ? (
             <button
@@ -117,7 +117,7 @@ function TreeNode({
               aria-label={`Delete ${node.title}`}
               onClick={() => onRequestDelete(node)}
             >
-              ×
+              {'\u00D7'}
             </button>
           ) : null}
         </div>
@@ -145,9 +145,7 @@ function TreeNode({
   )
 }
 
-/**
- * Nested Categories sidebar — expand/collapse + create/rename/delete.
- */
+/** Nested Categories sidebar: expand/collapse plus create/rename/delete. */
 export function MediaCategoryTree({
   tree,
   activeId,
@@ -183,6 +181,10 @@ export function MediaCategoryTree({
       return next
     })
   }
+
+  const deleteMessage = pendingDelete
+    ? 'Delete folder "' + pendingDelete.title + '"? It must be empty.'
+    : ''
 
   return (
     <aside className="sf-media-folder-nav page-settings-panel" aria-label="Media folders">
@@ -240,11 +242,7 @@ export function MediaCategoryTree({
       <AdminConfirmDialog
         open={pendingDelete != null}
         title="Delete folder?"
-        message={
-          pendingDelete
-            ? `Delete folder "${pendingDelete.title}"? It must be empty.`
-            : ''
-        }
+        message={deleteMessage}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         danger

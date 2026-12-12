@@ -1021,6 +1021,7 @@ export async function createOnboardingEventAction(
     address: formData.get('address'),
     eventDate: formData.get('eventDate'),
     eventTime: formData.get('eventTime'),
+    instructorUserId: formData.get('instructorUserId'),
     courierName: formData.get('courierName'),
     courierPhone: formData.get('courierPhone'),
     meetingMode: formData.get('meetingMode'),
@@ -1053,6 +1054,7 @@ export async function updateOnboardingEventAction(
     address: formData.get('address'),
     eventDate: formData.get('eventDate'),
     eventTime: formData.get('eventTime'),
+    instructorUserId: formData.get('instructorUserId'),
     courierName: formData.get('courierName'),
     courierPhone: formData.get('courierPhone'),
     meetingMode: formData.get('meetingMode'),
@@ -1118,6 +1120,18 @@ export async function fillOnboardingEventConfirmationAction(
   const eventType = await getEventTypeByKey(kind)
   const templateId = (eventType?.templateId ?? '').trim()
 
+  const instructorUserId = String(formData.get('instructorUserId') ?? '').trim()
+  let trainerName = String(formData.get('courierName') ?? '').trim()
+  let trainerPhone = String(formData.get('courierPhone') ?? '').trim()
+  if (instructorUserId) {
+    const { resolveInstructorContact } = await import('./training-store')
+    const contact = await resolveInstructorContact(instructorUserId)
+    if (contact) {
+      trainerName = contact.name
+      trainerPhone = contact.phone
+    }
+  }
+
   const door = await fillEventConfirmationWithRuntime(
     {
       templateId,
@@ -1127,8 +1141,8 @@ export async function fillOnboardingEventConfirmationAction(
       date: String(formData.get('eventDate') ?? ''),
       time: String(formData.get('eventTime') ?? ''),
       address: String(formData.get('address') ?? ''),
-      trainerName: String(formData.get('courierName') ?? ''),
-      trainerPhone: String(formData.get('courierPhone') ?? ''),
+      trainerName,
+      trainerPhone,
       examUrl: String(formData.get('examUrl') ?? ''),
     },
     { isEnabled: true },
@@ -1386,6 +1400,7 @@ export async function createOnboardingTrainerSlotAction(
     traineeUserId: formData.get('traineeUserId'),
     kind: formData.get('kind'),
     status: formData.get('status'),
+    eventId: formData.get('eventId'),
   })
   if (!result.ok) return { error: result.error }
   revalidateOnboardingAdmin(result.slot.traineeUserId || undefined)
@@ -1411,6 +1426,7 @@ export async function updateOnboardingTrainerSlotAction(
     traineeUserId: formData.get('traineeUserId'),
     kind: formData.get('kind'),
     status: formData.get('status'),
+    eventId: formData.get('eventId'),
   })
   if (!result.ok) return { error: result.error }
   revalidateOnboardingAdmin(result.slot.traineeUserId || undefined)

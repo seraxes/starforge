@@ -5,10 +5,11 @@
 
 import 'server-only'
 
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
 import { db } from '@/core/db'
+import { sfUsers } from '@/core/db/schema'
 import { ingestImageUpload } from '@/core/media/ingest'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import type { FormSubmissionPayload } from '@/modules/forms/api'
@@ -51,6 +52,7 @@ import {
   trainingReportChecklistForStorage,
   validateQuizAttemptFields,
   validateTrainerPersonFields,
+  planBoundTrainerSlotFromEvent,
   validateTrainerSlotFields,
   validateTrainingReportFields,
   type QuizAttemptFieldInput,
@@ -65,6 +67,8 @@ import {
   type TrainingReportStatus,
 } from './training-rules'
 import type {
+  OnboardingEventRecord,
+  OnboardingInstructorPerson,
   OnboardingQualificationRecord,
   OnboardingQuizAttemptRecord,
   OnboardingTrainerRecord,
@@ -218,6 +222,7 @@ function mapTrainerSlot(
     traineeUserId: (row.traineeUserId ?? '').trim(),
     kind,
     status,
+    eventId: (row.eventId ?? '').trim(),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -441,6 +446,133 @@ export async function listTrainers(): Promise<OnboardingTrainerRecord[]> {
     .from(sfOnboardingTrainers)
     .orderBy(asc(sfOnboardingTrainers.name))
   return rows.map(mapTrainer)
+}
+
+/** Display name + phone for an internal instructor (confirm mail). */
+export async function resolveInstructorContact(
+  instructorUserId: string,
+): Promise<{ name: string; phone: string } | null> {
+  const id = instructorUserId.trim()
+  if (!id) return null
+  const facts = await getIdentityFacts(id)
+  if (!facts?.trainer) return null
+  const users = await db
+    .select({ name: sfUsers.name, email: sfUsers.email })
+    .from(sfUsers)
+    .where(eq(sfUsers.id, id))
+    .limit(1)
+  const user = users[0]
+  return {
+    name: (user?.name || user?.email || id).trim(),
+    phone: (facts.phone ?? '').trim(),
+  }
+}
+
+/** Our instructors — identity.trainer=true Core users (calendar / event pickers). */
+export async function listInstructorPeople(): Promise<OnboardingInstructorPerson[]> {
+  const facts = await db
+    .select({
+      userId: sfOnboardingIdentityFacts.userId,
+      phone: sfOnboardingIdentityFacts.phone,
+    })
+    .from(sfOnboardingIdentityFacts)
+    .where(eq(sfOnboardingIdentityFacts.trainer, true))
+  if (facts.length === 0) return []
+
+  const userIds = facts.map((f) => f.userId)
+  const users = await db
+    .select({ id: sfUsers.id, name: sfUsers.name, email: sfUsers.email })
+    .from(sfUsers)
+    .where(inArray(sfUsers.id, userIds))
+  const userById = new Map(users.map((u) => [u.id, u]))
+
+  const rows: OnboardingInstructorPerson[] = facts.map((f) => {
+    const user = userById.get(f.userId)
+    const label = (user?.name || user?.email || f.userId).trim()
+    return {
+      userId: f.userId,
+      label,
+      phone: (f.phone ?? '').trim(),
+    }
+  })
+  rows.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
+  return rows
+}
+
+/** Cancel / unlink slots bound to a procedure event. */
+export async function clearSlotsForEvent(eventId: string): Promise<void> {
+  const id = eventId.trim()
+  if (!id) return
+  await db
+    .update(sfOnboardingTrainerSlots)
+    .set({
+      status: 'cancelled',
+      eventId: '',
+      updatedAt: new Date(),
+    })
+    .where(eq(sfOnboardingTrainerSlots.eventId, id))
+}
+
+/**
+ * Create or update the trainer slot bound to an internal instructor event.
+ * Instructor must already be identity.trainer=true (caller gated via planEventTrainerAssign).
+ */
+export async function syncSlotForEvent(
+  event: OnboardingEventRecord,
+): Promise<{ ok: true; slot: OnboardingTrainerSlotRecord } | { ok: false; error: string }> {
+  const eventId = event.id.trim()
+  const instructorUserId = event.instructorUserId.trim()
+  const eventDate = event.eventDate.trim()
+  if (!eventId || !instructorUserId || !eventDate) {
+    return { ok: false, error: 'Event, instructor, and date are required to sync a trainer slot.' }
+  }
+
+  const existingRows = await db
+    .select()
+    .from(sfOnboardingTrainerSlots)
+    .where(eq(sfOnboardingTrainerSlots.eventId, eventId))
+    .limit(1)
+  const existing = existingRows[0] ? mapTrainerSlot(existingRows[0]) : null
+
+  const planned = planBoundTrainerSlotFromEvent({
+    eventId,
+    instructorUserId,
+    traineeUserId: event.userId,
+    eventDate,
+    eventTime: event.eventTime,
+    location: event.location,
+    existingSlotIndex: existing?.slotIndex,
+  })
+
+  if (existing) {
+    return updateTrainerSlot(existing.id, {
+      ...planned,
+      status: existing.status === 'cancelled' ? 'pending' : existing.status,
+    })
+  }
+
+  // Find a free slot index 1–3 for that instructor/date.
+  const daySlots = await db
+    .select()
+    .from(sfOnboardingTrainerSlots)
+    .where(
+      and(
+        eq(sfOnboardingTrainerSlots.instructorUserId, instructorUserId),
+        eq(sfOnboardingTrainerSlots.slotDate, eventDate),
+      ),
+    )
+  const used = new Set(daySlots.map((s) => s.slotIndex))
+  let slotIndex = 1
+  while (slotIndex <= 3 && used.has(slotIndex)) slotIndex += 1
+  if (slotIndex > 3) {
+    return { ok: false, error: 'That instructor already has 3 slots on that date.' }
+  }
+
+  return createTrainerSlot({
+    ...planned,
+    slotIndex,
+    status: 'pending',
+  })
 }
 
 export async function listQuizAttemptsForUser(
@@ -772,12 +904,21 @@ export async function upsertTrainer(
   return { ok: true, trainer }
 }
 
+async function instructorIsTrainerFlag(instructorUserId: string): Promise<boolean> {
+  const facts = await getIdentityFacts(instructorUserId.trim())
+  return facts?.trainer === true
+}
+
 export async function createTrainerSlot(
   input: TrainerSlotFieldInput,
 ): Promise<
   { ok: true; slot: OnboardingTrainerSlotRecord } | { ok: false; error: string }
 > {
-  const validated = validateTrainerSlotFields(input)
+  const instructorUserId = String(input.instructorUserId ?? '').trim()
+  const instructorIsTrainer = instructorUserId
+    ? await instructorIsTrainerFlag(instructorUserId)
+    : false
+  const validated = validateTrainerSlotFields(input, undefined, { instructorIsTrainer })
   if (!validated.ok) return validated
   const values = validated.values
   const id = newId('obtslot')
@@ -793,6 +934,7 @@ export async function createTrainerSlot(
       traineeUserId: values.traineeUserId,
       kind: values.kind,
       status: values.status,
+      eventId: values.eventId,
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -828,16 +970,25 @@ export async function updateTrainerSlot(
   const existing = existingRows[0] ? mapTrainerSlot(existingRows[0]) : null
   if (!existing) return { ok: false, error: 'Trainer slot not found.' }
 
-  const validated = validateTrainerSlotFields(input, {
-    instructorUserId: existing.instructorUserId,
-    slotDate: existing.slotDate,
-    slotIndex: existing.slotIndex,
-    startTime: existing.startTime,
-    locationCode: existing.locationCode,
-    traineeUserId: existing.traineeUserId,
-    kind: existing.kind,
-    status: existing.status,
-  })
+  const nextInstructor = String(input.instructorUserId ?? existing.instructorUserId).trim()
+  const instructorIsTrainer = nextInstructor
+    ? await instructorIsTrainerFlag(nextInstructor)
+    : false
+  const validated = validateTrainerSlotFields(
+    input,
+    {
+      instructorUserId: existing.instructorUserId,
+      slotDate: existing.slotDate,
+      slotIndex: existing.slotIndex,
+      startTime: existing.startTime,
+      locationCode: existing.locationCode,
+      traineeUserId: existing.traineeUserId,
+      kind: existing.kind,
+      status: existing.status,
+      eventId: existing.eventId,
+    },
+    { instructorIsTrainer },
+  )
   if (!validated.ok) return validated
   const values = validated.values
 
@@ -853,6 +1004,7 @@ export async function updateTrainerSlot(
         traineeUserId: values.traineeUserId,
         kind: values.kind,
         status: values.status,
+        eventId: values.eventId,
       })
       .where(eq(sfOnboardingTrainerSlots.id, id))
   } catch (err) {

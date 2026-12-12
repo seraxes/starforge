@@ -10,6 +10,7 @@ import {
   trainingChecklistFromSubmissionPayload,
   trainingPointsPayloadFromSections,
   trainingReportChecklistForStorage,
+  validateTrainerSlotFields,
   validateTrainerSlotIndex,
   validateTrainingChecklist,
   validateTrainingReportFields,
@@ -134,6 +135,41 @@ describe('onboarding training qualification', () => {
     })
     assert.equal(plan.createQualification, true)
     assert.equal(plan.statusId, before)
+  })
+})
+
+describe('onboarding trainer slot instructor gate', () => {
+  it('refuses a slot when instructorIsTrainer is false', () => {
+    const bad = validateTrainerSlotFields(
+      {
+        instructorUserId: 'user_not_trainer',
+        slotDate: '2026-12-15',
+        slotIndex: 1,
+      },
+      undefined,
+      { instructorIsTrainer: false },
+    )
+    assert.equal(bad.ok, false)
+    if (bad.ok) return
+    assert.match(bad.error, /trainer/i)
+  })
+
+  it('accepts a slot for a flagged trainer and keeps eventId', () => {
+    const ok = validateTrainerSlotFields(
+      {
+        instructorUserId: 'user_trainer',
+        slotDate: '2026-12-15',
+        slotIndex: 2,
+        eventId: 'onb_event_1',
+        traineeUserId: 'user_trainee',
+      },
+      undefined,
+      { instructorIsTrainer: true },
+    )
+    assert.equal(ok.ok, true)
+    if (!ok.ok) return
+    assert.equal(ok.values.eventId, 'onb_event_1')
+    assert.equal(ok.values.slotIndex, 2)
   })
 })
 

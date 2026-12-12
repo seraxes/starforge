@@ -23,12 +23,14 @@ import {
   isOnboardingMailChannel,
   isOnboardingMeetingMode,
   isOutcomeAllowedForKind,
+  planEventTrainerAssign,
   statusIdAfterEventOutcome,
   validateEventFields,
   type EventFieldInput,
   type OnboardingMailChannel,
   type OnboardingMeetingMode,
 } from './procedure-rules'
+import { clearSlotsForEvent, syncSlotForEvent } from './training-store'
 import {
   sfOnboardingCalls,
   sfOnboardingEvents,
@@ -81,6 +83,7 @@ function mapEvent(row: typeof sfOnboardingEvents.$inferSelect): OnboardingEventR
     address: (row.address ?? '').trim(),
     eventDate: (row.eventDate ?? '').trim(),
     eventTime: (row.eventTime ?? '').trim(),
+    instructorUserId: (row.instructorUserId ?? '').trim(),
     courierName: (row.courierName ?? '').trim(),
     courierPhone: (row.courierPhone ?? '').trim(),
     meetingMode,
@@ -265,6 +268,14 @@ export async function createEvent(
   const parsed = validateEventFields(input, undefined, { allowedKinds: allowed.kinds })
   if (!parsed.ok) return parsed
 
+  const instructorIsTrainer = await resolveInstructorIsTrainer(parsed.values.instructorUserId)
+  const assign = planEventTrainerAssign({
+    instructorUserId: parsed.values.instructorUserId,
+    instructorIsTrainer,
+    eventDate: parsed.values.eventDate,
+  })
+  if (!assign.ok) return assign
+
   const datesWrite = await writeStaffRequestedDatesToForms({
     userId: uid,
     kind: parsed.values.kind,
@@ -284,6 +295,7 @@ export async function createEvent(
     address: parsed.values.address,
     eventDate: parsed.values.eventDate,
     eventTime: parsed.values.eventTime,
+    instructorUserId: parsed.values.instructorUserId,
     courierName: parsed.values.courierName,
     courierPhone: parsed.values.courierPhone,
     meetingMode: parsed.values.meetingMode,
@@ -296,7 +308,11 @@ export async function createEvent(
   })
   const saved = await getEventById(id)
   if (!saved) return { ok: false, error: 'Failed to create event.' }
-  return { ok: true, event: saved }
+
+  const slotSync = await applyEventTrainerSlotPlan(saved, assign)
+  if (!slotSync.ok) return slotSync
+
+  return { ok: true, event: (await getEventById(id)) ?? saved }
 }
 
 export async function updateEvent(
@@ -312,6 +328,14 @@ export async function updateEvent(
   if (!allowed.ok) return allowed
   const parsed = validateEventFields(input, existing, { allowedKinds: allowed.kinds })
   if (!parsed.ok) return parsed
+
+  const instructorIsTrainer = await resolveInstructorIsTrainer(parsed.values.instructorUserId)
+  const assign = planEventTrainerAssign({
+    instructorUserId: parsed.values.instructorUserId,
+    instructorIsTrainer,
+    eventDate: parsed.values.eventDate,
+  })
+  if (!assign.ok) return assign
 
   const datesWrite = await writeStaffRequestedDatesToForms({
     userId: existing.userId,
@@ -331,6 +355,7 @@ export async function updateEvent(
       address: parsed.values.address,
       eventDate: parsed.values.eventDate,
       eventTime: parsed.values.eventTime,
+      instructorUserId: parsed.values.instructorUserId,
       courierName: parsed.values.courierName,
       courierPhone: parsed.values.courierPhone,
       meetingMode: parsed.values.meetingMode,
@@ -346,7 +371,11 @@ export async function updateEvent(
 
   const saved = await getEventById(id)
   if (!saved) return { ok: false, error: 'Failed to update event.' }
-  return { ok: true, event: saved }
+
+  const slotSync = await applyEventTrainerSlotPlan(saved, assign)
+  if (!slotSync.ok) return slotSync
+
+  return { ok: true, event: (await getEventById(id)) ?? saved }
 }
 
 /** Delete one person card. Does not delete the event type. */
@@ -357,8 +386,34 @@ export async function deleteEvent(
   if (!id) return { ok: false, error: 'Missing event id.' }
   const existing = await getEventById(id)
   if (!existing) return { ok: false, error: 'Event not found.' }
+  await clearSlotsForEvent(id)
   await db.delete(sfOnboardingEvents).where(eq(sfOnboardingEvents.id, id))
   return { ok: true, userId: existing.userId }
+}
+
+async function resolveInstructorIsTrainer(instructorUserId: string): Promise<boolean> {
+  const id = instructorUserId.trim()
+  if (!id) return false
+  const facts = await getIdentityFacts(id)
+  return facts?.trainer === true
+}
+
+async function applyEventTrainerSlotPlan(
+  event: OnboardingEventRecord,
+  assign: {
+    mode: 'internal' | 'external'
+    shouldSyncSlot: boolean
+    shouldClearSlot: boolean
+  },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (assign.shouldClearSlot) {
+    await clearSlotsForEvent(event.id)
+    return { ok: true }
+  }
+  if (assign.shouldSyncSlot) {
+    return syncSlotForEvent(event)
+  }
+  return { ok: true }
 }
 
 export type SetOutcomeResult =

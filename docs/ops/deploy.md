@@ -1,12 +1,29 @@
 ---
 kind: reference
-last_verified: 2026-12-08
+last_verified: 2026-12-12
 ---
 # Deploy
 
 Sources: `package.json` scripts, `.github/workflows/ci.yml`, `src/app/api/health/route.ts`.
 
 Node engines from `package.json`: `^22.23.4 || >=24.22.1`. CI uses Node 22.
+
+## Dev / staging workflow
+
+**Local → publish → verify on the server.** That is the normal loop.
+
+1. Develop and check locally (`npm run dev`, lint, area unit tests, e2e when useful).
+2. Push / publish the version the install consumes (manual Core bump → CI → `stable` when Core is in play).
+3. On staging or live, run the real update path (`install.sh update`, Settings → Modules / host helper) and confirm health.
+
+The server is not a git checkout and not a remote IDE. Do not SSH-edit app source or rsync a local tree over the install as a development shortcut — that skips the update engine, ownership (`starforge`), and restart path you need to trust.
+
+| Kind of change | Trust locally first | Must also prove on staging |
+| --- | --- | --- |
+| App / pack logic and most admin UI | Yes | Optional smoke |
+| Installer, core-update, modules apply, host.sock, tree ownership, migrate/build/restart | Partial only | Yes — after a real publish/update |
+
+Standing preference: [preferences](../project-context/preferences.md) (Dev / staging workflow). Live site notes: [starforge.hu](./starforge-hu.md).
 
 ## Commands the repo defines
 
