@@ -14,7 +14,7 @@ import {
   modulesProgressIsFreshForTask,
   modulesTaskIsComplete,
   releaseModulesTaskSlot,
-  shouldReloadAfterPollMisses,
+  shouldShowWaitingForHost,
 } from './modules-task-hydrate'
 
 function progress(
@@ -126,45 +126,34 @@ describe('hydrateModulesTask', () => {
   })
 })
 
-describe('shouldReloadAfterPollMisses', () => {
-  it('pass: reloads once after live progress goes dark', () => {
+describe('shouldShowWaitingForHost', () => {
+  it('pass: shows wait after live progress goes dark', () => {
     assert.equal(
-      shouldReloadAfterPollMisses({
-        misses: 4,
+      shouldShowWaitingForHost({
+        misses: 2,
         seenLiveProgress: true,
-        alreadyReloadedForTarget: false,
       }),
       true,
     )
   })
 
-  it('fail: does not reload before seeing live progress', () => {
+  it('fail: does not wait before seeing live progress', () => {
     assert.equal(
-      shouldReloadAfterPollMisses({
+      shouldShowWaitingForHost({
         misses: 10,
         seenLiveProgress: false,
-        alreadyReloadedForTarget: false,
       }),
       false,
     )
   })
 
-  it('pass: retries reload at 2x threshold when the first hit downtime', () => {
+  it('fail: one miss is still within the grace window', () => {
     assert.equal(
-      shouldReloadAfterPollMisses({
-        misses: 7,
+      shouldShowWaitingForHost({
+        misses: 1,
         seenLiveProgress: true,
-        alreadyReloadedForTarget: true,
       }),
       false,
-    )
-    assert.equal(
-      shouldReloadAfterPollMisses({
-        misses: 8,
-        seenLiveProgress: true,
-        alreadyReloadedForTarget: true,
-      }),
-      true,
     )
   })
 })

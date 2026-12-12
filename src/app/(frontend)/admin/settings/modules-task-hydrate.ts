@@ -107,21 +107,19 @@ export function hydrateModulesTask(opts: {
 }
 
 /**
- * True when in-flight polls have gone dark long enough to need a fresh document.
- * The first reload often hits while Core Update is still exchanging — allow a
- * second try at 2× threshold so Complete is not stuck until a manual refresh.
+ * After live progress goes dark (Core Update exchange / Next restart), keep
+ * polling — never hard-reload. A reload while nginx still has no upstream
+ * paints Bad Gateway and kills the Modules document before Complete.
+ * Show "Waiting for host…" once misses pass the threshold.
  */
-export function shouldReloadAfterPollMisses(opts: {
+export function shouldShowWaitingForHost(opts: {
   misses: number
   seenLiveProgress: boolean
-  alreadyReloadedForTarget: boolean
   threshold?: number
 }): boolean {
   if (!opts.seenLiveProgress) return false
-  const threshold = opts.threshold ?? 4
-  if (opts.misses < threshold) return false
-  if (!opts.alreadyReloadedForTarget) return true
-  return opts.misses >= threshold * 2 && opts.misses % threshold === 0
+  const threshold = opts.threshold ?? 2
+  return opts.misses >= threshold
 }
 
 /**

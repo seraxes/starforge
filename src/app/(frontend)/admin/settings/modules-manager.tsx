@@ -25,7 +25,7 @@ import {
   modulesProgressIsFreshForTask,
   modulesTaskIsComplete,
   releaseModulesTaskSlot,
-  shouldReloadAfterPollMisses,
+  shouldShowWaitingForHost,
 } from './modules-task-hydrate'
 
 type Props = {
@@ -40,8 +40,8 @@ const initialState: ModulesAdminActionState = {}
 /** Survives the service restart so the page can still reach Complete. */
 const TASK_STORAGE_KEY = 'sf-modules-task'
 const TASK_DONE_KEY = 'sf-modules-task-done'
-const TASK_RELOAD_KEY = 'sf-modules-task-reloaded'
 const TASK_DONE_TTL_MS = 2 * 60 * 1000
+const WAITING_FOR_HOST_LABEL = 'Waiting for host…'
 
 type StoredCompletion = {
   target: string
@@ -91,24 +91,6 @@ function writeStoredCompletion(target: string, label: string): void {
     const record: StoredCompletion = { target, label, at: Date.now() }
     sessionStorage.setItem(TASK_DONE_KEY, JSON.stringify(record))
     sessionStorage.removeItem(TASK_STORAGE_KEY)
-    sessionStorage.removeItem(TASK_RELOAD_KEY)
-  } catch {
-    /* private mode */
-  }
-}
-
-function readReloadedTarget(): string {
-  try {
-    return sessionStorage.getItem(TASK_RELOAD_KEY)?.trim() ?? ''
-  } catch {
-    return ''
-  }
-}
-
-function writeReloadedTarget(target: string): void {
-  try {
-    if (target) sessionStorage.setItem(TASK_RELOAD_KEY, target)
-    else sessionStorage.removeItem(TASK_RELOAD_KEY)
   } catch {
     /* private mode */
   }
@@ -130,7 +112,8 @@ function labelForTaskTarget(target: string, view: ModulesAdminView): string {
  * After the host accepts, polling continues until progress is done or failed.
  * Row errors stay in the per-row progress console (same slot as %).
  * Across Core Update the Server Action id dies with the exchange — hydrate
- * from the progress file on reload, and force one reload when polls go dark.
+ * from the progress file on reload. Poll dark during exchange shows
+ * Waiting for host… — never hard-reload (that paints Bad Gateway).
  */
 export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Props) {
   const router = useRouter()
@@ -275,25 +258,36 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
   useEffect(() => {
     if (!followProgress) return
     let cancel = false
+    const noteWaitingForHost = () => {
+      pollMissesRef.current += 1
+      const target = taskTargetRef.current
+      if (
+        !target ||
+        !shouldShowWaitingForHost({
+          misses: pollMissesRef.current,
+          seenLiveProgress: seenLiveProgressRef.current,
+        })
+      ) {
+        return
+      }
+      // Stay on this document — reload during exchange paints Bad Gateway.
+      setTask((current) => {
+        if (!current || current.complete || current.error) return current
+        if (current.label === WAITING_FOR_HOST_LABEL) return current
+        return {
+          ...current,
+          target,
+          label: WAITING_FOR_HOST_LABEL,
+        }
+      })
+    }
     const tick = async () => {
       try {
         // Plain GET survives Core Update; Server Action ids die with exchange.
         const next = await fetchModulesTaskProgress()
         if (cancel) return
         if (!next) {
-          pollMissesRef.current += 1
-          const target = taskTargetRef.current
-          if (
-            target &&
-            shouldReloadAfterPollMisses({
-              misses: pollMissesRef.current,
-              seenLiveProgress: seenLiveProgressRef.current,
-              alreadyReloadedForTarget: readReloadedTarget() === target,
-            })
-          ) {
-            writeReloadedTarget(target)
-            window.location.reload()
-          }
+          noteWaitingForHost()
           return
         }
         // Stale failed/done from a prior apply must not abort this click.
@@ -318,7 +312,6 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         }
         if (next.state === 'failed') {
           writeStoredTaskTarget('')
-          writeReloadedTarget('')
           setTaskDone(false)
           setStarted(false)
           releaseModulesTaskSlot(taskBusyRef)
@@ -339,19 +332,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         taskTargetRef.current = next.target
       } catch {
         if (cancel) return
-        pollMissesRef.current += 1
-        const target = taskTargetRef.current
-        if (
-          target &&
-          shouldReloadAfterPollMisses({
-            misses: pollMissesRef.current,
-            seenLiveProgress: seenLiveProgressRef.current,
-            alreadyReloadedForTarget: readReloadedTarget() === target,
-          })
-        ) {
-          writeReloadedTarget(target)
-          window.location.reload()
-        }
+        noteWaitingForHost()
       }
     }
     void tick()
@@ -362,7 +343,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     }
   }, [followProgress])
 
-  // After exchange the document reloads. Prefer disk progress + stored keys.
+  // After a manual refresh mid-task, prefer disk progress + stored keys.
   useEffect(() => {
     const done = readStoredCompletion()
     const hydrated = hydrateModulesTask({
@@ -438,7 +419,6 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     taskTargetRef.current = target
     taskStartedAtRef.current = new Date().toISOString()
     writeStoredTaskTarget(target)
-    writeReloadedTarget('')
     clearCompletionUi()
     // Swallow prior action errors without null (null re-shows the last flash).
     // Sentinel so a same-string refuse on the next click still paints.
