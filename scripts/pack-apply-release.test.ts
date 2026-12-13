@@ -21,6 +21,7 @@ import { releaseDirForTarget } from './lib/install-update.mts'
 import { planModulesApplySteps } from './lib/modules-apply.mts'
 import {
   BUILD_HEAP_MB,
+  COMPILE_CPU_WEIGHT,
   COMPILE_MEMORY_HIGH,
   COMPILE_NATIVE_OVERHEAD_MB,
   COMPILE_NICE,
@@ -31,6 +32,8 @@ import {
   compileExecPlans,
   compileMemoryMaxKillsBuild,
   compileScopeProperties,
+  compileYieldArgv,
+  scopeUnitRejectsProperty,
   copyLiveTreeToRelease,
   measureReleaseCopyDisk,
   releaseCopyArgvHardlinks,
@@ -234,9 +237,9 @@ describe('pack-apply compile scope', () => {
   it('pass: compile scope is low priority, yields to the app, and sets MemoryHigh near 3 GB', () => {
     assert.ok(COMPILE_OOM_SCORE_ADJUST > APP_OOM_SCORE_ADJUST)
     assert.equal(APP_OOM_SCORE_ADJUST, -500)
+    assert.equal(COMPILE_CPU_WEIGHT, 1)
     assert.deepEqual(compileScopeProperties(), [
-      `Nice=${COMPILE_NICE}`,
-      `OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`,
+      `CPUWeight=${COMPILE_CPU_WEIGHT}`,
       `MemoryHigh=${COMPILE_MEMORY_HIGH}`,
     ])
     assert.equal(COMPILE_MEMORY_HIGH, '3G')
@@ -245,16 +248,34 @@ describe('pack-apply compile scope', () => {
     const scope = plans[0]?.args ?? []
     assert.ok(scope.includes('--scope'))
     assert.ok(scope.includes('--uid=starforge'))
-    assert.ok(scope.includes(`Nice=${COMPILE_NICE}`))
-    assert.ok(scope.includes(`OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`))
+    assert.ok(scope.includes(`CPUWeight=${COMPILE_CPU_WEIGHT}`))
     assert.ok(scope.includes(`MemoryHigh=${COMPILE_MEMORY_HIGH}`))
-    assert.ok(scope.includes('npm'))
-    assert.ok(scope.includes('build'))
+    assert.equal(scope.includes(`Nice=${COMPILE_NICE}`), false)
+    assert.equal(scope.includes(`OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`), false)
+    const separator = scope.indexOf('--')
+    assert.deepEqual(scope.slice(separator + 1), compileYieldArgv('npm', ['run', 'build']))
+    const yieldArgv = compileYieldArgv('npm', ['run', 'modules:sync'])
+    assert.equal(yieldArgv[0], '/bin/sh')
+    assert.match(yieldArgv[2] ?? '', /oom_score_adj/)
+    assert.match(yieldArgv[2] ?? '', new RegExp(`exec nice -n ${COMPILE_NICE}`))
+    assert.ok(yieldArgv[2]?.includes(String(COMPILE_OOM_SCORE_ADJUST)))
+    assert.deepEqual(yieldArgv.slice(4), ['npm', 'run', 'modules:sync'])
     assert.equal(compileArgsSetMemoryMax(scope), false)
     assert.equal(plans[1]?.command, 'nice')
     assert.ok(plans[1]?.args.includes('-n'))
     assert.ok(plans[1]?.args.includes(String(COMPILE_NICE)))
     assert.equal(compileArgsSetMemoryMax(plans[1]?.args ?? []), false)
+  })
+
+  it('fail: Nice= and OOMScoreAdjust= are not scope properties', () => {
+    assert.equal(scopeUnitRejectsProperty(`Nice=${COMPILE_NICE}`), true)
+    assert.equal(scopeUnitRejectsProperty(`OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`), true)
+    assert.equal(scopeUnitRejectsProperty('LimitNOFILE=1024'), true)
+    assert.equal(scopeUnitRejectsProperty(`CPUWeight=${COMPILE_CPU_WEIGHT}`), false)
+    assert.equal(scopeUnitRejectsProperty(`MemoryHigh=${COMPILE_MEMORY_HIGH}`), false)
+    for (const property of compileScopeProperties()) {
+      assert.equal(scopeUnitRejectsProperty(property), false)
+    }
   })
 
   it('fail: a MemoryMax at or under the 2048 MB heap plus native overhead kills the build', () => {

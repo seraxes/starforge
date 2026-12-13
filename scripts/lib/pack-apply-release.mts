@@ -24,9 +24,11 @@
  * release copy, and one `.previous`. Reflink savings are not assumed.
  *
  * `modules:sync` and `npm run build` run there as `starforge` at low CPU
- * priority. The compile scope sets `OOMScoreAdjust` above `starforge.service`
- * (`OOMScoreAdjust=-500`) and `MemoryHigh` near 3 GB. It does not set
- * `MemoryMax` under the 2048 MB heap.
+ * priority. The compile scope sets cgroup `CPUWeight` below the default
+ * and `MemoryHigh` near 3 GB. It does not set `MemoryMax` under the 2048 MB
+ * heap. `Nice=` and `OOMScoreAdjust=` are process settings: a scope rejects
+ * them with `Unknown assignment` and never starts the command. The child
+ * raises `oom_score_adj` and execs under `nice` instead.
  *
  * A failed copy, allowlist write, sync, or build deletes `.release`, does
  * not stop the service, and leaves the live allowlist untouched. A disk
@@ -87,12 +89,44 @@ export const COMPILE_NATIVE_OVERHEAD_MB = 512
 /** Lowest CPU priority. The live site keeps the CPU. */
 export const COMPILE_NICE = 19
 /**
+ * Cgroup weight for the scope. Default is 100. Under contention the live
+ * service keeps the CPU. Idle CPU still goes to the build. Process `nice`
+ * does not change this share against a sibling service.
+ */
+export const COMPILE_CPU_WEIGHT = 1
+/**
  * Higher than `APP_OOM_SCORE_ADJUST` (-500). The kernel kills the compiler
- * before `starforge.service`.
+ * before `starforge.service`. Written to the child, not as a scope property.
  */
 export const COMPILE_OOM_SCORE_ADJUST = 500
 /** Soft signal near 3 GB. Not a hard cap. */
 export const COMPILE_MEMORY_HIGH = '3G'
+
+/**
+ * Process settings a transient scope cannot apply. `systemd-run --scope -p`
+ * exits with `Unknown assignment` and the command never starts.
+ */
+export function scopeUnitRejectsProperty(property: string): boolean {
+  return (
+    property.startsWith('Nice=') ||
+    property.startsWith('OOMScoreAdjust=') ||
+    /^Limit[A-Z]/.test(property)
+  )
+}
+
+/**
+ * Scope units do not apply `Nice=` or `OOMScoreAdjust=`. The child raises its
+ * own oom score (an unprivileged increase; a refused write still continues)
+ * and execs under `nice`. `$0` is a label. `"$@"` is the real command.
+ * systemd-run expands `${NAME}` / `$NAME`, not `$@`.
+ */
+export function compileYieldArgv(command: string, args: readonly string[]): string[] {
+  const script = [
+    `printf %s\\n ${COMPILE_OOM_SCORE_ADJUST} >/proc/self/oom_score_adj 2>/dev/null || true`,
+    `exec nice -n ${COMPILE_NICE} "$@"`,
+  ].join('; ')
+  return ['/bin/sh', '-c', script, 'starforge-compile', command, ...args]
+}
 
 const RELEASE_EXCLUDE_NAMES = new Set<string>(PACK_APPLY_RELEASE_EXCLUDES)
 
@@ -257,18 +291,28 @@ export function compileArgsSetMemoryMax(args: readonly string[]): boolean {
   return args.some((arg) => arg === 'MemoryMax' || arg.startsWith('MemoryMax='))
 }
 
-/** Nice, OOMScoreAdjust above the app unit, MemoryHigh near 3 GB. No MemoryMax. */
+/**
+ * Cgroup settings only. `CPUWeight` below the default, `MemoryHigh` near 3 GB.
+ * No `Nice=`, no `OOMScoreAdjust=`, no `MemoryMax`.
+ */
 export function compileScopeProperties(): readonly string[] {
   if (!(COMPILE_OOM_SCORE_ADJUST > APP_OOM_SCORE_ADJUST)) {
     throw new Error(
       'Compiler OOMScoreAdjust must be higher than starforge.service so the kernel prefers the compiler',
     )
   }
+  if (!(Number.isInteger(COMPILE_CPU_WEIGHT) && COMPILE_CPU_WEIGHT >= 1 && COMPILE_CPU_WEIGHT < 100)) {
+    throw new Error('Compile CPUWeight must be an integer from 1 through 99')
+  }
   const properties = [
-    `Nice=${COMPILE_NICE}`,
-    `OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`,
+    `CPUWeight=${COMPILE_CPU_WEIGHT}`,
     `MemoryHigh=${COMPILE_MEMORY_HIGH}`,
   ] as const
+  if (properties.some((property) => scopeUnitRejectsProperty(property))) {
+    throw new Error(
+      'Compile scope must not set Nice=, OOMScoreAdjust=, or Limit* (a scope rejects them before the command starts)',
+    )
+  }
   if (compileArgsSetMemoryMax(properties)) {
     throw new Error('Compile scope must not set MemoryMax under the 2048 MB heap')
   }
@@ -278,7 +322,8 @@ export function compileScopeProperties(): readonly string[] {
 /**
  * Root runs sync and build in a transient scope as `starforge`.
  * Fallback is `nice` plus `runuser` when `systemd-run` is missing.
- * That fallback still does not set MemoryMax.
+ * That fallback still does not set MemoryMax. It also does not write
+ * oom_score_adj; the default 0 is still above the service's -500.
  */
 export function compileExecPlans(
   command: string,
@@ -296,8 +341,7 @@ export function compileExecPlans(
         `--gid=${STARFORGE_SERVICE_USER}`,
         ...propArgs,
         '--',
-        command,
-        ...args,
+        ...compileYieldArgv(command, args),
       ],
     },
     {
