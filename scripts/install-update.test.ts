@@ -3,6 +3,7 @@
  * Injected plans/values — no live GitHub Packages, systemd, or /etc writes.
  */
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdtempSync,
@@ -31,6 +32,8 @@ import {
   decideAfterDownloadFailure,
   decideAfterDownloadSuccess,
   downloadComesBeforeStop,
+  exchangeReleaseIntoLive,
+  failedDirForTarget,
   loadEnvForNpmFromFiles,
   mediaPathForTarget,
   parseInstallUpdateArgs,
@@ -40,9 +43,11 @@ import {
   planUpdatePostDownload,
   planUpdatePreservation,
   planUpdateSteps,
+  decideServiceSpawn,
   previousDirForTarget,
   releaseDirForTarget,
   resolveCoreVersionToPack,
+  restoreLiveFromPrevious,
   runStagedCoreUpdate,
   updateStepsUseGit,
   verifyUnpackedVersionComesBeforeStop,
@@ -53,13 +58,18 @@ import {
   acquireUpdateLockFlock,
   updateLockPath,
 } from './lib/install-update-lock.mts'
+import { INSTALL_IDENTITY_TIMEOUT } from './lib/install-health.mts'
 import { applyCoreUnpack, pinnedPackInstallArgs } from './lib/install-unpack.mts'
+import { planModulesApplySteps } from './lib/modules-apply.mts'
+import { modulesTaskProgressPath } from './lib/modules-task-progress.mts'
+import { runStagedPackApply } from './lib/pack-apply-release.mts'
 
 function validSecrets(): InstallSecrets {
   return {
     payloadSecret: 'a'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-payload',
     betterAuthSecret: 'b'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-better',
     payCredentialsKey: 'c'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-paycred',
+    serverActionsEncryptionKey: 'd'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-actions',
   }
 }
 
@@ -71,6 +81,7 @@ function validEnvValues(overrides: Partial<StarforgeEnvValues> = {}): StarforgeE
     PAYLOAD_SECRET: secrets.payloadSecret,
     BETTER_AUTH_SECRET: secrets.betterAuthSecret,
     SF_PAY_CREDENTIALS_KEY: secrets.payCredentialsKey,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: secrets.serverActionsEncryptionKey,
     BETTER_AUTH_URL: 'https://example.com',
     NEXT_PUBLIC_APP_URL: 'https://example.com',
     STARFORGE_TRUSTED_PROXY_HOPS: '1',
@@ -188,6 +199,7 @@ describe('install-update success leaves env and media unchanged', () => {
       PAYLOAD_SECRET: 'second-payload-secret-value-32chars!',
       BETTER_AUTH_SECRET: 'second-better-auth-secret-32chars!!',
       SF_PAY_CREDENTIALS_KEY: 'second-pay-credentials-key-32chars!!!',
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: 'e'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-replaced',
     })
 
     const preserved = planUpdatePreservation({
@@ -214,9 +226,17 @@ describe('install-update success leaves env and media unchanged', () => {
       preserved.plan?.keptSecrets.payCredentialsKey,
       existing.SF_PAY_CREDENTIALS_KEY,
     )
+    assert.equal(
+      preserved.plan?.keptSecrets.serverActionsEncryptionKey,
+      existing.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+    )
     assert.notEqual(
       preserved.plan?.keptSecrets.payloadSecret,
       wouldBeNext.PAYLOAD_SECRET,
+    )
+    assert.notEqual(
+      preserved.plan?.keptSecrets.serverActionsEncryptionKey,
+      wouldBeNext.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     )
 
     const success = decideAfterDownloadSuccess()
@@ -323,6 +343,7 @@ describe('install-update three secrets stay the same', () => {
       PAYLOAD_SECRET: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz-payload',
       BETTER_AUTH_SECRET: 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy-better',
       SF_PAY_CREDENTIALS_KEY: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-paycred',
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: 'e'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-replaced',
     })
     const plan = planUpdatePreservation({
       envFileExists: true,
@@ -335,6 +356,10 @@ describe('install-update three secrets stay the same', () => {
     assert.equal(plan.plan?.keptSecrets.payloadSecret, first.PAYLOAD_SECRET)
     assert.equal(plan.plan?.keptSecrets.betterAuthSecret, first.BETTER_AUTH_SECRET)
     assert.equal(plan.plan?.keptSecrets.payCredentialsKey, first.SF_PAY_CREDENTIALS_KEY)
+    assert.equal(
+      plan.plan?.keptSecrets.serverActionsEncryptionKey,
+      first.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+    )
     assert.notEqual(plan.plan?.keptSecrets.payloadSecret, second.PAYLOAD_SECRET)
     assert.notEqual(plan.plan?.keptSecrets.betterAuthSecret, second.BETTER_AUTH_SECRET)
     assert.notEqual(plan.plan?.keptSecrets.payCredentialsKey, second.SF_PAY_CREDENTIALS_KEY)
@@ -616,7 +641,7 @@ describe('install-update staged release', () => {
     writeFileSync(path.join(packageDir, 'install.sh'), '#!/bin/bash\n')
   }
 
-  it('pass: build runs in .release before stop; exchange updates src and keeps media', () => {
+  it('pass: build runs in .release before stop; exchange updates src and keeps media', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-ok-'))
     const target = path.join(root, 'install')
     const packageDir = path.join(root, 'package')
@@ -626,8 +651,11 @@ describe('install-update staged release', () => {
       const calls: string[] = []
       const releaseDir = releaseDirForTarget(target)
       const previousDir = previousDirForTarget(target)
+      const failedDir = failedDirForTarget(target)
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
 
-      const result = runStagedCoreUpdate({
+      const result = await runStagedCoreUpdate({
         targetDir: target,
         packageDir,
         includeModulesSync: true,
@@ -672,13 +700,14 @@ describe('install-update staged release', () => {
       assert.equal(readFileSync(path.join(target, '.starforge', 'note'), 'utf8'), 'keep-state')
       assert.match(readFileSync(path.join(previousDir, 'src', 'app.ts'), 'utf8'), /old/)
       assert.equal(existsSync(releaseDir), false)
+      assert.equal(existsSync(failedDir), false)
       assert.ok(calls.includes('start'))
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
   })
 
-  it('fail: build throw leaves live alone, does not stop, and removes .release', () => {
+  it('fail: build throw leaves live alone, does not stop, and removes .release', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-build-'))
     const target = path.join(root, 'install')
     const packageDir = path.join(root, 'package')
@@ -687,8 +716,11 @@ describe('install-update staged release', () => {
       writePackageTree(packageDir)
       const calls: string[] = []
       const releaseDir = releaseDirForTarget(target)
+      const failedDir = failedDirForTarget(target)
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
 
-      const result = runStagedCoreUpdate({
+      const result = await runStagedCoreUpdate({
         targetDir: target,
         packageDir,
         includeModulesSync: true,
@@ -723,12 +755,13 @@ describe('install-update staged release', () => {
       assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
       assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
       assert.equal(existsSync(releaseDir), false)
+      assert.equal(readFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'utf8'), 'stale')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
   })
 
-  it('fail: exchange throw after stop restores live src and calls start', () => {
+  it('fail: exchange throw after stop restores live src and calls start', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-ex-'))
     const target = path.join(root, 'install')
     const packageDir = path.join(root, 'package')
@@ -737,8 +770,11 @@ describe('install-update staged release', () => {
       writePackageTree(packageDir)
       const calls: string[] = []
       const logs: string[] = []
+      const failedDir = failedDirForTarget(target)
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
 
-      const result = runStagedCoreUpdate({
+      const result = await runStagedCoreUpdate({
         targetDir: target,
         packageDir,
         includeModulesSync: true,
@@ -770,7 +806,462 @@ describe('install-update staged release', () => {
       assert.ok(calls.includes('start'))
       assert.ok(calls.indexOf('start') > calls.indexOf('stop'))
       assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(readFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'utf8'), 'stale')
       assert.ok(logs.some((line) => /put .* back|previous tree/i.test(line)))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: start throw after exchange restores previous names and keeps the failed tree', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-rollback-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      mkdirSync(path.join(target, 'node_modules'), { recursive: true })
+      mkdirSync(path.join(target, '.next'), { recursive: true })
+      writeFileSync(path.join(target, 'node_modules', 'built'), 'old')
+      writeFileSync(path.join(target, '.next', 'BUILD_ID'), 'old')
+      const releaseDir = releaseDirForTarget(target)
+      const previousDir = previousDirForTarget(target)
+      const failedDir = failedDirForTarget(target)
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
+      const logs: string[] = []
+      let starts = 0
+
+      const result = await runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: true,
+        runners: {
+          npmCi: () => {},
+          modulesSync: () => {},
+          migrate: () => {},
+          build: (cwd) => {
+            mkdirSync(path.join(cwd, 'node_modules'), { recursive: true })
+            mkdirSync(path.join(cwd, '.next'), { recursive: true })
+            writeFileSync(path.join(cwd, 'node_modules', 'built'), 'new')
+            writeFileSync(path.join(cwd, '.next', 'BUILD_ID'), 'new')
+          },
+          stopService: () => {},
+          startService: () => {
+            starts += 1
+            throw new Error('start failed')
+          },
+          log: (message) => {
+            logs.push(message)
+          },
+        },
+      })
+
+      assert.equal(result.ok, false)
+      assert.match(result.detail, /start failed/)
+      assert.equal(starts, 2)
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.match(readFileSync(path.join(failedDir, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.equal(existsSync(path.join(previousDir, 'src')), false)
+      assert.equal(readFileSync(path.join(target, 'node_modules', 'built'), 'utf8'), 'old')
+      assert.equal(readFileSync(path.join(failedDir, 'node_modules', 'built'), 'utf8'), 'new')
+      assert.equal(readFileSync(path.join(target, '.next', 'BUILD_ID'), 'utf8'), 'old')
+      assert.equal(readFileSync(path.join(failedDir, '.next', 'BUILD_ID'), 'utf8'), 'new')
+      assert.match(readFileSync(path.join(target, 'package.json'), 'utf8'), /0\.1\.0/)
+      assert.match(readFileSync(path.join(failedDir, 'package.json'), 'utf8'), /0\.2\.0/)
+      assert.equal(existsSync(path.join(failedDir, 'old-diagnosis.txt')), false)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.equal(existsSync(path.join(failedDir, 'starforge.modules.json')), false)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(existsSync(path.join(failedDir, 'media')), false)
+      assert.equal(readFileSync(path.join(target, '.starforge', 'note'), 'utf8'), 'keep-state')
+      assert.equal(existsSync(releaseDir), false)
+      assert.ok(logs.some((line) => /put .* back|previous tree/i.test(line)))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('pass: core exchange leaves the allowlist and the next apply replaces .failed', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-exchange-core-'))
+    const target = path.join(root, 'install')
+    const releaseDir = releaseDirForTarget(target)
+    const previousDir = previousDirForTarget(target)
+    const failedDir = failedDirForTarget(target)
+    try {
+      mkdirSync(path.join(target, 'src'), { recursive: true })
+      mkdirSync(path.join(releaseDir, 'src'), { recursive: true })
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(target, 'src', 'app.ts'), 'export const live = "old"\n')
+      writeFileSync(path.join(releaseDir, 'src', 'app.ts'), 'export const live = "new"\n')
+      writeFileSync(path.join(target, 'starforge.modules.json'), '{"modules":["live"]}\n')
+      writeFileSync(path.join(releaseDir, 'starforge.modules.json'), '{"modules":["release"]}\n')
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
+
+      exchangeReleaseIntoLive({
+        targetDir: target,
+        releaseDir,
+        previousDir,
+      })
+
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), '{"modules":["live"]}\n')
+      assert.equal(
+        readFileSync(path.join(releaseDir, 'starforge.modules.json'), 'utf8'),
+        '{"modules":["release"]}\n',
+      )
+      assert.equal(existsSync(path.join(previousDir, 'starforge.modules.json')), false)
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.match(readFileSync(path.join(previousDir, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(existsSync(failedDir), false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('pass: includeAllowlist moves starforge.modules.json and restore keeps that failed file', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-exchange-allow-'))
+    const target = path.join(root, 'install')
+    const releaseDir = releaseDirForTarget(target)
+    const previousDir = previousDirForTarget(target)
+    const failedDir = failedDirForTarget(target)
+    try {
+      mkdirSync(path.join(target, 'src'), { recursive: true })
+      mkdirSync(path.join(releaseDir, 'src'), { recursive: true })
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(target, 'src', 'app.ts'), 'export const live = "old"\n')
+      writeFileSync(path.join(releaseDir, 'src', 'app.ts'), 'export const live = "new"\n')
+      writeFileSync(path.join(target, 'starforge.modules.json'), '{"modules":["live"]}\n')
+      writeFileSync(path.join(releaseDir, 'starforge.modules.json'), '{"modules":["release"]}\n')
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
+
+      exchangeReleaseIntoLive({
+        targetDir: target,
+        releaseDir,
+        previousDir,
+        includeAllowlist: true,
+      })
+
+      assert.equal(existsSync(failedDir), false)
+      assert.equal(
+        readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'),
+        '{"modules":["release"]}\n',
+      )
+      assert.equal(
+        readFileSync(path.join(previousDir, 'starforge.modules.json'), 'utf8'),
+        '{"modules":["live"]}\n',
+      )
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.equal(existsSync(path.join(releaseDir, 'starforge.modules.json')), false)
+
+      restoreLiveFromPrevious({
+        targetDir: target,
+        previousDir,
+        includeAllowlist: true,
+      })
+
+      assert.equal(
+        readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'),
+        '{"modules":["live"]}\n',
+      )
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(
+        readFileSync(path.join(failedDir, 'starforge.modules.json'), 'utf8'),
+        '{"modules":["release"]}\n',
+      )
+      assert.match(readFileSync(path.join(failedDir, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.equal(existsSync(path.join(previousDir, 'starforge.modules.json')), false)
+      assert.equal(existsSync(path.join(previousDir, 'src')), false)
+      assert.equal(existsSync(failedDir), true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: restore leaves the live path in place when the aside rename cannot land', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-restore-blocked-'))
+    const target = path.join(root, 'install')
+    const previousDir = previousDirForTarget(target)
+    const failedDir = failedDirForTarget(target)
+    try {
+      mkdirSync(path.join(target, 'src'), { recursive: true })
+      mkdirSync(path.join(previousDir, 'src'), { recursive: true })
+      mkdirSync(path.join(failedDir, 'src'), { recursive: true })
+      writeFileSync(path.join(target, 'src', 'app.ts'), 'export const live = "new"\n')
+      writeFileSync(path.join(previousDir, 'src', 'app.ts'), 'export const live = "old"\n')
+      writeFileSync(path.join(failedDir, 'src', 'keep.txt'), 'blocker')
+
+      assert.throws(() =>
+        restoreLiveFromPrevious({
+          targetDir: target,
+          previousDir,
+        }),
+      )
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.match(readFileSync(path.join(previousDir, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(readFileSync(path.join(failedDir, 'src', 'keep.txt'), 'utf8'), 'blocker')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  function killBuild(cwd: string): never {
+    mkdirSync(path.join(cwd, 'src'), { recursive: true })
+    writeFileSync(path.join(cwd, 'src', 'partial.txt'), 'half')
+    const killed = spawnSync(
+      process.execPath,
+      ['-e', 'process.kill(process.pid, "SIGKILL")'],
+      { cwd, encoding: 'utf8' },
+    )
+    if (killed.status === 0 && !killed.signal) {
+      throw new Error('build child exited 0')
+    }
+    const how = killed.signal
+      ? `killed by ${killed.signal}`
+      : `killed (exit ${killed.status ?? 'unknown'})`
+    throw new Error(`build ${how}`)
+  }
+
+  function writeIdentity(dir: string, buildId: string, modules: string[]): void {
+    const folder = path.join(dir, 'src', 'generated')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(
+      path.join(folder, 'install-identity.json'),
+      `${JSON.stringify({ buildId, modules })}\n`,
+      'utf8',
+    )
+  }
+
+  function progressState(root: string): string {
+    const body = JSON.parse(readFileSync(modulesTaskProgressPath(root), 'utf8')) as {
+      state?: string
+    }
+    return body.state ?? ''
+  }
+
+  it('fail: a signal kill is a build failure and is not tried on the next launcher', () => {
+    const killed = decideServiceSpawn({ status: null, signal: 'SIGKILL' })
+    assert.equal(killed.kind, 'fail')
+    if (killed.kind !== 'fail') return
+    assert.match(killed.detail, /SIGKILL/)
+
+    const exited = decideServiceSpawn({ status: 1, signal: null })
+    assert.equal(exited.kind, 'fail')
+    if (exited.kind !== 'fail') return
+    assert.equal(exited.detail, 'exit 1')
+
+    assert.equal(decideServiceSpawn({ status: null, signal: null }).kind, 'retry')
+    assert.equal(decideServiceSpawn({ status: 0, signal: null }).kind, 'ok')
+  })
+
+  it('fail: a killed build deletes .release, does not stop, and leaves the live allowlist', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-kill-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      const calls: string[] = []
+      const failedDir = failedDirForTarget(target)
+      mkdirSync(failedDir, { recursive: true })
+      writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
+      const result = await runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: false,
+        progress: { rootDir: target, action: 'core-update', target: 'core' },
+        runners: {
+          npmCi: (cwd) => {
+            assert.equal(cwd.endsWith('.release'), true)
+          },
+          build: (cwd) => {
+            calls.push('build')
+            assert.equal(cwd, releaseDirForTarget(target))
+            killBuild(cwd)
+          },
+          migrate: () => {
+            calls.push('migrate')
+          },
+          stopService: () => {
+            calls.push('stop')
+          },
+          startService: () => {
+            calls.push('start')
+          },
+        },
+      })
+      assert.equal(result.ok, false)
+      assert.match(result.detail, /killed/)
+      assert.deepEqual(calls, ['build'])
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(existsSync(path.join(target, 'src', 'partial.txt')), false)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(existsSync(releaseDirForTarget(target)), false)
+      assert.equal(readFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'utf8'), 'stale')
+      assert.equal(progressState(target), 'failed')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: migrate after stop starts the old service and does not write .failed', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-migrate-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      const calls: string[] = []
+      const result = await runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: false,
+        progress: { rootDir: target, action: 'core-update', target: 'core' },
+        runners: {
+          npmCi: () => {},
+          build: (cwd) => {
+            writeFileSync(path.join(cwd, 'src', 'partial.txt'), 'built')
+          },
+          migrate: () => {
+            calls.push('migrate')
+            throw new Error('migrate failed')
+          },
+          stopService: () => {
+            calls.push('stop')
+          },
+          startService: () => {
+            calls.push('start')
+          },
+        },
+      })
+      assert.equal(result.ok, false)
+      assert.match(result.detail, /migrate failed/)
+      assert.deepEqual(calls, ['stop', 'migrate', 'start'])
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(existsSync(path.join(target, 'src', 'partial.txt')), false)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(existsSync(releaseDirForTarget(target)), false)
+      assert.equal(existsSync(previousDirForTarget(target)), false)
+      assert.equal(existsSync(failedDirForTarget(target)), false)
+      assert.equal(progressState(target), 'failed')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: health timeout after start puts the previous tree back and keeps .failed', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-staged-health-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      let starts = 0
+      const result = await runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: false,
+        requireInstallIdentity: true,
+        progress: { rootDir: target, action: 'core-update', target: 'core' },
+        confirmIdentity: async () => ({
+          ok: false,
+          detail: `${INSTALL_IDENTITY_TIMEOUT} (build id mismatch)`,
+        }),
+        runners: {
+          npmCi: () => {},
+          build: (cwd) => {
+            writeIdentity(cwd, 'build-new', ['product:pages'])
+            writeFileSync(path.join(cwd, 'src', 'marker.txt'), 'release')
+          },
+          migrate: () => {},
+          stopService: () => {},
+          startService: () => {
+            starts += 1
+          },
+        },
+      })
+      const failedDir = failedDirForTarget(target)
+      assert.equal(result.ok, false)
+      assert.match(result.detail, new RegExp(INSTALL_IDENTITY_TIMEOUT))
+      assert.equal(starts, 2)
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
+      assert.equal(existsSync(path.join(target, 'src', 'marker.txt')), false)
+      assert.equal(readFileSync(path.join(failedDir, 'src', 'marker.txt'), 'utf8'), 'release')
+      assert.match(readFileSync(path.join(failedDir, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), allowlistBody)
+      assert.equal(existsSync(path.join(failedDir, 'starforge.modules.json')), false)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(existsSync(path.join(failedDir, 'media')), false)
+      assert.equal(existsSync(path.join(previousDirForTarget(target), 'src')), false)
+      assert.equal(existsSync(releaseDirForTarget(target)), false)
+      assert.equal(progressState(target), 'failed')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('pass: a core update after a pack apply leaves the pack allowlist in place', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-pack-then-core-'))
+    const target = path.join(root, 'install')
+    const packageDir = path.join(root, 'package')
+    try {
+      writeLiveTree(target)
+      writePackageTree(packageDir)
+      const packAllowlist = {
+        flavor: 'custom',
+        modules: ['product:pages', 'notice-bar'],
+        registryPackages: {},
+      }
+      const packBody = `${JSON.stringify(packAllowlist, null, 2)}\n`
+      const packageAllowlist = readFileSync(
+        path.join(packageDir, 'starforge.modules.json'),
+        'utf8',
+      )
+      assert.notEqual(packageAllowlist, packBody)
+      const packed = await runStagedPackApply({
+        targetDir: target,
+        steps: planModulesApplySteps(),
+        nextAllowlist: packAllowlist,
+        runners: {
+          modulesSync: () => {},
+          build: () => {},
+          migrate: () => {},
+          stopService: () => {},
+          startService: () => {},
+        },
+      })
+      assert.equal(packed.ok, true)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), packBody)
+      const releaseDir = releaseDirForTarget(target)
+      const updated = await runStagedCoreUpdate({
+        targetDir: target,
+        packageDir,
+        includeModulesSync: false,
+        runners: {
+          npmCi: (cwd) => {
+            assert.equal(cwd, releaseDir)
+          },
+          build: (cwd) => {
+            assert.equal(cwd, releaseDir)
+            assert.equal(cwd.endsWith('.release'), true)
+            assert.equal(readFileSync(path.join(cwd, 'starforge.modules.json'), 'utf8'), packBody)
+            assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), packBody)
+          },
+          migrate: () => {},
+          stopService: () => {},
+          startService: () => {},
+        },
+      })
+      assert.equal(updated.ok, true)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), packBody)
+      assert.notEqual(
+        readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'),
+        packageAllowlist,
+      )
+      assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /new/)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), 'keep-upload')
+      assert.equal(existsSync(releaseDir), false)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

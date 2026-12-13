@@ -1,0 +1,270 @@
+/**
+ * Pack-apply release copy: disk refuse, reflink argv, cache seed.
+ * No live systemd or npm.
+ */
+import assert from 'node:assert/strict'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, it } from 'node:test'
+
+import { APP_OOM_SCORE_ADJUST } from './lib/install-service.mts'
+import { releaseDirForTarget } from './lib/install-update.mts'
+import { planModulesApplySteps } from './lib/modules-apply.mts'
+import {
+  BUILD_HEAP_MB,
+  COMPILE_MEMORY_HIGH,
+  COMPILE_NATIVE_OVERHEAD_MB,
+  COMPILE_NICE,
+  COMPILE_OOM_SCORE_ADJUST,
+  PACK_APPLY_RELEASE_EXCLUDES,
+  assessReleaseCopyDisk,
+  compileArgsSetMemoryMax,
+  compileExecPlans,
+  compileMemoryMaxKillsBuild,
+  compileScopeProperties,
+  copyLiveTreeToRelease,
+  measureReleaseCopyDisk,
+  releaseCopyArgvHardlinks,
+  releaseCopyArgvUsesReflink,
+  releaseCopyCpArgv,
+  releaseCopyDiskRequirement,
+  runStagedPackApply,
+} from './lib/pack-apply-release.mts'
+
+describe('pack-apply release disk', () => {
+  it('pass: free disk equal to live plus release plus one previous is enough', () => {
+    const sizes = { liveTreeBytes: 100, releaseCopyBytes: 80, previousBytes: 70 }
+    const required = releaseCopyDiskRequirement(sizes)
+    assert.equal(required, 250)
+    const gate = assessReleaseCopyDisk({ ...sizes, freeBytes: required })
+    assert.equal(gate.ok, true)
+    if (!gate.ok) return
+    assert.equal(gate.requiredBytes, required)
+  })
+
+  it('fail: one byte under the three-tree requirement refuses', () => {
+    const sizes = { liveTreeBytes: 100, releaseCopyBytes: 80, previousBytes: 70 }
+    const required = releaseCopyDiskRequirement(sizes)
+    const gate = assessReleaseCopyDisk({ ...sizes, freeBytes: required - 1 })
+    assert.equal(gate.ok, false)
+    if (gate.ok) return
+    assert.equal(gate.requiredBytes, required)
+    assert.match(gate.detail, /Not enough free disk/)
+    assert.match(gate.detail, /one previous/)
+  })
+
+  it('fail: copy does not start when free disk cannot hold the three trees', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-release-disk-'))
+    const target = path.join(root, 'install')
+    try {
+      mkdirSync(target, { recursive: true })
+      writeFileSync(path.join(target, 'starforge.modules.json'), '{"modules":["live"]}\n')
+      assert.throws(
+        () =>
+          copyLiveTreeToRelease(target, {
+            disk: {
+              freeBytes: 1,
+              liveTreeBytes: 5,
+              releaseCopyBytes: 5,
+              previousBytes: 5,
+            },
+          }),
+        /Not enough free disk/,
+      )
+      assert.equal(existsSync(releaseDirForTarget(target)), false)
+      assert.equal(
+        readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'),
+        '{"modules":["live"]}\n',
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: staged apply refuses disk before the copy and does not stop', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-release-disk-run-'))
+    const target = path.join(root, 'install')
+    try {
+      const liveBody = '{"modules":["live"]}\n'
+      mkdirSync(target, { recursive: true })
+      writeFileSync(path.join(target, 'starforge.modules.json'), liveBody)
+      let copied = false
+      let stopped = false
+      const ran = await runStagedPackApply({
+        targetDir: target,
+        steps: planModulesApplySteps(),
+        nextAllowlist: { modules: ['notice-bar'] },
+        diskProbe: () => ({
+          freeBytes: 10,
+          liveTreeBytes: 100,
+          releaseCopyBytes: 80,
+          previousBytes: 70,
+        }),
+        runners: {
+          copyRelease: () => {
+            copied = true
+          },
+          modulesSync: () => {},
+          build: () => {},
+          migrate: () => {},
+          stopService: () => {
+            stopped = true
+          },
+          startService: () => {},
+        },
+      })
+      assert.equal(ran.ok, false)
+      assert.match(ran.detail, /Not enough free disk/)
+      assert.equal(copied, false)
+      assert.equal(stopped, false)
+      assert.equal(existsSync(releaseDirForTarget(target)), false)
+      assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), liveBody)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('pack-apply release copy', () => {
+  it('pass: reflink argv copies node_modules without a hardlink flag', () => {
+    const from = '/var/www/starforge/node_modules'
+    const to = '/var/www/starforge.release/node_modules'
+    const argv = releaseCopyCpArgv(from, to)
+    assert.deepEqual(argv, ['cp', '-a', '--reflink=auto', from, to])
+    assert.equal(releaseCopyArgvUsesReflink(argv), true)
+    assert.equal(releaseCopyArgvHardlinks(argv), false)
+    const other = releaseCopyCpArgv('/var/www/starforge/src', '/var/www/starforge.release/src')
+    assert.deepEqual(other.slice(0, 3), argv.slice(0, 3))
+  })
+
+  it('fail: a hardlink cp argv is not a release copy', () => {
+    const linked = ['cp', '-al', '--reflink=auto', '/live/node_modules', '/release/node_modules']
+    assert.equal(releaseCopyArgvHardlinks(linked), true)
+    assert.equal(releaseCopyArgvUsesReflink(linked), false)
+    assert.equal(releaseCopyArgvHardlinks(['cp', '-a', '--link', 'a', 'b']), true)
+    assert.equal(releaseCopyArgvHardlinks(['cp', '-a', '--link=auto', 'a', 'b']), true)
+  })
+
+  it('pass: copy seeds .next/cache, copies public, and leaves media on the live tree', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-release-copy-'))
+    const target = path.join(root, 'install')
+    const mediaBody = '0123456789'
+    const cacheBody = 'cache-bytes'
+    const publicBody = 'brand'
+    const srcBody = 'src'
+    const allowBody = '{"modules":["live"]}\n'
+    const stateBody = 'state'
+    try {
+      mkdirSync(path.join(target, 'media'), { recursive: true })
+      mkdirSync(path.join(target, '.next', 'cache', 'webpack'), { recursive: true })
+      mkdirSync(path.join(target, 'public'), { recursive: true })
+      mkdirSync(path.join(target, 'src'), { recursive: true })
+      mkdirSync(path.join(target, '.starforge'), { recursive: true })
+      mkdirSync(path.join(target, 'node_modules', 'pkg'), { recursive: true })
+      writeFileSync(path.join(target, 'media', 'photo.jpg'), mediaBody)
+      writeFileSync(path.join(target, '.next', 'cache', 'webpack', 'pack'), cacheBody)
+      writeFileSync(path.join(target, 'public', 'brand.txt'), publicBody)
+      writeFileSync(path.join(target, 'src', 'app.ts'), srcBody)
+      writeFileSync(path.join(target, 'starforge.modules.json'), allowBody)
+      writeFileSync(path.join(target, '.starforge', 'note'), stateBody)
+      writeFileSync(path.join(target, 'node_modules', 'pkg', 'index.js'), 'nm')
+
+      const excludes: readonly string[] = PACK_APPLY_RELEASE_EXCLUDES
+      assert.equal(excludes.includes('public'), false)
+      assert.equal(excludes.includes('media'), true)
+      assert.equal(excludes.includes('.starforge'), true)
+
+      const measured = measureReleaseCopyDisk(target)
+      const mediaBytes = Buffer.byteLength(mediaBody)
+      const stateBytes = Buffer.byteLength(stateBody)
+      assert.equal(measured.releaseCopyBytes, measured.liveTreeBytes - mediaBytes - stateBytes)
+      assert.equal(
+        measured.previousBytes,
+        Buffer.byteLength(cacheBody) +
+          Buffer.byteLength(publicBody) +
+          Buffer.byteLength(srcBody) +
+          Buffer.byteLength(allowBody) +
+          Buffer.byteLength('nm'),
+      )
+      const required = releaseCopyDiskRequirement(measured)
+      assert.equal(
+        assessReleaseCopyDisk({ ...measured, freeBytes: required - 1 }).ok,
+        false,
+      )
+
+      copyLiveTreeToRelease(target, {
+        disk: { ...measured, freeBytes: required },
+      })
+      const release = releaseDirForTarget(target)
+      assert.equal(
+        readFileSync(path.join(release, '.next', 'cache', 'webpack', 'pack'), 'utf8'),
+        cacheBody,
+      )
+      assert.equal(existsSync(path.join(release, 'media')), false)
+      assert.equal(existsSync(path.join(release, '.starforge')), false)
+      assert.equal(readFileSync(path.join(release, 'public', 'brand.txt'), 'utf8'), publicBody)
+      assert.equal(readFileSync(path.join(target, 'media', 'photo.jpg'), 'utf8'), mediaBody)
+
+      const liveNm = path.join(target, 'node_modules', 'pkg', 'index.js')
+      const releaseNm = path.join(release, 'node_modules', 'pkg', 'index.js')
+      assert.equal(readFileSync(releaseNm, 'utf8'), 'nm')
+      const liveStat = statSync(liveNm)
+      const releaseStat = statSync(releaseNm)
+      assert.equal(liveStat.nlink, 1)
+      assert.equal(releaseStat.nlink, 1)
+      if (liveStat.ino !== 0 && releaseStat.ino !== 0) {
+        assert.notEqual(liveStat.ino, releaseStat.ino)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('pack-apply compile scope', () => {
+  it('pass: compile scope is low priority, yields to the app, and sets MemoryHigh near 3 GB', () => {
+    assert.ok(COMPILE_OOM_SCORE_ADJUST > APP_OOM_SCORE_ADJUST)
+    assert.equal(APP_OOM_SCORE_ADJUST, -500)
+    assert.deepEqual(compileScopeProperties(), [
+      `Nice=${COMPILE_NICE}`,
+      `OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`,
+      `MemoryHigh=${COMPILE_MEMORY_HIGH}`,
+    ])
+    assert.equal(COMPILE_MEMORY_HIGH, '3G')
+    const plans = compileExecPlans('npm', ['run', 'build'])
+    assert.equal(plans[0]?.command, 'systemd-run')
+    const scope = plans[0]?.args ?? []
+    assert.ok(scope.includes('--scope'))
+    assert.ok(scope.includes('--uid=starforge'))
+    assert.ok(scope.includes(`Nice=${COMPILE_NICE}`))
+    assert.ok(scope.includes(`OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`))
+    assert.ok(scope.includes(`MemoryHigh=${COMPILE_MEMORY_HIGH}`))
+    assert.ok(scope.includes('npm'))
+    assert.ok(scope.includes('build'))
+    assert.equal(compileArgsSetMemoryMax(scope), false)
+    assert.equal(plans[1]?.command, 'nice')
+    assert.ok(plans[1]?.args.includes('-n'))
+    assert.ok(plans[1]?.args.includes(String(COMPILE_NICE)))
+    assert.equal(compileArgsSetMemoryMax(plans[1]?.args ?? []), false)
+  })
+
+  it('fail: a MemoryMax at or under the 2048 MB heap plus native overhead kills the build', () => {
+    assert.equal(compileMemoryMaxKillsBuild(BUILD_HEAP_MB), true)
+    assert.equal(compileMemoryMaxKillsBuild(BUILD_HEAP_MB + COMPILE_NATIVE_OVERHEAD_MB), true)
+    assert.equal(
+      compileMemoryMaxKillsBuild(BUILD_HEAP_MB + COMPILE_NATIVE_OVERHEAD_MB + 1),
+      false,
+    )
+    assert.equal(compileArgsSetMemoryMax(['-p', 'MemoryMax=2048M']), true)
+    assert.equal(compileArgsSetMemoryMax(compileScopeProperties()), false)
+  })
+})

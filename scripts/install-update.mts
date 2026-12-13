@@ -79,6 +79,7 @@ import {
   planModulesCoreUpdatePostDownload,
   planUpdatePostDownload,
   planUpdatePreservation,
+  decideServiceSpawn,
   planUpdateSteps,
   resolveStableCoreVersionToPack,
   runStagedCoreUpdate,
@@ -121,7 +122,13 @@ function runCapture(
   command: string,
   args: string[],
   opts: { cwd?: string; env?: NodeJS.ProcessEnv; uid?: number; gid?: number } = {},
-): { ok: boolean; stdout: string; stderr: string; status: number | null } {
+): {
+  ok: boolean
+  stdout: string
+  stderr: string
+  status: number | null
+  signal: NodeJS.Signals | null
+} {
   const result = spawnSync(command, args, {
     encoding: 'utf8',
     shell: false,
@@ -130,13 +137,14 @@ function runCapture(
     uid: opts.uid,
     gid: opts.gid,
   })
-  if (result.error) {
-    return { ok: false, stdout: '', stderr: result.error.message, status: null }
+  const signal = result.signal ?? null
+  if (result.error && !signal) {
+    return { ok: false, stdout: '', stderr: result.error.message, status: null, signal: null }
   }
   const stdout = typeof result.stdout === 'string' ? result.stdout : ''
   const stderr = typeof result.stderr === 'string' ? result.stderr : ''
   const status = typeof result.status === 'number' ? result.status : null
-  return { ok: status === 0, stdout, stderr, status }
+  return { ok: status === 0 && !signal, stdout, stderr, status, signal }
 }
 
 async function promptLine(question: string, hide = false): Promise<string> {
@@ -384,14 +392,21 @@ function runAsStarforge(
     for (const plan of serviceUserExecPlans(command, args)) {
       const result = runCapture(plan.command, plan.args, { cwd: opts.cwd, env })
       if (result.ok) return
-      lastDetail = [result.stdout, result.stderr]
+      const output = [result.stdout, result.stderr]
         .map((part) => (typeof part === 'string' ? part.trim() : ''))
         .filter(Boolean)
         .join('\n')
+      const decision = decideServiceSpawn({
+        status: result.status,
+        signal: result.signal,
+      })
       // A real npm/build failure must not be retried. Retry only when the launcher is missing.
-      if (result.status !== null) {
-        fail(`${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${lastDetail}`)
+      if (decision.kind === 'fail') {
+        fail(
+          `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed: ${output || decision.detail}`,
+        )
       }
+      lastDetail = output || lastDetail
     }
     fail(
       `Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail || 'runuser and sudo missing'}`,
@@ -589,15 +604,27 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
         ) {
           fail('The three secrets must stay the same during update')
         }
+        if (
+          secretsAfter.plan.keptSecrets.serverActionsEncryptionKey !==
+          preservation.plan.keptSecrets.serverActionsEncryptionKey
+        ) {
+          fail('NEXT_SERVER_ACTIONS_ENCRYPTION_KEY must stay the same during update')
+        }
 
         const npmEnv = requireNpmEnv(envFilePath, token)
         reportCoreProgress(targetDir, 'unpack')
         log(`Staging update in ${targetDir}.release while ${SYSTEMD_UNIT_NAME} keeps serving`)
 
-        const staged = runStagedCoreUpdate({
+        const staged = await runStagedCoreUpdate({
           targetDir,
           packageDir,
           includeModulesSync,
+          requireInstallIdentity: true,
+          progress: {
+            rootDir: targetDir,
+            action: 'core-update',
+            target: 'core',
+          },
           runners: {
             log,
             npmCi: (cwd) => {

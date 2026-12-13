@@ -11,12 +11,16 @@
  *    pinned reinstall → build there while the service still
  *    serves the live tree. Stop only after build exits 0, then db:migrate, then exchange the
  *    code paths into the live directory (aside to `.previous`), re-apply
- *    ownership, and start. A failed build leaves the live tree alone and
- *    removes `.release`. A failed switch puts the aside back and starts.
+ *    ownership, and start. Progress done is written only when the loopback
+ *    install check reports that build's id and the compiled allowlist ids.
+ *    A failed build leaves the live tree alone and
+ *    removes `.release`. A failed switch renames the failed live names to
+ *    `<target>.failed`, puts `.previous` back, and starts. The next apply
+ *    replaces that one `.failed` tree.
  *
  * Does not git pull or git clone. Does not change /etc/starforge/starforge.env or media/.
  * Does not replace the three secrets. Does not create a second owner. Does not run seed.
- * There is no rollback command — `.previous` is for a manual copy-back only.
+ * There is no rollback command. A failed switch renames `.previous` back into place.
  *
  * Planners plus injectable staged-update runners — no systemd / npm in tests.
  */
@@ -30,6 +34,16 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
+import type { InstallIdentity } from '../../src/core/health/install-identity.ts'
+import {
+  INSTALL_IDENTITY_DID_NOT_RUN,
+  confirmInstallIdentity,
+  installIdentityGateRequired,
+  loadInstallIdentityForGate,
+  noteInstallOutcome,
+  type InstallIdentityConfirm,
+  type InstallOutcomeProgress,
+} from './install-health.mts'
 import { CORE_PACKAGE_NAME } from './pack-core-package.mts'
 import {
   pinnedCorePackageArg,
@@ -100,10 +114,16 @@ export const MEDIA_DIR_NAME = 'media'
 export const RELEASE_DIR_SUFFIX = '.release'
 /** Last asided live tree an operator can copy back by hand: `<targetDir>.previous`. */
 export const PREVIOUS_DIR_SUFFIX = '.previous'
+/**
+ * Failed live names kept for diagnosis after a switch fails: `<targetDir>.failed`.
+ * One tree. The next apply replaces it.
+ */
+export const FAILED_DIR_SUFFIX = '.failed'
 
 /**
  * Paths moved live ↔ `.previous` ↔ `.release` during the post-build switch.
- * media/, .starforge/, and starforge.modules.json stay in the live directory.
+ * media/ and .starforge/ stay in the live directory.
+ * starforge.modules.json stays too, unless the caller sets `includeAllowlist`.
  */
 export const UPDATE_EXCHANGE_NAMES = [
   'src',
@@ -206,6 +226,29 @@ export function releaseDirForTarget(targetDir: string): string {
 
 export function previousDirForTarget(targetDir: string): string {
   return `${targetDir}${PREVIOUS_DIR_SUFFIX}`
+}
+
+export function failedDirForTarget(targetDir: string): string {
+  return `${targetDir}${FAILED_DIR_SUFFIX}`
+}
+
+/**
+ * A numeric exit or a signal is a real command failure. Retry the next
+ * launcher only when this one never started (no status and no signal).
+ * A killed build must not be started again on `nice` / `sudo`.
+ */
+export function decideServiceSpawn(result: {
+  status: number | null
+  signal?: string | null
+}): { kind: 'ok' } | { kind: 'fail'; detail: string } | { kind: 'retry' } {
+  if (result.signal) {
+    return { kind: 'fail', detail: `killed by ${result.signal}` }
+  }
+  if (result.status === 0) return { kind: 'ok' }
+  if (result.status !== null) {
+    return { kind: 'fail', detail: `exit ${result.status}` }
+  }
+  return { kind: 'retry' }
 }
 
 /**
@@ -431,20 +474,34 @@ export function prepareReleaseDirectory(opts: {
   return { releaseDir, reinstall: applied.reinstall }
 }
 
+/** Core update omits the allowlist. Pack apply includes it in the same rename set. */
+function namesForExchange(includeAllowlist: boolean): readonly string[] {
+  if (!includeAllowlist) return UPDATE_EXCHANGE_NAMES
+  return [...UPDATE_EXCHANGE_NAMES, 'starforge.modules.json']
+}
+
 /**
  * Move the listed live paths aside into `.previous`, then move the same paths
- * from `.release` into the live directory. Does not touch media/, .starforge/,
- * or starforge.modules.json. Replaces `.previous` only when a new aside is
- * about to be written.
+ * from `.release` into the live directory. Does not touch media/ or .starforge/.
+ * Leaves `starforge.modules.json` in place unless `includeAllowlist` is set.
+ * Replaces `.previous` only when a new aside is about to be written.
+ * Replaces `<target>.failed` so the next apply keeps one diagnosis tree.
  */
 export function exchangeReleaseIntoLive(opts: {
   targetDir: string
   releaseDir: string
   previousDir: string
+  /**
+   * Pack apply sets this so `starforge.modules.json` moves with `node_modules`
+   * and `.next`. Core update leaves it unset.
+   */
+  includeAllowlist?: boolean
 }): void {
+  const names = namesForExchange(opts.includeAllowlist === true)
+  rmSync(failedDirForTarget(opts.targetDir), { recursive: true, force: true })
   rmSync(opts.previousDir, { recursive: true, force: true })
   mkdirSync(opts.previousDir, { recursive: true })
-  for (const name of UPDATE_EXCHANGE_NAMES) {
+  for (const name of names) {
     const livePath = path.join(opts.targetDir, name)
     const releasePath = path.join(opts.releaseDir, name)
     const previousPath = path.join(opts.previousDir, name)
@@ -458,22 +515,46 @@ export function exchangeReleaseIntoLive(opts: {
 }
 
 /**
- * Put asided paths from `.previous` back into the live directory after a
- * failed switch. Not a rollback command.
+ * After a failed switch, rename each failed live name aside into `<target>.failed`,
+ * then rename the matching `.previous` name back into place. Does not delete a
+ * live path; that aside rename has to succeed first. Leaves the one `.failed`
+ * tree on disk until the next apply replaces it. Not a rollback command.
+ * `includeAllowlist` must match the exchange that wrote `.previous`.
  */
 export function restoreLiveFromPrevious(opts: {
   targetDir: string
   previousDir: string
+  /**
+   * Pack apply sets this so the allowlist rolls back with the same rename set.
+   * Core update leaves it unset.
+   */
+  includeAllowlist?: boolean
 }): void {
   if (!existsSync(opts.previousDir)) return
-  for (const name of UPDATE_EXCHANGE_NAMES) {
-    const livePath = path.join(opts.targetDir, name)
+  const names = namesForExchange(opts.includeAllowlist === true)
+  const failedDir = failedDirForTarget(opts.targetDir)
+  const restorations: { name: string; livePath: string; previousPath: string }[] = []
+  for (const name of names) {
     const previousPath = path.join(opts.previousDir, name)
     if (!existsSync(previousPath)) continue
-    if (existsSync(livePath)) {
-      rmSync(livePath, { recursive: true, force: true })
+    restorations.push({
+      name,
+      livePath: path.join(opts.targetDir, name),
+      previousPath,
+    })
+  }
+  if (restorations.length === 0) return
+
+  const willAsideLive = restorations.some((item) => existsSync(item.livePath))
+  if (willAsideLive) {
+    mkdirSync(failedDir, { recursive: true })
+  }
+
+  for (const item of restorations) {
+    if (existsSync(item.livePath)) {
+      renameSync(item.livePath, path.join(failedDir, item.name))
     }
-    renameSync(previousPath, livePath)
+    renameSync(item.previousPath, item.livePath)
   }
 }
 
@@ -499,15 +580,27 @@ export type StagedUpdateRunners = {
  * Build the new tree in `.release` while the live service stays up, then stop
  * and exchange only after build exits 0. Inject runners — no systemd / npm here.
  */
-export function runStagedCoreUpdate(opts: {
+export async function runStagedCoreUpdate(opts: {
   targetDir: string
   packageDir: string
   includeModulesSync?: boolean
+  /**
+   * Production sets this. Done is written only when the loopback check
+   * matches the build id and compiled allowlist ids from the release.
+   */
+  requireInstallIdentity?: boolean
+  /** Test double for the loopback poll. Default polls 127.0.0.1:3000. */
+  confirmIdentity?: InstallIdentityConfirm
+  /** When set, done or failed is written on the install progress file. */
+  progress?: InstallOutcomeProgress
   runners: StagedUpdateRunners
-}): InstallResult {
+}): Promise<InstallResult> {
   const includeModulesSync = opts.includeModulesSync !== false
   const log = opts.runners.log ?? (() => {})
   const previousDir = previousDirForTarget(opts.targetDir)
+  const identityRequired = installIdentityGateRequired(opts)
+  let expectedIdentity: InstallIdentity | null = null
+  let identityMatched = false
 
   let prepared: { releaseDir: string; reinstall: PinnedPack[] }
   try {
@@ -518,6 +611,7 @@ export function runStagedCoreUpdate(opts: {
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err)
     rmSync(releaseDirForTarget(opts.targetDir), { recursive: true, force: true })
+    noteInstallOutcome(opts.progress, 'failed', detail)
     return { ok: false, detail }
   }
   const releaseDir = prepared.releaseDir
@@ -540,9 +634,13 @@ export function runStagedCoreUpdate(opts: {
       )
     }
     opts.runners.build(releaseDir)
+    const loaded = loadInstallIdentityForGate(releaseDir, identityRequired)
+    if (!loaded.ok) throw new Error(loaded.detail)
+    expectedIdentity = loaded.identity
   } catch (err) {
     rmSync(releaseDir, { recursive: true, force: true })
     const detail = err instanceof Error ? err.message : String(err)
+    noteInstallOutcome(opts.progress, 'failed', detail)
     return { ok: false, detail }
   }
 
@@ -564,6 +662,15 @@ export function runStagedCoreUpdate(opts: {
     opts.runners.applyOwnership?.(opts.targetDir)
     rmSync(releaseDir, { recursive: true, force: true })
     opts.runners.startService()
+    if (expectedIdentity) {
+      const confirmed = await confirmInstallIdentity(expectedIdentity, opts.confirmIdentity)
+      if (!confirmed.ok) throw new Error(confirmed.detail)
+      identityMatched = true
+    }
+    if (identityRequired && !identityMatched) {
+      throw new Error(INSTALL_IDENTITY_DID_NOT_RUN)
+    }
+    if (identityMatched) noteInstallOutcome(opts.progress, 'done')
     return { ok: true, detail: 'Staged update exchanged into the live directory' }
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err)
@@ -588,6 +695,7 @@ export function runStagedCoreUpdate(opts: {
         log(`start after failed switch: ${startDetail}`)
       }
     }
+    noteInstallOutcome(opts.progress, 'failed', detail)
     return { ok: false, detail }
   }
 }
@@ -631,6 +739,8 @@ export function planUpdatePreservation(opts: {
     PAYLOAD_SECRET: existing.PAYLOAD_SECRET ?? '',
     BETTER_AUTH_SECRET: existing.BETTER_AUTH_SECRET ?? '',
     SF_PAY_CREDENTIALS_KEY: existing.SF_PAY_CREDENTIALS_KEY ?? '',
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:
+      existing.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ?? '',
     BETTER_AUTH_URL: existing.BETTER_AUTH_URL ?? '',
     NEXT_PUBLIC_APP_URL: existing.NEXT_PUBLIC_APP_URL ?? '',
     STARFORGE_TRUSTED_PROXY_HOPS: existing.STARFORGE_TRUSTED_PROXY_HOPS ?? '1',

@@ -23,7 +23,7 @@ last_verified: 2026-12-09
 - Install and Update refuse before any allowlist write when the installed Core does not satisfy the floor. The refusal tells the admin to update Core first. Remove does not consult the floor.
 - Core Update still downloads `@seraxes/core` at the `stable` version, keeps the instance allowlist, and does not take newer pack versions. Afterward, pack versions whose floor the new Core satisfies become legal. They are not installed by the Core Update.
 - One shared version for Core and every pack is not the rule. An npm `peerDependency` on `@seraxes/core` is not the gate. `legacy-peer-deps` does not replace the catalog floor.
-- The catalog field and the Install / Update refusal are not in tree yet. Until they are, the live map keeps that check open.
+- Install and Update refuse in `planModulesApply` and `planModulesApplyBatch` before the allowlist write when the row’s `core` range is present and the installed Core does not satisfy it. A missing `core` does not refuse. Published catalog rows may still omit `core`.
 
 **Verification:** The rule is [sf-pack-core-versions](../../../../.cursor/rules/sf-pack-core-versions.mdc). The open check is the live-map row for Settings → Modules.
 

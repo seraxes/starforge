@@ -54,11 +54,14 @@ export const CORE_UPDATE_PROGRESS = [
 ] as const
 
 export const PACK_APPLY_PROGRESS = [
-  { key: 'allowlist', label: 'Updating module list', percent: 12 },
-  { key: 'sync', label: 'Syncing packages', percent: 38 },
-  { key: 'migrate', label: 'Migrating database', percent: 58 },
-  { key: 'build', label: 'Building', percent: 84 },
-  { key: 'restart', label: 'Restarting service', percent: 100 },
+  { key: 'copy', label: 'Copying release', percent: 8 },
+  { key: 'allowlist', label: 'Updating module list', percent: 16 },
+  { key: 'sync', label: 'Syncing packages', percent: 36 },
+  { key: 'build', label: 'Building', percent: 68 },
+  { key: 'stop', label: 'Stopping service', percent: 76 },
+  { key: 'migrate', label: 'Migrating database', percent: 86 },
+  { key: 'exchange', label: 'Switching release', percent: 94 },
+  { key: 'start', label: 'Starting service', percent: 100 },
 ] as const
 
 export function modulesTaskProgressStep(

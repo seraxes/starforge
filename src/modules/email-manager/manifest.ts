@@ -119,7 +119,7 @@ export default defineStarforgeModule({
       {
         id: 'email.sent',
         title: 'Email',
-        order: 39,
+        order: 100,
         size: 'sm',
         // Real counts from sf_email_sends (D3); soft-fail when log unreachable.
         widgetImportPath: '@/modules/email-manager/dashboard/EmailSentWidget',
@@ -130,8 +130,8 @@ export default defineStarforgeModule({
       {
         id: 'email.trend',
         title: 'Email trend',
-        order: 41,
-        size: 'lg',
+        order: 120,
+        size: 'md',
         // Successful sends only; soft-fail when send log unreachable.
         widgetImportPath: '@/modules/email-manager/dashboard/EmailTrendWidget',
         widgetExportName: 'EmailTrendWidget',

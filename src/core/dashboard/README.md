@@ -10,7 +10,7 @@ Canonical admin home at `/admin`. Packs and `platform:dashboard` contribute card
 - Size only changes mosaic span (`sm`/`md` half column, `lg` full); it does not relocate the card. Order from layout / Move up-down is kept.
 - Resolve: `resolveDashboardWidgets({ layout })` after ACL + module soft-off.
 - Pinned: `attention.rail` (cannot hide / disable).
-- Null layout = all catalog cards in manifest order.
+- Null layout = all catalog cards in manifest order and size (package defaults match live starforge.hu: Latest users before Sales; Email / Forms / Media trends at `md`).
 - Instance layout only; personal / tenant layouts parked — [user-dashboard-layout-park](../../../docs/project-context/docs/user-dashboard-layout-park.md).
 - Decision: [2026-12-09-editable-dashboard-layout](../../../docs/project-context/docs/decisions/2026-12-09-editable-dashboard-layout.md).
 

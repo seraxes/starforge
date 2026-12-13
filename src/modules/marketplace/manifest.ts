@@ -97,7 +97,7 @@ export default defineStarforgeModule({
       {
         id: 'marketplace.listings',
         title: 'Marketplace',
-        order: 80,
+        order: 180,
         size: 'md',
         widgetImportPath: '@/modules/marketplace/dashboard/MarketplaceListingsWidget',
         widgetExportName: 'MarketplaceListingsWidget',

@@ -17,6 +17,12 @@ export type ModuleCatalogRow = {
    */
   parentPackage: string
   version: string
+  /**
+   * Semver range for the oldest `@seraxes/core` this pack version can run on
+   * (for example `^1.4.0`). Absent on catalogs written before this field.
+   * A missing range does not refuse Install or Update.
+   */
+  core?: string
   requires: string[]
   /** True exactly for ids in DEFAULT_PACK_MODULE_IDS. */
   locked: boolean

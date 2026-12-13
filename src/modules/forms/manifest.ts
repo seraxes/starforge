@@ -72,7 +72,7 @@ export default defineStarforgeModule({
       {
         id: 'forms.submissions',
         title: 'Forms',
-        order: 42,
+        order: 130,
         size: 'sm',
         // Dashboard ACL only — soft overview; full inbox stays under Forms admin.
         widgetImportPath: '@/modules/forms/dashboard/FormsSubmissionsWidget',
@@ -83,8 +83,8 @@ export default defineStarforgeModule({
       {
         id: 'forms.trend',
         title: 'Forms trend',
-        order: 43,
-        size: 'lg',
+        order: 140,
+        size: 'md',
         // Dashboard ACL only — trend windows; deep-link to submissions inbox.
         widgetImportPath: '@/modules/forms/dashboard/FormsTrendWidget',
         widgetExportName: 'FormsTrendWidget',

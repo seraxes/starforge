@@ -25,6 +25,11 @@ import {
 export { STARFORGE_SERVICE_USER, DEFAULT_ENV_FILE_PATH }
 
 export const SYSTEMD_UNIT_NAME = 'starforge.service'
+/**
+ * Kernel keeps the app. The pack-apply compiler uses a higher
+ * OOMScoreAdjust so the build is the preferred victim.
+ */
+export const APP_OOM_SCORE_ADJUST = -500
 export const DEFAULT_SYSTEMD_UNIT_PATH = `/etc/systemd/system/${SYSTEMD_UNIT_NAME}`
 export const HOST_SYSTEMD_UNIT_NAME = 'starforge-host.service'
 export const DEFAULT_HOST_SYSTEMD_UNIT_PATH = `/etc/systemd/system/${HOST_SYSTEMD_UNIT_NAME}`
@@ -36,6 +41,26 @@ export const DEFAULT_NGINX_SITE_ENABLED = '/etc/nginx/sites-enabled/starforge'
 export const DEFAULT_LISTEN_HOST = '127.0.0.1'
 export const DEFAULT_LISTEN_PORT = 3000
 export const CLIENT_MAX_BODY_SIZE = '12m'
+/**
+ * Static retry page for nginx-generated 502/503. Outside the app tree so the
+ * short gap still has a page when the install directory is stopped.
+ * Not used while the old process is serving: no proxy_intercept_errors.
+ */
+export const NGINX_UNAVAILABLE_PAGE_PATH = '/var/lib/starforge/unavailable.html'
+export const NGINX_UNAVAILABLE_LOCATION = '/starforge-unavailable.html'
+export const NGINX_UNAVAILABLE_PAGE_HTML = `<!DOCTYPE html>
+<html lang="en" data-starforge-unavailable="1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Starforge is restarting</title>
+  <meta http-equiv="refresh" content="3">
+</head>
+<body>
+  <p>Starforge is restarting. This page retries in a few seconds.</p>
+</body>
+</html>
+`
 export const LOCAL_HEALTH_URL = `http://${DEFAULT_LISTEN_HOST}:${DEFAULT_LISTEN_PORT}/api/health`
 export const SERVICE_USER_SHELL = '/usr/sbin/nologin'
 export const NEXT_START_RELATIVE = path.join('node_modules', 'next', 'dist', 'bin', 'next')
@@ -85,6 +110,9 @@ export type NginxSitePlan = {
   certPath: string
   keyPath: string
   configText: string
+  /** Absolute path outside the app tree. */
+  unavailablePagePath: typeof NGINX_UNAVAILABLE_PAGE_PATH
+  unavailablePageHtml: string
 }
 
 export type HealthCheckSequence = {
@@ -194,6 +222,12 @@ export function assertAppSystemdUnitHardening(
   if (!unitText.includes('PrivateTmp=yes')) {
     return { ok: false, detail: 'App systemd unit must set PrivateTmp=yes' }
   }
+  if (!unitText.includes(`OOMScoreAdjust=${APP_OOM_SCORE_ADJUST}`)) {
+    return {
+      ok: false,
+      detail: `App systemd unit must set OOMScoreAdjust=${APP_OOM_SCORE_ADJUST}`,
+    }
+  }
   for (const rwPath of appSystemdReadWritePaths(installDir)) {
     if (!unitText.includes(rwPath)) {
       return {
@@ -207,8 +241,9 @@ export function assertAppSystemdUnitHardening(
 
 /**
  * Build the systemd unit text. Uses absolute Node + next start (not npm).
- * Hardened: NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp;
- * write only media/, .starforge/, .next/, and node_modules/.
+ * Hardened: NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp,
+ * OOMScoreAdjust=-500. Write only media/, .starforge/, .next/, and node_modules/.
+ * No MemoryMax — the compiler scope carries the soft MemoryHigh.
  */
 export function buildSystemdUnit(opts: {
   nodePath: string
@@ -242,6 +277,7 @@ export function buildSystemdUnit(opts: {
     'ProtectSystem=strict',
     'ProtectHome=yes',
     'PrivateTmp=yes',
+    `OOMScoreAdjust=${APP_OOM_SCORE_ADJUST}`,
     `ExecStart=${built.execStart}`,
     'Restart=on-failure',
     'RestartSec=5',
@@ -728,6 +764,15 @@ export function buildNginxSite(opts: {
     '',
     `  client_max_body_size ${clientMaxBodySize};`,
     '',
+    '  # Retry page only when nginx itself generates 502/503 (Node is down).',
+    '  # No proxy_intercept_errors: a response from the old process is passed through.',
+    `  error_page 502 =502 ${NGINX_UNAVAILABLE_LOCATION};`,
+    `  error_page 503 =503 ${NGINX_UNAVAILABLE_LOCATION};`,
+    `  location = ${NGINX_UNAVAILABLE_LOCATION} {`,
+    '    internal;',
+    `    alias ${NGINX_UNAVAILABLE_PAGE_PATH};`,
+    '  }',
+    '',
     '  location / {',
     `    proxy_pass ${upstream};`,
     '    proxy_http_version 1.1;',
@@ -759,8 +804,26 @@ export function buildNginxSite(opts: {
       certPath,
       keyPath,
       configText,
+      unavailablePagePath: NGINX_UNAVAILABLE_PAGE_PATH,
+      unavailablePageHtml: NGINX_UNAVAILABLE_PAGE_HTML,
     },
   }
+}
+
+/**
+ * The retry page must not live under the install tree. Exchange and a stopped
+ * Node process must not take the file with them.
+ */
+export function nginxUnavailablePageIsOutsideAppTree(
+  pagePath: string,
+  installDir: string,
+): boolean {
+  const page = pagePath.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  const install = installDir.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  if (!page.startsWith('/')) return false
+  if (!install) return true
+  if (page === install || page.startsWith(`${install}/`)) return false
+  return true
 }
 
 export function assertNginxProxyHeaders(configText: string): InstallResult {
@@ -881,6 +944,7 @@ export function planSecondServiceRun(opts?: {
     payloadSecret: string
     betterAuthSecret: string
     payCredentialsKey: string
+    serverActionsEncryptionKey: string
   }
 } {
   const base: SecondServiceRunPlan = {
@@ -909,6 +973,8 @@ export function planSecondServiceRun(opts?: {
         payloadSecret: envPlan.plan.existing.PAYLOAD_SECRET,
         betterAuthSecret: envPlan.plan.existing.BETTER_AUTH_SECRET,
         payCredentialsKey: envPlan.plan.existing.SF_PAY_CREDENTIALS_KEY,
+        serverActionsEncryptionKey:
+          envPlan.plan.existing.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
       },
     }
   }

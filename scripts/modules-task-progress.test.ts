@@ -36,7 +36,9 @@ describe('modules task progress', () => {
     const migrate = modulesTaskProgressStep('pack', 'migrate')
     assert.equal(sync.label, 'Syncing packages')
     assert.ok(sync.percent < migrate.percent)
-    assert.equal(PACK_APPLY_PROGRESS.at(-1)?.key, 'restart')
+    const build = modulesTaskProgressStep('pack', 'build')
+    assert.ok(build.percent < migrate.percent)
+    assert.equal(PACK_APPLY_PROGRESS.at(-1)?.key, 'start')
     assert.equal(PACK_APPLY_PROGRESS.at(-1)?.percent, 100)
   })
 

@@ -43,6 +43,7 @@ import {
   parseEnvFile,
   planCoreUnpack,
   planEnvWrite,
+  planServerActionsKeyFill,
   unpackStepsUseGitClone,
   type InstallSecrets,
   type StarforgeEnvValues,
@@ -136,7 +137,7 @@ export function redactInstallProgressText(text: string, secrets: readonly string
     .replace(/(postgres(?:ql)?:\/\/[^:\s/'"<>]+:)[^@\s/'"<>]+@/gi, '$1[redacted]@')
     .replace(/(rediss?:\/\/[^:\s/'"<>]*:)[^@\s/'"<>]+@/gi, '$1[redacted]@')
     .replace(
-      /(NODE_AUTH_TOKEN|GITHUB_TOKEN|PAYLOAD_SECRET|BETTER_AUTH_SECRET|SF_PAY_CREDENTIALS_KEY|SF_INSTALL_OWNER_PASSWORD)\s*=\s*\S+/g,
+      /(NODE_AUTH_TOKEN|GITHUB_TOKEN|PAYLOAD_SECRET|BETTER_AUTH_SECRET|SF_PAY_CREDENTIALS_KEY|NEXT_SERVER_ACTIONS_ENCRYPTION_KEY|SF_INSTALL_OWNER_PASSWORD)\s*=\s*\S+/g,
       '$1=[redacted]',
     )
 }
@@ -225,6 +226,8 @@ export type InstallBrowserRunHost = {
     configText: string
     sitePath: string
     enabledPath: string
+    unavailablePagePath?: string
+    unavailablePageHtml?: string
   }) => void | Promise<void>
   checkHealth: (url: string) => Promise<boolean>
   /**
@@ -437,10 +440,12 @@ export async function runInstallBrowser(
     payloadSecret: generateInstallSecret(),
     betterAuthSecret: generateInstallSecret(),
     payCredentialsKey: generateInstallSecret(),
+    serverActionsEncryptionKey: generateInstallSecret(),
   }
   noteSecret(secrets.payloadSecret)
   noteSecret(secrets.betterAuthSecret)
   noteSecret(secrets.payCredentialsKey)
+  noteSecret(secrets.serverActionsEncryptionKey)
   const built = buildStarforgeEnvValues({
     databaseUrl,
     redisUrl,
@@ -468,18 +473,44 @@ export async function runInstallBrowser(
 
   if (envPlan.plan.action === 'skip') {
     envAction = 'skip'
-    keptSecrets = {
+    const fill = planServerActionsKeyFill({
+      existingContents: existingContents ?? '',
+      generatedKey: built.values.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
       payloadSecret: envPlan.plan.existing.PAYLOAD_SECRET,
       betterAuthSecret: envPlan.plan.existing.BETTER_AUTH_SECRET,
       payCredentialsKey: envPlan.plan.existing.SF_PAY_CREDENTIALS_KEY,
+    })
+    if (!fill.ok || fill.contents === undefined) return failOpen(fill.detail)
+    let exportValues = envPlan.plan.existing
+    if (fill.filled) {
+      const envWrite = await attempt(() =>
+        host.writeEnvFile({
+          envFilePath,
+          contents: fill.contents ?? '',
+          mode: ENV_FILE_MODE,
+        }),
+      )
+      if (!envWrite.ok) return envWrite.result
+      exportValues = {
+        ...envPlan.plan.existing,
+        NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: built.values.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+      }
+    }
+    keptSecrets = {
+      payloadSecret: exportValues.PAYLOAD_SECRET,
+      betterAuthSecret: exportValues.BETTER_AUTH_SECRET,
+      payCredentialsKey: exportValues.SF_PAY_CREDENTIALS_KEY,
+      serverActionsEncryptionKey: exportValues.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     }
     noteSecret(keptSecrets.payloadSecret)
     noteSecret(keptSecrets.betterAuthSecret)
     noteSecret(keptSecrets.payCredentialsKey)
-    envValuesForExport = envPlan.plan.existing
+    noteSecret(keptSecrets.serverActionsEncryptionKey)
+    envValuesForExport = exportValues
   } else {
     envAction = 'write'
     keptSecrets = secrets
+    noteSecret(secrets.serverActionsEncryptionKey)
     envValuesForExport = envPlan.plan.values
     const body = formatEnvFile(envPlan.plan.values)
     const parsed = parseEnvFile(body)
@@ -721,6 +752,8 @@ export async function runInstallBrowser(
         configText: nginxBuilt.plan.configText,
         sitePath: DEFAULT_NGINX_SITE_AVAILABLE,
         enabledPath: DEFAULT_NGINX_SITE_ENABLED,
+        unavailablePagePath: nginxBuilt.plan.unavailablePagePath,
+        unavailablePageHtml: nginxBuilt.plan.unavailablePageHtml,
       }),
     stepContext,
   )
@@ -1207,7 +1240,20 @@ export function createLiveInstallBrowserHost(opts?: {
     },
     pathExists: (filePath) => existsSync(filePath),
     readNginxConfig: async () => (await runCapture('nginx', ['-T'])).stdout,
-    writeNginxSite: async ({ configText, sitePath, enabledPath }) => {
+    writeNginxSite: async ({
+      configText,
+      sitePath,
+      enabledPath,
+      unavailablePagePath,
+      unavailablePageHtml,
+    }) => {
+      if (unavailablePagePath && unavailablePageHtml) {
+        mkdirSync(path.dirname(unavailablePagePath), { recursive: true })
+        writeFileSync(unavailablePagePath, unavailablePageHtml, {
+          encoding: 'utf8',
+          mode: 0o644,
+        })
+      }
       mkdirSync(path.dirname(sitePath), { recursive: true })
       writeFileSync(sitePath, configText, 'utf8')
       if (process.platform === 'win32') return

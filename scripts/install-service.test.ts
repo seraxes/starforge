@@ -27,6 +27,8 @@ import {
   probeUntilOk,
   healthBodyIsOk,
   nginxConfigHasClientMaxBodySize,
+  nginxUnavailablePageIsOutsideAppTree,
+  NGINX_UNAVAILABLE_PAGE_PATH,
   planHealthCheckSequence,
   planHttpsNginxWrite,
   planNginxCertsForInstall,
@@ -47,6 +49,7 @@ function validEnvValues(overrides: Partial<StarforgeEnvValues> = {}): StarforgeE
     PAYLOAD_SECRET: 'a'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-payload',
     BETTER_AUTH_SECRET: 'b'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-better',
     SF_PAY_CREDENTIALS_KEY: 'c'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-paycred',
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: 'd'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-actions',
     BETTER_AUTH_URL: 'https://example.com',
     NEXT_PUBLIC_APP_URL: 'https://example.com',
     STARFORGE_TRUSTED_PROXY_HOPS: '1',
@@ -80,6 +83,9 @@ describe('install-service systemd unit uses absolute Node path', () => {
     assert.ok(planned.plan.unitText.includes('ProtectSystem=strict'))
     assert.ok(planned.plan.unitText.includes('ProtectHome=yes'))
     assert.ok(planned.plan.unitText.includes('PrivateTmp=yes'))
+    assert.ok(planned.plan.unitText.includes('OOMScoreAdjust=-500'))
+    assert.equal(planned.plan.unitText.includes('MemoryMax='), false)
+    assert.equal(planned.plan.unitText.includes('MemoryHigh='), false)
     for (const rwPath of appSystemdReadWritePaths(ABS_INSTALL)) {
       assert.ok(
         planned.plan.unitText.includes(rwPath),
@@ -120,6 +126,24 @@ describe('install-service systemd unit uses absolute Node path', () => {
     const check = assertAppSystemdUnitHardening(withoutHardening, ABS_INSTALL)
     assert.equal(check.ok, false)
     assert.match(check.detail, /NoNewPrivileges/)
+  })
+
+  it('fail: unit that omits OOMScoreAdjust=-500 is refused by the app-unit checker', () => {
+    const withoutOom = [
+      '[Service]',
+      `User=${STARFORGE_SERVICE_USER}`,
+      `WorkingDirectory=${ABS_INSTALL}`,
+      'NoNewPrivileges=yes',
+      'ProtectSystem=strict',
+      'ProtectHome=yes',
+      'PrivateTmp=yes',
+      `ReadWritePaths=${appSystemdReadWritePaths(ABS_INSTALL).join(' ')}`,
+      `ExecStart=${ABS_NODE} ${path.join(ABS_INSTALL, 'node_modules', 'next', 'dist', 'bin', 'next')} start`,
+      'Restart=on-failure',
+    ].join('\n')
+    const check = assertAppSystemdUnitHardening(withoutOom, ABS_INSTALL)
+    assert.equal(check.ok, false)
+    assert.match(check.detail, /OOMScoreAdjust=-500/)
   })
 })
 
@@ -182,6 +206,24 @@ describe('install-service nginx proxy settings and 12m body size', () => {
     assert.ok(planned.plan.configText.includes('proxy_pass http://127.0.0.1:3000'))
     assert.ok(planned.plan.configText.includes('proxy_set_header X-Real-IP'))
     assert.ok(planned.plan.configText.includes('client_max_body_size 12m'))
+    assert.match(planned.plan.configText, /error_page 502 =502 \/starforge-unavailable\.html;/)
+    assert.match(planned.plan.configText, /error_page 503 =503 \/starforge-unavailable\.html;/)
+    assert.match(planned.plan.configText, /internal;/)
+    assert.ok(planned.plan.configText.includes(`alias ${NGINX_UNAVAILABLE_PAGE_PATH};`))
+    assert.equal(/proxy_intercept_errors\s+on/.test(planned.plan.configText), false)
+    assert.equal(planned.plan.unavailablePagePath, NGINX_UNAVAILABLE_PAGE_PATH)
+    assert.match(planned.plan.unavailablePageHtml, /starforge-unavailable/)
+    assert.equal(
+      nginxUnavailablePageIsOutsideAppTree(planned.plan.unavailablePagePath, '/var/www/starforge'),
+      true,
+    )
+    assert.equal(
+      nginxUnavailablePageIsOutsideAppTree(
+        '/var/www/starforge/public/unavailable.html',
+        '/var/www/starforge',
+      ),
+      false,
+    )
   })
 
   it('fail: config missing X-Real-IP is refused by header assert', () => {
@@ -418,6 +460,7 @@ describe('install-service second run does not replace the three secrets', () => 
       PAYLOAD_SECRET: 'second-payload-secret-value-32chars!',
       BETTER_AUTH_SECRET: 'second-better-auth-secret-32chars!!',
       SF_PAY_CREDENTIALS_KEY: 'second-pay-credentials-key-32chars!!!',
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: 'e'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-replaced',
     })
 
     const second = planSecondServiceRun({
@@ -432,7 +475,15 @@ describe('install-service second run does not replace the three secrets', () => 
     assert.equal(second.keptSecrets?.payloadSecret, first.PAYLOAD_SECRET)
     assert.equal(second.keptSecrets?.betterAuthSecret, first.BETTER_AUTH_SECRET)
     assert.equal(second.keptSecrets?.payCredentialsKey, first.SF_PAY_CREDENTIALS_KEY)
+    assert.equal(
+      second.keptSecrets?.serverActionsEncryptionKey,
+      first.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+    )
     assert.notEqual(second.keptSecrets?.payloadSecret, next.PAYLOAD_SECRET)
+    assert.notEqual(
+      second.keptSecrets?.serverActionsEncryptionKey,
+      next.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+    )
 
     assert.equal(assertDoesNotSetSecureCookiesZero(existingBody).ok, true)
     assert.equal(

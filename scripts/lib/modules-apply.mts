@@ -2,12 +2,15 @@
  * Settings → Modules pack apply (M5).
  *
  * `install.sh modules apply <install|update|remove> <id>` plans the allowlist
- * write then modules:sync → db:migrate → build → restart. Callers inject
- * runners. One id only. Does not seed, does not create a second owner, does
- * not drop sf_* tables. Loads /etc/starforge/starforge.env and the npm token
- * the same way update does (STARFORGE_MODULE_SOURCE=registry). After a plan
- * that would write new or bumped @seraxes/module-* pins, runs npm view on
- * each pin before writeAllowlist (Consent skipped; Remove skips view).
+ * body, then the release-tree steps in `planModulesApplySteps`. The CLI runs
+ * those steps through `runStagedPackApply` (copy, write the allowlist only
+ * in `.release`, sync, build, stop, migrate, exchange including the
+ * allowlist, start). Callers inject runners. One id only. Does not seed,
+ * does not create a second owner, does not drop sf_* tables. Loads
+ * /etc/starforge/starforge.env and the npm token the same way update does
+ * (STARFORGE_MODULE_SOURCE=registry). After a plan that would write new or
+ * bumped @seraxes/module-* pins, runs npm view on each pin before any
+ * release copy (Consent skipped; Remove skips view).
  *
  * Core Update is a separate command (`core-update`) — see
  * `planModulesCoreUpdateSteps` in install-update.mts.

@@ -5,16 +5,30 @@
  *   npx tsx scripts/modules-apply.mts <install|update|remove> <id>
  *   bash install.sh modules apply <install|update|remove> <id>
  *
- * Plans allowlist write from the last modules-check result + M3 row plan,
- * then modules:sync → db:migrate → build → restart. One id only.
+ * Plans the allowlist from the last modules-check result + M3 row plan, then
+ * copies the live tree to `<install>.release` with cp -a --reflink=auto
+ * (not a hardlink of node_modules; not media/ or .starforge/; seeds
+ * .next/cache). The copy does not start unless free disk can hold the live
+ * tree, the release copy, and one .previous. It writes the new allowlist
+ * only there, and runs modules:sync and build as starforge at low CPU
+ * priority (MemoryHigh near 3 GB, no MemoryMax under the 2048 MB heap)
+ * while the service stays up. After the build exits 0: stop,
+ * db:migrate, rename-exchange including the allowlist, start. Progress done
+ * is written only when the loopback install check on 127.0.0.1:3000 reports
+ * the build id from that build and the allowlist ids compiled into the
+ * registry. A timeout or a failed start renames the new tree to `.failed`,
+ * puts the previous tree back, starts the old service, and writes progress
+ * failed. One id only.
  * Does not seed, does not create a second owner, does not drop sf_* tables.
  * Loads /etc/starforge/starforge.env and the npm token the same way update does
  * (STARFORGE_MODULE_SOURCE=registry). Shares the update lock with update /
- * core-update. Restores starforge.modules.json if a later step fails.
+ * core-update. A failed copy or build deletes `.release` and leaves the live
+ * allowlist in place. A failure after stop renames the previous tree back
+ * and starts the old service.
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -25,12 +39,15 @@ import {
   parseModulesApplyArgv,
   planModulesApply,
   planModulesApplyBatch,
+  registryPinsAddedOrBumped,
   resolveAllowlistIdsFromFile,
-  runModulesApplyPlan,
+  verifyModulesApplyRegistryPins,
   viewNpmPackageVersion,
   type ModulesApplyAllowlistFile,
   type ModulesApplyStep,
 } from './lib/modules-apply.mts'
+import { compileExecPlans, runStagedPackApply } from './lib/pack-apply-release.mts'
+import { decideServiceSpawn } from './lib/install-update.mts'
 import { modulesCheckResultPath } from '../src/core/modules/modules-admin/check-result.ts'
 import {
   DEFAULT_ENV_FILE_PATH,
@@ -43,6 +60,7 @@ import {
 } from './lib/install-core.mts'
 import { loadEnvForNpmFromFiles } from './lib/install-env.mts'
 import { withInstallUpdateLock } from './lib/install-update-lock.mts'
+import { assertPackApplyMigrationsExpandOnly } from './lib/migration-expand-only.mts'
 import {
   modulesTaskProgressPath,
   writeModulesTaskProgress,
@@ -214,10 +232,14 @@ function runAsStarforge(
       shell: false,
       env: runEnv,
     })
-    if (result.status === 0) return
-    if (result.status !== null) {
+    const decision = decideServiceSpawn({
+      status: result.status,
+      signal: result.signal,
+    })
+    if (decision.kind === 'ok') return
+    if (decision.kind === 'fail') {
       throw new Error(
-        `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed (exit ${result.status})`,
+        `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed (${decision.detail})`,
       )
     }
     lastDetail = result.error?.message ?? lastDetail
@@ -225,38 +247,85 @@ function runAsStarforge(
   throw new Error(`Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail}`)
 }
 
-function runStep(
-  step: ModulesApplyStep,
+function runYieldingToService(
+  command: string,
+  args: string[],
   cwd: string,
-  npmEnv: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv,
 ): void {
-  if (step.phase === 'restart') {
-    const result = spawnSync(step.args[0]!, step.args.slice(1), {
+  ensureServiceUserTree(cwd)
+  const runEnv = serviceUserRuntimeEnv(env, cwd)
+  let lastDetail = 'systemd-run and nice missing'
+  for (const plan of compileExecPlans(command, args)) {
+    const result = spawnSync(plan.command, plan.args, {
       cwd,
       stdio: 'inherit',
       shell: false,
-      env: process.env,
+      env: runEnv,
     })
-    if (result.status !== 0) {
+    const decision = decideServiceSpawn({
+      status: result.status,
+      signal: result.signal,
+    })
+    if (decision.kind === 'ok') return
+    if (decision.kind === 'fail') {
       throw new Error(
-        `${step.phase} failed (exit ${result.status ?? 'unknown'})`,
+        `${command} ${args.join(' ')} as ${STARFORGE_SERVICE_USER} failed (${decision.detail})`,
       )
     }
+    lastDetail = result.error?.message ?? lastDetail
+  }
+  throw new Error(
+    `Could not start ${command} as ${STARFORGE_SERVICE_USER}: ${lastDetail}`,
+  )
+}
+
+function runNpm(
+  args: string[],
+  cwd: string,
+  npmEnv: NodeJS.ProcessEnv,
+  opts?: { yieldToService?: boolean },
+): void {
+  if (opts?.yieldToService && isRootProcess() && process.platform !== 'win32') {
+    runYieldingToService('npm', args, cwd, npmEnv)
     return
   }
-  if (isRootProcess() && step.args[0] === 'npm') {
-    runAsStarforge(step.args[0], step.args.slice(1), cwd, npmEnv)
+  if (isRootProcess()) {
+    runAsStarforge('npm', args, cwd, npmEnv)
     return
   }
-  const result = spawnSync(step.args[0]!, step.args.slice(1), {
+  const result = spawnSync('npm', args, {
     cwd,
     stdio: 'inherit',
     shell: process.platform === 'win32',
     env: npmEnv,
   })
+  const decision = decideServiceSpawn({
+    status: result.status,
+    signal: result.signal,
+  })
+  if (decision.kind === 'ok') return
+  const detail = decision.kind === 'fail' ? decision.detail : 'exit unknown'
+  throw new Error(`npm ${args.join(' ')} failed (${detail})`)
+}
+
+function systemctl(verb: 'stop' | 'start', unit: string): void {
+  const result = spawnSync('systemctl', [verb, unit], {
+    stdio: 'inherit',
+    shell: false,
+    env: process.env,
+  })
   if (result.status !== 0) {
-    throw new Error(`${step.phase} failed (exit ${result.status ?? 'unknown'})`)
+    throw new Error(
+      `systemctl ${verb} ${unit} failed (exit ${result.status ?? 'unknown'})`,
+    )
   }
+}
+
+function serviceUnitFromSteps(steps: readonly ModulesApplyStep[]): string {
+  const stop = steps.find((step) => step.phase === 'stop-service')
+  const unit = stop?.args.at(-1)?.trim()
+  return unit || 'starforge.service'
 }
 
 async function main(): Promise<void> {
@@ -280,7 +349,6 @@ async function main(): Promise<void> {
       if (!loaded.ok) fail(loaded.detail)
       const npmEnv = loaded.env
 
-      const allowlistPath = path.join(rootDir, 'starforge.modules.json')
       const allowlistFile = readAllowlist(rootDir)
       const allowlistIds = resolveAllowlistIdsFromFile(allowlistFile)
       const check = readCheck(resolveCheckResultPath())
@@ -311,41 +379,77 @@ async function main(): Promise<void> {
       const progressAction = parsed.action === 'batch' ? 'update' : parsed.action
       const progressId = parsed.action === 'batch' ? 'batch' : parsed.id
       const progressKey: Record<string, string> = {
+        'copy-release': 'copy',
+        'write-allowlist': 'allowlist',
         'modules-sync': 'sync',
-        'db-migrate': 'migrate',
         build: 'build',
-        restart: 'restart',
+        'stop-service': 'stop',
+        'db-migrate': 'migrate',
+        exchange: 'exchange',
+        'start-service': 'start',
       }
-      const ran = await runModulesApplyPlan(
-        plan,
-        {
-          snapshotAllowlist: () => readFileSync(allowlistPath),
-          writeAllowlist: (file) => {
-            reportPackProgress(rootDir, progressAction, progressId, 'allowlist')
-            writeFileSync(
-              allowlistPath,
-              `${JSON.stringify(file, null, 2)}\n`,
-              'utf8',
-            )
-            log(`wrote ${allowlistPath}`)
-          },
-          restoreAllowlist: (snapshot) => {
-            writeFileSync(allowlistPath, snapshot)
-            log(`restored ${allowlistPath} after step failure`)
-          },
-          runStep: (step) => {
-            const key = progressKey[step.phase]
-            if (key) reportPackProgress(rootDir, progressAction, progressId, key)
-            log(`step ${step.phase}: ${step.args.join(' ')}`)
-            runStep(step, rootDir, npmEnv)
-          },
+      const unit = serviceUnitFromSteps(plan.steps)
+      const ran = await runStagedPackApply({
+        targetDir: rootDir,
+        steps: plan.steps,
+        nextAllowlist: plan.nextAllowlist,
+        requireInstallIdentity: true,
+        progress: {
+          rootDir,
+          action: progressAction,
+          target: progressId,
         },
-        {
-          previousAllowlist: allowlistFile,
-          viewPackageVersion: (name, version) =>
-            viewNpmPackageVersion(name, version, npmEnv),
+        beforeRelease: async () => {
+          const pins =
+            plan.action === 'remove'
+              ? []
+              : registryPinsAddedOrBumped(allowlistFile, plan.nextAllowlist)
+          if (!pins.length) return { ok: true }
+          return verifyModulesApplyRegistryPins({
+            pins,
+            viewPackageVersion: (name, version) =>
+              viewNpmPackageVersion(name, version, npmEnv),
+          })
         },
-      )
+        onPhase: (phase) => {
+          const key = progressKey[phase]
+          if (key) reportPackProgress(rootDir, progressAction, progressId, key)
+          log(`step ${phase}`)
+        },
+        runners: {
+          modulesSync: (cwd) => {
+            log(`modules:sync as ${STARFORGE_SERVICE_USER} in ${cwd}`)
+            runNpm(['run', 'modules:sync'], cwd, npmEnv, { yieldToService: true })
+          },
+          build: (cwd) => {
+            log(`build as ${STARFORGE_SERVICE_USER} in ${cwd}`)
+            runNpm(['run', 'build'], cwd, npmEnv, { yieldToService: true })
+          },
+          migrate: async (cwd) => {
+            const connectionString =
+              npmEnv.DATABASE_URL ||
+              'postgresql://starforge:starforge@127.0.0.1:5432/starforge'
+            await assertPackApplyMigrationsExpandOnly({
+              rootDir: cwd,
+              connectionString,
+            })
+            log(`db:migrate as ${STARFORGE_SERVICE_USER} in ${cwd}`)
+            runNpm(['run', 'db:migrate'], cwd, npmEnv)
+          },
+          stopService: () => {
+            log(`stopping ${unit}`)
+            systemctl('stop', unit)
+          },
+          startService: () => {
+            log(`starting ${unit}`)
+            systemctl('start', unit)
+          },
+          applyOwnership: (dir) => {
+            ensureServiceUserTree(dir)
+          },
+          log,
+        },
+      })
       if (!ran.ok) fail(ran.detail)
       log('done')
     },

@@ -8,11 +8,17 @@ import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
 import {
   allowModulesTaskSubmit,
   claimModulesTaskSlot,
+  decideModulesPoll,
+  decideModulesRefresh,
+  fetchModulesTaskProgress,
   hydrateModulesTask,
   modulesAdminViewKey,
   modulesProgressBelongsToTask,
   modulesProgressIsFreshForTask,
+  modulesResponseNavigates,
   modulesTaskIsComplete,
+  patchModulesAdminViewAfterTask,
+  refreshModulesDocumentWhenHealthy,
   releaseModulesTaskSlot,
   shouldShowWaitingForHost,
 } from './modules-task-hydrate'
@@ -337,5 +343,136 @@ describe('modulesAdminViewKey stableVersion', () => {
       core: { ...base.core, stableVersion: '0.1.39' },
     })
     assert.notEqual(before, after)
+  })
+})
+
+describe('502 HTML does not navigate', () => {
+  const gateway = '<html>502 Bad Gateway</html>'
+
+  it('fail: a 502 HTML response does not navigate', async () => {
+    assert.equal(modulesResponseNavigates({ status: 502, body: gateway }), false)
+    assert.equal(decideModulesPoll({ status: 502, body: gateway }), 'stay-retry')
+    assert.equal(decideModulesRefresh({ status: 502, body: gateway }), 'stay-retry')
+
+    const progress = await fetchModulesTaskProgress(
+      async () => new Response(gateway, { status: 502, headers: { 'content-type': 'text/html' } }),
+    )
+    assert.equal(progress, null)
+
+    let refreshed = false
+    const healthDown = await refreshModulesDocumentWhenHealthy({
+      fetchImpl: async () => new Response(gateway, { status: 502 }),
+      refresh: () => {
+        refreshed = true
+      },
+      documentUrl: '/admin/settings',
+    })
+    assert.equal(healthDown, 'stay-retry')
+    assert.equal(refreshed, false)
+
+    const documentDown = await refreshModulesDocumentWhenHealthy({
+      fetchImpl: async (url) => {
+        if (String(url).includes('/api/health')) {
+          return new Response('{"ok":true,"service":"starforge-core"}', { status: 200 })
+        }
+        return new Response('<html data-starforge-unavailable="1">Starforge is restarting</html>', {
+          status: 502,
+        })
+      },
+      refresh: () => {
+        refreshed = true
+      },
+      documentUrl: '/admin/settings',
+    })
+    assert.equal(documentDown, 'stay-retry')
+    assert.equal(refreshed, false)
+  })
+
+  it('pass: router refresh runs only after health ok', async () => {
+    let refreshed = false
+    const outcome = await refreshModulesDocumentWhenHealthy({
+      fetchImpl: async (url) => {
+        if (String(url).includes('/api/health')) {
+          return new Response('{"ok":true,"service":"starforge-core","database":"up"}', {
+            status: 200,
+          })
+        }
+        return new Response('<html><body>Modules</body></html>', { status: 200 })
+      },
+      refresh: () => {
+        refreshed = true
+      },
+      documentUrl: '/admin/settings',
+    })
+    assert.equal(outcome, 'refreshed')
+    assert.equal(refreshed, true)
+    assert.equal(
+      decideModulesRefresh({ status: 200, body: '{"ok":false}' }),
+      'stay-retry',
+    )
+  })
+})
+
+describe('patchModulesAdminViewAfterTask', () => {
+  function view(): ModulesAdminView {
+    return {
+      core: {
+        kind: 'core',
+        packageName: '@seraxes/core',
+        action: 'update',
+        canRemove: false,
+        installedVersion: '0.1.0',
+        stableVersion: '0.2.0',
+        label: 'Core',
+        description: '',
+      },
+      coreBundled: [],
+      rows: [
+        {
+          kind: 'pack',
+          id: 'notice-bar',
+          action: 'install',
+          locked: false,
+          catalogVersion: '1.2.0',
+          installedVersion: null,
+          package: '@seraxes/module-notice-bar',
+          parentPackage: '',
+          missingRequires: [],
+          install: { ids: ['notice-bar'] },
+          remove: null,
+          catalogKind: 'particle',
+          label: 'Notice bar',
+          description: '',
+          installed: false,
+          unpackaged: false,
+          missingRequireLabels: [],
+        },
+      ],
+      checkedAt: '2026-12-13T00:00:00.000Z',
+      checkError: null,
+      checkSource: 'stable',
+      hasChecked: true,
+    }
+  }
+
+  it('pass: install patches the row to installed with Remove', () => {
+    const next = patchModulesAdminViewAfterTask(view(), {
+      target: 'notice-bar',
+      action: 'install',
+    })
+    const row = next.rows[0]
+    assert.equal(row?.installed, true)
+    assert.equal(row?.installedVersion, '1.2.0')
+    assert.equal(row?.action, 'remove')
+    assert.ok(row?.remove)
+  })
+
+  it('pass: core update catches the installed version up to stable', () => {
+    const next = patchModulesAdminViewAfterTask(view(), {
+      target: 'core',
+      action: 'core-update',
+    })
+    assert.equal(next.core.installedVersion, '0.2.0')
+    assert.equal(next.core.action, 'none')
   })
 })

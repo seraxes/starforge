@@ -41,7 +41,20 @@ describe('resolveDashboardWidgets', () => {
     assert.ok(ids.includes('host.pulse'), `expected host.pulse in ${ids.join(',')}`)
     assert.ok(core.every((w) => w.moduleEnabled))
     assert.equal(core[0]?.id, 'attention.rail')
-    assert.ok(core.every((w) => w.order < 50))
+    assert.deepEqual(
+      core.map((w) => w.id),
+      [
+        'attention.rail',
+        'users.strip',
+        'users.latest',
+        'host.pulse',
+        'system.health',
+        'chrome.posture',
+        'modules.summary',
+        'security.posture',
+        'performance.glance',
+      ],
+    )
     assert.ok(core[0]!.order < core[1]!.order)
     assert.equal(widgets.find((w) => w.id === 'attention.rail')?.pinned, true)
   })
@@ -193,20 +206,20 @@ describe('resolveDashboardWidgets', () => {
 describe('placeDashboardInsight', () => {
   it('keeps layout order — size no longer relocates sm cards', () => {
     const placed = placeDashboardInsight([
-      { id: 'attention.rail', order: 5, size: 'lg' },
-      { id: 'users.strip', order: 10, size: 'lg' },
-      { id: 'payments.sales', order: 12, size: 'lg' },
-      { id: 'users.latest', order: 20, size: 'lg' },
-      { id: 'email.sent', order: 39, size: 'sm' },
-      { id: 'marketplace.listings', order: 80, size: 'sm' },
+      { id: 'attention.rail', order: 10, size: 'lg' },
+      { id: 'users.strip', order: 20, size: 'lg' },
+      { id: 'users.latest', order: 30, size: 'lg' },
+      { id: 'payments.sales', order: 40, size: 'lg' },
+      { id: 'email.sent', order: 100, size: 'sm' },
+      { id: 'marketplace.listings', order: 180, size: 'sm' },
     ])
     assert.deepEqual(
       placed.before.map((widget) => widget.id),
       [
         'attention.rail',
         'users.strip',
-        'payments.sales',
         'users.latest',
+        'payments.sales',
         'email.sent',
         'marketplace.listings',
       ],

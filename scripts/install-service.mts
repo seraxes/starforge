@@ -183,7 +183,18 @@ function writeNginxSite(opts: {
   configText: string
   sitePath: string
   enabledPath: string
+  unavailablePagePath?: string
+  unavailablePageHtml?: string
 }): void {
+  if (opts.unavailablePagePath && opts.unavailablePageHtml) {
+    const pageDir = path.dirname(opts.unavailablePagePath)
+    if (!existsSync(pageDir)) mkdirSync(pageDir, { recursive: true })
+    writeFileSync(opts.unavailablePagePath, opts.unavailablePageHtml, {
+      encoding: 'utf8',
+      mode: 0o644,
+    })
+    log(`Wrote ${opts.unavailablePagePath}`)
+  }
   const dir = path.dirname(opts.sitePath)
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   writeFileSync(opts.sitePath, opts.configText, 'utf8')
@@ -296,6 +307,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       PAYLOAD_SECRET: 'should-not-replace-payload-secret-value!!!!',
       BETTER_AUTH_SECRET: 'should-not-replace-better-auth-secret!!!',
       SF_PAY_CREDENTIALS_KEY: 'should-not-replace-pay-credentials-key!!',
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:
+        'should-not-replace-server-actions-encryption-key',
       BETTER_AUTH_URL: siteUrl,
       NEXT_PUBLIC_APP_URL: siteUrl,
       STARFORGE_TRUSTED_PROXY_HOPS: envValues.STARFORGE_TRUSTED_PROXY_HOPS ?? '1',
@@ -317,6 +330,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       PAYLOAD_SECRET: envValues.PAYLOAD_SECRET ?? '',
       BETTER_AUTH_SECRET: envValues.BETTER_AUTH_SECRET ?? '',
       SF_PAY_CREDENTIALS_KEY: envValues.SF_PAY_CREDENTIALS_KEY ?? '',
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:
+        envValues.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ?? '',
       BETTER_AUTH_URL: envValues.BETTER_AUTH_URL ?? siteUrl,
       NEXT_PUBLIC_APP_URL: envValues.NEXT_PUBLIC_APP_URL ?? siteUrl,
       STARFORGE_TRUSTED_PROXY_HOPS: envValues.STARFORGE_TRUSTED_PROXY_HOPS ?? '1',
@@ -376,6 +391,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     configText: nginxBuilt.plan.configText,
     sitePath,
     enabledPath: DEFAULT_NGINX_SITE_ENABLED,
+    unavailablePagePath: nginxBuilt.plan.unavailablePagePath,
+    unavailablePageHtml: nginxBuilt.plan.unavailablePageHtml,
   })
 
   const healthSeq = planHealthCheckSequence(siteUrl)

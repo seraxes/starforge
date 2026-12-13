@@ -379,6 +379,45 @@ describe('modules manager list (M4)', () => {
     assert.doesNotMatch(eventsSlice, /available/)
   })
 
+  it('puts modules-task-progress testid only on the active installer console', () => {
+    const view = buildView()
+    const idle = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        rowFormAction={async () => undefined}
+      />,
+    )
+    assert.equal(
+      idle.match(/data-testid="modules-task-progress"/g)?.length ?? 0,
+      0,
+    )
+
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        progress={{
+          target: 'notice-bar',
+          label: 'Starting',
+          percent: 0,
+        }}
+        rowFormAction={async () => undefined}
+      />,
+    )
+    assert.equal(
+      html.match(/data-testid="modules-task-progress"/g)?.length ?? 0,
+      1,
+    )
+    const noticeSlice = html.slice(html.indexOf('data-module-id="notice-bar"'))
+    assert.match(noticeSlice, /data-testid="modules-task-progress"/)
+    const coreSlice = html.slice(
+      html.indexOf('data-module-id="core"'),
+      html.indexOf('data-module-id="notice-bar"'),
+    )
+    assert.doesNotMatch(coreSlice, /data-testid="modules-task-progress"/)
+  })
+
   it('shows percent and the current task on the left of the Core Update button', () => {
     const view = buildView()
     const html = renderToStaticMarkup(

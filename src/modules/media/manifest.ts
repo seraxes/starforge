@@ -66,7 +66,7 @@ export default defineStarforgeModule({
       {
         id: 'media.counts',
         title: 'Media',
-        order: 44,
+        order: 150,
         size: 'sm',
         // Dashboard ACL and the Media path both use admin.media.
         widgetImportPath: '@/modules/media/dashboard/MediaCountsWidget',
@@ -77,8 +77,8 @@ export default defineStarforgeModule({
       {
         id: 'media.trend',
         title: 'Media trend',
-        order: 45,
-        size: 'lg',
+        order: 160,
+        size: 'md',
         // Upload windows from sf_media_assets; soft-fail when library unreachable.
         widgetImportPath: '@/modules/media/dashboard/MediaTrendWidget',
         widgetExportName: 'MediaTrendWidget',

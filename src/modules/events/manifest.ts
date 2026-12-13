@@ -162,7 +162,7 @@ export default defineStarforgeModule({
       {
         id: 'events.upcoming',
         title: 'Events',
-        order: 70,
+        order: 170,
         size: 'md',
         area: 'events',
         widgetImportPath: '@/modules/events/dashboard/EventsUpcomingWidget',

@@ -1,14 +1,18 @@
 /**
  * Modules Manager progress across Core Update / pack apply restarts.
  * The Next server action id dies with the exchange; hydrate from the
- * progress file on reload, and force one reload when polls go dark.
+ * progress file on reload. A 502 HTML body stays on this document and retries.
  */
 
 import {
   parseModulesTaskProgress,
+  type ModulesTaskAction,
   type ModulesTaskProgress,
 } from '@/core/modules/modules-admin/task-progress'
-import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
+import type {
+  ModulesAdminPackView,
+  ModulesAdminView,
+} from '@/core/modules/modules-admin/view-model'
 
 /**
  * Cache key for the Modules list props. Must change when a pack Install
@@ -126,18 +130,177 @@ export function shouldShowWaitingForHost(opts: {
  * Read Modules progress over a plain GET so Core Update can finish Complete
  * after exchange without a living Server Action id on the old document.
  */
-export async function fetchModulesTaskProgress(): Promise<ModulesTaskProgress | null> {
+export async function fetchModulesTaskProgress(
+  fetchImpl: typeof fetch = fetch,
+): Promise<ModulesTaskProgress | null> {
   try {
-    const res = await fetch('/api/admin/modules-progress', {
+    const res = await fetchImpl('/api/admin/modules-progress', {
       cache: 'no-store',
       credentials: 'same-origin',
     })
-    if (res.status === 204) return null
-    if (!res.ok) return null
-    const body = (await res.json()) as unknown
-    return parseModulesTaskProgress(JSON.stringify(body))
+    const body = await res.text()
+    const decision = decideModulesPoll({ status: res.status, body })
+    if (decision !== 'json') return null
+    return parseModulesTaskProgress(body)
   } catch {
     return null
+  }
+}
+
+/**
+ * HTML from nginx while Node is down. A normal Modules document can contain
+ * digits; only a gateway title or the static retry page counts.
+ */
+export function isGatewayHtmlBody(body: string): boolean {
+  const trimmed = body.trim().toLowerCase()
+  if (!trimmed.startsWith('<')) return false
+  return (
+    trimmed.includes('bad gateway') ||
+    trimmed.includes('service unavailable') ||
+    trimmed.includes('starforge-unavailable')
+  )
+}
+
+/**
+ * False for a 502/503 or gateway HTML body. The Modules document must stay
+ * put and retry; assigning location would paint that HTML over the page.
+ */
+export function modulesResponseNavigates(opts: {
+  status: number
+  body: string
+}): boolean {
+  if (opts.status === 502 || opts.status === 503) return false
+  if (isGatewayHtmlBody(opts.body)) return false
+  return true
+}
+
+export function decideModulesPoll(opts: {
+  status: number
+  body: string
+}): 'stay-retry' | 'empty' | 'json' {
+  if (!modulesResponseNavigates(opts)) return 'stay-retry'
+  if (opts.status === 204 || !opts.body.trim()) return 'empty'
+  if (opts.status >= 200 && opts.status < 300) return 'json'
+  return 'stay-retry'
+}
+
+/** router.refresh only after GET /api/health returns `{ ok: true }`. */
+export function decideModulesRefresh(opts: {
+  status: number
+  body: string
+}): 'refresh' | 'stay-retry' {
+  if (!modulesResponseNavigates(opts)) return 'stay-retry'
+  if (opts.status !== 200) return 'stay-retry'
+  try {
+    const parsed = JSON.parse(opts.body) as { ok?: unknown }
+    return parsed.ok === true ? 'refresh' : 'stay-retry'
+  } catch {
+    return 'stay-retry'
+  }
+}
+
+/**
+ * Probe health, then the current document. A 502 HTML body on either
+ * does not call refresh.
+ */
+export async function refreshModulesDocumentWhenHealthy(opts: {
+  fetchImpl?: typeof fetch
+  refresh: () => void
+  healthUrl?: string
+  documentUrl?: string
+}): Promise<'refreshed' | 'stay-retry'> {
+  const fetchImpl = opts.fetchImpl ?? fetch
+  try {
+    const health = await fetchImpl(opts.healthUrl ?? '/api/health', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+    const healthBody = await health.text()
+    if (decideModulesRefresh({ status: health.status, body: healthBody }) !== 'refresh') {
+      return 'stay-retry'
+    }
+    if (opts.documentUrl) {
+      const doc = await fetchImpl(opts.documentUrl, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      })
+      const docBody = await doc.text()
+      if (!modulesResponseNavigates({ status: doc.status, body: docBody })) {
+        return 'stay-retry'
+      }
+    }
+  } catch {
+    return 'stay-retry'
+  }
+  opts.refresh()
+  return 'refreshed'
+}
+
+/**
+ * Flip the finished row in client state (Install → Remove, Core version
+ * caught up) before the post-health refresh replaces props.
+ */
+export function patchModulesAdminViewAfterTask(
+  view: ModulesAdminView,
+  task: {
+    target: string
+    action: ModulesTaskAction
+    ids?: readonly string[]
+  },
+): ModulesAdminView {
+  if (task.action === 'core-update' || task.target === 'core') {
+    const stable = view.core.stableVersion.trim()
+    if (!stable) return view
+    return {
+      ...view,
+      core: {
+        ...view.core,
+        installedVersion: stable,
+        action: 'none',
+      },
+    }
+  }
+
+  const ids = new Set(
+    (task.target === 'batch' ? (task.ids ?? []) : [task.target])
+      .map((id) => id.trim())
+      .filter((id) => id && id !== 'batch' && id !== 'core'),
+  )
+  if (ids.size === 0) return view
+
+  const patchRow = (row: ModulesAdminPackView): ModulesAdminPackView => {
+    if (!ids.has(row.id)) return row
+    if (task.action === 'remove' && task.target !== 'batch') {
+      return {
+        ...row,
+        installed: false,
+        installedVersion: null,
+        action: 'install',
+        remove: null,
+        install: row.missingRequires.length ? null : { ids: [row.id] },
+      }
+    }
+    const remove =
+      row.remove ??
+      (row.locked || row.unpackaged
+        ? null
+        : { id: row.id, packageToRemove: row.package.trim() || null })
+    return {
+      ...row,
+      installed: true,
+      installedVersion: row.catalogVersion || row.installedVersion,
+      action: remove ? 'remove' : 'none',
+      install: null,
+      remove,
+      missingRequires: [],
+      missingRequireLabels: [],
+    }
+  }
+
+  return {
+    ...view,
+    rows: view.rows.map(patchRow),
+    coreBundled: view.coreBundled.map(patchRow),
   }
 }
 

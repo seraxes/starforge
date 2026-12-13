@@ -56,6 +56,7 @@ import {
   parseInstallCoreArgs,
   planCoreUnpack,
   planEnvWrite,
+  planServerActionsKeyFill,
   unpackStepsUseGitClone,
   type InstallSecrets,
   type StarforgeEnvValues,
@@ -401,33 +402,36 @@ function writeEnvFileOnce(opts: {
   }
   if (planned.plan.action === 'skip') {
     log(planned.detail)
+    const fill = planServerActionsKeyFill({
+      existingContents: existingContents ?? '',
+      generatedKey: opts.values.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+      payloadSecret: planned.plan.existing.PAYLOAD_SECRET,
+      betterAuthSecret: planned.plan.existing.BETTER_AUTH_SECRET,
+      payCredentialsKey: planned.plan.existing.SF_PAY_CREDENTIALS_KEY,
+    })
+    if (!fill.ok || fill.contents === undefined) fail(fill.detail)
+    if (fill.filled) {
+      persistEnvFile(opts.envFilePath, fill.contents)
+      log('Wrote NEXT_SERVER_ACTIONS_ENCRYPTION_KEY once; other secrets unchanged')
+    }
+    const kept = parseEnvFile(fill.contents)
     return {
-      wrote: false,
+      wrote: fill.filled,
       secrets: {
-        payloadSecret: planned.plan.existing.PAYLOAD_SECRET,
-        betterAuthSecret: planned.plan.existing.BETTER_AUTH_SECRET,
-        payCredentialsKey: planned.plan.existing.SF_PAY_CREDENTIALS_KEY,
+        payloadSecret: kept.PAYLOAD_SECRET ?? '',
+        betterAuthSecret: kept.BETTER_AUTH_SECRET ?? '',
+        payCredentialsKey: kept.SF_PAY_CREDENTIALS_KEY ?? '',
+        serverActionsEncryptionKey: kept.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ?? '',
       },
     }
   }
 
-  mkdirSync(path.dirname(opts.envFilePath), { recursive: true })
   const body = formatEnvFile(planned.plan.values)
   // Re-check forbidden keys on the serialized map.
   const parsed = parseEnvFile(body)
   const forbidden = assertNoForbiddenEnvEntries(parsed)
   if (!forbidden.ok) fail(forbidden.detail)
-
-  writeFileSync(opts.envFilePath, body, { encoding: 'utf8', mode: ENV_FILE_MODE })
-  try {
-    chmodSync(opts.envFilePath, ENV_FILE_MODE)
-  } catch {
-    // Non-posix hosts may ignore mode.
-  }
-  // Best-effort: root:starforge ownership so the service user can read mode 640.
-  if (process.platform !== 'win32') {
-    runCapture('chown', [`root:${STARFORGE_SERVICE_USER}`, opts.envFilePath])
-  }
+  persistEnvFile(opts.envFilePath, body)
   log(`Wrote ${opts.envFilePath} (mode ${ENV_FILE_MODE.toString(8)})`)
   return {
     wrote: true,
@@ -435,7 +439,22 @@ function writeEnvFileOnce(opts: {
       payloadSecret: planned.plan.values.PAYLOAD_SECRET,
       betterAuthSecret: planned.plan.values.BETTER_AUTH_SECRET,
       payCredentialsKey: planned.plan.values.SF_PAY_CREDENTIALS_KEY,
+      serverActionsEncryptionKey: planned.plan.values.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
     },
+  }
+}
+
+function persistEnvFile(envFilePath: string, body: string): void {
+  mkdirSync(path.dirname(envFilePath), { recursive: true })
+  writeFileSync(envFilePath, body, { encoding: 'utf8', mode: ENV_FILE_MODE })
+  try {
+    chmodSync(envFilePath, ENV_FILE_MODE)
+  } catch {
+    // Non-posix hosts may ignore mode.
+  }
+  // Best-effort: root:starforge ownership so the service user can read mode 640.
+  if (process.platform !== 'win32') {
+    runCapture('chown', [`root:${STARFORGE_SERVICE_USER}`, envFilePath])
   }
 }
 
@@ -506,6 +525,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     payloadSecret: generateInstallSecret(),
     betterAuthSecret: generateInstallSecret(),
     payCredentialsKey: generateInstallSecret(),
+    serverActionsEncryptionKey: generateInstallSecret(),
   }
   const built = buildStarforgeEnvValues({
     databaseUrl,

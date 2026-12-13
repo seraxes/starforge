@@ -61,7 +61,11 @@ export type ModulesManagerListProps = {
   /** Live Install / Update line for the row that is running. */
   progress?: ModulesTaskProgressView | null
   /** Return false to block the form submit (already busy). */
-  onTaskStart?: (action: string, moduleId?: string) => boolean | void
+  onTaskStart?: (
+    action: string,
+    moduleId?: string,
+    ids?: readonly string[],
+  ) => boolean | void
   checkNowFormAction?: (formData: FormData) => void | Promise<void>
   rowFormAction?: (formData: FormData) => void | Promise<void>
 }
@@ -145,7 +149,10 @@ function RowActionBar({
         ]
           .filter(Boolean)
           .join(' ')}
-        data-testid="modules-task-progress"
+        // Only the active console — Install scroll targets this, not every empty slot.
+        {...(progress
+          ? { 'data-testid': 'modules-task-progress' as const }
+          : {})}
         {...(error ? { role: 'alert' as const } : {})}
         {...(live ? { 'aria-live': 'polite' as const } : {})}
       >
@@ -201,7 +208,11 @@ function RowActionForm({
   pending?: boolean
   label: string
   variant?: 'save' | 'muted'
-  onTaskStart?: (action: string, moduleId?: string) => boolean | void
+  onTaskStart?: (
+    action: string,
+    moduleId?: string,
+    ids?: readonly string[],
+  ) => boolean | void
   /** Greyed out — already latest, or a hard dependency is not installed. */
   disabled?: boolean
   disabledTitle?: string
@@ -212,6 +223,7 @@ function RowActionForm({
       : variant === 'muted'
         ? 'gantry-toolbar-btn gantry-toolbar-btn-muted'
         : 'gantry-toolbar-btn'
+  const gestureStartedRef = useRef(false)
 
   if (disabled || !action) {
     // Plain disabled control — not Save orange and not action blue.
@@ -231,8 +243,6 @@ function RowActionForm({
       </button>
     )
   }
-
-  const gestureStartedRef = useRef(false)
 
   return (
     <form
@@ -280,7 +290,11 @@ function ModulesRemoveAction({
   moduleId: string
   rowLabel: string
   pending?: boolean
-  onTaskStart?: (action: string, moduleId?: string) => boolean | void
+  onTaskStart?: (
+    action: string,
+    moduleId?: string,
+    ids?: readonly string[],
+  ) => boolean | void
 }) {
   const [open, setOpen] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -372,7 +386,11 @@ function OptionalPackRow({
   isAppAdmin: boolean
   pending?: boolean
   progress?: ModulesTaskProgressView | null
-  onTaskStart?: (action: string, moduleId?: string) => boolean | void
+  onTaskStart?: (
+    action: string,
+    moduleId?: string,
+    ids?: readonly string[],
+  ) => boolean | void
   rowFormAction?: (formData: FormData) => void | Promise<void>
   canJoinPass?: boolean
   checked?: boolean
@@ -478,7 +496,7 @@ function OptionalPackRow({
                   }
                   const ok = allowModulesTaskSubmit({
                     pending: false,
-                    claim: () => onTaskStart?.('batch', 'batch') !== false,
+                    claim: () => onTaskStart?.('batch', 'batch', installAll.ids) !== false,
                   })
                   if (!ok) event.preventDefault()
                 }}
@@ -722,7 +740,7 @@ export function ModulesManagerList({
               }
               const ok = allowModulesTaskSubmit({
                 pending: false,
-                claim: () => onTaskStart?.('batch', 'batch') !== false,
+                claim: () => onTaskStart?.('batch', 'batch', chosen) !== false,
               })
               if (!ok) event.preventDefault()
             }}

@@ -24,6 +24,8 @@ import {
   modulesProgressBelongsToTask,
   modulesProgressIsFreshForTask,
   modulesTaskIsComplete,
+  patchModulesAdminViewAfterTask,
+  refreshModulesDocumentWhenHealthy,
   releaseModulesTaskSlot,
   shouldShowWaitingForHost,
 } from './modules-task-hydrate'
@@ -47,6 +49,7 @@ type StoredCompletion = {
   target: string
   label: string
   at: number
+  ids?: string[]
 }
 
 function readStoredTaskTarget(): string {
@@ -80,15 +83,28 @@ function readStoredCompletion(): StoredCompletion | null {
       sessionStorage.removeItem(TASK_DONE_KEY)
       return null
     }
-    return { target: parsed.target, label: parsed.label, at: parsed.at }
+    const ids = Array.isArray(parsed.ids)
+      ? parsed.ids.filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
+      : undefined
+    return {
+      target: parsed.target,
+      label: parsed.label,
+      at: parsed.at,
+      ...(ids?.length ? { ids } : {}),
+    }
   } catch {
     return null
   }
 }
 
-function writeStoredCompletion(target: string, label: string): void {
+function writeStoredCompletion(target: string, label: string, ids?: readonly string[]): void {
   try {
-    const record: StoredCompletion = { target, label, at: Date.now() }
+    const record: StoredCompletion = {
+      target,
+      label,
+      at: Date.now(),
+      ...(ids?.length ? { ids: [...ids] } : {}),
+    }
     sessionStorage.setItem(TASK_DONE_KEY, JSON.stringify(record))
     sessionStorage.removeItem(TASK_STORAGE_KEY)
   } catch {
@@ -139,6 +155,8 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     setPropView(view)
   }
   const refreshedAfterCompleteRef = useRef(false)
+  const refreshInFlightRef = useRef(false)
+  const taskIdsRef = useRef<readonly string[]>([])
 
   const liveView: ModulesAdminView = checkState.view
     ? checkState.view
@@ -197,11 +215,21 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     (Boolean(rowState.accepted) && !taskDone && !task?.error && !rowState.error)
 
   const markComplete = (
-    target: string,
+    progress: { target: string; action: 'install' | 'update' | 'remove' | 'core-update' },
     finishedSteps?: Array<{ key: string; label: string }>,
   ) => {
+    const target = progress.target
+    const ids = taskIdsRef.current
     const label = labelForTaskTarget(target, liveViewRef.current)
-    writeStoredCompletion(target, label)
+    // Session storage keeps Complete across the health retry and the refresh.
+    writeStoredCompletion(target, label, ids)
+    setPropView((current) =>
+      patchModulesAdminViewAfterTask(current, {
+        target,
+        action: progress.action,
+        ids,
+      }),
+    )
     setCompletionLabel(label)
     setTaskDone(true)
     setStarted(false)
@@ -241,14 +269,34 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
 
   useEffect(() => {
     if (checkPending || rowPending || followProgress) return
-    // After Install/Update finishes, refresh so Install becomes Update/Remove.
-    // Do not skip refresh just because Complete is on screen.
+    // Refresh once, only after GET /api/health is ok. A 502 HTML body on that
+    // probe or the document stays here and retries. Complete stays in session.
     if (task?.complete) {
-      if (!refreshedAfterCompleteRef.current) {
-        refreshedAfterCompleteRef.current = true
-        router.refresh()
+      if (refreshedAfterCompleteRef.current) return
+      let cancel = false
+      const tick = async () => {
+        if (cancel || refreshInFlightRef.current || refreshedAfterCompleteRef.current) return
+        refreshInFlightRef.current = true
+        try {
+          const outcome = await refreshModulesDocumentWhenHealthy({
+            documentUrl: `${window.location.pathname}${window.location.search}`,
+            refresh: () => router.refresh(),
+          })
+          if (!cancel && outcome === 'refreshed') {
+            refreshedAfterCompleteRef.current = true
+          }
+        } catch {
+          /* stay and retry */
+        } finally {
+          refreshInFlightRef.current = false
+        }
       }
-      return
+      void tick()
+      const timer = setInterval(() => void tick(), 1000)
+      return () => {
+        cancel = true
+        clearInterval(timer)
+      }
     }
     refreshedAfterCompleteRef.current = false
     if (checkState.ok || checkState.error || task?.error) {
@@ -325,7 +373,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
               ? [{ key: next.stageKey, label: next.label }]
               : []),
           ]
-          markComplete(next.target, doneSteps)
+          markComplete(next, doneSteps)
           return
         }
         if (next.state === 'failed') {
@@ -375,7 +423,18 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     if (hydrated.kind === 'complete') {
       const label =
         done?.label || labelForTaskTarget(hydrated.target, liveViewRef.current)
-      writeStoredCompletion(hydrated.target, label)
+      const ids = done?.ids ?? []
+      if (ids.length) taskIdsRef.current = ids
+      writeStoredCompletion(hydrated.target, label, ids)
+      if (initialProgress) {
+        setPropView((current) =>
+          patchModulesAdminViewAfterTask(current, {
+            target: hydrated.target,
+            action: initialProgress.action,
+            ids,
+          }),
+        )
+      }
       taskTargetRef.current = hydrated.target
       setCompletionLabel(label)
       setTaskDone(true)
@@ -419,7 +478,11 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     }
   }, [initialProgress])
 
-  const onTaskStart = (action: string, moduleId?: string): boolean => {
+  const onTaskStart = (
+    action: string,
+    moduleId?: string,
+    ids?: readonly string[],
+  ): boolean => {
     if (
       action !== 'install' &&
       action !== 'update' &&
@@ -437,6 +500,11 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
           ? 'batch'
           : (moduleId ?? '')
     taskTargetRef.current = target
+    taskIdsRef.current = ids?.length
+      ? ids
+      : moduleId && moduleId !== 'batch' && moduleId !== 'core'
+        ? [moduleId]
+        : []
     taskStartedAtRef.current = new Date().toISOString()
     writeStoredTaskTarget(target)
     clearCompletionUi()
@@ -453,11 +521,14 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       percent: 0,
       steps: [],
     })
-    // Batch / Install all sit at the bottom — bring the console into view.
+    // After React paints the active console (testid only on that row), scroll to it.
+    // Double rAF: first runs before paint can still see the prior row's slot.
     requestAnimationFrame(() => {
-      document
-        .querySelector('[data-testid="modules-task-progress"]')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      requestAnimationFrame(() => {
+        document
+          .querySelector('[data-testid="modules-task-progress"]')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
     })
     return true
   }

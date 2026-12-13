@@ -3,6 +3,7 @@
  * Injected plans/values — no live GitHub Packages, npm ci, or /etc writes.
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import path from 'node:path'
 
@@ -26,6 +27,7 @@ import {
   serviceUserTreePlans,
   ensureInstallerUmask,
   ownerSignupArgv,
+  assertNoDeploymentId,
   assertSecretsValid,
   buildStarforgeEnvValues,
   buildUnpackSteps,
@@ -36,6 +38,7 @@ import {
   parseInstallCoreArgs,
   planCoreUnpack,
   planEnvWrite,
+  planServerActionsKeyFill,
   readSecretsFromEnvValues,
   unpackStepsUseGitClone,
   type InstallSecrets,
@@ -47,6 +50,7 @@ function validSecrets(): InstallSecrets {
     payloadSecret: 'a'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-payload',
     betterAuthSecret: 'b'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-better',
     payCredentialsKey: 'c'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-paycred',
+    serverActionsEncryptionKey: 'd'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-actions',
   }
 }
 
@@ -58,6 +62,7 @@ function validEnvValues(overrides: Partial<StarforgeEnvValues> = {}): StarforgeE
     PAYLOAD_SECRET: secrets.payloadSecret,
     BETTER_AUTH_SECRET: secrets.betterAuthSecret,
     SF_PAY_CREDENTIALS_KEY: secrets.payCredentialsKey,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: secrets.serverActionsEncryptionKey,
     BETTER_AUTH_URL: 'https://example.com',
     NEXT_PUBLIC_APP_URL: 'https://example.com',
     STARFORGE_TRUSTED_PROXY_HOPS: '1',
@@ -287,6 +292,7 @@ describe('install-core second run leaves secrets unchanged', () => {
       PAYLOAD_SECRET: secondSecrets.payloadSecret,
       BETTER_AUTH_SECRET: secondSecrets.betterAuthSecret,
       SF_PAY_CREDENTIALS_KEY: secondSecrets.payCredentialsKey,
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: 'e'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-replaced',
     })
 
     const planned = planEnvWrite({
@@ -302,7 +308,53 @@ describe('install-core second run leaves secrets unchanged', () => {
     assert.equal(kept.payloadSecret, first.PAYLOAD_SECRET)
     assert.equal(kept.betterAuthSecret, first.BETTER_AUTH_SECRET)
     assert.equal(kept.payCredentialsKey, first.SF_PAY_CREDENTIALS_KEY)
+    assert.equal(
+      kept.serverActionsEncryptionKey,
+      first.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+    )
     assert.notEqual(kept.payloadSecret, secondSecrets.payloadSecret)
+    assert.notEqual(
+      kept.serverActionsEncryptionKey,
+      next.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+    )
+  })
+
+  it('pass: a file missing the encryption key gains it once and keeps the other secrets', () => {
+    const first = validEnvValues({
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: 'd'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-actions',
+    })
+    const withoutKey = formatEnvFile(first).replace(
+      /^NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=.*\r?\n/m,
+      '',
+    )
+    const generated = 'e'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-actions-once'
+    const filled = planServerActionsKeyFill({
+      existingContents: withoutKey,
+      generatedKey: generated,
+      payloadSecret: first.PAYLOAD_SECRET,
+      betterAuthSecret: first.BETTER_AUTH_SECRET,
+      payCredentialsKey: first.SF_PAY_CREDENTIALS_KEY,
+    })
+    assert.equal(filled.ok, true)
+    assert.equal(filled.filled, true)
+    const parsed = parseEnvFile(filled.contents ?? '')
+    assert.equal(parsed.PAYLOAD_SECRET, first.PAYLOAD_SECRET)
+    assert.equal(parsed.BETTER_AUTH_SECRET, first.BETTER_AUTH_SECRET)
+    assert.equal(parsed.SF_PAY_CREDENTIALS_KEY, first.SF_PAY_CREDENTIALS_KEY)
+    assert.equal(parsed.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY, generated)
+
+    const again = planServerActionsKeyFill({
+      existingContents: filled.contents ?? '',
+      generatedKey: 'f'.repeat(MIN_SIGNING_SECRET_LENGTH) + '-actions-next',
+      payloadSecret: first.PAYLOAD_SECRET,
+      betterAuthSecret: first.BETTER_AUTH_SECRET,
+      payCredentialsKey: first.SF_PAY_CREDENTIALS_KEY,
+    })
+    assert.equal(again.filled, false)
+    assert.equal(
+      parseEnvFile(again.contents ?? '').NEXT_SERVER_ACTIONS_ENCRYPTION_KEY,
+      generated,
+    )
   })
 })
 
@@ -354,13 +406,16 @@ describe('install-core secrets and site URL', () => {
       payloadSecret: generateInstallSecret(),
       betterAuthSecret: generateInstallSecret(),
       payCredentialsKey: generateInstallSecret(),
+      serverActionsEncryptionKey: generateInstallSecret(),
     }
     const check = assertSecretsValid(secrets)
     assert.equal(check.ok, true)
     assert.notEqual(secrets.payloadSecret, secrets.betterAuthSecret)
     assert.notEqual(secrets.payloadSecret, secrets.payCredentialsKey)
+    assert.notEqual(secrets.payloadSecret, secrets.serverActionsEncryptionKey)
     assert.ok(secrets.payloadSecret.length >= MIN_SIGNING_SECRET_LENGTH)
     assert.ok(secrets.betterAuthSecret.length >= MIN_SIGNING_SECRET_LENGTH)
+    assert.ok(secrets.serverActionsEncryptionKey.length >= MIN_SIGNING_SECRET_LENGTH)
   })
 
   it('fail: placeholder and identical secrets are refused', () => {
@@ -369,6 +424,7 @@ describe('install-core secrets and site URL', () => {
         payloadSecret: 'dev-only-change-me-to-a-long-random-string',
         betterAuthSecret: 'b'.repeat(40),
         payCredentialsKey: 'c'.repeat(40),
+        serverActionsEncryptionKey: 'd'.repeat(40),
       }).ok,
       false,
     )
@@ -378,9 +434,33 @@ describe('install-core secrets and site URL', () => {
         payloadSecret: same,
         betterAuthSecret: same,
         payCredentialsKey: 'y'.repeat(40),
+        serverActionsEncryptionKey: 'd'.repeat(40),
       }).ok,
       false,
     )
+    assert.equal(
+      assertSecretsValid({
+        payloadSecret: 'a'.repeat(40),
+        betterAuthSecret: 'b'.repeat(40),
+        payCredentialsKey: 'c'.repeat(40),
+        serverActionsEncryptionKey: 'a'.repeat(40),
+      }).ok,
+      false,
+    )
+  })
+
+  it('pass: the env file does not set a deployment id', () => {
+    const body = formatEnvFile(validEnvValues())
+    assert.equal(body.includes('NEXT_DEPLOYMENT_ID'), false)
+    assert.equal(body.includes('\nDEPLOYMENT_ID='), false)
+    assert.equal(
+      (STARFORGE_ENV_KEYS as readonly string[]).includes('NEXT_DEPLOYMENT_ID'),
+      false,
+    )
+    assert.equal(assertNoDeploymentId(['DATABASE_URL']).ok, true)
+    assert.equal(assertNoDeploymentId(['NEXT_DEPLOYMENT_ID']).ok, false)
+    const nextConfig = readFileSync(path.resolve('next.config.ts'), 'utf8')
+    assert.equal(/deploymentId\s*:/.test(nextConfig), false)
   })
 
   it('fail: http site URL and credentialed URLs are refused', () => {

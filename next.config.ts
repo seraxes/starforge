@@ -50,6 +50,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   // Form file fields default to 10 MiB (FORM_FILE_HARD_MAX_BYTES). Multipart
   // overhead needs headroom above that app-level cap — keep these aligned.
+  // Leave deploymentId unset. A mismatch forces a full document navigation.
   experimental: {
     serverActions: {
       bodySizeLimit: '12mb',

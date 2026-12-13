@@ -5,8 +5,11 @@
  * Does not talk to the host socket, does not call systemctl, does not
  * drop sf_* tables, does not seed, does not create a second owner.
  *
- * Pack steps after a successful allowlist write:
- * modules:sync → db:migrate → build → restart.
+ * Pack steps: copy the live tree to `<install>.release` (not media/ or
+ * .starforge/), write the new allowlist only there, modules:sync and
+ * build while the service stays up, then stop, db:migrate, rename-exchange
+ * including the allowlist, and start. Migrate stays after the build
+ * (the build does not open the database).
  * Module source stays whatever the instance already uses (registry / file:).
  */
 
@@ -21,6 +24,7 @@ import {
   requiresEdges,
   transitiveRequires,
 } from '@/core/modules/requires-graph'
+import { coreFloorRefusalDetail } from './core-floor'
 import {
   packageNameForCatalogRow,
   planModulesRows,
@@ -50,15 +54,24 @@ export type ModulesApplyAllowlistFile = {
 }
 
 export type ModulesApplyStepPhase =
+  | 'copy-release'
+  | 'write-allowlist'
   | 'modules-sync'
-  | 'db-migrate'
   | 'build'
-  | 'restart'
+  | 'stop-service'
+  | 'db-migrate'
+  | 'exchange'
+  | 'start-service'
 
 export type ModulesApplyStep = {
   phase: ModulesApplyStepPhase
   kind: string
   args: string[]
+  /**
+   * `release` steps run in `<install>.release` while the live service
+   * keeps serving. Stop, exchange, and start do not.
+   */
+  cwd?: 'release'
 }
 
 export type ModulesApplyPlanOk = {
@@ -67,7 +80,11 @@ export type ModulesApplyPlanOk = {
   id: string
   /** Next starforge.modules.json body. */
   nextAllowlist: ModulesApplyAllowlistFile
-  /** Always true on success — caller must write before running steps. */
+  /**
+   * Always true on success. The staged runner writes this body inside
+   * `.release` after the copy and before modules:sync. The live file
+   * changes when the rename exchange includes it.
+   */
   writesAllowlist: true
   /**
    * Package name for modules:sync to drop after remove, or null when a
@@ -257,6 +274,27 @@ function updateRecordPin(
   return { name, version }
 }
 
+/**
+ * After the registry pin is accepted (npm view confirms that pin before
+ * writeAllowlist) and before this plan may set writesAllowlist. Remove does
+ * not call this. A missing core range does not refuse.
+ */
+function refuseUnsatisfiedCoreFloor(
+  action: 'install' | 'update',
+  id: string,
+  row: ModuleCatalogRow,
+  installedCoreVersion: string,
+): ModulesApplyPlanFail | null {
+  const detail = coreFloorRefusalDetail({
+    action,
+    label: row.label.trim() || row.id,
+    core: row.core,
+    installedCoreVersion,
+  })
+  if (!detail) return null
+  return fail(action, id, detail)
+}
+
 function refuseBadRecordPin(
   action: ModulesApplyAction,
   id: string,
@@ -325,7 +363,9 @@ export function registryPinsAddedOrBumped(
 }
 
 /**
- * Pack apply steps after allowlist write. Order is fixed.
+ * Pack apply steps. Copy, allowlist write, sync, and build run in
+ * `<install>.release` while the live service stays up. db:migrate runs
+ * after stop. Exchange moves `starforge.modules.json` with the release tree.
  */
 export function planModulesApplySteps(opts?: {
   serviceUnit?: string
@@ -333,24 +373,49 @@ export function planModulesApplySteps(opts?: {
   const unit = opts?.serviceUnit?.trim() || MODULES_APPLY_SERVICE_UNIT
   return [
     {
+      phase: 'copy-release',
+      kind: 'copy-tree',
+      args: ['cp', '-a', '--reflink=auto'],
+      cwd: 'release',
+    },
+    {
+      phase: 'write-allowlist',
+      kind: 'write-json',
+      args: ['starforge.modules.json'],
+      cwd: 'release',
+    },
+    {
       phase: 'modules-sync',
       kind: 'npm-run',
       args: ['npm', 'run', 'modules:sync'],
-    },
-    {
-      phase: 'db-migrate',
-      kind: 'npm-run',
-      args: ['npm', 'run', 'db:migrate'],
+      cwd: 'release',
     },
     {
       phase: 'build',
       kind: 'npm-run',
       args: ['npm', 'run', 'build'],
+      cwd: 'release',
     },
     {
-      phase: 'restart',
-      kind: 'systemctl-restart',
-      args: ['systemctl', 'restart', unit],
+      phase: 'stop-service',
+      kind: 'systemctl-stop',
+      args: ['systemctl', 'stop', unit],
+    },
+    {
+      phase: 'db-migrate',
+      kind: 'npm-run',
+      args: ['npm', 'run', 'db:migrate'],
+      cwd: 'release',
+    },
+    {
+      phase: 'exchange',
+      kind: 'rename-exchange',
+      args: ['include-allowlist'],
+    },
+    {
+      phase: 'start-service',
+      kind: 'systemctl-start',
+      args: ['systemctl', 'start', unit],
     },
   ]
 }
@@ -377,6 +442,9 @@ function fail(
 /**
  * Plan one pack Install / Update / Remove. Refuses when M3 has no matching
  * action, when more than one id is named, or when Remove is blocked.
+ * Install and Update also refuse, after the registry pin is accepted and
+ * before writesAllowlist, when the row’s `core` range is present and the
+ * installed Core does not satisfy it. A missing range does not refuse.
  */
 export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan {
   const id = input.id.trim()
@@ -438,6 +506,17 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
       const refused = refuseBadRecordPin(action, id, pin)
       if (refused) return refused
     }
+    for (const addId of row.install.ids) {
+      const addRow = input.check.catalog.find((r) => r.id === addId)
+      if (!addRow) continue
+      const refused = refuseUnsatisfiedCoreFloor(
+        action,
+        id,
+        addRow,
+        input.installedCoreVersion,
+      )
+      if (refused) return refused
+    }
     const nextIds = uniqSorted([...currentIds, ...row.install.ids])
     let next = withCustomAllowlistIds(input.allowlistFile, nextIds)
     for (const addId of row.install.ids) {
@@ -455,7 +534,7 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
       runsSeed: false,
       createsOwner: false,
       dropsSfTables: false,
-      detail: `Install ${id} then sync, migrate, build, restart`,
+      detail: `Install ${id} in the release tree, then stop, migrate, exchange, and start`,
     }
   }
 
@@ -471,6 +550,13 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
       const refused = refuseBadRecordPin(action, id, pin)
       if (refused) return refused
     }
+    const floor = refuseUnsatisfiedCoreFloor(
+      action,
+      id,
+      catalogRow,
+      input.installedCoreVersion,
+    )
+    if (floor) return floor
     const next = bumpRegistryVersion(
       withCustomAllowlistIds(input.allowlistFile, currentIds),
       catalogRow,
@@ -486,7 +572,7 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
       runsSeed: false,
       createsOwner: false,
       dropsSfTables: false,
-      detail: `Update ${id} package version then sync, migrate, build, restart`,
+      detail: `Update ${id} package version in the release tree, then stop, migrate, exchange, and start`,
     }
   }
 
@@ -514,7 +600,7 @@ export function planModulesApply(input: PlanModulesApplyInput): ModulesApplyPlan
     runsSeed: false,
     createsOwner: false,
     dropsSfTables: false,
-    detail: `Remove ${id} then sync, migrate, build, restart`,
+    detail: `Remove ${id} in the release tree, then stop, migrate, exchange, and start`,
   }
 }
 
@@ -556,9 +642,12 @@ function orderSelectedIds(
 }
 
 /**
- * One pass for several pack Installs and Updates. One allowlist write, then
- * the same sync, migrate, build, and restart. Core is refused. An install
+ * One pass for several pack Installs and Updates. One allowlist body, then
+ * the same release copy, sync, build, stop, migrate, exchange, and start.
+ * Core is refused. An install
  * whose hard deps are missing is refused unless those deps are in this pass.
+ * Each Install or Update refuses before that allowlist body is built when
+ * its `core` range is present and the installed Core does not satisfy it.
  */
 export function planModulesApplyBatch(
   input: Omit<PlanModulesApplyInput, 'action' | 'id'> & { ids: readonly string[] },
@@ -633,6 +722,13 @@ export function planModulesApplyBatch(
         const refused = refuseBadRecordPin('install', id, pin)
         if (refused) return fail('update', 'batch', refused.detail)
       }
+      const floor = refuseUnsatisfiedCoreFloor(
+        'install',
+        id,
+        catalogRow,
+        input.installedCoreVersion,
+      )
+      if (floor) return fail('update', 'batch', floor.detail)
       idsNow = uniqSorted([...idsNow, id])
       file = ensureRegistryPackage(withCustomAllowlistIds(file, idsNow), catalogRow)
     } else {
@@ -641,6 +737,13 @@ export function planModulesApplyBatch(
         const refused = refuseBadRecordPin('update', id, pin)
         if (refused) return fail('update', 'batch', refused.detail)
       }
+      const floor = refuseUnsatisfiedCoreFloor(
+        'update',
+        id,
+        catalogRow,
+        input.installedCoreVersion,
+      )
+      if (floor) return fail('update', 'batch', floor.detail)
       file = bumpRegistryVersion(file, catalogRow)
     }
   }
@@ -656,6 +759,6 @@ export function planModulesApplyBatch(
     runsSeed: false,
     createsOwner: false,
     dropsSfTables: false,
-    detail: `Apply ${ids.length} modules then sync, migrate, build, restart`,
+    detail: `Apply ${ids.length} modules in the release tree, then stop, migrate, exchange, and start`,
   }
 }

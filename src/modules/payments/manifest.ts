@@ -145,7 +145,7 @@ export default defineStarforgeModule({
       {
         id: 'payments.sales',
         title: 'Sales by source',
-        order: 12,
+        order: 40,
         size: 'lg',
         area: 'payments',
         widgetImportPath: '@/modules/payments/dashboard/SalesBySourceWidget',

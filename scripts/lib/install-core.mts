@@ -142,13 +142,18 @@ export const NPM_AUTH_FILE_MODE = 0o600
 export const MIN_SIGNING_SECRET_LENGTH = 32
 export const TRUSTED_PROXY_HOPS = '1'
 
-/** Keys written into /etc/starforge/starforge.env — nothing else. */
+/**
+ * Keys written into /etc/starforge/starforge.env — nothing else.
+ * NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is generated once and then preserved.
+ * NEXT_DEPLOYMENT_ID is not a key: a deployment id mismatch forces a full navigation.
+ */
 export const STARFORGE_ENV_KEYS = [
   'DATABASE_URL',
   'REDIS_URL',
   'PAYLOAD_SECRET',
   'BETTER_AUTH_SECRET',
   'SF_PAY_CREDENTIALS_KEY',
+  'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY',
   'BETTER_AUTH_URL',
   'NEXT_PUBLIC_APP_URL',
   'STARFORGE_TRUSTED_PROXY_HOPS',
@@ -204,6 +209,8 @@ export type InstallSecrets = {
   payloadSecret: string
   betterAuthSecret: string
   payCredentialsKey: string
+  /** Stable Next server-actions key. Generated once, then preserved. */
+  serverActionsEncryptionKey: string
 }
 
 export type StarforgeEnvValues = {
@@ -212,6 +219,7 @@ export type StarforgeEnvValues = {
   PAYLOAD_SECRET: string
   BETTER_AUTH_SECRET: string
   SF_PAY_CREDENTIALS_KEY: string
+  NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: string
   BETTER_AUTH_URL: string
   NEXT_PUBLIC_APP_URL: string
   STARFORGE_TRUSTED_PROXY_HOPS: string
@@ -294,7 +302,52 @@ export function assertSecretsValid(secrets: InstallSecrets): InstallResult {
   ) {
     return { ok: false, detail: 'The three secrets must differ from each other' }
   }
+  const serverActionsEncryptionKey = secrets.serverActionsEncryptionKey ?? ''
+  if (!serverActionsEncryptionKey.trim()) {
+    return { ok: false, detail: 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY must not be empty' }
+  }
+  if (serverActionsEncryptionKey.length < MIN_SIGNING_SECRET_LENGTH) {
+    return {
+      ok: false,
+      detail: `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`,
+    }
+  }
+  if (isPlaceholderSecret(serverActionsEncryptionKey)) {
+    return { ok: false, detail: 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY looks like a placeholder' }
+  }
+  if (
+    serverActionsEncryptionKey === payloadSecret ||
+    serverActionsEncryptionKey === betterAuthSecret ||
+    serverActionsEncryptionKey === payCredentialsKey
+  ) {
+    return {
+      ok: false,
+      detail: 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY must differ from the other secrets',
+    }
+  }
   return { ok: true, detail: 'Secrets are distinct, long enough, and not placeholders' }
+}
+
+/**
+ * A deployment id mismatch makes Next replace the document with a full navigation.
+ * The installer must not write one.
+ */
+export function assertNoDeploymentId(keys: Iterable<string>): InstallResult {
+  const found: string[] = []
+  for (const key of keys) {
+    const upper = key.trim().toUpperCase()
+    if (!upper) continue
+    if (upper === 'NEXT_DEPLOYMENT_ID' || upper === 'DEPLOYMENT_ID') {
+      found.push(key.trim())
+    }
+  }
+  if (found.length > 0) {
+    return {
+      ok: false,
+      detail: `Installer must not set a deployment id (${found.join(', ')}); a mismatch forces a full navigation`,
+    }
+  }
+  return { ok: true, detail: 'No deployment id' }
 }
 
 export function normalizeSiteUrl(raw: string): InstallResult & { url?: string } {
@@ -450,6 +503,10 @@ export function formatEnvFile(values: StarforgeEnvValues): string {
   if (!keyCheck.ok) {
     throw new Error(keyCheck.detail)
   }
+  const deployment = assertNoDeploymentId(Object.keys(values))
+  if (!deployment.ok) {
+    throw new Error(deployment.detail)
+  }
   const lines: string[] = [
     '# Starforge production env — written by the Linux installer (I2).',
     '# Do not put NODE_AUTH_TOKEN or the owner password in this file.',
@@ -494,6 +551,7 @@ export function buildStarforgeEnvValues(input: {
     PAYLOAD_SECRET: input.secrets.payloadSecret,
     BETTER_AUTH_SECRET: input.secrets.betterAuthSecret,
     SF_PAY_CREDENTIALS_KEY: input.secrets.payCredentialsKey,
+    NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: input.secrets.serverActionsEncryptionKey,
     BETTER_AUTH_URL: site.url,
     NEXT_PUBLIC_APP_URL: site.url,
     STARFORGE_TRUSTED_PROXY_HOPS: TRUSTED_PROXY_HOPS,
@@ -508,7 +566,10 @@ export function buildStarforgeEnvValues(input: {
 }
 
 /**
- * First run writes the env file. A second run leaves it (and the three secrets) unchanged.
+ * First run writes the env file. A second run leaves it unchanged, including
+ * NEXT_SERVER_ACTIONS_ENCRYPTION_KEY when that line is already set.
+ * A missing encryption key is filled by planServerActionsKeyFill, not by replacing
+ * the other secrets here.
  */
 export function planEnvWrite(opts: {
   envFileExists: boolean
@@ -518,6 +579,10 @@ export function planEnvWrite(opts: {
   const forbiddenNext = assertNoForbiddenEnvEntries(opts.nextValues)
   if (!forbiddenNext.ok) {
     return { ok: false, detail: forbiddenNext.detail }
+  }
+  const deploymentNext = assertNoDeploymentId(Object.keys(opts.nextValues))
+  if (!deploymentNext.ok) {
+    return { ok: false, detail: deploymentNext.detail }
   }
 
   if (opts.envFileExists) {
@@ -532,6 +597,8 @@ export function planEnvWrite(opts: {
       PAYLOAD_SECRET: existing.PAYLOAD_SECRET ?? '',
       BETTER_AUTH_SECRET: existing.BETTER_AUTH_SECRET ?? '',
       SF_PAY_CREDENTIALS_KEY: existing.SF_PAY_CREDENTIALS_KEY ?? '',
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:
+        existing.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ?? '',
       BETTER_AUTH_URL: existing.BETTER_AUTH_URL ?? '',
       NEXT_PUBLIC_APP_URL: existing.NEXT_PUBLIC_APP_URL ?? '',
       STARFORGE_TRUSTED_PROXY_HOPS:
@@ -567,6 +634,56 @@ export function readSecretsFromEnvValues(values: StarforgeEnvValues): InstallSec
     payloadSecret: values.PAYLOAD_SECRET,
     betterAuthSecret: values.BETTER_AUTH_SECRET,
     payCredentialsKey: values.SF_PAY_CREDENTIALS_KEY,
+    serverActionsEncryptionKey: values.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ?? '',
+  }
+}
+
+/**
+ * Add NEXT_SERVER_ACTIONS_ENCRYPTION_KEY once. When the line is already set,
+ * the file bytes stay as they are (same preservation as the other secrets).
+ * Does not rewrite DATABASE_URL or the three signing secrets.
+ */
+export function planServerActionsKeyFill(opts: {
+  existingContents: string
+  generatedKey: string
+  payloadSecret: string
+  betterAuthSecret: string
+  payCredentialsKey: string
+}): InstallResult & { contents?: string; filled: boolean } {
+  const existingKey = (parseEnvFile(opts.existingContents).NEXT_SERVER_ACTIONS_ENCRYPTION_KEY ?? '').trim()
+  if (existingKey) {
+    return {
+      ok: true,
+      detail: 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY already set',
+      contents: opts.existingContents,
+      filled: false,
+    }
+  }
+  const generatedKey = opts.generatedKey.trim()
+  const distinct = assertSecretsValid({
+    payloadSecret: opts.payloadSecret,
+    betterAuthSecret: opts.betterAuthSecret,
+    payCredentialsKey: opts.payCredentialsKey,
+    serverActionsEncryptionKey: generatedKey,
+  })
+  if (!distinct.ok) return { ok: false, detail: distinct.detail, filled: false }
+
+  const line = `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=${generatedKey}`
+  let contents: string
+  if (/^NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=/m.test(opts.existingContents)) {
+    contents = opts.existingContents.replace(
+      /^NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=.*$/m,
+      line,
+    )
+  } else {
+    const trimmed = opts.existingContents.replace(/\s*$/, '')
+    contents = `${trimmed}\n${line}\n`
+  }
+  return {
+    ok: true,
+    detail: 'NEXT_SERVER_ACTIONS_ENCRYPTION_KEY will be written once',
+    contents,
+    filled: true,
   }
 }
 

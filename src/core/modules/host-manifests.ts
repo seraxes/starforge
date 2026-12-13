@@ -17,11 +17,12 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
     defaultEnabled: true,
     admin: {
       areas: [{ key: 'dashboard', label: 'Dashboard' }],
+      // Default grid matches live starforge.hu Dashboard (order + sizes).
       dashboard: [
         {
           id: 'attention.rail',
           title: 'Needs attention',
-          order: 5,
+          order: 10,
           size: 'lg',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/AttentionRailWidget',
@@ -32,7 +33,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'users.strip',
           title: 'User metrics',
-          order: 10,
+          order: 20,
           size: 'lg',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/UsersStripWidget',
@@ -43,7 +44,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'users.latest',
           title: 'Latest users',
-          order: 20,
+          order: 30,
           size: 'lg',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/LatestUsersWidget',
@@ -54,7 +55,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'host.pulse',
           title: 'Host',
-          order: 21,
+          order: 50,
           size: 'lg',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/HostPulseWidget',
@@ -65,7 +66,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'system.health',
           title: 'System health',
-          order: 22,
+          order: 60,
           size: 'md',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/SystemHealthWidget',
@@ -76,7 +77,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'chrome.posture',
           title: 'Site Chrome',
-          order: 24,
+          order: 70,
           size: 'md',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/ChromePostureWidget',
@@ -87,7 +88,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'modules.summary',
           title: 'Modules',
-          order: 26,
+          order: 80,
           size: 'lg',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/ModulesSummaryWidget',
@@ -98,7 +99,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'security.posture',
           title: 'Security',
-          order: 30,
+          order: 90,
           size: 'md',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/SecurityPostureWidget',
@@ -109,7 +110,7 @@ export const hostModuleManifests: StarforgeModuleManifest[] = [
         {
           id: 'performance.glance',
           title: 'Performance',
-          order: 40,
+          order: 110,
           size: 'sm',
           area: 'dashboard',
           widgetImportPath: '@/core/dashboard/widgets/PerformanceGlanceWidget',
