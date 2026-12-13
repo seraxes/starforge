@@ -129,7 +129,7 @@ export function closeAllowlistIds(
       }
     }
   }
-  return { ok: true, ids: uniqSorted(out) }
+  return { ok: true, ids: uniqSorted([...out]) }
 }
 
 /**
