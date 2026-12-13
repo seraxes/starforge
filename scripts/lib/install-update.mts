@@ -566,6 +566,11 @@ export type StagedUpdateRunners = {
   build: (cwd: string) => void
   stopService: () => void
   startService: () => void
+  /**
+   * After a failed switch the unit is already active. `systemctl start`
+   * does not replace that process. Callers pass `systemctl restart`.
+   */
+  restartService?: () => void
   applyOwnership?: (targetDir: string) => void
   /** Override for tests; default is exchangeReleaseIntoLive. */
   exchange?: (opts: {
@@ -687,12 +692,13 @@ export async function runStagedCoreUpdate(opts: {
     }
     rmSync(releaseDir, { recursive: true, force: true })
     if (serviceStopped) {
+      const resume = opts.runners.restartService ?? opts.runners.startService
       try {
-        opts.runners.startService()
+        resume()
       } catch (startErr) {
         const startDetail =
           startErr instanceof Error ? startErr.message : String(startErr)
-        log(`start after failed switch: ${startDetail}`)
+        log(`restart after failed switch: ${startDetail}`)
       }
     }
     noteInstallOutcome(opts.progress, 'failed', detail)

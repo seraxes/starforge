@@ -309,7 +309,7 @@ function runNpm(
   throw new Error(`npm ${args.join(' ')} failed (${detail})`)
 }
 
-function systemctl(verb: 'stop' | 'start', unit: string): void {
+function systemctl(verb: 'stop' | 'start' | 'restart', unit: string): void {
   const result = spawnSync('systemctl', [verb, unit], {
     stdio: 'inherit',
     shell: false,
@@ -443,6 +443,10 @@ async function main(): Promise<void> {
           startService: () => {
             log(`starting ${unit}`)
             systemctl('start', unit)
+          },
+          restartService: () => {
+            log(`restarting ${unit}`)
+            systemctl('restart', unit)
           },
           applyOwnership: (dir) => {
             ensureServiceUserTree(dir)

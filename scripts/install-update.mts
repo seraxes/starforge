@@ -436,28 +436,29 @@ function requireNpmEnv(envFilePath: string, token: string): NodeJS.ProcessEnv {
   return loaded.env
 }
 
-function stopService(): void {
+function controlService(verb: 'stop' | 'start' | 'restart'): void {
   if (process.platform === 'win32') {
-    log(`Skipping systemctl stop ${SYSTEMD_UNIT_NAME} on Windows`)
+    log(`Skipping systemctl ${verb} ${SYSTEMD_UNIT_NAME} on Windows`)
     return
   }
-  const stop = runCapture('systemctl', ['stop', SYSTEMD_UNIT_NAME])
-  if (!stop.ok) {
-    fail(`systemctl stop ${SYSTEMD_UNIT_NAME} failed: ${stop.stderr || stop.stdout}`)
+  const result = runCapture('systemctl', [verb, SYSTEMD_UNIT_NAME])
+  if (!result.ok) {
+    fail(`systemctl ${verb} ${SYSTEMD_UNIT_NAME} failed: ${result.stderr || result.stdout}`)
   }
-  log(`Stopped ${SYSTEMD_UNIT_NAME}`)
+  const label = verb === 'stop' ? 'Stopped' : verb === 'start' ? 'Started' : 'Restarted'
+  log(`${label} ${SYSTEMD_UNIT_NAME}`)
+}
+
+function stopService(): void {
+  controlService('stop')
 }
 
 function startService(): void {
-  if (process.platform === 'win32') {
-    log(`Skipping systemctl start ${SYSTEMD_UNIT_NAME} on Windows`)
-    return
-  }
-  const start = runCapture('systemctl', ['start', SYSTEMD_UNIT_NAME])
-  if (!start.ok) {
-    fail(`systemctl start ${SYSTEMD_UNIT_NAME} failed: ${start.stderr || start.stdout}`)
-  }
-  log(`Started ${SYSTEMD_UNIT_NAME}`)
+  controlService('start')
+}
+
+function restartService(): void {
+  controlService('restart')
 }
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
@@ -663,6 +664,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
             startService: () => {
               reportCoreProgress(targetDir, 'start')
               startService()
+            },
+            restartService: () => {
+              reportCoreProgress(targetDir, 'start')
+              restartService()
             },
             applyOwnership: (cwd) => {
               ensureServiceUserTree(cwd)

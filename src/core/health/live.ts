@@ -1,7 +1,8 @@
 /**
  * Live health responses. Public GET /api/health does not list modules.
  * The install route lists the compiled build id and allowlist ids only when
- * the request did not arrive through nginx forwarded headers.
+ * the request did not arrive through nginx. Next's synthetic `x-forwarded-*`
+ * headers on a loopback fetch still reveal the list. `X-Real-IP` does not.
  */
 
 import 'server-only'

@@ -138,6 +138,11 @@ export type StagedPackApplyRunners = {
   migrate: (cwd: string) => void | Promise<void>
   stopService: () => void | Promise<void>
   startService: () => void | Promise<void>
+  /**
+   * After a failed switch the unit is already active. `systemctl start`
+   * does not replace that process. Callers pass `systemctl restart`.
+   */
+  restartService?: () => void | Promise<void>
   applyOwnership?: (targetDir: string) => void | Promise<void>
   /**
    * Override for tests. Default is `exchangeReleaseIntoLive` with
@@ -603,9 +608,10 @@ export async function runStagedPackApply(opts: {
     }
     rmSync(releaseDir, { recursive: true, force: true })
     try {
-      await opts.runners.startService()
+      const resume = opts.runners.restartService ?? opts.runners.startService
+      await resume()
     } catch (startErr) {
-      log(`start after failed switch: ${errorDetail(startErr)}`)
+      log(`restart after failed switch: ${errorDetail(startErr)}`)
     }
     noteInstallOutcome(opts.progress, 'failed', detail)
     return { ok: false, detail }

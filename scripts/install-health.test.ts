@@ -161,6 +161,7 @@ describe('pack apply install identity', () => {
       writeFileSync(path.join(target, 'media', 'photo.jpg'), 'keep-upload')
       writeFileSync(path.join(target, '.starforge', 'note'), 'keep-state')
       let starts = 0
+      let restarts = 0
       const ran = await runStagedPackApply({
         targetDir: target,
         steps: planModulesApplySteps(),
@@ -182,12 +183,16 @@ describe('pack apply install identity', () => {
           startService: () => {
             starts += 1
           },
+          restartService: () => {
+            restarts += 1
+          },
         },
       })
       const failedDir = failedDirForTarget(target)
       assert.equal(ran.ok, false)
       assert.match(ran.detail, new RegExp(INSTALL_IDENTITY_TIMEOUT))
-      assert.equal(starts, 2)
+      assert.equal(starts, 1)
+      assert.equal(restarts, 1)
       assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), liveBody)
       assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
       assert.equal(existsSync(path.join(target, 'src', 'marker.txt')), false)

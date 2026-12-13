@@ -3,8 +3,9 @@
  *
  * Public health stays `{ ok, service, database }`. The loopback install
  * check adds the build id compiled into this process and the allowlist ids
- * compiled into the registry. A request that arrived through nginx
- * (forwarded headers) does not get that list.
+ * compiled into the registry. A request that arrived through nginx does
+ * not get that list. Next.js writes `x-forwarded-*` on every request,
+ * including a direct loopback fetch, so those headers alone are not nginx.
  *
  * The boot check compares those compiled ids with `starforge.modules.json`.
  * A site-settings off toggle is not part of the comparison.
@@ -14,14 +15,19 @@ export const HEALTH_SERVICE = 'starforge-core' as const
 
 export const BOOT_MISMATCH_DETAIL = 'Module registry does not match the allowlist'
 
-/** nginx site proxy_set_header names, plus the standard Forwarded header. */
-export const FORWARDED_HEADER_NAMES = [
-  'x-forwarded-for',
-  'x-forwarded-proto',
-  'x-forwarded-host',
-  'x-forwarded-port',
-  'forwarded',
-] as const
+/**
+ * nginx on this host sets `X-Real-IP`. Next.js does not.
+ * A direct connection has no `X-Real-IP`. Next still fills
+ * `x-forwarded-for` with the loopback peer.
+ */
+export const NGINX_REAL_IP_HEADER = 'x-real-ip'
+
+const LOOPBACK_FORWARDED_HOPS = new Set([
+  '127.0.0.1',
+  '::1',
+  '::ffff:127.0.0.1',
+  'localhost',
+])
 
 export type InstallIdentity = {
   buildId: string
@@ -47,13 +53,36 @@ export type InstallHealthBody = PublicHealthBody & {
   modules: string[]
 }
 
+function headerValue(
+  headers: { get(name: string): string | null },
+  name: string,
+): string {
+  const value = headers.get(name)
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/** True when an X-Forwarded-For list contains a hop that is not the loopback peer. */
+export function xForwardedForNamesAProxy(value: string): boolean {
+  const hops = value
+    .split(',')
+    .map((hop) => hop.trim().toLowerCase())
+    .filter(Boolean)
+  if (hops.length === 0) return false
+  return hops.some((hop) => !LOOPBACK_FORWARDED_HOPS.has(hop))
+}
+
+/**
+ * True when nginx (or another reverse proxy) forwarded the request.
+ * Next's own `x-forwarded-proto`, `x-forwarded-host`, `x-forwarded-port`,
+ * and a loopback-only `x-forwarded-for` do not count.
+ */
 export function requestArrivedThroughForwardedHeaders(headers: {
   get(name: string): string | null
 }): boolean {
-  return FORWARDED_HEADER_NAMES.some((name) => {
-    const value = headers.get(name)
-    return typeof value === 'string' && value.trim().length > 0
-  })
+  if (headerValue(headers, NGINX_REAL_IP_HEADER)) return true
+  if (headerValue(headers, 'forwarded')) return true
+  const forwardedFor = headerValue(headers, 'x-forwarded-for')
+  return forwardedFor.length > 0 && xForwardedForNamesAProxy(forwardedFor)
 }
 
 function asIdList(raw: unknown): string[] | null {
@@ -194,6 +223,7 @@ export function installIdentityMismatchReason(reported: unknown, expected: Insta
   if (!reported || typeof reported !== 'object') return 'unreadable health body'
   const body = reported as { ok?: unknown; buildId?: unknown; modules?: unknown }
   if (body.ok !== true) return 'health not ok'
+  if (typeof body.buildId !== 'string') return 'install health omitted the build id'
   if (body.buildId !== expected.buildId) return 'build id mismatch'
   return 'allowlist id mismatch'
 }

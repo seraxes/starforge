@@ -1158,6 +1158,7 @@ describe('install-update staged release', () => {
       writeLiveTree(target)
       writePackageTree(packageDir)
       let starts = 0
+      let restarts = 0
       const result = await runStagedCoreUpdate({
         targetDir: target,
         packageDir,
@@ -1179,12 +1180,16 @@ describe('install-update staged release', () => {
           startService: () => {
             starts += 1
           },
+          restartService: () => {
+            restarts += 1
+          },
         },
       })
       const failedDir = failedDirForTarget(target)
       assert.equal(result.ok, false)
       assert.match(result.detail, new RegExp(INSTALL_IDENTITY_TIMEOUT))
-      assert.equal(starts, 2)
+      assert.equal(starts, 1)
+      assert.equal(restarts, 1)
       assert.match(readFileSync(path.join(target, 'src', 'app.ts'), 'utf8'), /old/)
       assert.equal(existsSync(path.join(target, 'src', 'marker.txt')), false)
       assert.equal(readFileSync(path.join(failedDir, 'src', 'marker.txt'), 'utf8'), 'release')

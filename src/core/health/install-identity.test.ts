@@ -18,6 +18,7 @@ import {
   assessRegistryAllowlistBoot,
   healthHttpResult,
   installIdentityMatches,
+  installIdentityMismatchReason,
   parseAllowlistedModuleIdsSource,
   parseInstallIdentityJson,
   requestArrivedThroughForwardedHeaders,
@@ -88,13 +89,40 @@ describe('loopback install check', () => {
     )
   })
 
-  it('fail: forwarded nginx headers do not get the module list', () => {
+  it('pass: Next synthetic loopback forwarded headers still report the build id', () => {
     const headers = new Headers({
+      'x-forwarded-for': '127.0.0.1',
+      'x-forwarded-proto': 'http',
+      'x-forwarded-host': '127.0.0.1:3000',
+      'x-forwarded-port': '3000',
+    })
+    assert.equal(requestArrivedThroughForwardedHeaders(headers), false)
+    assert.equal(
+      requestArrivedThroughForwardedHeaders(new Headers({ 'x-forwarded-for': '::ffff:127.0.0.1' })),
+      false,
+    )
+    assert.equal(
+      requestArrivedThroughForwardedHeaders(new Headers({ 'x-forwarded-for': '::1' })),
+      false,
+    )
+  })
+
+  it('fail: nginx X-Real-IP or a public X-Forwarded-For does not get the module list', () => {
+    const headers = new Headers({
+      'X-Real-IP': '203.0.113.4',
       'X-Forwarded-For': '203.0.113.4',
       'X-Forwarded-Proto': 'https',
       'X-Forwarded-Host': 'example.com',
     })
     assert.equal(requestArrivedThroughForwardedHeaders(headers), true)
+    assert.equal(
+      requestArrivedThroughForwardedHeaders(new Headers({ 'x-forwarded-for': '203.0.113.4' })),
+      true,
+    )
+    assert.equal(
+      requestArrivedThroughForwardedHeaders(new Headers({ forwarded: 'for=203.0.113.4' })),
+      true,
+    )
     const result = healthHttpResult({
       audience: 'install',
       forwarded: true,
@@ -136,6 +164,10 @@ describe('loopback install check', () => {
     )
     assert.equal(installIdentityMatches({ ok: false, buildId: 'build-new', modules: [] }, expected), false)
     assert.equal(installIdentityMatches('<html>502 Bad Gateway</html>', expected), false)
+    assert.equal(
+      installIdentityMismatchReason({ ok: true, service: 'starforge-core', database: 'up' }, expected),
+      'install health omitted the build id',
+    )
   })
 })
 
