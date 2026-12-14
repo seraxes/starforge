@@ -1212,12 +1212,6 @@
   align-items: center;
 }
 
-.sf-social-nav-locale {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
 .sf-social-nav-link {
   display: inline-flex;
   align-items: center;

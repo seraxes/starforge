@@ -44,23 +44,19 @@ function parseEnabled(raw: unknown, fallback: boolean): boolean {
   return fallback
 }
 
-/** Default classifieds tree. Ensured by slug; an existing slug is left alone. */
-export const DEFAULT_MARKETPLACE_CATEGORIES = [
-  { slug: 'for-sale', title: 'For sale', titleHu: 'Eladó', sortOrder: 10 },
-  { slug: 'services', title: 'Services', titleHu: 'Szolgáltatások', sortOrder: 20 },
-  { slug: 'vehicles', title: 'Vehicles', titleHu: 'Járművek', sortOrder: 30 },
-  { slug: 'housing', title: 'Housing', titleHu: 'Lakás', sortOrder: 40 },
-  { slug: 'other', title: 'Other', titleHu: 'Egyéb', sortOrder: 50 },
-] as const
+/** One category so Sell can post when the tree is empty. An existing tree is left alone. */
+export const DEFAULT_MARKETPLACE_CATEGORY = {
+  slug: 'general',
+  title: 'General',
+  titleHu: 'Általános',
+  sortOrder: 0,
+} as const
 
-/** Slugs from the default tree that are not already stored. */
+/** The default slug when nothing is stored yet. Empty when any category exists. */
 export function missingDefaultCategorySlugs(existingSlugs: readonly string[]): string[] {
-  const have = new Set(
-    existingSlugs.map((slug) => slug.trim().toLowerCase()).filter(Boolean),
-  )
-  return DEFAULT_MARKETPLACE_CATEGORIES.map((row) => row.slug).filter(
-    (slug) => !have.has(slug),
-  )
+  const hasAny = existingSlugs.some((slug) => slug.trim() !== '')
+  if (hasAny) return []
+  return [DEFAULT_MARKETPLACE_CATEGORY.slug]
 }
 
 /** Normalize slug from explicit input or title. */

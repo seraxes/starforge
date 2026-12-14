@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
-  DEFAULT_MARKETPLACE_CATEGORIES,
+  DEFAULT_MARKETPLACE_CATEGORY,
   missingDefaultCategorySlugs,
   validateCategoryFields,
 } from './category-rules'
@@ -36,17 +36,13 @@ describe('marketplace category field validation', () => {
   })
 })
 
-describe('default marketplace categories', () => {
-  it('seeds the five default slugs when the tree is empty', () => {
-    const missing = missingDefaultCategorySlugs([])
-    assert.deepEqual(
-      missing,
-      DEFAULT_MARKETPLACE_CATEGORIES.map((row) => row.slug),
-    )
+describe('default marketplace category', () => {
+  it('seeds General when the tree is empty', () => {
+    assert.deepEqual(missingDefaultCategorySlugs([]), [DEFAULT_MARKETPLACE_CATEGORY.slug])
   })
 
-  it('does not repeat a slug that is already stored', () => {
-    const missing = missingDefaultCategorySlugs(['for-sale', 'Other', 'services'])
-    assert.deepEqual(missing, ['vehicles', 'housing'])
+  it('leaves an existing tree alone', () => {
+    assert.deepEqual(missingDefaultCategorySlugs(['for-sale']), [])
+    assert.deepEqual(missingDefaultCategorySlugs(['general']), [])
   })
 })

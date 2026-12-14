@@ -2,9 +2,7 @@ import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import React from 'react'
 
-import { LocaleSwitcher } from '@/components/LocaleSwitcher'
 import { withLocalePrefix } from '@/core/i18n/path'
-import { getEnabledPublicLocaleEntries } from '@/core/i18n/enabled'
 
 export type SocialPublicNavActive =
   | 'feed'
@@ -58,10 +56,7 @@ export async function FeedTabs({
 }) {
   if (!showMenu || (!showPrimary && !showSecondary)) return null
 
-  const [t, locales] = await Promise.all([
-    getTranslations('product:social'),
-    getEnabledPublicLocaleEntries(),
-  ])
+  const t = await getTranslations('product:social')
   const feedActive = active === 'feed' || active === 'friends'
   const feedHref = withLocalePrefix('/feed', locale)
   const peopleHref = withLocalePrefix('/feed/people', locale)
@@ -113,9 +108,6 @@ export async function FeedTabs({
         ) : null}
         </div>
       ) : null}
-      <div className="sf-social-nav-locale">
-        <LocaleSwitcher locales={locales} display="codes" />
-      </div>
       {showSecondary ? (
         <div className="sf-social-nav-secondary">
         {showStories ? (

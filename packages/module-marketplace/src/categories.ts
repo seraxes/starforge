@@ -22,7 +22,7 @@ import { pickContentLocaleText } from '@/core/i18n/locale-text.server'
 import type { LocaleTextMap } from '@/core/i18n/locale-text'
 
 import {
-  DEFAULT_MARKETPLACE_CATEGORIES,
+  DEFAULT_MARKETPLACE_CATEGORY,
   missingDefaultCategorySlugs,
   normalizeCategorySlug,
   validateCategoryFields,
@@ -205,27 +205,24 @@ export async function findMarketplaceCategoryBySlug(
 }
 
 /**
- * Ensure For sale, Services, Vehicles, Housing, and Other exist (by slug).
- * An admin slug that already matches is left as stored.
+ * Ensure one General category when the tree is empty.
+ * Any stored category means the admin tree is left as it is.
  */
 export async function ensureDefaultMarketplaceCategories(): Promise<
   MarketplaceCategoryRecord[]
 > {
   const existing = await listMarketplaceCategories()
-  const missing = new Set(missingDefaultCategorySlugs(existing.map((row) => row.slug)))
-  if (missing.size === 0) return existing
-  for (const seed of DEFAULT_MARKETPLACE_CATEGORIES) {
-    if (!missing.has(seed.slug)) continue
-    const created = await createMarketplaceCategory({
-      title: seed.title,
-      slug: seed.slug,
-      description: '',
-      enabled: true,
-      sortOrder: seed.sortOrder,
-      titleLocales: { en: seed.title, hu: seed.titleHu },
-    })
-    if ('error' in created) continue
-  }
+  const missing = missingDefaultCategorySlugs(existing.map((row) => row.slug))
+  if (missing.length === 0) return existing
+  const seed = DEFAULT_MARKETPLACE_CATEGORY
+  await createMarketplaceCategory({
+    title: seed.title,
+    slug: seed.slug,
+    description: '',
+    enabled: true,
+    sortOrder: seed.sortOrder,
+    titleLocales: { en: seed.title, hu: seed.titleHu },
+  })
   return listMarketplaceCategories()
 }
 

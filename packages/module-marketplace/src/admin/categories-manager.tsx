@@ -291,7 +291,7 @@ export function CategoriesManager({ categories, locales }: Props) {
           </button>
           {!createOpen ? (
             <p className="settings-hint sf-events-add-hint">
-              Site category tree for classifieds. For sale, Services, Vehicles, Housing, and Other are added when missing.
+              Site category tree for classifieds. A General category is added when the tree is empty.
             </p>
           ) : null}
         </div>
