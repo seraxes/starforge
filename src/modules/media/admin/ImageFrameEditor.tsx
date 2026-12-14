@@ -18,8 +18,11 @@ import {
 } from '../image-frame'
 
 export type ImageFrameEditorProps = {
-  /** Same id passed to `claimFrameEditor` before this dialog opens. */
-  overlayId: string
+  /**
+   * Same id passed to `claimFrameEditor` before this dialog opens.
+   * Optional so older published packs that omit it still typecheck on Core Update.
+   */
+  overlayId?: string
   open: boolean
   src: string
   /** Current crop (defaults to center). */
@@ -96,7 +99,7 @@ export function ImageFrameEditor({
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps -- intentionally ignore `value` identity churn
 
   useEffect(() => {
-    const id = overlayId.trim()
+    const id = (overlayId ?? '').trim()
     if (!open || !id) return
     return subscribeFrameEditorClaim((openerId, phase) => {
       if (frameClaimAction({ id, kind: 'frame' }, openerId, phase) === 'close') {
