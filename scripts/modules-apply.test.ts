@@ -476,6 +476,7 @@ describe('modules-apply loads env like update', () => {
       writeFileSync(tokenPath, 'ghp_test_token_for_apply\n', 'utf8')
 
       const baseEnv: NodeJS.ProcessEnv = {
+        NODE_ENV: 'test',
         PATH: process.env.PATH,
         STARFORGE_SEEDING: '1',
       }
@@ -1464,10 +1465,6 @@ describe('modules-apply core floor', () => {
       if (plan.ok) return
       assert.equal(plan.writesAllowlist, false)
       assert.deepEqual(plan.steps, [])
-      assert.equal(
-        plan.steps.some((step) => step.phase === 'copy-release'),
-        false,
-      )
       assert.equal(existsSync(releaseDirForTarget(target)), false)
       assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), liveBody)
       assert.match(plan.detail, /Update Core first/)

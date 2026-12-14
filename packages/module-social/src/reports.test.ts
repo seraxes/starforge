@@ -182,7 +182,7 @@ describe('reports', () => {
       null,
       { reporterUserId: 'bob', storyId: 'story-1', reason: 'spam' },
       { canView: true, authorUserId: 'alice' },
-      { newId: () => 'story-rpt-1', now: () => new Date('2026-11-30T12:00:00.000Z') },
+      { newId: () => 'story-rpt-1', now: new Date('2026-11-30T12:00:00.000Z') },
     )
     assert.equal(filed.ok, true)
     if (!filed.ok) return

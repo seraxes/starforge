@@ -110,7 +110,15 @@ export function DelayDeskManager({
     if (typeof state.revision === 'number') setRevision(state.revision)
     if (state.log) setLog(state.log)
     if (state.leftTab) {
-      if (state.cards) setCards(state.cards)
+      if (state.cards) {
+        const nextCards = state.cards
+        setCards((prev) =>
+          nextCards.map((card) => ({
+            ...card,
+            statusLabel: prev.find((row) => row.id === card.id)?.statusLabel ?? card.status,
+          })),
+        )
+      }
       if (state.deskUrl) {
         router.replace(state.deskUrl)
       }
@@ -132,7 +140,13 @@ export function DelayDeskManager({
         window.history.replaceState(null, '', state.deskUrl)
       }
     } else if (state.cards) {
-      setCards(state.cards)
+      const nextCards = state.cards
+      setCards((prev) =>
+        nextCards.map((card) => ({
+          ...card,
+          statusLabel: prev.find((row) => row.id === card.id)?.statusLabel ?? card.status,
+        })),
+      )
     }
   }, [state, router])
 

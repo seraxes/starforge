@@ -152,7 +152,7 @@ describe('modules-check does not treat local catalog as success by default', () 
 
       // Default check: no readLocalFallback (CLI only wires it when env=1).
       const allowLocal =
-        process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL?.trim() === '1'
+        String(process.env.STARFORGE_MODULES_CHECK_ALLOW_LOCAL ?? '').trim() === '1'
       assert.equal(allowLocal, false)
 
       const result = await runModulesCheck({

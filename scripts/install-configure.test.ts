@@ -148,7 +148,7 @@ describe('install-configure migrate and build see the env file', () => {
   it('pass: exported env exposes DATABASE_URL and NEXT_PUBLIC_APP_URL', () => {
     const exported = planEnvExportForNpmSteps({
       envFileContents: SAMPLE_ENV,
-      processEnv: { PATH: '/usr/bin', STARFORGE_SEEDING: '1' },
+      processEnv: { NODE_ENV: 'test', PATH: '/usr/bin', STARFORGE_SEEDING: '1' },
       npmAuthToken: 'ghp_from_auth_file_not_env',
     })
     assert.equal(exported.ok, true)

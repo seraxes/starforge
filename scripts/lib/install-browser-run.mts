@@ -119,6 +119,11 @@ export const INSTALL_BROWSER_PROGRESS_LABEL = {
   health: 'health check',
 } as const
 
+function narrowNodeEnv(value: string | undefined): 'development' | 'production' | 'test' {
+  if (value === 'development' || value === 'production' || value === 'test') return value
+  return 'production'
+}
+
 /**
  * Strip tokens, URL passwords, and known secret values before a step line or
  * error is shown. Does not rewrite the success password that the result page
@@ -536,9 +541,10 @@ export async function runInstallBrowser(
 
   const allowlist = buildAllowlistForSelection({ selectedIds: wizard.selected })
   if (!allowlist.ok || !allowlist.allowlist) return failOpen(allowlist.detail)
+  const chosenAllowlist = allowlist.allowlist
 
   const syncPlan = planRegistryModuleSync({
-    selectedIds: allowlist.allowlist.modules,
+    selectedIds: chosenAllowlist.modules,
   })
   if (!syncPlan.ok || !syncPlan.plan) return failOpen(syncPlan.detail)
   if (syncPlan.plan.moduleSource !== 'registry') {
@@ -548,8 +554,8 @@ export async function runInstallBrowser(
   const allowlistWrite = await attempt(() =>
     host.writeAllowlist({
       rootDir,
-      selectedIds: allowlist.allowlist.modules,
-      allowlist: allowlist.allowlist,
+      selectedIds: chosenAllowlist.modules,
+      allowlist: chosenAllowlist,
     }),
   )
   if (!allowlistWrite.ok) return allowlistWrite.result
@@ -618,19 +624,20 @@ export async function runInstallBrowser(
     existingOwnerEmail: existingOwnerAttempt.value,
   })
   if (!ownerPlan.ok || !ownerPlan.plan) return failOpen(ownerPlan.detail)
+  const ownerSignup = ownerPlan.plan
 
   let ownerAction: 'signup' | 'skip'
   let generatedOwnerPassword: string | undefined
 
-  if (ownerPlan.plan.action === 'skip') {
+  if (ownerSignup.action === 'skip') {
     ownerAction = 'skip'
   } else {
     ownerAction = 'signup'
     if (
-      ownerPlan.plan.runsSeed ||
-      ownerPlan.plan.insertsSfUsersByHand ||
-      ownerPlan.plan.setsAllowProductionSeed ||
-      ownerPlan.plan.writesPasswordToEnvFile
+      ownerSignup.runsSeed ||
+      ownerSignup.insertsSfUsersByHand ||
+      ownerSignup.setsAllowProductionSeed ||
+      ownerSignup.writesPasswordToEnvFile
     ) {
       return failOpen(
         'Owner signup must use signUpEmail only (no seed, no env password, no production seed flag)',
@@ -643,19 +650,19 @@ export async function runInstallBrowser(
     if (seedingEnv.STARFORGE_ALLOW_PRODUCTION_SEED) {
       return failOpen('Owner signup must not set STARFORGE_ALLOW_PRODUCTION_SEED')
     }
-    noteSecret(ownerPlan.plan.password)
+    noteSecret(ownerSignup.password)
     const created = await attempt(() =>
       host.createOwner({
         cwd: rootDir,
         env: seedingEnv,
-        name: ownerPlan.plan.name,
-        email: ownerPlan.plan.email,
-        password: ownerPlan.plan.password,
+        name: ownerSignup.name,
+        email: ownerSignup.email,
+        password: ownerSignup.password,
       }),
     )
     if (!created.ok) return created.result
     if (ownerPlan.printPasswordOnce) {
-      generatedOwnerPassword = ownerPlan.plan.password
+      generatedOwnerPassword = ownerSignup.password
     }
   }
 
@@ -700,6 +707,7 @@ export async function runInstallBrowser(
     unitPath: DEFAULT_SYSTEMD_UNIT_PATH,
   })
   if (!unitBuilt.ok || !unitBuilt.plan) return failOpen(unitBuilt.detail)
+  const unitPlan = unitBuilt.plan
 
   if (host.prepareServicePort) {
     const released = await attempt(() => host.prepareServicePort!())
@@ -708,8 +716,8 @@ export async function runInstallBrowser(
 
   const started = await attempt(() =>
     host.writeAndStartSystemd({
-      unitText: unitBuilt.plan.unitText,
-      unitPath: unitBuilt.plan.unitPath,
+      unitText: unitPlan.unitText,
+      unitPath: unitPlan.unitPath,
     }),
   )
   if (!started.ok) return started.result
@@ -746,15 +754,16 @@ export async function runInstallBrowser(
     keyPath: certs.keyPath,
   })
   if (!nginxBuilt.ok || !nginxBuilt.plan) return failOpen(nginxBuilt.detail, stepContext)
+  const nginxPlan = nginxBuilt.plan
 
   const nginxWrite = await attempt(
     () =>
       host.writeNginxSite({
-        configText: nginxBuilt.plan.configText,
+        configText: nginxPlan.configText,
         sitePath: DEFAULT_NGINX_SITE_AVAILABLE,
         enabledPath: DEFAULT_NGINX_SITE_ENABLED,
-        unavailablePagePath: nginxBuilt.plan.unavailablePagePath,
-        unavailablePageHtml: nginxBuilt.plan.unavailablePageHtml,
+        unavailablePagePath: nginxPlan.unavailablePagePath,
+        unavailablePageHtml: nginxPlan.unavailablePageHtml,
       }),
     stepContext,
   )
@@ -763,8 +772,9 @@ export async function runInstallBrowser(
   beginStep('health', INSTALL_BROWSER_PROGRESS_LABEL.health)
   const healthSeq = planHealthCheckSequence(siteUrl)
   if (!healthSeq.ok || !healthSeq.plan) return failOpen(healthSeq.detail, stepContext)
+  const healthPlan = healthSeq.plan
 
-  const localAttempt = await attempt(() => host.checkHealth(healthSeq.plan.localUrl), stepContext)
+  const localAttempt = await attempt(() => host.checkHealth(healthPlan.localUrl), stepContext)
   if (!localAttempt.ok) return localAttempt.result
   if (!localAttempt.value) {
     const decision = evaluateInstallFinished({ localOk: false, publicOk: false })
@@ -772,7 +782,7 @@ export async function runInstallBrowser(
   }
 
   const publicAttempt = await attempt(
-    () => host.checkHealth(healthSeq.plan.publicUrl),
+    () => host.checkHealth(healthPlan.publicUrl),
     stepContext,
   )
   if (!publicAttempt.ok) return publicAttempt.result
@@ -1198,18 +1208,28 @@ export function createLiveInstallBrowserHost(opts?: {
       writeFileSync(allowlistPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
     },
     runModulesSync: async ({ cwd, env }) => {
-      await runAsStarforge('npm', ['run', 'modules:sync'], { cwd, env })
+      await runAsStarforge('npm', ['run', 'modules:sync'], {
+        cwd,
+        env: { ...env, NODE_ENV: narrowNodeEnv(env.NODE_ENV) },
+      })
     },
     runMigrate: async ({ cwd, env, command }) => {
-      await runAsStarforge('npm', ['run', command], { cwd, env })
+      await runAsStarforge('npm', ['run', command], {
+        cwd,
+        env: { ...env, NODE_ENV: narrowNodeEnv(env.NODE_ENV) },
+      })
     },
     runStarter: async ({ cwd, env, command }) => {
-      await runAsStarforge('npm', ['run', command], { cwd, env })
+      await runAsStarforge('npm', ['run', command], {
+        cwd,
+        env: { ...env, NODE_ENV: narrowNodeEnv(env.NODE_ENV) },
+      })
     },
     lookupOwnerEmail: ({ env, email }) => liveLookupOwnerEmail(env, email),
     createOwner: async ({ cwd, env, name, email, password }) => {
       const childEnv: NodeJS.ProcessEnv = {
         ...env,
+        NODE_ENV: narrowNodeEnv(env.NODE_ENV),
         SF_INSTALL_OWNER_NAME: name,
         SF_INSTALL_OWNER_EMAIL: email,
         SF_INSTALL_OWNER_PASSWORD: password,
@@ -1221,7 +1241,10 @@ export function createLiveInstallBrowserHost(opts?: {
       })
     },
     runBuild: async ({ cwd, env, command }) => {
-      await runAsStarforge('npm', ['run', command], { cwd, env })
+      await runAsStarforge('npm', ['run', command], {
+        cwd,
+        env: { ...env, NODE_ENV: narrowNodeEnv(env.NODE_ENV) },
+      })
     },
     resolveAbsoluteNodePath: () => {
       if (process.execPath && path.isAbsolute(process.execPath)) {

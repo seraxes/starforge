@@ -139,10 +139,10 @@ describe('install-browser form validation', () => {
     const { gate, cookie } = await openGatedSession(false)
     const posted = validAnswers({ includeToken: true })
     let runnerCalls = 0
-    let runnerInput: InstallBrowserRunInput | null = null
+    const seen: { input?: InstallBrowserRunInput } = {}
     const runInstall: InstallBrowserRunner = async (input) => {
       runnerCalls += 1
-      runnerInput = input
+      seen.input = input
       return {
         ok: true,
         finished: true,
@@ -173,8 +173,9 @@ describe('install-browser form validation', () => {
 
     await new Promise((resolve) => setImmediate(resolve))
     assert.equal(runnerCalls, 1)
-    assert.ok(runnerInput)
-    assert.equal(runnerInput.rootDir, gate.rootDir)
+    const ran = seen.input
+    if (!ran) throw new Error('runner was not called')
+    assert.equal(ran.rootDir, gate.rootDir)
 
     const done = await handleInstallBrowserRequest(gate, {
       method: 'GET',

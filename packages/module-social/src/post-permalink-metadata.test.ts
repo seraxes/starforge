@@ -3,6 +3,20 @@ import { describe, it } from 'node:test'
 
 import { buildPostPermalinkMetadata } from './post-permalink-metadata'
 
+function twitterCard(meta: { twitter?: object | null }): string | undefined {
+  const twitter = meta.twitter
+  if (!twitter || !('card' in twitter)) return undefined
+  const card = (twitter as { card?: unknown }).card
+  return typeof card === 'string' ? card : undefined
+}
+
+function openGraphType(meta: { openGraph?: object | null }): string | undefined {
+  const og = meta.openGraph
+  if (!og || !('type' in og)) return undefined
+  const kind = (og as { type?: unknown }).type
+  return typeof kind === 'string' ? kind : undefined
+}
+
 const siteName = 'Airsoft Nexus'
 const imageUrl = 'https://cdn.example/sunrise.jpg'
 
@@ -25,10 +39,10 @@ describe('buildPostPermalinkMetadata', () => {
     assert.equal(meta.openGraph?.description, body)
     assert.equal(meta.twitter?.description, body)
     assert.equal(meta.openGraph?.siteName, siteName)
-    assert.equal(meta.openGraph?.type, 'website')
+    assert.equal(openGraphType(meta), 'website')
     assert.deepEqual(meta.openGraph?.images, [{ url: imageUrl, alt: body }])
     assert.deepEqual(meta.twitter?.images, [imageUrl])
-    assert.equal(meta.twitter?.card, 'summary_large_image')
+    assert.equal(twitterCard(meta), 'summary_large_image')
     assert.equal(meta.robots, undefined)
 
     const html = buildPostPermalinkMetadata({
@@ -57,7 +71,7 @@ describe('buildPostPermalinkMetadata', () => {
     assert.ok(description.length > title.length)
     assert.ok(description.length <= 160)
     assert.equal(longMeta.openGraph?.title, `${title} — ${siteName}`)
-    assert.equal(longMeta.twitter?.card, 'summary')
+    assert.equal(twitterCard(longMeta), 'summary')
     assert.equal(longMeta.openGraph?.images, undefined)
     assert.equal(String(longMeta.title).includes(siteName), false)
   })
@@ -86,7 +100,7 @@ describe('buildPostPermalinkMetadata', () => {
     assert.equal(meta.twitter?.description, undefined)
     assert.equal(meta.openGraph?.images, undefined)
     assert.equal(meta.twitter?.images, undefined)
-    assert.equal(meta.twitter?.card, 'summary')
+    assert.equal(twitterCard(meta), 'summary')
 
     for (const audience of ['friends', 'group'] as const) {
       const closed = buildPostPermalinkMetadata({

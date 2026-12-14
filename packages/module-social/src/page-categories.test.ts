@@ -62,13 +62,13 @@ describe('social page categories', () => {
 
     assert.ok(PAGE_CATEGORY_ICON_KEYS.includes('people'))
     assert.equal(
-      rows.some((row) => row.id === 'field' || row.id === 'arena'),
+      rows.some((row) => String(row.id) === 'field' || String(row.id) === 'arena'),
       false,
     )
   })
 
   it('keeps Field/Arena out of the catalog', () => {
-    const ids = listPageCategories().map((row) => row.id)
+    const ids = listPageCategories().map((row) => String(row.id))
     assert.equal(ids.includes('field'), false)
     assert.equal(ids.includes('arena'), false)
     assert.equal(ids.includes('field-arena'), false)

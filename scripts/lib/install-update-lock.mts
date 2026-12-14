@@ -109,10 +109,14 @@ export function acquireUpdateLockFlock(lockPath: string): AcquireUpdateLockResul
     { stdio: 'ignore' },
   )
 
-  // flock -n exits immediately when the lock is already held.
-  sleepMs(50)
-  if (holder.exitCode !== null || holder.signalCode) {
-    return { ok: false, detail: ANOTHER_UPDATE_RUNNING }
+  // flock -n exits when the lock is already held. On a busy runner that exit
+  // can land after the first 50ms, so keep polling before treating it as held.
+  const started = Date.now()
+  while (Date.now() - started < 1500) {
+    if (holder.exitCode !== null || holder.signalCode) {
+      return { ok: false, detail: ANOTHER_UPDATE_RUNNING }
+    }
+    sleepMs(25)
   }
 
   let released = false

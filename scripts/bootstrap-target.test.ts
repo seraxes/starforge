@@ -87,7 +87,7 @@ describeBootstrap('bootstrap.sh target guard', () => {
     })
   }
 
-  function runBootstrapInDir(dir: string, extraEnv: NodeJS.ProcessEnv = {}) {
+  function runBootstrapInDir(dir: string, extraEnv: NodeJS.ProcessEnv = { NODE_ENV: 'test' }) {
     return spawnSync(bashBin, [toBashPath(path.join(dir, 'bootstrap.sh'))], {
       cwd: dir,
       encoding: 'utf8',

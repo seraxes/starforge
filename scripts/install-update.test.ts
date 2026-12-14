@@ -568,6 +568,7 @@ describe('install-update shared env loader', () => {
       writeFileSync(tokenPath, 'ghp_test_token_for_update\n', 'utf8')
 
       const baseEnv: NodeJS.ProcessEnv = {
+        NODE_ENV: 'test',
         PATH: process.env.PATH,
         STARFORGE_SEEDING: '1',
       }

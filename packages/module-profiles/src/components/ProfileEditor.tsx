@@ -389,7 +389,9 @@ export function ProfileEditor({
           male: t('genderMale'),
           nonbinary: t('genderNonbinary'),
         }
-        const canonical = new Map(GENDER_OPTIONS.map((o) => [o.value, o.label]))
+        const canonical = new Map<string, string>(
+          GENDER_OPTIONS.map((o) => [o.value, o.label]),
+        )
         const source =
           field.options && field.options.length > 0
             ? field.options

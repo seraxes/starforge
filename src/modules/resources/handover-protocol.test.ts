@@ -86,7 +86,7 @@ describe('resources handover protocol (R3)', () => {
   })
 
   it('Documents returns a media id: store media id and link id (success path)', async () => {
-    let captured: HandoverDocumentsRenderInput | null = null
+    const seen: { input?: HandoverDocumentsRenderInput } = {}
     const result = await resolveIssueHandoverProtocol(
       {
         handoverDocumentRequired: true,
@@ -99,7 +99,7 @@ describe('resources handover protocol (R3)', () => {
       },
       {
         renderViaDocuments: async (args) => {
-          captured = args
+          seen.input = args
           return {
             ok: true,
             value: {
@@ -117,7 +117,8 @@ describe('resources handover protocol (R3)', () => {
       documentLinkId: 'dlink_handover_1',
       calledDocuments: true,
     })
-    assert.ok(captured)
+    const captured = seen.input
+    if (!captured) throw new Error('documents render was not called')
     assert.equal(captured.subjectKind, RESOURCES_HANDOVER_SUBJECT_KIND)
     assert.equal(captured.subjectId, 'user_a')
     assert.equal(captured.templateId, RESOURCES_HANDOVER_TEMPLATE_ID)

@@ -11,7 +11,7 @@ import { after, describe, it } from 'node:test'
 import { eq } from 'drizzle-orm'
 
 import { db } from '@/core/db'
-import { recordCouponRedemption } from '@/modules/payments/coupons'
+import { recordCouponRedemption } from '@seraxes/module-payments/coupons'
 import { sfPayCouponRedemptions, sfPayCoupons, sfPayOrders } from '@/modules/payments/schema'
 
 function uid(prefix: string): string {

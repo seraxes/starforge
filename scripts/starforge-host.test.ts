@@ -202,7 +202,7 @@ describe('starforge-host accept before spawn', () => {
     assert.equal(spawnCount, 1)
     assert.equal(session.isChildRunning(), true)
 
-    let secondReply: HostSocketReply | null = null
+    const seen: { reply: HostSocketReply | null } = { reply: null }
     session.handleLine(
       JSON.stringify({
         cmd: 'core-update',
@@ -213,7 +213,7 @@ describe('starforge-host accept before spawn', () => {
           throw new Error('must not write progress while busy')
         },
         reply: (r) => {
-          secondReply = r
+          seen.reply = r
         },
         spawn: () => {
           spawnCount += 1
@@ -222,7 +222,7 @@ describe('starforge-host accept before spawn', () => {
     )
 
     assert.equal(spawnCount, 1)
-    assert.equal(secondReply?.ok, false)
+    const secondReply = seen.reply
     if (!secondReply || secondReply.ok) throw new Error('expected refusal')
     assert.match(secondReply.error, /another update is running/i)
     assert.equal(secondReply.error, HOST_ERROR_ANOTHER_UPDATE_RUNNING)

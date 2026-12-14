@@ -235,7 +235,10 @@ describe('install-core npm runs as starforge in the install directory', () => {
     assert.deepEqual(exec[0]?.args.slice(0, 4), ['-u', 'starforge', '--', 'npm'])
     assert.equal(exec[1]?.command, 'sudo')
     assert.equal(exec.some((plan) => plan.args.includes('uid')), false)
-    const env = serviceUserRuntimeEnv({ HOME: '/root', NODE_AUTH_TOKEN: 'x' }, root)
+    const env = serviceUserRuntimeEnv(
+      { NODE_ENV: 'test', HOME: '/root', NODE_AUTH_TOKEN: 'x' },
+      root,
+    )
     assert.equal(env.HOME, root)
     assert.equal(env.NODE_AUTH_TOKEN, 'x')
     assert.match(String(env.npm_config_cache), /starforge[/\\]\.npm$/)
@@ -257,7 +260,7 @@ describe('install-core npm runs as starforge in the install directory', () => {
   })
 
   it('fail: an empty home does not invent a cache path', () => {
-    const env = serviceUserRuntimeEnv({ HOME: '/root' }, '   ')
+    const env = serviceUserRuntimeEnv({ NODE_ENV: 'test', HOME: '/root' }, '   ')
     assert.equal(env.HOME, '/root')
     assert.equal(env.npm_config_cache, undefined)
   })

@@ -119,6 +119,8 @@ describe('social account doors', () => {
     mem.seedReport({
       id: 'rpt-1',
       postId: 'post-1',
+      storyId: null,
+      targetUserId: null,
       commentId: null,
       reporterUserId: 'alice',
       reason: 'spam',

@@ -106,6 +106,8 @@ export type NginxSitePlan = {
     'X-Real-IP',
     'X-Forwarded-For',
     'X-Forwarded-Proto',
+    'X-Forwarded-Host',
+    'X-Forwarded-Port',
   ]
   certPath: string
   keyPath: string

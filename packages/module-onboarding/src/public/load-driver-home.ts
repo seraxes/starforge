@@ -13,6 +13,7 @@ import {
 
 import { filterDashboardTilesForViewer } from '../dashboard-tile-rules'
 import { listDashboardTiles } from '../dashboard-tile-store'
+import type { PersonFormAnswerPayload } from '../person-form-answers'
 import {
   buildRequiredIconRows,
   requiredIconsProgress,
@@ -129,11 +130,12 @@ export async function loadDriverHomeForUser(userId: string): Promise<DriverHomeM
         .filter(Boolean),
     ),
   ]
-  const payloadsByDefinitionId: Record<string, Record<string, unknown> | null> = {}
+  const payloadsByDefinitionId: Record<string, PersonFormAnswerPayload | null> = {}
   for (const defId of definitionIds) {
     try {
       const latest = await listLatestFormSubmissionForUser(id, defId)
-      payloadsByDefinitionId[defId] = (latest?.payload as Record<string, unknown> | null) ?? null
+      payloadsByDefinitionId[defId] =
+        (latest?.payload as PersonFormAnswerPayload | null) ?? null
     } catch {
       payloadsByDefinitionId[defId] = null
     }

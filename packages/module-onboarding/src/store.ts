@@ -22,6 +22,7 @@ import {
   loadOnboardingStationCatalog,
   type FleetStationsDoorResult,
 } from './station-catalog'
+import type { PersonFormAnswerPayload } from './person-form-answers'
 import {
   iconStatesForStatusKeys,
   mayApproveRequiredIcon,
@@ -697,7 +698,7 @@ export async function writeIdentityFacts(
       const states = iconStatesForStatusKeys({
         requiredFieldKeys: keys,
         formDefinitionId: definitionId,
-        payload,
+        payload: payload as PersonFormAnswerPayload | null,
         approvedFieldKeys: approvedKeys,
       })
       if (

@@ -18,6 +18,7 @@ import {
   buildPersonFormAnswerBlock,
   personFormDefinitionIdIsBound,
   type PersonFormAnswerBlock,
+  type PersonFormAnswerPayload,
 } from '../person-form-answers'
 import { getPersonCard } from '../procedure-store'
 import {
@@ -259,12 +260,12 @@ async function loadPersonRequiredIcons(input: {
   const definitionIds = [
     ...new Set(flagged.map((row) => row.formDefinitionId.trim()).filter(Boolean)),
   ]
-  const payloadsByDefinitionId: Record<string, Record<string, unknown> | null> = {}
+  const payloadsByDefinitionId: Record<string, PersonFormAnswerPayload | null> = {}
   for (const definitionId of definitionIds) {
     try {
       const latest = await listLatestFormSubmissionForUser(input.userId, definitionId)
       payloadsByDefinitionId[definitionId] =
-        (latest?.payload as Record<string, unknown> | null) ?? null
+        (latest?.payload as PersonFormAnswerPayload | null) ?? null
     } catch {
       payloadsByDefinitionId[definitionId] = null
     }
