@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { frameClaimAction, subscribeFrameEditorClaim } from '../frame-overlay'
 import {
   DEFAULT_IMAGE_FRAME,
   IMAGE_FRAME_ZOOM_MAX,
@@ -17,6 +18,8 @@ import {
 } from '../image-frame'
 
 export type ImageFrameEditorProps = {
+  /** Same id passed to `claimFrameEditor` before this dialog opens. */
+  overlayId: string
   open: boolean
   src: string
   /** Current crop (defaults to center). */
@@ -48,6 +51,7 @@ function readNaturalSize(img: HTMLImageElement | null): { w: number; h: number }
  * Drag to pan across the full image; zoom enlarges the cover.
  */
 export function ImageFrameEditor({
+  overlayId,
   open,
   src,
   value,
@@ -58,6 +62,7 @@ export function ImageFrameEditor({
   onCancel,
 }: ImageFrameEditorProps) {
   const titleId = useId()
+  const onCancelRef = useRef(onCancel)
   const stageRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const frameRef = useRef<ImageFrame>(normalizeImageFrame(value ?? DEFAULT_IMAGE_FRAME))
@@ -80,11 +85,25 @@ export function ImageFrameEditor({
 
   frameRef.current = frame
 
+  useEffect(() => {
+    onCancelRef.current = onCancel
+  }, [onCancel])
+
   // Sync opening value once per open — do not clear natural size on every parent re-render.
   useEffect(() => {
     if (!open) return
     setFrame(normalizeImageFrame(value ?? DEFAULT_IMAGE_FRAME))
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps -- intentionally ignore `value` identity churn
+
+  useEffect(() => {
+    const id = overlayId.trim()
+    if (!open || !id) return
+    return subscribeFrameEditorClaim((openerId, phase) => {
+      if (frameClaimAction({ id, kind: 'frame' }, openerId, phase) === 'close') {
+        onCancelRef.current()
+      }
+    })
+  }, [open, overlayId])
 
   useEffect(() => {
     if (!open) return

@@ -13,6 +13,11 @@ import { createPortal } from 'react-dom'
 import type { ResolvedMedia } from '@/core/media/resolve'
 
 import {
+  claimFrameEditor,
+  frameClaimAction,
+  subscribeFrameEditorClaim,
+} from '../frame-overlay'
+import {
   DEFAULT_IMAGE_FRAME,
   mediaFrameSrc,
   normalizeImageFrame,
@@ -87,6 +92,8 @@ export function MemberMediaPicker({
   showPreview = true,
 }: MemberMediaPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const frameId = useId()
+  const libraryId = `${frameId}:library`
   const libraryTitleId = useId()
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -126,16 +133,33 @@ export function MemberMediaPicker({
     return () => document.removeEventListener('keydown', onKey)
   }, [libraryOpen])
 
+  useEffect(() => {
+    return subscribeFrameEditorClaim((openerId, phase) => {
+      const frameAction = frameClaimAction({ id: frameId, kind: 'frame' }, openerId, phase)
+      const libraryAction = frameClaimAction(
+        { id: libraryId, kind: 'library' },
+        openerId,
+        phase,
+      )
+      if (frameAction === 'close') setEditorOpen(false)
+      if (frameAction === 'open') setEditorOpen(true)
+      if (libraryAction === 'close') setLibraryOpen(false)
+    })
+  }, [frameId, libraryId])
+
   function selectMedia(mediaId: string) {
     onChange(mediaId)
-    setLibraryOpen(false)
-    if (framing) {
-      onFrameChange?.(DEFAULT_IMAGE_FRAME)
-      if (mediaId) setEditorOpen(true)
+    if (framing) onFrameChange?.(DEFAULT_IMAGE_FRAME)
+    if (framing && mediaId) {
+      claimFrameEditor(frameId)
+      return
     }
+    setLibraryOpen(false)
+    setEditorOpen(false)
   }
 
   function openLibrary() {
+    setEditorOpen(false)
     setError(null)
     setPortal(
       (typeof document !== 'undefined' &&
@@ -307,7 +331,7 @@ export function MemberMediaPicker({
             type="button"
             className={btnClass(chrome, 'ghost')}
             disabled={busy}
-            onClick={() => setEditorOpen(true)}
+            onClick={() => claimFrameEditor(frameId)}
           >
             Adjust
           </button>
@@ -348,6 +372,8 @@ export function MemberMediaPicker({
       {libraryDialog}
       {framing && src ? (
         <ImageFrameEditor
+          key={src}
+          overlayId={frameId}
           open={editorOpen}
           src={src}
           value={currentFrame}

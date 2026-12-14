@@ -13,11 +13,12 @@ import { db } from '@/core/db'
 import { areBlocked } from './friends-store'
 import type { CanInteractContext } from './interact'
 import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
-import { canViewerSeePost, findPost } from './posts-store'
-import type { PostAudience, PostRecord } from './posts'
+import { canViewerSeePost, findPost, loadCanViewPostContext } from './posts-store'
+import type { CanViewPostContext, PostAudience, PostRecord } from './posts'
 import {
   decideCreateLinkPost,
   decideCreateSharePost,
+  resolveShareCard,
   type LinkPreviewSnapshot,
   type ShareCard,
   type ShareLinkMutationResult,
@@ -365,6 +366,19 @@ export async function listShareEngagementByTargetIds(
   }
 }
 
+function unreadShareContext(viewerUserId: string | null): CanViewPostContext {
+  return {
+    viewerUserId: viewerUserId?.trim() || null,
+    areFriends: false,
+    isBlocked: false,
+    authorHidden: false,
+    isGroupMember: false,
+    isPageLiker: false,
+    isPageAdmin: false,
+    canManagePosts: false,
+  }
+}
+
 /** Resolve a share card for a viewer (omits target when canViewPost denies). */
 export async function getShareCard(
   viewerUserId: string | null,
@@ -373,13 +387,8 @@ export async function getShareCard(
   const share = await findPost(sharePostId)
   if (!share || share.kind !== 'share') return null
   const target = share.sharedPostId ? await findPost(share.sharedPostId) : null
-  if (!target) {
-    return { share, target: null, targetOmitted: true }
-  }
-  const canSee = await canViewerSeePost(viewerUserId, target)
-  return {
-    share,
-    target: canSee ? target : null,
-    targetOmitted: !canSee,
-  }
+  const viewCtx = target
+    ? await loadCanViewPostContext(viewerUserId, target)
+    : unreadShareContext(viewerUserId)
+  return resolveShareCard(share, target, viewCtx)
 }

@@ -370,11 +370,12 @@ export async function createPost(input: CreatePostInput): Promise<PostMutationRe
 }
 
 /**
- * Resolve viewer facts that live outside the post row, then run canViewPost.
+ * Resolve viewer facts that live outside the post row.
  * Group membership comes from sf_social_group_members (slice 13).
  * Page liker / admin come from sf_social_page_likes / sf_social_page_admins (slice 15).
+ * Share cards pass this into resolveShareCard so read-time omit uses canViewPost.
  */
-export async function canViewerSeePost(
+export async function loadCanViewPostContext(
   viewerUserId: string | null,
   post: PostRecord,
   extras?: Partial<
@@ -389,7 +390,7 @@ export async function canViewerSeePost(
       | 'hostCanView'
     >
   >,
-): Promise<boolean> {
+): Promise<CanViewPostContext> {
   const viewer = viewerUserId?.trim() || null
   const author = post.authorUserId
   const { isUserActiveGroupMember } = await import('./groups-store')
@@ -453,7 +454,7 @@ export async function canViewerSeePost(
     }
   }
 
-  return canViewPost(post, {
+  return {
     viewerUserId: viewer,
     areFriends: friends,
     isBlocked: blocked,
@@ -464,7 +465,16 @@ export async function canViewerSeePost(
     canManagePosts,
     guestCanReadPublic: guestCanReadPublic ?? true,
     hostCanView,
-  })
+  }
+}
+
+/** Resolve viewer facts, then run canViewPost. */
+export async function canViewerSeePost(
+  viewerUserId: string | null,
+  post: PostRecord,
+  extras?: Parameters<typeof loadCanViewPostContext>[2],
+): Promise<boolean> {
+  return canViewPost(post, await loadCanViewPostContext(viewerUserId, post, extras))
 }
 
 export async function getPostPermalink(

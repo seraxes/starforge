@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect, useMemo, useState } from 'react'
+import React, { useActionState, useEffect, useId, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -14,6 +14,7 @@ import {
   ImageFrameEditor,
   MediaPicker,
   MemberMediaPicker,
+  claimFrameEditor,
   mediaFrameSrc,
   normalizeImageFrame,
   type ImageFrame,
@@ -116,6 +117,7 @@ export function ProfileEditor({
     normalizeImageFrame(v.coverFrame),
   )
   const [frameEditor, setFrameEditor] = useState<'avatar' | 'cover' | null>(null)
+  const libraryFrameId = useId()
   const [links, setLinks] = useState<ProfileLink[]>(v.links)
   const [latitude, setLatitude] = useState(v.latitude == null ? '' : String(v.latitude))
   const [longitude, setLongitude] = useState(v.longitude == null ? '' : String(v.longitude))
@@ -159,6 +161,11 @@ export function ProfileEditor({
     setVisibility((prev) => ({ ...prev, [key]: scope }))
 
   const canUpload = imagePicker === 'library' || model.memberUploadsEnabled
+
+  function openLibraryFrame(kind: 'avatar' | 'cover') {
+    claimFrameEditor(libraryFrameId)
+    setFrameEditor(kind)
+  }
 
   function visibilityFor(key: ProfileFieldKey): VisibilityScope | null {
     const state = f[key]
@@ -218,7 +225,7 @@ export function ProfileEditor({
             onChange={(next) => {
               setValue(next.mediaId)
               setFrame(DEFAULT_IMAGE_FRAME)
-              if (next.mediaId) setFrameEditor(kind)
+              if (next.mediaId) openLibraryFrame(kind)
             }}
           />
           {value ? (
@@ -226,7 +233,7 @@ export function ProfileEditor({
               type="button"
               className={btn(chrome, 'muted')}
               disabled={pending}
-              onClick={() => setFrameEditor(kind)}
+              onClick={() => openLibraryFrame(kind)}
             >
               {t('adjustCrop')}
             </button>
@@ -382,20 +389,27 @@ export function ProfileEditor({
           male: t('genderMale'),
           nonbinary: t('genderNonbinary'),
         }
-        const options =
+        const canonical = new Map(GENDER_OPTIONS.map((o) => [o.value, o.label]))
+        const source =
           field.options && field.options.length > 0
             ? field.options
-            : GENDER_OPTIONS.map((o) => ({
-                value: o.value,
-                label: genderChrome[o.value] ?? o.label,
-              }))
+            : GENDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }))
+        const mapped = source.map((o) => ({
+          value: o.value,
+          label:
+            canonical.get(o.value) === o.label ? (genderChrome[o.value] ?? o.label) : o.label,
+        }))
+        const options = mapped.some((o) => o.value === '')
+          ? mapped
+          : [{ value: '', label: genderChrome[''] ?? 'Prefer not to say' }, ...mapped]
+        const genderValue = options.some((o) => o.value === v.gender) ? v.gender : ''
         return (
           <div key={key} className="settings-field">
             <FieldHead htmlFor="pf-gender" label={label} required={required} />
             {withVisibility(
               key,
               'inline',
-              <select id="pf-gender" name="gender" defaultValue={v.gender} disabled={pending}>
+              <select id="pf-gender" name="gender" defaultValue={genderValue} disabled={pending}>
                 {options.map((o) => (
                   <option key={o.value || '_empty'} value={o.value}>
                     {o.label}
@@ -758,6 +772,8 @@ export function ProfileEditor({
 
       {imagePicker === 'library' && frameEditor ? (
         <ImageFrameEditor
+          key={frameEditor === 'avatar' ? `avatar:${avatar}` : `cover:${cover}`}
+          overlayId={libraryFrameId}
           open
           src={mediaFrameSrc(frameEditor === 'avatar' ? avatar : cover)}
           value={frameEditor === 'avatar' ? avatarFrame : coverFrame}

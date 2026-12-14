@@ -427,7 +427,10 @@ export function createPageWizardSteps(
         const mode = pageWizardDraftWriteMode(draftId)
         if (mode === 'update') {
           const id = (draftId ?? '').trim()
-          await persistDraftFields(id, values, ['categoryId', 'name'])
+          const updated = await persistDraftFields(id, values, ['categoryId', 'name'])
+          if (!updated.ok) {
+            throw new Error(updated.error || 'Could not update the draft.')
+          }
           return { draftId: id }
         }
         const formData = new FormData()

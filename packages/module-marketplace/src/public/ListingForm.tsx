@@ -9,7 +9,11 @@ import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
 import { withLocalePrefix } from '@/core/i18n/path'
 import type { AppLocale } from '@/core/i18n'
 import { majorToMinor, minorToMajor } from '@/core/payments/money'
-import { LISTING_CONDITIONS, LISTING_QUANTITY_MAX } from '../listing-rules'
+import {
+  LISTING_CONDITIONS,
+  LISTING_QUANTITY_MAX,
+  listingFormCategoryOptions,
+} from '../listing-rules'
 import {
   createMarketplaceListingAction,
   updateMarketplaceListingAction,
@@ -111,7 +115,8 @@ export function ListingForm({
     }
   }, [state.ok, state.id, state.checkoutPath, locale, router, successHref])
 
-  const enabledCategories = categories.filter((c) => c.enabled || c.id === initial.categoryId)
+  const enabledCategories = listingFormCategoryOptions(categories, initial.categoryId)
+  const noCategories = enabledCategories.length === 0
   const priceMinorValue =
     free || priceMajor.trim() === ''
       ? ''
@@ -144,21 +149,27 @@ export function ListingForm({
         <div className="sf-marketplace-listing-form-row">
           <label className="settings-field">
             <span>{t('fieldCategory')}</span>
-            <select
-              name="categoryId"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              required
-              disabled={pending}
-            >
-              <option value="">{t('selectCategory')}</option>
-              {enabledCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                  {!c.enabled ? t('categoryDisabledSuffix') : ''}
-                </option>
-              ))}
-            </select>
+            {noCategories ? (
+              <p className="sf-marketplace-no-categories" role="status">
+                {t('noCategoriesYet')}
+              </p>
+            ) : (
+              <select
+                name="categoryId"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                required
+                disabled={pending}
+              >
+                <option value="">{t('selectCategory')}</option>
+                {enabledCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                    {!c.enabled ? t('categoryDisabledSuffix') : ''}
+                  </option>
+                ))}
+              </select>
+            )}
           </label>
 
           <label className="settings-field">
@@ -337,7 +348,7 @@ export function ListingForm({
           <button
             type="submit"
             className="gantry-toolbar-btn gantry-toolbar-btn-save"
-            disabled={pending}
+            disabled={pending || noCategories}
           >
             {pending
               ? mode === 'create'

@@ -291,7 +291,7 @@ export function CategoriesManager({ categories, locales }: Props) {
           </button>
           {!createOpen ? (
             <p className="settings-hint sf-events-add-hint">
-              Site category tree for classifieds. Airsoft taxonomy is a Hero seed later.
+              Site category tree for classifieds. For sale, Services, Vehicles, Housing, and Other are added when missing.
             </p>
           ) : null}
         </div>

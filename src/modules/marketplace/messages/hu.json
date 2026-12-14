@@ -95,6 +95,7 @@
   "quantityAvailable": "{count} elérhető",
   "fieldFree": "Ingyenes",
   "selectCategory": "Válassz kategóriát",
+  "noCategoriesYet": "Még nincs kategória.",
   "categoryDisabledSuffix": " (kikapcsolva)",
   "areaPlaceholder": "Város vagy városrész (ne utcacím)",
   "distanceOptional": "Távolság (opcionális)",

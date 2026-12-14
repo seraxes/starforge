@@ -11,7 +11,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { runMarketplaceDoor } from '../api.server'
 
-import { listMarketplaceCategories } from '../categories'
+import { ensureDefaultMarketplaceCategories } from '../categories'
 import { loadMarketplaceModuleSettings } from '../settings'
 import { ListingForm } from './ListingForm'
 import { MarketplacePublicNav } from './MarketplacePublicNav'
@@ -57,7 +57,7 @@ export default async function MarketplaceNewPage({ params }: Args) {
         )
       }
       const [categories, moduleSettings] = await Promise.all([
-        listMarketplaceCategories(),
+        ensureDefaultMarketplaceCategories(),
         loadMarketplaceModuleSettings(),
       ])
       return {

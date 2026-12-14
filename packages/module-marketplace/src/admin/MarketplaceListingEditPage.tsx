@@ -10,7 +10,7 @@ import { isValidLocaleCode, type AppLocale } from '@/core/i18n'
 import { getLocalizationSettings } from '@/core/localization/store'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
-import { listMarketplaceCategories } from '../categories'
+import { ensureDefaultMarketplaceCategories } from '../categories'
 import { decideListingEdit } from '../listing-rules'
 import { getMarketplaceListing } from '../listings'
 import { loadMarketplaceModuleSettings } from '../settings'
@@ -57,7 +57,7 @@ export default async function MarketplaceListingEditPage({
   if (!decision.ok) notFound()
 
   const [categories, moduleSettings, localization] = await Promise.all([
-    listMarketplaceCategories(),
+    ensureDefaultMarketplaceCategories(),
     loadMarketplaceModuleSettings(),
     getLocalizationSettings(),
   ])

@@ -492,6 +492,15 @@
   margin-bottom: 0.85rem;
 }
 
+.sf-marketplace-no-categories {
+  margin: 0;
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+  font-weight: 400;
+  color: var(--sf-muted);
+}
+
 .sf-marketplace-distance-disclosure {
   margin: 0.35rem 0 0.85rem;
   padding: 0.55rem 0.75rem 0.65rem;

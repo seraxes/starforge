@@ -2,6 +2,7 @@
  * product:social People directory — filter candidates for /feed/people.
  * Omits hidden and blocked members. Block uses either blocker column (slice 7).
  * Suggestions prefer mutual accepted friends; zero-mutual rows stay off the list.
+ * A pending outgoing request is not offered as a new request.
  */
 
 export const PEOPLE_SUGGESTION_LIMIT_DEFAULT = 8
@@ -14,12 +15,26 @@ export type PeopleDirectoryCandidate = {
   isBlocked: boolean
 }
 
+/** Label for Add friend on People. Pending outgoing is not a fresh request. */
+export type PeopleFriendButtonStatus = 'none' | 'outgoing' | 'friends'
+
+export function peopleFriendButtonStatus(input: {
+  isFriend: boolean
+  hasOutgoingRequest: boolean
+}): PeopleFriendButtonStatus {
+  if (input.isFriend) return 'friends'
+  if (input.hasOutgoingRequest) return 'outgoing'
+  return 'none'
+}
+
 export type PeopleSuggestionCandidate = {
   userId: string
   isHidden: boolean
   isBlocked: boolean
   /** Accepted friendship with the viewer. */
   isFriend: boolean
+  /** Viewer already sent a pending request to this member. */
+  hasOutgoingRequest: boolean
   /** Social `bannedAt` set on the candidate. */
   isBanned: boolean
   /** Shared accepted friends with the viewer (intersection size). */
@@ -87,8 +102,8 @@ export function formatMutualFriendCount(count: number): string | null {
 
 /**
  * Whether a member may appear in People suggestions.
- * Self, hidden, blocked, accepted friends, and banned members are omitted.
- * Mutual count is applied in {@link selectPeopleSuggestions}.
+ * Self, hidden, blocked, accepted friends, pending outgoing requests, and banned
+ * members are omitted. Mutual count is applied in {@link selectPeopleSuggestions}.
  */
 export function isPeopleSuggestionCandidate(
   personUserId: string,
@@ -102,6 +117,7 @@ export function isPeopleSuggestionCandidate(
   if (ctx.isHidden) return false
   if (ctx.isBlocked) return false
   if (ctx.isFriend) return false
+  if (ctx.hasOutgoingRequest) return false
   if (ctx.isBanned) return false
   return true
 }
@@ -125,6 +141,7 @@ export function selectPeopleSuggestions(
           isHidden: row.isHidden,
           isBlocked: row.isBlocked,
           isFriend: row.isFriend,
+          hasOutgoingRequest: row.hasOutgoingRequest,
           isBanned: row.isBanned,
           mutualFriendCount: row.mutualFriendCount,
         }),

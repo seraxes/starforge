@@ -2253,6 +2253,10 @@ export async function requestFriendAction(
     if (result.reason === 'banned') return { error: 'You cannot request this member.' }
     if (result.reason === 'already_friends') return { error: 'You are already friends.' }
     if (result.reason === 'self') return { error: 'You cannot request yourself.' }
+    if (result.reason === 'disabled') return { error: 'Friend requests are turned off.' }
+    if (result.reason === 'pending_cap') {
+      return { error: 'You already have the maximum number of pending friend requests.' }
+    }
     return { error: 'Could not send the request.' }
   }
 

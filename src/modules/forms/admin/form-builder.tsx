@@ -275,6 +275,8 @@ function FieldSettingsBody({
                     { value: 'option_b', label: 'Option B' },
                   ]
                 : undefined,
+              emptyOptionLabel:
+                type === 'select' || type === 'radio' ? field.emptyOptionLabel : undefined,
               computed:
                 type === 'computed'
                   ? field.computed ?? { expression: '0', precision: 2 }
@@ -409,6 +411,18 @@ function FieldSettingsBody({
           <p className="layout-muted">
             Library Media id is primary per option; raw URL remains advanced fallback.
           </p>
+          {field.type === 'select' || field.type === 'radio' ? (
+            <label>
+              <span>Empty option</span>
+              <input
+                type="text"
+                value={field.emptyOptionLabel ?? ''}
+                onChange={(e) => onPatch({ emptyOptionLabel: e.target.value })}
+                onBlur={flushOnBlur}
+                placeholder="Prefer not to say"
+              />
+            </label>
+          ) : null}
           <ul className="sf-form-option-editor-list">
             {(field.options ?? []).map((opt, index) => (
               <li key={`${field.id ?? field.name}-opt-${index}`} className="sf-form-option-editor-row">

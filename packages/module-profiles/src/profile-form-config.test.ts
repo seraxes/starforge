@@ -33,6 +33,12 @@ describe('profile form name mapping', () => {
 })
 
 describe('profileFormConfigFromFields', () => {
+  it('copies the gender empty option from the form setting', () => {
+    const config = profileFormConfigFromFields(fieldsForPreset('profile'))
+    assert.equal(config.fields.gender.options?.[0]?.value, '')
+    assert.equal(config.fields.gender.options?.[0]?.label, 'Prefer not to say')
+  })
+
   it('enables fields present in the definition and disables missing optional ones', () => {
     const fields: FormFieldDef[] = [
       { name: 'display_name', label: 'Name', type: 'text', required: true },

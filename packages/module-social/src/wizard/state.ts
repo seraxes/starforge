@@ -187,3 +187,87 @@ export function setWizardValues<TValues extends Record<string, unknown>>(
 
   return { state: marked, leftStepId: null }
 }
+
+/** Shown when a leave hook fails without a message. */
+export const WIZARD_LEAVE_FAILED_FALLBACK = 'Could not continue.'
+
+export type WizardLeaveOutcome =
+  | { ok: true; draftId: string | null }
+  | { ok: false; error: string }
+
+export type WizardLeaveSettlement<TValues extends Record<string, unknown>> = {
+  state: WizardState<TValues>
+  /** Message to show. Null clears it when `replaceError` is set. */
+  error: string | null
+  /**
+   * When false, a same-step value edit must not wipe a server error
+   * (typing the name does not dismiss the verify-email error).
+   */
+  replaceError: boolean
+  /**
+   * Draft id after a successful leave.
+   * Omitted when the id must stay unchanged (failed leave, or no leave).
+   */
+  draftId?: string | null
+  /**
+   * When false, do not `router.replace`. A replace remounts the wizard
+   * from the URL and drops the error.
+   */
+  syncUrl: boolean
+}
+
+/** Message from a failed `onLeave` (thrown Error or a plain string). */
+export function wizardLeaveErrorMessage(error: unknown): string {
+  if (typeof error === 'string') {
+    const message = error.trim()
+    if (message) return message
+  }
+  if (error instanceof Error) {
+    const message = error.message.trim()
+    if (message) return message
+  }
+  return WIZARD_LEAVE_FAILED_FALLBACK
+}
+
+/**
+ * Apply a Next / Skip / auto-advance after the leave hook.
+ * A failed leave stays on `before` and surfaces the server error.
+ * No leave (empty name) keeps the attempted state so the step can show
+ * its own invalid hint.
+ */
+export function settleWizardLeave<TValues extends Record<string, unknown>>(
+  before: WizardState<TValues>,
+  attempted: { state: WizardState<TValues>; leftStepId: string | null },
+  outcome: WizardLeaveOutcome,
+): WizardLeaveSettlement<TValues> {
+  if (!attempted.leftStepId) {
+    const moved = attempted.state.currentIndex !== before.currentIndex
+    const invalidHere =
+      attempted.state.statuses[attempted.state.currentIndex] === 'invalid'
+    return {
+      state: attempted.state,
+      error: null,
+      replaceError: moved || invalidHere,
+      syncUrl: moved,
+    }
+  }
+
+  if (!outcome.ok) {
+    const message = outcome.error.trim() || WIZARD_LEAVE_FAILED_FALLBACK
+    return {
+      state: before,
+      error: message,
+      replaceError: true,
+      syncUrl: false,
+    }
+  }
+
+  const draftId = (outcome.draftId ?? '').trim() || null
+  return {
+    state: attempted.state,
+    error: null,
+    replaceError: true,
+    draftId,
+    syncUrl: true,
+  }
+}

@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState, useRef } from 'react'
+import { useTranslations } from 'next-intl'
 
 import {
   createSharePostAction,
@@ -23,6 +24,7 @@ export function SharePostActions({
   /** The post action bar already has Share. This form is only the note. */
   noteOnly?: boolean
 }) {
+  const t = useTranslations('product:social')
   const [state, formAction, pending] = useActionState(createSharePostAction, initial)
   const bodyRef = useRef<HTMLInputElement>(null)
 
@@ -40,19 +42,19 @@ export function SharePostActions({
           name="body"
           className="sf-social-comment-input"
           maxLength={2000}
-          placeholder="Say something about this…"
+          placeholder={t('shareNoteAboutPlaceholder')}
           disabled={pending}
-          aria-label="Note on the share"
+          aria-label={t('shareNoteAria')}
         />
       ) : (
         <label className="settings-field">
-          <span className="sr-only">Note on the share</span>
+          <span className="sr-only">{t('shareNoteAria')}</span>
           <input
             ref={bodyRef}
             type="text"
             name="body"
             maxLength={2000}
-            placeholder="Add a note when you share"
+            placeholder={t('shareNotePlaceholder')}
             disabled={pending}
           />
         </label>
@@ -63,7 +65,7 @@ export function SharePostActions({
         className={noteOnly ? 'sf-social-btn' : 'sf-social-btn sf-social-btn-primary'}
         disabled={pending}
       >
-        {pending ? 'Sharing…' : noteOnly ? 'Post' : 'Share'}
+        {pending ? t('sharePending') : noteOnly ? t('post') : t('shareSubmit')}
       </button>
       {state.error ? (
         <p className="admin-inline-error" role="alert">
@@ -72,7 +74,7 @@ export function SharePostActions({
       ) : null}
       {state.ok ? (
         <p className="admin-inline-ok" role="status">
-          Shared.
+          {t('shareDone')}
         </p>
       ) : null}
     </form>

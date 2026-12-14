@@ -9,6 +9,7 @@ export type {
 } from './types'
 
 export {
+  WIZARD_LEAVE_FAILED_FALLBACK,
   createWizardState,
   furthestValidIndex,
   goBack,
@@ -17,9 +18,12 @@ export {
   hydrateWizardFromStepId,
   maxReachableIndex,
   setWizardValues,
+  settleWizardLeave,
   skipOptionalStep,
   validateStepAt,
+  wizardLeaveErrorMessage,
 } from './state'
+export type { WizardLeaveOutcome, WizardLeaveSettlement } from './state'
 
 export {
   PAGE_WIZARD_DRAFT_BASE,

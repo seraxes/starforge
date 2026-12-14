@@ -32,7 +32,12 @@ type Args = {
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { locale: localeParam } = await params
-  const [settings, chrome] = await Promise.all([getSiteSettings(), getSiteChrome()])
+  if (isValidLocaleCode(localeParam)) setRequestLocale(localeParam)
+  const [settings, chrome, t] = await Promise.all([
+    getSiteSettings(),
+    getSiteChrome(),
+    getTranslations('product:social'),
+  ])
   const siteName = chrome.siteName || settings.siteName
 
   if (!isValidLocaleCode(localeParam)) {
@@ -43,8 +48,8 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
   }
 
   return {
-    title: 'Groups',
-    description: `Find groups on ${siteName}.`,
+    title: t('navGroups'),
+    description: t('metaGroupsDescription', { siteName }),
   }
 }
 

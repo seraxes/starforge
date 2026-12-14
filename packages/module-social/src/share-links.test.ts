@@ -236,6 +236,91 @@ describe('share and links', () => {
     assert.equal(shared.post.audience, 'friends')
   })
 
+  it('includes the original body when the viewer may see the target (success path)', () => {
+    const target: PostRecord = {
+      ...publicPost('alice'),
+      id: 'orig-visible',
+      body: 'original morning note',
+      media: [
+        {
+          mediaId: 'photo-1',
+          role: 'attachment',
+          sortOrder: 0,
+          mimeType: 'image/jpeg',
+        },
+      ],
+    }
+    const share: PostRecord = {
+      ...publicPost('bob'),
+      id: 'share-visible',
+      kind: 'share',
+      body: 'passing this along',
+      sharedPostId: target.id,
+      linkUrl: null,
+      linkTitle: null,
+      linkDescription: null,
+      linkImageUrl: null,
+    }
+    const card = resolveShareCard(share, target, viewCtx({ viewerUserId: 'carol' }))
+    assert.equal(card.targetOmitted, false)
+    assert.ok(card.target)
+    assert.equal(card.target.body, 'original morning note')
+    assert.equal(card.target.authorUserId, 'alice')
+    assert.equal(card.target.media[0]?.mediaId, 'photo-1')
+    assert.equal(card.share.body, 'passing this along')
+  })
+
+  it('omits the original body when the target is denied or missing (failure path)', () => {
+    const secret = 'secret-original-body'
+    const target: PostRecord = {
+      ...publicPost('alice'),
+      id: 'only-me-secret',
+      audience: 'only_me',
+      body: secret,
+      media: [
+        {
+          mediaId: 'secret-photo',
+          role: 'attachment',
+          sortOrder: 0,
+          mimeType: 'image/jpeg',
+        },
+      ],
+    }
+    const share: PostRecord = {
+      ...publicPost('bob'),
+      id: 'share-secret',
+      kind: 'share',
+      body: 'look at this',
+      sharedPostId: target.id,
+      linkUrl: null,
+      linkTitle: null,
+      linkDescription: null,
+      linkImageUrl: null,
+    }
+    const denied = resolveShareCard(
+      share,
+      target,
+      viewCtx({ viewerUserId: 'carol', areFriends: false }),
+    )
+    assert.equal(canViewPost(target, viewCtx({ viewerUserId: 'carol', areFriends: false })), false)
+    assert.equal(denied.targetOmitted, true)
+    assert.equal(denied.target, null)
+    assert.equal(denied.share.body, 'look at this')
+    const deniedJson = JSON.stringify(denied)
+    assert.equal(deniedJson.includes(secret), false)
+    assert.equal(deniedJson.includes('secret-photo'), false)
+
+    const missing = resolveShareCard(
+      { ...share, id: 'share-missing', sharedPostId: 'gone-post' },
+      null,
+      viewCtx({ viewerUserId: 'carol' }),
+    )
+    assert.equal(missing.targetOmitted, true)
+    assert.equal(missing.target, null)
+    assert.equal(JSON.stringify(missing).includes(secret), false)
+    assert.equal(missing.share.body, 'look at this')
+  })
+
   it('refuses a share when canInteract is false (blocked-user case)', () => {
     const target = publicPost('alice')
     const blocked = interactOk({ isBlocked: true })

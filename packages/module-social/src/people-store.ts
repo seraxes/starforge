@@ -1,6 +1,7 @@
 /**
  * product:social People directory persistence — active profiles, omit blocked.
  * Suggestions rank by mutual accepted friends (not a second friend graph).
+ * Pending outgoing requests are not offered again.
  */
 
 import 'server-only'
@@ -11,6 +12,7 @@ import { db } from '@/core/db'
 import { listProfileDirectory } from '@/modules/profiles/api.server'
 
 import { isBlockedBetween, isFriendshipStatus, type FriendshipRecord } from './friends'
+import { listOutgoingPendingFriendAddresseeIds } from './friends-store'
 import {
   listSocialBannedUserIds,
   listSocialHiddenUserIds,
@@ -19,7 +21,9 @@ import {
   PEOPLE_SUGGESTION_LIMIT_DEFAULT,
   countMutualFriends,
   isPeopleDirectoryCandidate,
+  peopleFriendButtonStatus,
   selectPeopleSuggestions,
+  type PeopleFriendButtonStatus,
   type PeopleSuggestionCandidate,
 } from './people'
 import { sfSocialFriendships } from '@/modules/social/schema'
@@ -29,6 +33,8 @@ export type PeopleDirectoryItem = {
   handle: string
   displayName: string
   avatarMediaId: string
+  /** Accepted friends and pending outgoing requests are not a fresh Add friend. */
+  friendStatus: PeopleFriendButtonStatus
 }
 
 export type PeopleSuggestionItem = PeopleDirectoryItem & {
@@ -116,6 +122,8 @@ export async function listIncomingFriendRequests(
 /**
  * People directory for a signed-in viewer.
  * Active profiles only; omits self, hidden, and blocked peers.
+ * Accepted friends and pending outgoing requests stay on the list with a status
+ * so reload does not paint Add friend again.
  */
 export async function listPeopleDirectory(
   viewerUserId: string,
@@ -124,7 +132,7 @@ export async function listPeopleDirectory(
   const viewer = viewerUserId.trim()
   if (!viewer) return []
 
-  const [directory, blockedIds, socialHidden] = await Promise.all([
+  const [directory, blockedIds, socialHidden, acceptedIds, outgoingIds] = await Promise.all([
     listProfileDirectory({
       q: options?.q,
       status: 'active',
@@ -132,7 +140,11 @@ export async function listPeopleDirectory(
     }),
     listBlockedPeerIds(viewer),
     listSocialHiddenUserIds(),
+    listAcceptedFriendIdsLocal(viewer),
+    listOutgoingPendingFriendAddresseeIds(viewer),
   ])
+  const accepted = new Set(acceptedIds)
+  const outgoing = new Set(outgoingIds)
 
   const out: PeopleDirectoryItem[] = []
   for (const row of directory) {
@@ -150,6 +162,10 @@ export async function listPeopleDirectory(
       handle: row.handle,
       displayName: row.displayName || row.userName || userId,
       avatarMediaId: row.avatarMediaId,
+      friendStatus: peopleFriendButtonStatus({
+        isFriend: accepted.has(userId),
+        hasOutgoingRequest: outgoing.has(userId),
+      }),
     })
   }
   return out
@@ -205,6 +221,7 @@ export async function countMutualFriendsBetween(
 /**
  * Short People suggestions for a signed-in viewer.
  * Reuses the friendship graph; prefers highest mutual accepted-friend counts.
+ * Omits accepted friends and pending outgoing requests.
  * Returns [] when nobody shares a mutual friend (does not fall back to the directory).
  */
 export async function listPeopleSuggestions(
@@ -215,16 +232,18 @@ export async function listPeopleSuggestions(
   if (!viewer) return []
   const limit = options?.limit ?? PEOPLE_SUGGESTION_LIMIT_DEFAULT
 
-  const [directory, blockedIds, socialHidden, bannedIds, viewerFriendIds] =
+  const [directory, blockedIds, socialHidden, bannedIds, viewerFriendIds, outgoingIds] =
     await Promise.all([
       listProfileDirectory({ status: 'active', limit: 100 }),
       listBlockedPeerIds(viewer),
       listSocialHiddenUserIds(),
       listSocialBannedUserIds(),
       listAcceptedFriendIdsLocal(viewer),
+      listOutgoingPendingFriendAddresseeIds(viewer),
     ])
 
   const viewerFriendSet = new Set(viewerFriendIds)
+  const outgoingSet = new Set(outgoingIds)
   if (viewerFriendSet.size === 0) return []
 
   const directoryById = new Map<string, PeopleDirectoryItem>()
@@ -233,18 +252,22 @@ export async function listPeopleSuggestions(
   for (const row of directory) {
     const userId = row.userId.trim()
     if (!userId) continue
+    const isFriend = viewerFriendSet.has(userId)
+    const hasOutgoingRequest = outgoingSet.has(userId)
     const item: PeopleDirectoryItem = {
       userId,
       handle: row.handle,
       displayName: row.displayName || row.userName || userId,
       avatarMediaId: row.avatarMediaId,
+      friendStatus: peopleFriendButtonStatus({ isFriend, hasOutgoingRequest }),
     }
     directoryById.set(userId, item)
     ranked.push({
       userId,
       isHidden: row.status === 'hidden' || socialHidden.has(userId),
       isBlocked: blockedIds.has(userId),
-      isFriend: viewerFriendSet.has(userId),
+      isFriend,
+      hasOutgoingRequest,
       isBanned: bannedIds.has(userId),
       mutualFriendCount: 0,
     })

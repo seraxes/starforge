@@ -87,15 +87,23 @@ function normalizeOptions(raw: unknown): FormFieldOption[] | undefined {
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object') continue
     const row = entry as Record<string, unknown>
-    const value =
-      typeof row.value === 'string'
-        ? row.value.trim()
-        : typeof row.label === 'string'
-          ? row.label.trim()
-          : ''
+    const rawValue = typeof row.value === 'string' ? row.value.trim() : null
+    const rawLabel = typeof row.label === 'string' ? row.label.trim() : ''
+    // Keep an explicit blank value when a label is present (e.g. Prefer not to say).
+    if (rawValue === '' && rawLabel) {
+      const option: FormFieldOption = { value: '', label: rawLabel }
+      const media = normalizeOptionMedia(row.media)
+      if (media) option.media = media
+      const priceAmount = parsePriceAmount(row.priceAmount)
+      if (priceAmount != null) option.priceAmount = priceAmount
+      options.push(option)
+      continue
+    }
+    const value = rawValue !== null ? rawValue : rawLabel
+    // Drop a choice that has neither a value nor a label. A labeled blank
+    // was already kept above so select/radio can move it onto emptyOptionLabel.
     if (!value) continue
-    const label =
-      typeof row.label === 'string' && row.label.trim() ? row.label.trim() : value
+    const label = rawLabel || value
     const option: FormFieldOption = { value, label }
     const media = normalizeOptionMedia(row.media)
     if (media) option.media = media
@@ -104,6 +112,20 @@ function normalizeOptions(raw: unknown): FormFieldOption[] | undefined {
     options.push(option)
   }
   return options.length ? options : undefined
+}
+
+/**
+ * Choices a select or radio should render.
+ * A non-empty `emptyOptionLabel` is the blank choice (`value: ''`), first.
+ */
+export function formFieldChoices(
+  field: Pick<FormFieldDef, 'type' | 'options' | 'emptyOptionLabel'>,
+): FormFieldOption[] {
+  const options = (field.options ?? []).map((option) => ({ ...option }))
+  const label = field.emptyOptionLabel?.trim() ?? ''
+  const single = field.type === 'select' || field.type === 'radio'
+  if (!single || !label) return options
+  return [{ value: '', label }, ...options.filter((option) => option.value !== '')]
 }
 
 function defaultOptions(): FormFieldOption[] {
@@ -352,7 +374,18 @@ export function normalizeFormFields(raw: unknown): FormFieldDef[] {
       field.defaultValue = row.defaultValue
     }
     if (OPTION_TYPES.has(type)) {
-      field.options = normalizeOptions(row.options) ?? defaultOptions()
+      const normalized = normalizeOptions(row.options)
+      if (type === 'select' || type === 'radio') {
+        const fromList = normalized?.find((option) => option.value === '')?.label.trim() ?? ''
+        const fromSetting =
+          typeof row.emptyOptionLabel === 'string' ? row.emptyOptionLabel.trim() : ''
+        const label = fromSetting || fromList
+        const rest = (normalized ?? []).filter((option) => option.value !== '')
+        field.options = rest.length ? rest : label ? [] : defaultOptions()
+        if (label) field.emptyOptionLabel = label
+      } else {
+        field.options = normalized ?? defaultOptions()
+      }
     }
     if (type === 'checkbox') {
       const priceAmount = parsePriceAmount(row.priceAmount)

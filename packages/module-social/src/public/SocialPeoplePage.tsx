@@ -210,7 +210,7 @@ export default async function SocialPeoplePage({ params }: Args) {
                         ) : null}
                       </span>
                     </Link>
-                    <RequestFriendButton userId={row.userId} />
+                    <RequestFriendButton userId={row.userId} status={row.friendStatus} />
                   </li>
                 )
               })}
@@ -254,7 +254,7 @@ export default async function SocialPeoplePage({ params }: Args) {
                         <span className="sf-social-people-name">{name}</span>
                       </span>
                     </Link>
-                    <RequestFriendButton userId={row.userId} />
+                    <RequestFriendButton userId={row.userId} status={row.friendStatus} />
                   </li>
                 )
               })}

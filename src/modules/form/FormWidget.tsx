@@ -11,7 +11,7 @@ import {
 } from '@/modules/forms/date-constraints'
 import { computeLiveValues } from '@/modules/forms/evaluate'
 import type { FormFieldDef, FormFieldOption, FormSectionDef, ResolvedCaptcha } from '@/modules/forms/types'
-import { normalizeFormSections } from '@/modules/forms/definition'
+import { formFieldChoices, normalizeFormSections } from '@/modules/forms/definition'
 import { LAYOUT_WIDTH_FULL } from '@/modules/forms/rows'
 
 import { TurnstileWidget } from './TurnstileWidget'
@@ -250,6 +250,8 @@ export function FormWidget(props: FormWidgetProps) {
     }
 
     if (field.type === 'select') {
+      const choices = formFieldChoices(field)
+      const hasBlank = choices.some((opt) => opt.value === '')
       return (
         <label key={key} className="sf-form-field">
           <span>
@@ -263,11 +265,13 @@ export function FormWidget(props: FormWidgetProps) {
             value={value}
             onChange={(e) => setFieldValue(field.name, e.target.value)}
           >
-            <option value="" disabled>
-              {field.placeholder || t('selectPlaceholder')}
-            </option>
-            {(field.options ?? []).map((opt) => (
-              <option key={opt.value} value={opt.value} disabled={Boolean(opt.disabled)}>
+            {hasBlank ? null : (
+              <option value="" disabled>
+                {field.placeholder || t('selectPlaceholder')}
+              </option>
+            )}
+            {choices.map((opt) => (
+              <option key={opt.value || '_blank'} value={opt.value} disabled={Boolean(opt.disabled)}>
                 {opt.label}
               </option>
             ))}
@@ -299,8 +303,8 @@ export function FormWidget(props: FormWidgetProps) {
             {required ? <abbr title={t('requiredAbbr')}>*</abbr> : null}
           </legend>
           <ul className="sf-form-options">
-            {(field.options ?? []).map((opt) => (
-              <li key={opt.value}>
+            {(field.type === 'radio' ? formFieldChoices(field) : (field.options ?? [])).map((opt) => (
+              <li key={opt.value || '_blank'}>
                 <label className="sf-form-option">
                   <input
                     type={multi ? 'checkbox' : 'radio'}

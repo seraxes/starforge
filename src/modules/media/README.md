@@ -20,7 +20,7 @@ Library + Settings admin UI (`admin/`, App Router shims under `/admin/media`). S
 
 **Image engine:** Decode / resize / WebP re-encode uses **sharp** (bundled libvips). Pipeline rules (max W×H, JPEG/WebP quality, thumbnail / card / large edges, keep-PNG-for-logos, and per-group decode/resize choice) live in Media → Settings. Photos become WebP by default; logo purpose can keep PNG/JPEG. **Admin** upload UI (Media library / MediaPicker) shows **Decode to WebP** and **Resize** when the viewer’s group is set to Can choose (app admins always can). Member / public uploads stay automated — those toggles are never shown on the frontend.
 
-**Member uploads** (`MemberMediaPicker` + `sf_media_owners`): signed-in members upload through the same Media pipeline without admin rights (decode + resize always on); consumers call `memberOwnsMedia` before storing a member-supplied id.
+**Member uploads** (`MemberMediaPicker` + `sf_media_owners`): signed-in members upload through the same Media pipeline without admin rights (decode + resize always on); consumers call `memberOwnsMedia` before storing a member-supplied id. A framed upload opens one Adjust dialog. Opening Adjust closes any other frame editor and the member library modal first; Apply and Cancel update only the picker that opened it. Profile library mode keeps the form’s one `ImageFrameEditor`. Member mode uses the picker editor only.
 
 **Drop to upload:** `MediaPicker` and `MemberMediaPicker` (and `MediaFileField`) accept drag-and-drop on the field chrome and the library dialog — shared helpers in `admin/media-drop.ts`. Dropping an image uploads through the same pipeline as the Upload control.
 
@@ -30,7 +30,7 @@ Ports (storage, pipeline, analysis, actions) in `src/core/media` — Core hosts.
 
 ## Public door
 
-- `@/modules/media/api` — `MediaPicker`, `MemberMediaPicker`, `ImageFrameEditor`, `FramedImage`, `MediaLightbox`, image-frame helpers (`DEFAULT_IMAGE_FRAME`, `normalizeImageFrame`, `parseImageFrameJson`, `computeImageFrameLayout`, `imageFrameLayoutStyle`, `imageFrameImgStyle`, `mediaFrameSrc`, `mediaLightboxSrc`), category/tag helpers (`flattenCategoryOptions`, `findCategoryInTree`, `normalizeMediaPurposeFilter`, `parseMediaTagFilter`, `serializeMediaTagFilter`), related types
+- `@/modules/media/api` — `MediaPicker`, `MemberMediaPicker`, `ImageFrameEditor`, `claimFrameEditor`, `FramedImage`, `MediaLightbox`, image-frame helpers (`DEFAULT_IMAGE_FRAME`, `normalizeImageFrame`, `parseImageFrameJson`, `computeImageFrameLayout`, `imageFrameLayoutStyle`, `imageFrameImgStyle`, `mediaFrameSrc`, `mediaLightboxSrc`), category/tag helpers (`flattenCategoryOptions`, `findCategoryInTree`, `normalizeMediaPurposeFilter`, `parseMediaTagFilter`, `serializeMediaTagFilter`), related types
 - `@/generated/module-media-host` — host admin scaffold (`MediaPicker`, `MediaLightbox`, `MediaCategoryTree`); folder tree stays admin-only, not on the Forms/Profiles public door
 - `@/modules/media/api.server` — `findMediaById`, `listMedia`, `listMediaTagOptions`, `preferredMediaUrl`, `resolveMediaBind`, `resolveMediaById`, `toResolvedMedia`, `MEMBER_UPLOAD_MAX_BYTES`, `listMemberMedia`, `memberOwnsMedia`, frame helpers, `ImageFrame` type
 
@@ -54,4 +54,4 @@ None as module boot. Local storage import on library/picker open; sharp pipeline
 
 ## Tests
 
-`src/modules/media/dashboard/media-kind.test.ts` (plus Core media tests under `src/core/media/*` in `test:unit`)
+`src/modules/media/dashboard/media-kind.test.ts`, `src/modules/media/frame-overlay.test.ts` (plus Core media tests under `src/core/media/*` in `test:unit`)

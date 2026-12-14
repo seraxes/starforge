@@ -1,19 +1,13 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { useTranslations } from 'next-intl'
 
 export type SocialMemberMenuItem = {
   id: string
   label: string
   href: string
 }
-
-const DEFAULT_ITEMS: SocialMemberMenuItem[] = [
-  { id: 'stream', label: 'Stream', href: '#sf-member-stream' },
-  { id: 'intro', label: 'Personal info', href: '#sf-member-intro' },
-  { id: 'friends', label: 'Friends', href: '#sf-member-friends' },
-  { id: 'albums', label: 'Albums', href: '#sf-member-albums' },
-]
 
 function hashIsCurrent(hash: string, href: string): boolean {
   const target = href.replace(/^#/, '')
@@ -29,10 +23,17 @@ function hashIsCurrent(hash: string, href: string): boolean {
  * Empty hash means Stream is current. Albums scrolls to `#sf-member-albums`.
  */
 export function SocialMemberHeaderMenu({
-  items = DEFAULT_ITEMS,
+  items,
 }: {
   items?: SocialMemberMenuItem[]
 }) {
+  const t = useTranslations('product:social')
+  const menuItems = items ?? [
+    { id: 'stream', label: t('memberMenuStream'), href: '#sf-member-stream' },
+    { id: 'intro', label: t('memberMenuPersonalInfo'), href: '#sf-member-intro' },
+    { id: 'friends', label: t('memberMenuFriends'), href: '#sf-member-friends' },
+    { id: 'albums', label: t('memberMenuAlbums'), href: '#sf-member-albums' },
+  ]
   const [hash, setHash] = useState('')
 
   useEffect(() => {
@@ -43,9 +44,9 @@ export function SocialMemberHeaderMenu({
   }, [])
 
   return (
-    <nav className="sf-social-header-menu" aria-label="Member sections">
+    <nav className="sf-social-header-menu" aria-label={t('memberMenuAria')}>
       <ul className="sf-social-header-menu-list">
-        {items.map((item) => {
+        {menuItems.map((item) => {
           const current = hashIsCurrent(hash, item.href)
           return (
             <li key={item.id}>

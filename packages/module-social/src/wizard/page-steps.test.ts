@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
+  WIZARD_LEAVE_FAILED_FALLBACK,
   createWizardState,
   goNext,
   hydrateWizardFromStepId,
   setWizardValues,
+  settleWizardLeave,
+  wizardLeaveErrorMessage,
 } from './state'
+import { pageWizardDraftHref } from './paths'
 import {
   PAGE_WIZARD_DESCRIPTION_MAX,
   PAGE_WIZARD_INITIAL,
@@ -89,11 +93,88 @@ describe('page wizard steps (slice 5)', () => {
     const blocked = goNext(steps, picked.state)
     assert.equal(blocked.state.currentIndex, 1)
     assert.equal(blocked.state.statuses[1], 'invalid')
+    assert.equal(blocked.leftStepId, null)
+    const stayed = settleWizardLeave(picked.state, blocked, {
+      ok: true,
+      draftId: null,
+    })
+    assert.equal(stayed.replaceError, true)
+    assert.equal(stayed.error, null)
+    assert.equal(stayed.syncUrl, false)
+    assert.equal(stayed.state.statuses[1], 'invalid')
+    assert.equal(stayed.state.currentIndex, 1)
 
     const named = setWizardValues(steps, picked.state, { name: 'Night Ops' })
     const advanced = goNext(steps, named.state)
     assert.equal(advanced.state.currentIndex, 2)
     assert.equal(advanced.leftStepId, 'name')
+  })
+
+  it('successful name leave advances and keeps the draft id', () => {
+    const steps = pageSteps()
+    const state = createWizardState(steps, PAGE_WIZARD_INITIAL)
+    const picked = setWizardValues(steps, state, { categoryId: 'brand' })
+    const named = setWizardValues(steps, picked.state, { name: 'Night Ops' })
+    const attempted = goNext(steps, named.state)
+    assert.equal(attempted.leftStepId, 'name')
+
+    const settled = settleWizardLeave(named.state, attempted, {
+      ok: true,
+      draftId: 'draft-1',
+    })
+    assert.equal(settled.error, null)
+    assert.equal(settled.replaceError, true)
+    assert.equal(settled.syncUrl, true)
+    assert.equal(settled.draftId, 'draft-1')
+    assert.equal(settled.state.currentIndex, 2)
+    assert.equal(steps[settled.state.currentIndex]?.id, 'description')
+    assert.equal(
+      pageWizardDraftHref('draft-1', steps[settled.state.currentIndex]?.id ?? ''),
+      '/feed/pages/d/draft-1/description',
+    )
+  })
+
+  it('failed name leave stays on the name step and shows the server error', () => {
+    const steps = pageSteps()
+    const state = createWizardState(steps, PAGE_WIZARD_INITIAL)
+    const picked = setWizardValues(steps, state, { categoryId: 'brand' })
+    const named = setWizardValues(steps, picked.state, { name: 'Night Ops' })
+    const attempted = goNext(steps, named.state)
+    const messages = [
+      'Verify your email before creating a page.',
+      'You already have the maximum number of page drafts.',
+      'Pages are turned off.',
+      'Only staff can create pages.',
+    ]
+
+    for (const message of messages) {
+      const settled = settleWizardLeave(named.state, attempted, {
+        ok: false,
+        error: wizardLeaveErrorMessage(new Error(message)),
+      })
+      assert.equal(settled.syncUrl, false)
+      assert.equal(settled.draftId, undefined)
+      assert.equal(settled.replaceError, true)
+      assert.equal(settled.error, message)
+      assert.equal(settled.state.currentIndex, named.state.currentIndex)
+      assert.equal(steps[settled.state.currentIndex]?.id, 'name')
+      assert.equal(settled.state.values.name, 'Night Ops')
+    }
+
+    const blank = settleWizardLeave(named.state, attempted, {
+      ok: false,
+      error: wizardLeaveErrorMessage(new Error('   ')),
+    })
+    assert.equal(blank.error, WIZARD_LEAVE_FAILED_FALLBACK)
+    assert.equal(wizardLeaveErrorMessage(null), WIZARD_LEAVE_FAILED_FALLBACK)
+    assert.equal(blank.state.currentIndex, 1)
+
+    const edited = setWizardValues(steps, named.state, { name: 'Night Ops West' })
+    const kept = settleWizardLeave(named.state, edited, { ok: true, draftId: null })
+    assert.equal(kept.replaceError, false)
+    assert.equal(kept.syncUrl, false)
+    assert.equal(kept.state.currentIndex, 1)
+    assert.equal(kept.state.values.name, 'Night Ops West')
   })
 
   it('description caps at 160 and photos stay skippable for publish', () => {

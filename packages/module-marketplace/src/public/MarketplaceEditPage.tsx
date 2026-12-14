@@ -14,7 +14,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { runMarketplaceDoor } from '../api.server'
 
-import { listMarketplaceCategories } from '../categories'
+import { ensureDefaultMarketplaceCategories } from '../categories'
 import { decideListingEdit } from '../listing-rules'
 import { getMarketplaceListing } from '../listings'
 import { loadMarketplaceModuleSettings } from '../settings'
@@ -77,7 +77,7 @@ export default async function MarketplaceEditPage({ params }: Args) {
       )
       if (!decision.ok) return { forbidden: true as const }
       const [categories, moduleSettings] = await Promise.all([
-        listMarketplaceCategories(),
+        ensureDefaultMarketplaceCategories(),
         loadMarketplaceModuleSettings(),
       ])
       return {

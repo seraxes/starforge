@@ -171,8 +171,8 @@ const PROFILE_TEMPLATES: UniqueFormFieldTemplate[] = [
         label: 'Gender',
         type: 'select',
         required: false,
+        emptyOptionLabel: 'Prefer not to say',
         options: [
-          { value: '', label: 'Prefer not to say' },
           { value: 'female', label: 'Female' },
           { value: 'male', label: 'Male' },
           { value: 'nonbinary', label: 'Non-binary' },

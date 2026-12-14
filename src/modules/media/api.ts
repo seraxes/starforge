@@ -22,6 +22,8 @@ export type { MemberMediaPickerProps } from './admin/MemberMediaPicker'
 /** Social-style pan/zoom crop — editor (client) + display frame. */
 export { ImageFrameEditor } from './admin/ImageFrameEditor'
 export type { ImageFrameEditorProps } from './admin/ImageFrameEditor'
+/** One Adjust dialog: close every other frame editor and library modal, then open this id. */
+export { claimFrameEditor } from './frame-overlay'
 export { FramedImage } from './admin/FramedImage'
 export type { FramedImageProps } from './admin/FramedImage'
 export {

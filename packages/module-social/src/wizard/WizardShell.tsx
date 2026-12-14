@@ -12,8 +12,11 @@ import {
   goTo,
   hydrateWizardFromStepId,
   setWizardValues,
+  settleWizardLeave,
   skipOptionalStep,
+  wizardLeaveErrorMessage,
 } from './state'
+import type { WizardLeaveSettlement } from './state'
 import { pageWizardDraftHref, pageWizardNewHref } from './paths'
 import type {
   WizardPreviewProps,
@@ -69,6 +72,8 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   const leaveLock = useRef(false)
   const draftIdRef = useRef(draftId ?? null)
   const [activeDraftId, setActiveDraftId] = useState<string | null>(draftId ?? null)
+  const [leaveError, setLeaveError] = useState<string | null>(null)
+  const [leavePending, setLeavePending] = useState(false)
 
   const [state, setState] = useState<WizardState<TValues>>(() =>
     hydrateWizardFromStepId(steps, stepId, initialValues),
@@ -89,34 +94,39 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   }
 
   const runLeave = async (
-    leftStepId: string | null,
+    leftStepId: string,
     values: TValues,
     currentDraftId: string | null,
   ): Promise<string | null> => {
-    if (!leftStepId || leaveLock.current) return currentDraftId
     const step = steps.find((row) => row.id === leftStepId)
     if (!step?.onLeave) return currentDraftId
-    leaveLock.current = true
-    try {
-      const result = await step.onLeave({
-        values,
-        stepId: leftStepId,
-        draftId: currentDraftId,
-      })
-      const nextId =
-        result && typeof result === 'object' && typeof result.draftId === 'string'
-          ? result.draftId.trim() || null
-          : currentDraftId
-      return nextId ?? currentDraftId
-    } finally {
-      leaveLock.current = false
-    }
+    const result = await step.onLeave({
+      values,
+      stepId: leftStepId,
+      draftId: currentDraftId,
+    })
+    const nextId =
+      result && typeof result === 'object' && typeof result.draftId === 'string'
+        ? result.draftId.trim() || null
+        : currentDraftId
+    return nextId ?? currentDraftId
   }
 
   const syncUrl = (next: WizardState<TValues>, idForDraft: string | null) => {
     const step = steps[next.currentIndex]
     if (!step) return
     router.replace(hrefForStep(step.id, idForDraft))
+  }
+
+  const commitLeave = (settled: WizardLeaveSettlement<TValues>) => {
+    if (settled.draftId !== undefined && settled.draftId !== draftIdRef.current) {
+      draftIdRef.current = settled.draftId
+      setActiveDraftId(settled.draftId)
+    }
+    if (settled.replaceError) setLeaveError(settled.error)
+    setState(settled.state)
+    stateRef.current = settled.state
+    if (settled.syncUrl) syncUrl(settled.state, draftIdRef.current)
   }
 
   useEffect(() => {
@@ -133,25 +143,42 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   }, [desktop, state.currentIndex])
 
   const applyState = (next: WizardState<TValues>, leftStepId: string | null) => {
+    if (leaveLock.current) return
     const previous = stateRef.current
-    setState(next)
-    stateRef.current = next
+    if (!leftStepId) {
+      commitLeave(
+        settleWizardLeave(
+          previous,
+          { state: next, leftStepId },
+          { ok: true, draftId: null },
+        ),
+      )
+      return
+    }
+
+    // Stay on this step until onLeave resolves so a failed create can show its error.
+    leaveLock.current = true
+    setLeavePending(true)
+    setLeaveError(null)
     void (async () => {
       try {
-        let id = draftIdRef.current
-        if (leftStepId) {
-          id = await runLeave(leftStepId, next.values, id)
-          if (id !== draftIdRef.current) {
-            draftIdRef.current = id
-            setActiveDraftId(id)
-          }
-        }
-        syncUrl(next, id)
-      } catch {
-        // Draft create / update failed — stay on the step we tried to leave.
-        setState(previous)
-        stateRef.current = previous
-        syncUrl(previous, draftIdRef.current)
+        const id = await runLeave(leftStepId, next.values, draftIdRef.current)
+        commitLeave(
+          settleWizardLeave(previous, { state: next, leftStepId }, {
+            ok: true,
+            draftId: id,
+          }),
+        )
+      } catch (error) {
+        commitLeave(
+          settleWizardLeave(previous, { state: next, leftStepId }, {
+            ok: false,
+            error: wizardLeaveErrorMessage(error),
+          }),
+        )
+      } finally {
+        leaveLock.current = false
+        setLeavePending(false)
       }
     })()
   }
@@ -250,11 +277,17 @@ export function WizardShell<TValues extends Record<string, unknown>>({
               draftId={activeDraftId}
               setValues={handleSetValues}
             />
+            {leaveError ? (
+              <p className="sf-social-inline-error" role="alert">
+                {leaveError}
+              </p>
+            ) : null}
             <div className="sf-social-wizard-actions">
               <button
                 type="button"
                 className="sf-social-btn sf-social-btn-ghost"
                 onClick={handleBack}
+                disabled={leavePending}
               >
                 {backLabel}
               </button>
@@ -263,6 +296,7 @@ export function WizardShell<TValues extends Record<string, unknown>>({
                   type="button"
                   className="sf-social-btn"
                   onClick={handleSkip}
+                  disabled={leavePending}
                 >
                   {skipLabel}
                 </button>
@@ -272,6 +306,7 @@ export function WizardShell<TValues extends Record<string, unknown>>({
                   type="button"
                   className="sf-social-btn sf-social-btn-primary"
                   onClick={handleNext}
+                  disabled={leavePending}
                 >
                   {nextLabel}
                 </button>
@@ -314,6 +349,11 @@ export function WizardShell<TValues extends Record<string, unknown>>({
                   ) : (
                     <div className="sf-social-wizard-step-body sf-social-wizard-step-body--inert" />
                   )}
+                  {active && leaveError ? (
+                    <p className="sf-social-inline-error sf-social-wizard-leave-error" role="alert">
+                      {leaveError}
+                    </p>
+                  ) : null}
                 </section>
               )
             })}
@@ -323,11 +363,17 @@ export function WizardShell<TValues extends Record<string, unknown>>({
               type="button"
               className="sf-social-btn sf-social-btn-ghost"
               onClick={handleBack}
+              disabled={leavePending}
             >
               {backLabel}
             </button>
             {canSkip ? (
-              <button type="button" className="sf-social-btn" onClick={handleSkip}>
+              <button
+                type="button"
+                className="sf-social-btn"
+                onClick={handleSkip}
+                disabled={leavePending}
+              >
                 {skipLabel}
               </button>
             ) : null}
@@ -336,6 +382,7 @@ export function WizardShell<TValues extends Record<string, unknown>>({
                 type="button"
                 className="sf-social-btn sf-social-btn-primary"
                 onClick={handleNext}
+                disabled={leavePending}
               >
                 {nextLabel}
               </button>

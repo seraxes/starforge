@@ -95,6 +95,7 @@
   "quantityAvailable": "{count} available",
   "fieldFree": "Free",
   "selectCategory": "Select a category",
+  "noCategoriesYet": "There is no category yet.",
   "categoryDisabledSuffix": " (disabled)",
   "areaPlaceholder": "City or neighborhood (not a street address)",
   "distanceOptional": "Distance (optional)",

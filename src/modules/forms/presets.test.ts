@@ -19,7 +19,7 @@ import {
   listFormPresetMetas,
   presetSeedFields,
 } from './presets'
-import { emptyFormDefinitionDocument } from './definition'
+import { emptyFormDefinitionDocument, formFieldChoices, normalizeFormFields } from './definition'
 import { fieldsToJsonSchema } from './schema-json'
 import type { FormPresetId } from './types'
 
@@ -97,6 +97,7 @@ describe('form presets (non-stub seeds)', () => {
     assert.equal(byName.bio?.type, 'textarea')
     assert.equal(byName.birth_date?.type, 'date')
     assert.equal(byName.gender?.type, 'select')
+    assert.equal(byName.gender?.emptyOptionLabel, 'Prefer not to say')
     assert.equal(byName.bio?.required, false)
     assert.equal(getFormPresetMeta('profile').category, 'profiles')
   })
@@ -284,5 +285,47 @@ describe('registerFormPreset + onSubmitted', () => {
     } finally {
       console.error = original
     }
+  })
+})
+
+describe('form select blank options', () => {
+  it('keeps a labeled blank choice as the empty-option setting', () => {
+    const fields = normalizeFormFields([
+      {
+        name: 'gender',
+        label: 'Gender',
+        type: 'select',
+        options: [
+          { value: '', label: 'Prefer not to say' },
+          { value: '', label: '' },
+          { value: 'female', label: 'Female' },
+          { value: 'male', label: 'Male' },
+        ],
+      },
+    ])
+    assert.equal(fields[0]?.emptyOptionLabel, 'Prefer not to say')
+    const choices = formFieldChoices(fields[0]!)
+    assert.equal(choices[0]?.value, '')
+    assert.equal(choices[0]?.label, 'Prefer not to say')
+    assert.equal(
+      choices.some((option) => option.value === '' && option.label === ''),
+      false,
+    )
+    assert.deepEqual(
+      choices.filter((option) => option.value !== '').map((option) => option.value),
+      ['female', 'male'],
+    )
+
+    const fromSetting = normalizeFormFields([
+      {
+        name: 'gender',
+        label: 'Gender',
+        type: 'select',
+        emptyOptionLabel: '  Prefer not to say  ',
+        options: [{ value: 'female', label: 'Female' }],
+      },
+    ])
+    assert.equal(formFieldChoices(fromSetting[0]!)[0]?.value, '')
+    assert.equal(fromSetting[0]?.emptyOptionLabel, 'Prefer not to say')
   })
 })

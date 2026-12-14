@@ -71,6 +71,8 @@ export {
   cancelFriendship,
   declineFriendship,
   findFriendship,
+  listAcceptedFriendUserIds,
+  listOutgoingPendingFriendAddresseeIds,
   requestFriendship,
   requestFriendshipNotifying,
   unblockUser,

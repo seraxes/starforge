@@ -50,6 +50,7 @@ export {
 
 export {
   emptyFormDefinitionDocument,
+  formFieldChoices,
   formHasCaptchaField,
   serializeFormDefinitionDocument,
 } from './definition'

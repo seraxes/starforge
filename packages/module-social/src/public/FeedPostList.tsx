@@ -12,7 +12,6 @@ import type { Persona } from '@/modules/profiles/api'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listCommentsForPosts } from '../comments-store'
-import { canViewerSeePost, findPost } from '../posts-store'
 import { listMutedAuthorIdsForViewer } from '../quiet-store'
 import {
   memberFeedHref,
@@ -21,7 +20,8 @@ import {
 } from '../posts'
 import { resolveReactionIconImageUrls } from '../reaction-icons-resolve'
 import { listFeedReactions } from '../reactions-store'
-import { listShareEngagementByTargetIds } from '../share-links-store'
+import type { ShareCard } from '../share-links'
+import { getShareCard, listShareEngagementByTargetIds } from '../share-links-store'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedPostMedia } from './FeedPostMedia'
 import { QuietPostShell } from './QuietPostShell'
@@ -196,25 +196,25 @@ export async function FeedPostList({
     })
     sharersByTarget.set(row.targetPostId, list)
   }
-  const shareTargetIds = [
-    ...new Set(
-      items
-        .filter((item) => item.post.kind === 'share' && item.post.sharedPostId)
-        .map((item) => item.post.sharedPostId as string),
-    ),
-  ]
-  const shareTargets = await Promise.all(shareTargetIds.map((id) => findPost(id)))
-  const shareVisible = new Map<string, boolean>()
+  const shareCards = new Map<string, ShareCard>()
   await Promise.all(
     items.map(async (item) => {
-      if (item.post.kind !== 'share' || !item.post.sharedPostId) return
-      const target = shareTargets[shareTargetIds.indexOf(item.post.sharedPostId)] ?? null
-      shareVisible.set(
-        item.post.id,
-        Boolean(target && (await canViewerSeePost(viewerId, target))),
-      )
+      if (item.post.kind !== 'share') return
+      const resolved = await getShareCard(viewerId, item.post.id)
+      if (resolved) shareCards.set(item.post.id, resolved)
     }),
   )
+  const shareTargetAuthorIds = [
+    ...new Set(
+      [...shareCards.values()]
+        .map((row) => row.target?.authorUserId ?? '')
+        .filter((id) => id.length > 0),
+    ),
+  ]
+  const shareTargetAuthors =
+    shareTargetAuthorIds.length > 0
+      ? await getPersonas(shareTargetAuthorIds, viewer)
+      : new Map<string, Persona>()
   const commentsByPost = new Map<string, ConversationComment[]>()
   for (const comment of visibleComments) {
     const author = commentAuthors.get(comment.authorUserId) ?? null
@@ -262,6 +262,22 @@ export async function FeedPostList({
             : post.id
         const cardShareCount = shareCountByTarget.get(shareTargetId) ?? 0
         const cardSharers = sharersByTarget.get(shareTargetId) ?? []
+        const shareCard = shareCards.get(post.id) ?? null
+        const shareTarget =
+          shareCard && !shareCard.targetOmitted ? shareCard.target : null
+        const targetAuthor = shareTarget
+          ? (shareTargetAuthors.get(shareTarget.authorUserId) ?? null)
+          : null
+        const targetName = shareTarget
+          ? authorLabel(targetAuthor, shareTarget.authorUserId)
+          : ''
+        const targetProfileHref = shareTarget ? authorHref(targetAuthor, locale) : null
+        const targetHref = shareTarget
+          ? withLocalePrefix(permalinkHref(shareTarget.id), locale)
+          : ''
+        const targetAvatarSrc = shareTarget
+          ? personaMediaSrc(targetAuthor?.avatarMediaId) || null
+          : null
         const card = (
           <>
             <header className="sf-social-feed-item-head">
@@ -273,21 +289,14 @@ export async function FeedPostList({
                   <span>{name}</span>
                 )}
                 {post.kind === 'share' && post.sharedPostId ? (
-                  shareVisible.get(post.id) ? (
+                  shareTarget ? (
                     <span className="layout-muted sf-social-feed-share">
-                      Shared{' '}
-                      <Link
-                        href={withLocalePrefix(
-                          permalinkHref(post.sharedPostId),
-                          locale,
-                        )}
-                      >
-                        a post
-                      </Link>
+                      {t('sharedAPostPrefix')}{' '}
+                      <Link href={targetHref}>{t('sharedAPostLink')}</Link>
                     </span>
                   ) : (
                     <span className="layout-muted sf-social-feed-share">
-                      This content isn’t available.
+                      {t('sharedContentUnavailable')}
                     </span>
                   )
                 ) : null}
@@ -338,6 +347,97 @@ export async function FeedPostList({
                 </PostManageBody>
               ) : post.body.trim() ? (
                 <RichContent html={post.body} />
+              ) : null}
+              {shareTarget ? (
+                <article className="sf-social-feed-share-card">
+                  <header className="sf-social-feed-share-card-head">
+                    <SocialAvatar
+                      src={targetAvatarSrc}
+                      href={targetProfileHref}
+                      size={32}
+                      label={targetName}
+                    />
+                    <div className="sf-social-feed-share-card-author">
+                      {targetProfileHref ? (
+                        <Link href={targetProfileHref}>{targetName}</Link>
+                      ) : (
+                        <span>{targetName}</span>
+                      )}
+                      <Link
+                        href={targetHref}
+                        className="layout-muted sf-social-feed-share-card-time"
+                      >
+                        <time dateTime={shareTarget.createdAt.toISOString()}>
+                          {compactTime(shareTarget.createdAt, justNow)}
+                        </time>
+                      </Link>
+                    </div>
+                  </header>
+                  {shareTarget.body.trim() ? (
+                    <div className="sf-social-feed-share-card-body">
+                      <RichContent html={shareTarget.body} />
+                    </div>
+                  ) : null}
+                  {shareTarget.media.length > 0 ? (
+                    <FeedPostMedia
+                      media={shareTarget.media}
+                      authorName={targetName}
+                      authorHref={targetProfileHref}
+                      authorAvatarSrc={targetAvatarSrc}
+                      createdAtLabel={compactTime(shareTarget.createdAt, justNow)}
+                      createdAtIso={shareTarget.createdAt.toISOString()}
+                      postHref={targetHref}
+                      bodyHtml={shareTarget.body}
+                      postId={shareTarget.id}
+                      postKind={shareTarget.kind}
+                      sharedPostId={shareTarget.sharedPostId}
+                      postAudience={shareTarget.audience}
+                      postGroupId={shareTarget.groupId}
+                      postAuthorUserId={shareTarget.authorUserId}
+                      reactorNames={{}}
+                      sharers={[]}
+                      shareCount={0}
+                      comments={[]}
+                      reactions={[]}
+                      viewerUserId={viewerId}
+                      canModerate={canModerateContent}
+                      mutedAuthorIds={mutedAuthorIds}
+                      reactionKinds={pack.settings.enabledReactionKinds}
+                      reactionIcons={reactionIcons}
+                      reactionIconColors={reactionIconColors}
+                      reactionIconImageUrls={reactionIconImageUrls}
+                      showReactionLabels={pack.settings.showReactionLabels}
+                      reactionIconSizePx={pack.settings.reactionIconSizePx}
+                      reactionTrayHoverSizePx={pack.settings.reactionTrayHoverSizePx}
+                      reactionTrayHoverEasing={pack.settings.reactionTrayHoverEasing}
+                      allowComments={pack.settings.allowComments}
+                      allowCommentReactions={pack.settings.allowReactionsOnComments}
+                      commentLengthLimit={pack.settings.commentLengthLimit}
+                      showShare={showShare}
+                    />
+                  ) : null}
+                  {shareTarget.linkUrl ? (
+                    <p className="sf-social-feed-link">
+                      <a
+                        href={shareTarget.linkUrl}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                      >
+                        {shareTarget.linkTitle?.trim() || shareTarget.linkUrl}
+                      </a>
+                    </p>
+                  ) : null}
+                  {shareTarget.placeLabel ? (
+                    <p className="sf-social-feed-checkin">
+                      <span className="layout-muted">{t('checkedInAt')} </span>
+                      <strong>{shareTarget.placeLabel}</strong>
+                    </p>
+                  ) : null}
+                </article>
+              ) : post.kind === 'share' && post.sharedPostId ? (
+                <p className="layout-muted sf-social-feed-share-omitted">
+                  {t('sharedContentUnavailable')}
+                </p>
               ) : null}
               {post.kind === 'link' && post.linkUrl ? (
                 <p className="sf-social-feed-link">

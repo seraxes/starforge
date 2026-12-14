@@ -6,7 +6,7 @@
 
 import 'server-only'
 
-import { and, count, eq } from 'drizzle-orm'
+import { and, count, eq, or } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 
@@ -203,6 +203,60 @@ export async function countPendingOutgoingFriendRequests(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_friendships|does not exist|relation/i.test(msg)) return 0
+    throw error
+  }
+}
+
+/** Addressee ids for this requester’s outgoing pending friend requests. */
+export async function listOutgoingPendingFriendAddresseeIds(
+  requesterId: string,
+): Promise<string[]> {
+  const id = requesterId.trim()
+  if (!id) return []
+  try {
+    const rows = await db
+      .select({ addresseeId: sfSocialFriendships.addresseeId })
+      .from(sfSocialFriendships)
+      .where(
+        and(
+          eq(sfSocialFriendships.requesterId, id),
+          eq(sfSocialFriendships.status, 'pending'),
+        ),
+      )
+    return rows
+      .map((row) => (row.addresseeId || '').trim())
+      .filter((addresseeId) => Boolean(addresseeId) && addresseeId !== id)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_friendships|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
+}
+
+/** Accepted friend user ids for the viewer. */
+export async function listAcceptedFriendUserIds(userId: string): Promise<string[]> {
+  const self = userId.trim()
+  if (!self) return []
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialFriendships)
+      .where(
+        and(
+          eq(sfSocialFriendships.status, 'accepted'),
+          or(
+            eq(sfSocialFriendships.requesterId, self),
+            eq(sfSocialFriendships.addresseeId, self),
+          ),
+        ),
+      )
+    return rows
+      .map((row) => (row.requesterId === self ? row.addresseeId : row.requesterId))
+      .map((id) => (id || '').trim())
+      .filter((id) => Boolean(id) && id !== self)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_friendships|does not exist|relation/i.test(msg)) return []
     throw error
   }
 }

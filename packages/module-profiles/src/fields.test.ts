@@ -120,9 +120,25 @@ describe('product:profiles privacy', () => {
   it('shows private fields to self', () => {
     const persona = projectPersona(base, 'self', settings)
     assert.equal(persona.phone, '+361234')
+    assert.equal(persona.gender, 'female')
     assert.equal(persona.city, 'Budapest')
     assert.equal(persona.location?.lat, 47.4979)
     assert.equal(persona.isSelf, true)
+    assert.equal(projectPersona(base, 'admin', settings).gender, 'female')
+  })
+
+  it('hides private gender from a stranger', () => {
+    const registered = projectPersona(
+      {
+        ...base,
+        visibility: { ...base.visibility, gender: 'private' },
+      },
+      'registered',
+      settings,
+    )
+    assert.equal(registered.gender, null)
+    const anonymous = projectPersona(base, 'anonymous', settings)
+    assert.equal(anonymous.gender, null)
   })
 
   it('honors site default visibility', () => {

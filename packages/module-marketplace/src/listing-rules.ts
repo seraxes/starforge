@@ -30,6 +30,19 @@ export type ListingAuthzTarget = {
 
 export const LISTING_QUANTITY_MAX = 9999
 
+/**
+ * Options for the Sell / edit category select.
+ * An empty result means there is no category yet.
+ * The listing’s current category stays visible when that row is disabled.
+ */
+export function listingFormCategoryOptions<T extends { id: string; enabled: boolean }>(
+  categories: readonly T[],
+  currentId = '',
+): T[] {
+  const current = currentId.trim()
+  return categories.filter((row) => row.enabled || (current !== '' && row.id === current))
+}
+
 export type ListingCreateInput = {
   title?: unknown
   description?: unknown

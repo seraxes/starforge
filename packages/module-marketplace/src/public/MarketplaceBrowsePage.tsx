@@ -11,7 +11,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { runMarketplaceDoor } from '../api.server'
 
-import { listMarketplaceCategories } from '../categories'
+import { ensureDefaultMarketplaceCategories } from '../categories'
 import {
   browseFiltersFromSearchParams,
   queryPublicMarketplaceListings,
@@ -68,7 +68,7 @@ export default async function MarketplaceBrowsePage({ params, searchParams }: Ar
       await syncExpiredMarketplaceListings()
       const [browse, categories, moduleSettings, viewer] = await Promise.all([
         queryPublicMarketplaceListings(filters),
-        listMarketplaceCategories(),
+        ensureDefaultMarketplaceCategories(),
         loadMarketplaceModuleSettings(),
         getAccessViewer(),
       ])

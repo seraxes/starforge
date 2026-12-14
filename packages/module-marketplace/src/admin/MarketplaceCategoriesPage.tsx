@@ -6,7 +6,7 @@ import { getContentLocaleOptions } from '@/core/i18n/locale-text.server'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
 import {
-  listMarketplaceCategories,
+  ensureDefaultMarketplaceCategories,
   loadMarketplaceCategoryLocaleMaps,
   orderMarketplaceCategoriesTree,
 } from '../categories'
@@ -26,7 +26,7 @@ export default async function MarketplaceCategoriesPage() {
   }
 
   const [categories, locales] = await Promise.all([
-    listMarketplaceCategories(),
+    ensureDefaultMarketplaceCategories(),
     getContentLocaleOptions(),
   ])
   const localeCodes = locales.map((locale) => locale.code)

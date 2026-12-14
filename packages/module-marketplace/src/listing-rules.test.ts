@@ -9,6 +9,7 @@ import {
   decideListingRemove,
   decideListingRenew,
   decideListingRestore,
+  listingFormCategoryOptions,
   matchesPublicListingQuery,
   validateListingCreateFields,
   validateListingMediaIds,
@@ -208,6 +209,42 @@ describe('marketplace public listing predicate', () => {
         now,
       }),
       false,
+    )
+  })
+})
+
+describe('marketplace sell category options', () => {
+  it('returns enabled categories so Sell can require one', () => {
+    const options = listingFormCategoryOptions([
+      { id: 'gear', enabled: true },
+      { id: 'hidden', enabled: false },
+    ])
+    assert.deepEqual(
+      options.map((row) => row.id),
+      ['gear'],
+    )
+  })
+
+  it('returns nothing when there is no category yet', () => {
+    assert.deepEqual(listingFormCategoryOptions([]), [])
+    assert.deepEqual(
+      listingFormCategoryOptions([{ id: 'hidden', enabled: false }]),
+      [],
+    )
+    assert.deepEqual(
+      listingFormCategoryOptions([{ id: 'hidden', enabled: false }], 'other'),
+      [],
+    )
+  })
+
+  it('keeps the listing category when that row is disabled', () => {
+    const options = listingFormCategoryOptions(
+      [{ id: 'hidden', enabled: false }],
+      'hidden',
+    )
+    assert.deepEqual(
+      options.map((row) => row.id),
+      ['hidden'],
     )
   })
 })

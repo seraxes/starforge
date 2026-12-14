@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useActionState, useRef } from 'react'
+import React, { useActionState, useEffect, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { MemberMediaPicker } from '@/modules/media/api'
@@ -42,8 +43,14 @@ export function CreateGroupForm({
   defaultVisibility?: GroupVisibility
 }) {
   const t = useTranslations('product:social')
+  const router = useRouter()
   const [open, setOpen] = React.useState(false)
   const [state, action, pending] = useActionState(createGroupAction, initial)
+
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state, router])
+
   return (
     <div className="sf-social-directory-create">
       <button
@@ -57,14 +64,14 @@ export function CreateGroupForm({
       {open ? (
         <form action={action} className="sf-social-create-group">
           <label className="settings-field">
-            <span>Name</span>
+            <span>{t('groupFormName')}</span>
             <input type="text" name="name" maxLength={120} required disabled={pending} />
           </label>
           <label className="settings-field">
-            <span>Category</span>
+            <span>{t('groupFormCategory')}</span>
             <select name="categoryId" required disabled={pending} defaultValue="">
               <option value="" disabled>
-                Choose…
+                {t('groupFormChoose')}
               </option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
@@ -74,24 +81,24 @@ export function CreateGroupForm({
             </select>
           </label>
           <label className="settings-field">
-            <span>Visibility</span>
+            <span>{t('groupFormVisibility')}</span>
             <select name="visibility" defaultValue={defaultVisibility} disabled={pending}>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
+              <option value="open">{t('groupVisibilityOpen')}</option>
+              <option value="closed">{t('groupVisibilityClosed')}</option>
             </select>
           </label>
           <label className="settings-field">
-            <span>Description</span>
+            <span>{t('groupFormDescription')}</span>
             <textarea name="description" rows={2} maxLength={2000} disabled={pending} />
           </label>
           <label className="settings-field">
-            <span>Join form id (optional, closed groups)</span>
+            <span>{t('groupFormJoinFormId')}</span>
             <input
               type="text"
               name="formDefinitionId"
               maxLength={120}
               disabled={pending}
-              placeholder="Forms definition id"
+              placeholder={t('groupFormJoinFormPlaceholder')}
             />
           </label>
           <div className="sf-social-directory-create-actions">

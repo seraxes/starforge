@@ -3,7 +3,12 @@
  * Server seed/load lives in `profile-form.ts`.
  */
 
-import type { FormFieldDef, FormFieldOption, FormSectionDef } from '@/modules/forms/api'
+import {
+  formFieldChoices,
+  type FormFieldDef,
+  type FormFieldOption,
+  type FormSectionDef,
+} from '@/modules/forms/api'
 import { clampGridWidth, LAYOUT_WIDTH_FULL } from '@/core/modules/grid'
 
 /** Default section span when seeding the profile form (two cards per row). */
@@ -180,7 +185,10 @@ export function profileFormConfigFromFields(
       label: field.label?.trim() || registry.label,
       placeholder: field.placeholder?.trim() || '',
       description: field.description?.trim() || '',
-      options: field.options?.length ? field.options.map((o) => ({ ...o })) : undefined,
+      options: (() => {
+        const choices = formFieldChoices(field)
+        return choices.length ? choices.map((o) => ({ value: o.value, label: o.label })) : undefined
+      })(),
     }
   }
 

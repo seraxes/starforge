@@ -621,6 +621,15 @@
   max-width: 100%;
 }
 
+.sf-social-people-action.sf-social-people-status {
+  margin: 0;
+  color: var(--sf-muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 /* Social member buttons (pack-owned). */
 .sf-social-people-btn,
 .sf-social-follow-btn,
@@ -1203,6 +1212,12 @@
   align-items: center;
 }
 
+.sf-social-nav-locale {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .sf-social-nav-link {
   display: inline-flex;
   align-items: center;
@@ -1418,6 +1433,57 @@
   margin: 0;
   font-size: 0.92rem;
   font-weight: 450;
+}
+
+.sf-social-feed-share-card {
+  margin: 0.65rem 0 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf);
+  background: color-mix(in srgb, var(--sf-secondary) 10%, var(--sf-paper));
+}
+
+.sf-social-feed-share-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 0.45rem;
+}
+
+.sf-social-feed-share-card-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.65rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.sf-social-feed-share-card-author a {
+  color: var(--sf-ink);
+  text-decoration: none;
+}
+
+.sf-social-feed-share-card-author a:hover {
+  text-decoration: underline;
+}
+
+.sf-social-feed-share-card-author a.sf-social-feed-share-card-time {
+  color: var(--sf-muted);
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+
+.sf-social-feed-share-card-body {
+  min-width: 0;
+}
+
+.sf-social-feed-share-omitted {
+  margin: 0.65rem 0 0;
+}
+
+.sf-social-wizard-leave-error {
+  margin: 0.75rem 1rem 0;
 }
 
 .sf-social-feed-share a {

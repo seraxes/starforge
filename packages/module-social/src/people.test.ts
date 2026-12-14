@@ -12,6 +12,7 @@ import {
   formatMutualFriendCount,
   isPeopleDirectoryCandidate,
   isPeopleSuggestionCandidate,
+  peopleFriendButtonStatus,
   selectPeopleDirectory,
   selectPeopleSuggestions,
   type PeopleSuggestionCandidate,
@@ -152,6 +153,7 @@ describe('people suggestions / mutual friends', () => {
       isHidden: false,
       isBlocked: false,
       isFriend: false,
+      hasOutgoingRequest: false,
       isBanned: false,
       mutualFriendCount: 0,
       ...partial,
@@ -186,10 +188,82 @@ describe('people suggestions / mutual friends', () => {
         isHidden: false,
         isBlocked: true,
         isFriend: false,
+        hasOutgoingRequest: false,
         isBanned: false,
         mutualFriendCount: 3,
       }),
       false,
+    )
+  })
+
+  it('does not offer a pending outgoing pair as a new request (success path)', () => {
+    const selected = selectPeopleSuggestions(
+      [
+        candidate({ userId: 'bob', hasOutgoingRequest: true, mutualFriendCount: 4 }),
+        candidate({ userId: 'carol', mutualFriendCount: 2 }),
+      ],
+      'viewer',
+    )
+    assert.deepEqual(
+      selected.map((p) => p.userId),
+      ['carol'],
+    )
+    assert.equal(
+      isPeopleSuggestionCandidate('bob', 'viewer', {
+        isHidden: false,
+        isBlocked: false,
+        isFriend: false,
+        hasOutgoingRequest: true,
+        isBanned: false,
+        mutualFriendCount: 4,
+      }),
+      false,
+    )
+    assert.equal(
+      peopleFriendButtonStatus({ isFriend: false, hasOutgoingRequest: true }),
+      'outgoing',
+    )
+  })
+
+  it('still refuses a blocked member and self (failure path)', () => {
+    assert.equal(
+      isPeopleSuggestionCandidate('blocked-user', 'viewer', {
+        isHidden: false,
+        isBlocked: true,
+        isFriend: false,
+        hasOutgoingRequest: true,
+        isBanned: false,
+        mutualFriendCount: 3,
+      }),
+      false,
+    )
+    assert.equal(
+      isPeopleSuggestionCandidate('viewer', 'viewer', {
+        isHidden: false,
+        isBlocked: false,
+        isFriend: false,
+        hasOutgoingRequest: false,
+        isBanned: false,
+        mutualFriendCount: 4,
+      }),
+      false,
+    )
+    const selected = selectPeopleSuggestions(
+      [
+        candidate({
+          userId: 'blocked-user',
+          isBlocked: true,
+          hasOutgoingRequest: true,
+          mutualFriendCount: 3,
+        }),
+        candidate({ userId: 'viewer', mutualFriendCount: 4 }),
+        candidate({ userId: 'carol', mutualFriendCount: 1 }),
+      ],
+      'viewer',
+    )
+    assert.deepEqual(
+      selected.map((p) => p.userId),
+      ['carol'],
     )
   })
 

@@ -219,6 +219,12 @@ export type FormFieldDef = {
   /** Options for select / radio / checkbox-group. */
   options?: FormFieldOption[]
   /**
+   * Select / radio: selectable choice whose submitted value is `''`.
+   * The label is the option text (for example “Prefer not to say”).
+   * Omit or leave blank when the field has no empty choice.
+   */
+  emptyOptionLabel?: string
+  /**
    * Major-unit add-on when a single checkbox is checked.
    * Events checkout reads it in the event currency.
    */

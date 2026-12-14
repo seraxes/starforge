@@ -44,6 +44,25 @@ function parseEnabled(raw: unknown, fallback: boolean): boolean {
   return fallback
 }
 
+/** Default classifieds tree. Ensured by slug; an existing slug is left alone. */
+export const DEFAULT_MARKETPLACE_CATEGORIES = [
+  { slug: 'for-sale', title: 'For sale', titleHu: 'Eladó', sortOrder: 10 },
+  { slug: 'services', title: 'Services', titleHu: 'Szolgáltatások', sortOrder: 20 },
+  { slug: 'vehicles', title: 'Vehicles', titleHu: 'Járművek', sortOrder: 30 },
+  { slug: 'housing', title: 'Housing', titleHu: 'Lakás', sortOrder: 40 },
+  { slug: 'other', title: 'Other', titleHu: 'Egyéb', sortOrder: 50 },
+] as const
+
+/** Slugs from the default tree that are not already stored. */
+export function missingDefaultCategorySlugs(existingSlugs: readonly string[]): string[] {
+  const have = new Set(
+    existingSlugs.map((slug) => slug.trim().toLowerCase()).filter(Boolean),
+  )
+  return DEFAULT_MARKETPLACE_CATEGORIES.map((row) => row.slug).filter(
+    (slug) => !have.has(slug),
+  )
+}
+
 /** Normalize slug from explicit input or title. */
 export function normalizeCategorySlug(raw: unknown): string {
   return asTrimmed(raw)
