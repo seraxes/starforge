@@ -14,6 +14,7 @@ export {
 } from './trusted-origins'
 export { shouldUseSecureCookies } from './secure-cookies'
 export { clientIp, trustedProxyHops } from './client-ip'
+export { requestPublicOrigin, requestPublicUrl } from './request-origin'
 export {
   clearMemoryRateLimitBuckets,
   createMemoryRateLimiter,

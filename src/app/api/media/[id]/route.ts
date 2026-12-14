@@ -8,6 +8,7 @@ import {
   type MediaSizeName,
 } from '@/core/media/resolve'
 import type { MediaDoc } from '@/core/media/media-record'
+import { requestPublicUrl } from '@/core/security/request-origin'
 
 import {
   gateSocialMediaServe,
@@ -21,11 +22,13 @@ export const dynamic = 'force-dynamic'
 type Ctx = { params: Promise<{ id: string }> }
 
 /**
- * Redirect to a file URL while keeping site-relative paths on the *request*
- * origin. Do not use NEXT_PUBLIC_APP_URL here — that host often differs from
- * the browser (127.0.0.1 vs localhost, LAN IP, tunnel) and CSP img-src 'self'
- * then blocks the cross-origin redirect. Absolute http(s) (S3/CDN) pass through
- * only for unrestricted (public / unbound) media.
+ * Redirect to a file URL while keeping site-relative paths on the *browser*
+ * origin. Do not use `req.url` alone — behind nginx Next's request URL is the
+ * listen address (`localhost:3000`), so local `/api/media/file/…` redirects
+ * break while absolute S3/CDN URLs still work. Do not use NEXT_PUBLIC_APP_URL
+ * either — LAN / tunnel hosts differ from that and CSP img-src 'self' blocks
+ * the cross-origin redirect. Absolute http(s) (S3/CDN) pass through only for
+ * unrestricted (public / unbound) media.
  */
 function redirectToMediaUrl(
   req: Request,
@@ -49,14 +52,14 @@ function redirectToMediaUrl(
     if (!safe) {
       return mediaNotFoundResponse()
     }
-    return NextResponse.redirect(new URL(safe, req.url), 302)
+    return NextResponse.redirect(requestPublicUrl(req, safe), 302)
   }
 
   if (isAbsoluteHttpUrl(raw)) {
     return NextResponse.redirect(raw, 302)
   }
   const path = raw.startsWith('/') ? raw : `/${raw}`
-  return NextResponse.redirect(new URL(path, req.url), 302)
+  return NextResponse.redirect(requestPublicUrl(req, path), 302)
 }
 
 /**

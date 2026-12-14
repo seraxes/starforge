@@ -234,6 +234,8 @@ export {
   buildCspHeaders,
   buildSecurityHeaders,
   clientIp,
+  requestPublicOrigin,
+  requestPublicUrl,
   composeCspSources,
   enforceCaptchaFromFormData,
   getCaptchaProvider,
