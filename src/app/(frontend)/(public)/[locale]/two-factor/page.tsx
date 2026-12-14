@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { SiteLogo } from '@/components/SiteLogo'
 import { getAppSession } from '@/core/auth/session'
 import { safeNextPath } from '@/core/auth/safe-next-path'
 import { getSiteSettings } from '@/core/settings'
@@ -27,7 +28,7 @@ export default async function TwoFactorPage({
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <p className="brand">{settings.siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
         <h1>Two-factor check</h1>
         <p className="lede">
           This account has authenticator 2FA enabled. Enter a 6-digit code from your app, or a

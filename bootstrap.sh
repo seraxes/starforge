@@ -315,7 +315,8 @@ if [[ "$BROWSER" -eq 1 ]]; then
   if command -v tsx >/dev/null 2>&1; then
     exec tsx "$STARTER" --root "$TARGET" "${PASS_ARGS[@]}"
   fi
-  exec node --experimental-strip-types --no-warnings=ExperimentalWarning "$STARTER" --root "$TARGET" "${PASS_ARGS[@]}"
+  # Node's type stripper does not resolve the @/ path alias. tsx does.
+  exec npx --yes tsx@4.20.5 "$STARTER" --root "$TARGET" "${PASS_ARGS[@]}"
 fi
 
 exec bash "$TARGET/install.sh" "${PASS_ARGS[@]}"

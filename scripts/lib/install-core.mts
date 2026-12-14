@@ -13,6 +13,27 @@ export { CORE_PACKAGE_NAME } from './pack-core-package.mts'
 
 export const GITHUB_PACKAGES_REGISTRY = 'https://npm.pkg.github.com'
 export const STARFORGE_SERVICE_USER = 'starforge'
+/** Same shell as the systemd unit. No login. */
+export const SERVICE_USER_LOGIN_SHELL = '/usr/sbin/nologin'
+export const SERVICE_USER_HOME = '/var/lib/starforge'
+
+/**
+ * `useradd` for the service account. npm ci runs as this user, so the
+ * account has to exist before that step. The service step still calls this;
+ * useradd is a no-op when the account is already there only if the caller
+ * checks `id` first.
+ */
+export function serviceUserAddArgs(): string[] {
+  return [
+    '--system',
+    '--home-dir',
+    SERVICE_USER_HOME,
+    '--create-home',
+    '--shell',
+    SERVICE_USER_LOGIN_SHELL,
+    STARFORGE_SERVICE_USER,
+  ]
+}
 
 /**
  * npm and Next need the directory search bit. A host unit UMask of 0117

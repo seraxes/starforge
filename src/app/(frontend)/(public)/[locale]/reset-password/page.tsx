@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { SiteLogo } from '@/components/SiteLogo'
 import { getAppSession } from '@/core/auth/session'
 import { getSiteSettings } from '@/core/settings'
 import { ResetPasswordForm } from './reset-password-form'
@@ -27,7 +28,7 @@ export default async function ResetPasswordPage({
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <p className="brand">{settings.siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
         <h1>Reset password</h1>
         {invalid ? (
           <>

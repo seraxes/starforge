@@ -28,6 +28,13 @@ export {
   isMailProvider,
 } from './defaults'
 export {
+  DEFAULT_SITE_LOGO_IMAGE_URL,
+  defaultSiteLogoSettings,
+  normalizeSiteLogo,
+} from './logo'
+export type { SiteLogoMode, SiteLogoSettings } from './logo'
+export { sanitizeSiteLogoSvg } from './sanitize-logo-svg'
+export {
   normalizeSiteChrome,
   parseSiteChromeJson,
   serializeSiteChrome,

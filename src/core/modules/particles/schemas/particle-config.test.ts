@@ -28,6 +28,17 @@ describe('particle config schemas (M1)', () => {
     assert.equal(parsed.data.text, 'Brand')
     assert.equal(parsed.data.color, '#2a3340')
     assert.equal(parsed.data.fontWeight, 700)
+    assert.equal(parsed.data.useSiteDefault, false)
+  })
+
+  it('keeps useSiteDefault when set', () => {
+    const parsed = logoParticleConfigSchema.safeParse({
+      useSiteDefault: true,
+      mode: 'image',
+    })
+    assert.equal(parsed.success, true)
+    if (!parsed.success) return
+    assert.equal(parsed.data.useSiteDefault, true)
   })
 
   it('rejects invalid logo color', () => {

@@ -3,9 +3,13 @@
  * Injected plans/values — no live GitHub Packages, npm ci, or /etc writes.
  */
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 import { CORE_PACKAGE_NAME } from './lib/pack-core-package.mts'
 import {
@@ -20,6 +24,7 @@ import {
   assertNpmCiUser,
   SERVICE_OWNER,
   serviceTreeChownArgs,
+  serviceUserAddArgs,
   serviceUserDirs,
   serviceUserExecPlans,
   serviceUserMkdirArgs,
@@ -152,9 +157,35 @@ describe('install-core npm ci refuses root', () => {
   })
 })
 
+describe('server-only stub loader', () => {
+  it('pass: importing server-only does not throw', () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        './scripts/stub-server-only-loader.mjs',
+        '--input-type=module',
+        '--eval',
+        "import 'server-only'",
+      ],
+      { cwd: repoRoot, encoding: 'utf8' },
+    )
+    assert.equal(result.status, 0, result.stderr || result.stdout)
+  })
+})
+
 describe('install-core npm runs as starforge in the install directory', () => {
   it('pass: ownership plan chowns the install tree to starforge', () => {
     const root = '/var/www/starforge'
+    assert.deepEqual(serviceUserAddArgs(), [
+      '--system',
+      '--home-dir',
+      '/var/lib/starforge',
+      '--create-home',
+      '--shell',
+      '/usr/sbin/nologin',
+      'starforge',
+    ])
     assert.deepEqual(serviceTreeChownArgs(root), ['-R', SERVICE_OWNER, root])
     assert.deepEqual(serviceUserMkdirArgs(path.join(root, 'node_modules')), [
       '-d',

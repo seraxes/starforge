@@ -24,7 +24,13 @@ async function main() {
   console.log(`Base starter marked applied (${result.reason}).`)
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error)
-  process.exit(1)
-})
+main()
+  .then(() => {
+    // Redis stays connected, so the event loop would never drain and the
+    // installer would wait on this step forever.
+    process.exit(0)
+  })
+  .catch((error) => {
+    console.error(error instanceof Error ? error.message : error)
+    process.exit(1)
+  })

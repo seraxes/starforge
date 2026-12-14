@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { SiteLogo } from '@/components/SiteLogo'
 import {
   buildConnectedSignInViews,
   listLinkableSocialProviders,
@@ -46,7 +47,7 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
   return (
     <div className="auth-page">
       <div className="auth-card auth-card--wide">
-        <p className="brand">{settings.siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
         <h1>Account security</h1>
         <p className="lede">
           Signed in as <strong>{user.email}</strong>

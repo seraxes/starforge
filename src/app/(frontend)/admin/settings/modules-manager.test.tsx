@@ -19,7 +19,11 @@ import {
   parseModulesTaskProgress,
   type ModulesTaskProgress,
 } from '@/core/modules/modules-admin/task-progress'
-import { buildModulesAdminView } from '@/core/modules/modules-admin/view-model'
+import {
+  buildModulesAdminView,
+  modulesCheckPresentedError,
+  shouldAutoCheckModules,
+} from '@/core/modules/modules-admin/view-model'
 
 import { ModulesManagerList } from './modules-manager-list'
 
@@ -535,6 +539,71 @@ describe('modules manager list (M4)', () => {
     )
     assert.doesNotMatch(nullHtml, /from stable/)
     assert.doesNotMatch(nullHtml, /from the local catalog/)
+  })
+
+  it('runs the first check only for an app admin who has never checked', () => {
+    assert.equal(
+      shouldAutoCheckModules({ isAppAdmin: true, hasChecked: false }),
+      true,
+    )
+    assert.equal(
+      shouldAutoCheckModules({ isAppAdmin: true, hasChecked: true }),
+      false,
+    )
+    assert.equal(
+      shouldAutoCheckModules({ isAppAdmin: false, hasChecked: false }),
+      false,
+    )
+  })
+
+  it('shows the stable error instead of a bare modules:check exit code', () => {
+    assert.equal(
+      modulesCheckPresentedError({
+        spawnError: 'modules:check exited with code 1',
+        resultError: 'Failed to download module-catalog.json from stable (404)',
+      }),
+      'Failed to download module-catalog.json from stable (404)',
+    )
+    assert.equal(
+      modulesCheckPresentedError({
+        spawnError:
+          'modules-check: check failed at 2026-12-14T10:00:00.000Z: Failed to download package.json from stable (401)',
+        resultError: null,
+      }),
+      'Failed to download package.json from stable (401)',
+    )
+    assert.equal(
+      modulesCheckPresentedError({
+        spawnError: 'modules:check exited with code 1',
+        resultError: null,
+      }),
+      'Could not refresh the module list.',
+    )
+  })
+
+  it('shows Checking for updates while the first check runs', () => {
+    const view = buildView({
+      check: {
+        catalog: [],
+        coreVersion: '',
+        checkedAt: new Date(0).toISOString(),
+        error: null,
+        source: null,
+      },
+    })
+    assert.equal(view.hasChecked, false)
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        checking
+        checkNowFormAction={async () => undefined}
+      />,
+    )
+    assert.match(html, /Checking for updates/)
+    assert.match(html, /Checking…/)
+    assert.doesNotMatch(html, />Never</)
+    assert.match(html, /disabled/)
   })
 
   it('still shows the check error text when the last check failed', () => {

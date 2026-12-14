@@ -27,6 +27,7 @@ import {
 } from './task-progress'
 import {
   buildModulesAdminView,
+  modulesCheckPresentedError,
   type ModulesAdminView,
 } from './view-model'
 
@@ -136,20 +137,38 @@ export async function modulesCheckNowAction(
   })
 
   if (!ran.ok) {
+    const detail = modulesCheckPresentedError({
+      spawnError: ran.error,
+      resultError: result?.error,
+    })
+    const checkedAt =
+      result?.checkedAt && result.checkedAt !== new Date(0).toISOString()
+        ? result.checkedAt
+        : new Date().toISOString()
     return {
-      error: ran.error,
-      checkedAt: result?.checkedAt ?? view.checkedAt,
-      checkError: result?.error ?? ran.error,
-      view,
+      checkedAt,
+      checkError: detail,
+      view: {
+        ...view,
+        checkedAt,
+        checkError: detail,
+        hasChecked: true,
+      },
     }
   }
 
   if (!result) {
+    const checkedAt = new Date().toISOString()
+    const detail = 'Check finished but no result file was found.'
     return {
-      ok: true,
-      checkedAt: new Date().toISOString(),
-      checkError: 'Check finished but no result file was found.',
-      view,
+      checkedAt,
+      checkError: detail,
+      view: {
+        ...view,
+        checkedAt,
+        checkError: detail,
+        hasChecked: true,
+      },
     }
   }
   return {
@@ -157,7 +176,6 @@ export async function modulesCheckNowAction(
     checkedAt: result.checkedAt,
     checkError: result.error,
     view,
-    ...(result.error ? { error: result.error } : {}),
   }
 }
 

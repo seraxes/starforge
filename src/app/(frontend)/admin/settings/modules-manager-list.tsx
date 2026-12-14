@@ -58,6 +58,8 @@ export type ModulesManagerListProps = {
   isAppAdmin: boolean
   /** When set, Check now / row buttons are disabled (pending submit). */
   pending?: boolean
+  /** Check now is in flight. The status line says so instead of Never. */
+  checking?: boolean
   /** Live Install / Update line for the row that is running. */
   progress?: ModulesTaskProgressView | null
   /** Return false to block the form submit (already busy). */
@@ -565,6 +567,7 @@ export function ModulesManagerList({
   view,
   isAppAdmin,
   pending,
+  checking = false,
   progress,
   onTaskStart,
   checkNowFormAction,
@@ -605,8 +608,14 @@ export function ModulesManagerList({
         </p>
 
         <div className="admin-control-row settings-modules-check-row">
-          <span className="settings-hint" data-testid="modules-last-checked">
-            {view.checkError ? (
+          <span
+            className="settings-hint"
+            data-testid="modules-last-checked"
+            role={view.checkError && !checking ? 'alert' : undefined}
+          >
+            {checking ? (
+              <>Checking for updates…</>
+            ) : view.checkError ? (
               <>
                 Last check error: <strong>{view.checkError}</strong>
                 {view.hasChecked ? (
@@ -633,10 +642,10 @@ export function ModulesManagerList({
               <button
                 type="submit"
                 className="gantry-toolbar-btn"
-                disabled={pending}
+                disabled={pending || checking}
                 data-testid="modules-check-now"
               >
-                Check now
+                {checking ? 'Checking…' : 'Check now'}
               </button>
             </form>
           ) : null}

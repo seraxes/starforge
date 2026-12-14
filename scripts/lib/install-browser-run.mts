@@ -29,6 +29,7 @@ import {
   GITHUB_PACKAGES_REGISTRY,
   NPM_AUTH_FILE_MODE,
   STARFORGE_SERVICE_USER,
+  serviceUserAddArgs,
   assertArgvHasNoSecrets,
   assertNoForbiddenEnvEntries,
   assertNpmCiUser,
@@ -941,7 +942,12 @@ async function runAsStarforge(
 ): Promise<void> {
   const isRoot =
     typeof process.getuid === 'function' ? process.getuid() === 0 : currentNpmUser() === 'root'
-  const ids = await resolveStarforgeIds()
+  let ids = await resolveStarforgeIds()
+
+  if (isRoot && !ids && process.platform !== 'win32') {
+    await runCapture('useradd', serviceUserAddArgs())
+    ids = await resolveStarforgeIds()
+  }
 
   if (isRoot) {
     if (!ids) {

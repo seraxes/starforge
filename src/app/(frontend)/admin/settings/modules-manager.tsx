@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect, useRef, useState } from 'react'
+import React, { startTransition, useActionState, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 import {
@@ -9,7 +9,10 @@ import {
   type ModulesAdminActionState,
 } from '@/core/modules/modules-admin/actions'
 import type { ModulesTaskProgress } from '@/core/modules/modules-admin/task-progress'
-import type { ModulesAdminView } from '@/core/modules/modules-admin/view-model'
+import {
+  shouldAutoCheckModules,
+  type ModulesAdminView,
+} from '@/core/modules/modules-admin/view-model'
 
 import { useNotifySavedOnOk } from '../admin-toast'
 import {
@@ -141,11 +144,22 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     modulesRowAction,
     initialState,
   )
-  useNotifySavedOnOk(checkState, { toastErrors: true })
+  // Check result stays on the last-checked line. A toast would also say Saved
+  // or repeat "exited with code 1" over the real stable error.
   // Row refuse / progress failure show only in the row console (no toast).
   useNotifySavedOnOk(rowState.ok && !rowState.accepted ? rowState : {}, {
     toastErrors: false,
   })
+
+  const autoCheckStarted = useRef(false)
+  useEffect(() => {
+    if (autoCheckStarted.current) return
+    if (!shouldAutoCheckModules({ isAppAdmin, hasChecked: view.hasChecked })) return
+    autoCheckStarted.current = true
+    startTransition(() => {
+      checkAction(new FormData())
+    })
+  }, [isAppAdmin, view.hasChecked, checkAction])
 
   const viewKey = modulesAdminViewKey(view)
   const [propsEpoch, setPropsEpoch] = useState(viewKey)
@@ -544,17 +558,13 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         view={liveView}
         isAppAdmin={isAppAdmin}
         pending={pending}
+        checking={checkPending}
         progress={task}
         onTaskStart={onTaskStart}
         checkNowFormAction={isAppAdmin ? checkAction : undefined}
         rowFormAction={isAppAdmin ? rowAction : undefined}
       />
-      {checkState.error ? (
-        <p className="admin-inline-error" role="alert">
-          {checkState.error}
-        </p>
-      ) : null}
-      {pending ? <p className="field-hint">Working…</p> : null}
+      {pending && !checkPending ? <p className="field-hint">Working…</p> : null}
       {task?.complete && completionLabel ? (
         <p className="admin-inline-ok" role="status">
           {completionLabel} completed successfully.

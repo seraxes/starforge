@@ -37,6 +37,7 @@ import path from 'node:path'
 import {
   DEFAULT_ENV_FILE_PATH,
   STARFORGE_SERVICE_USER,
+  serviceUserAddArgs,
   parseEnvFile,
   planEnvWrite,
   type StarforgeEnvValues,
@@ -136,15 +137,7 @@ function ensureServiceUser(): void {
       `Service user ${STARFORGE_SERVICE_USER} does not exist (create with shell ${SERVICE_USER_SHELL})`,
     )
   }
-  const created = runCapture('useradd', [
-    '--system',
-    '--home-dir',
-    '/var/lib/starforge',
-    '--create-home',
-    '--shell',
-    SERVICE_USER_SHELL,
-    STARFORGE_SERVICE_USER,
-  ])
+  const created = runCapture('useradd', serviceUserAddArgs())
   if (!created.ok) {
     fail(
       `Failed to create ${STARFORGE_SERVICE_USER}: ${created.stderr || created.stdout}`,

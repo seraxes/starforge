@@ -7,6 +7,12 @@ export type LogoParticleMode = 'image' | 'text'
 
 /** Logo / Image particle settings (typed — not Custom HTML). */
 export type LogoParticleConfig = {
+  /**
+   * When true, render the site-wide Chrome logo (Site Chrome → Site logo)
+   * instead of this particle’s image/text fields. Link URL on the particle
+   * still overrides the Chrome link when set.
+   */
+  useSiteDefault?: boolean
   /** `image` = Media library / URL fallback; `text` = styled text logo (replaces site-header brand). */
   mode?: LogoParticleMode
   /** Payload Media document id (primary bind — SF-66). */
@@ -145,6 +151,7 @@ export function normalizeAccountMenuId(raw: unknown): string {
 
 export function defaultLogoConfig(): LogoParticleConfig {
   return {
+    useSiteDefault: false,
     mode: 'image',
     mediaId: '',
     mediaUrl: '',
@@ -282,6 +289,7 @@ export function readLogoConfig(config: LayoutSlotConfig | undefined): LogoPartic
     fontWeight = fontWeightRaw.trim()
   }
   return {
+    useSiteDefault: c.useSiteDefault === true,
     mode: c.mode === 'text' ? 'text' : 'image',
     mediaId: typeof c.mediaId === 'string' ? c.mediaId : '',
     mediaUrl: typeof c.mediaUrl === 'string' ? c.mediaUrl : '',

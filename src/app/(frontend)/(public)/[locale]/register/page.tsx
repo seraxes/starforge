@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { SiteLogo } from '@/components/SiteLogo'
 import { getAppSession } from '@/core/auth/session'
 import { resolvePostRegisterUrl } from '@/core/auth/success-urls'
 import { resolveCaptchaForSurface } from '@/core/security/captcha'
@@ -28,7 +29,7 @@ export default async function RegisterPage() {
     return (
       <div className="auth-page">
         <div className="auth-card">
-          <p className="brand">{settings.siteName}</p>
+          <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
           <h1>Registration closed</h1>
           <p className="lede">
             New app accounts are turned off in site settings (feature toggle). Existing users can{' '}
@@ -49,7 +50,7 @@ export default async function RegisterPage() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <p className="brand">{settings.siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
         <h1>Create account</h1>
         <p className="lede">
           Registers a <strong>core app user</strong>. Your email is the sign-in ID.

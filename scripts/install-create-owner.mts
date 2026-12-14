@@ -75,7 +75,13 @@ async function main(): Promise<void> {
   console.log(`install-create-owner: created ${email} via signUpEmail`)
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err)
-  process.exit(1)
-})
+main()
+  .then(() => {
+    // Same as the starter: an open Redis client would keep this process up
+    // and the installer would never move on to the build.
+    process.exit(0)
+  })
+  .catch((err) => {
+    console.error(err instanceof Error ? err.message : err)
+    process.exit(1)
+  })

@@ -494,6 +494,23 @@
   letter-spacing: 0.02em;
 }
 
+.sf-site-logo-svg {
+  display: inline-block;
+  line-height: 0;
+  max-width: 100%;
+}
+
+.sf-site-logo-svg svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 4rem;
+}
+
+.sf-logo .sf-site-logo-svg svg {
+  max-height: none;
+}
+
 /* —— Menu —— */
 .sf-menu {
   width: 100%;

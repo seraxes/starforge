@@ -216,21 +216,27 @@ export function LogoParticleEditor({
     flush('logo', logoConfigPayload(draftRef.current, colorTextRef.current))
   }
 
+  const useSiteDefault = draft.useSiteDefault === true
+
   return (
     <SettingsShell title="Logo / Image settings" embedded={embedded}>
       <div className="gantry-typed-form">
-        <label>
-          <span>Mode</span>
-          <select
-            value={mode}
+        <label className="gantry-typed-check">
+          <input
+            type="checkbox"
+            checked={useSiteDefault}
             onChange={(e) => {
-              patchDraft({ mode: e.target.value === 'text' ? 'text' : 'image' })
+              patchDraft({ useSiteDefault: e.target.checked })
               flushSave()
             }}
-          >
-            <option value="image">Image</option>
-            <option value="text">Text logo</option>
-          </select>
+          />
+          <span>
+            Use site Chrome logo
+            <span className="layout-muted">
+              {' '}
+              — from <Link href="/admin/site-chrome">Chrome → Site logo</Link>
+            </span>
+          </span>
         </label>
         <label>
           <span>Link URL (optional)</span>
@@ -246,7 +252,28 @@ export function LogoParticleEditor({
           />
         </label>
 
-        {mode === 'text' ? (
+        {useSiteDefault ? (
+          <p className="layout-muted">
+            This particle shows the site-wide Chrome logo. Turn off “Use site Chrome logo” to set
+            an image or text mark on this particle only.
+          </p>
+        ) : (
+          <label>
+            <span>Mode</span>
+            <select
+              value={mode}
+              onChange={(e) => {
+                patchDraft({ mode: e.target.value === 'text' ? 'text' : 'image' })
+                flushSave()
+              }}
+            >
+              <option value="image">Image</option>
+              <option value="text">Text logo</option>
+            </select>
+          </label>
+        )}
+
+        {!useSiteDefault && mode === 'text' ? (
           <>
             <LocaleInput
               locales={locales}
@@ -347,7 +374,8 @@ export function LogoParticleEditor({
               row. Color accepts hex, rgb/rgba, hsl/hsla, or CSS named colors.
             </p>
           </>
-        ) : (
+        ) : null}
+        {!useSiteDefault && mode !== 'text' ? (
           <>
             <MediaPicker
               label="Logo image"
@@ -415,7 +443,7 @@ export function LogoParticleEditor({
               </label>
             </div>
           </>
-        )}
+        ) : null}
         {pending ? <p className="layout-muted">Saving…</p> : null}
         {error ? (
           <p className="admin-inline-error" role="alert">

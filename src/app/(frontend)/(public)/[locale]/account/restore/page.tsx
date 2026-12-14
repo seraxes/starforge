@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { SiteLogo } from '@/components/SiteLogo'
 import { isAccountPubliclyAbsent } from '@/core/auth/account-retention'
 import { loadAccountRetentionState } from '@/core/auth/account-retention-store'
 import { getAppSession } from '@/core/auth/session'
@@ -37,7 +38,7 @@ export default async function AccountRestorePage({ searchParams }: Props) {
   return (
     <div className="auth-page">
       <div className="auth-card auth-card--wide">
-        <p className="brand">{settings.siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
         <h1>Restore your account</h1>
         <p className="lede">
           Your account is hidden and scheduled for removal after the retention wait. Restore it to

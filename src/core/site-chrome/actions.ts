@@ -13,6 +13,7 @@ import {
   isCaptchaProvider,
   isMailProvider,
 } from './defaults'
+import { normalizeSiteLogo } from './logo'
 import { saveSiteChrome } from './store'
 import type { CaptchaProvider, MailProvider } from './types'
 
@@ -95,6 +96,26 @@ export async function updateSiteChromeAction(
       formData.get('consentPrivacyLinkLabelLocales'),
     )
 
+    const logoModeRaw = String(formData.get('logoMode') ?? 'image').trim()
+    const logoFontSize = Number(formData.get('logoFontSize'))
+    const logoMaxWidth = Number(formData.get('logoMaxWidth'))
+    const logoMaxHeight = Number(formData.get('logoMaxHeight'))
+    const logo = normalizeSiteLogo({
+      mode: logoModeRaw,
+      text: String(formData.get('logoText') ?? ''),
+      fontFamily: String(formData.get('logoFontFamily') ?? ''),
+      fontSize: Number.isFinite(logoFontSize) ? logoFontSize : undefined,
+      fontWeight: String(formData.get('logoFontWeight') ?? ''),
+      color: String(formData.get('logoColor') ?? ''),
+      mediaId: String(formData.get('logoMediaId') ?? ''),
+      mediaUrl: String(formData.get('logoMediaUrl') ?? ''),
+      alt: String(formData.get('logoAlt') ?? ''),
+      maxWidth: Number.isFinite(logoMaxWidth) ? logoMaxWidth : undefined,
+      maxHeight: Number.isFinite(logoMaxHeight) ? logoMaxHeight : undefined,
+      svgMarkup: String(formData.get('logoSvgMarkup') ?? ''),
+      linkUrl: String(formData.get('logoLinkUrl') ?? ''),
+    })
+
     // Captcha lives under Site Settings → Security (preserve existing values).
     // Offline fields are owned by updateSiteOfflineAction (separate form).
     await saveSiteChrome({
@@ -102,6 +123,7 @@ export async function updateSiteChromeAction(
       emailProvider,
       emailFrom: String(formData.get('emailFrom') ?? ''),
       siteName: String(formData.get('siteName') ?? ''),
+      logo,
       defaultDescription: String(formData.get('defaultDescription') ?? ''),
       defaultOgImage: String(formData.get('defaultOgImage') ?? ''),
       robotsMeta: String(formData.get('robotsMeta') ?? ''),

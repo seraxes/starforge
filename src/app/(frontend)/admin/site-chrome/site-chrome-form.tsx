@@ -6,13 +6,16 @@ import Link from 'next/link'
 import type { SiteChromeConsentLocaleMaps } from '@/core/i18n/content-locales'
 import type { ContentLocaleOption, LocaleTextMap } from '@/core/i18n/locale-text'
 import { LocaleInput } from '@/core/localization/LocaleInput'
+import { cssColorToColorInputValue, parseCssColorInput } from '@/core/modules/styles'
 import {
   updateSiteChromeAction,
   updateSiteOfflineAction,
   type SiteChromeActionState,
 } from '@/core/site-chrome/actions'
 import { MAIL_PROVIDERS } from '@/core/site-chrome/defaults'
+import type { SiteLogoMode } from '@/core/site-chrome/logo'
 import type { SiteChromeDocument } from '@/core/site-chrome/types'
+import { MediaPicker } from '@/generated/module-media-host'
 
 import { useNotifySavedOnOk } from '../admin-toast'
 import { useAutosaveForm } from '../use-autosave-form'
@@ -39,8 +42,14 @@ export function SiteChromeForm({ chrome, outlines, locales }: Props) {
   )
   useNotifySavedOnOk(state, { toastErrors: true })
   useNotifySavedOnOk(offlineState, { toastErrors: true })
-  const { formRef, textAutosaveProps, discreteAutosaveProps, saveDebounced, flushOnBlur } =
-    useAutosaveForm()
+  const {
+    formRef,
+    textAutosaveProps,
+    discreteAutosaveProps,
+    saveDebounced,
+    flushOnBlur,
+    saveNow,
+  } = useAutosaveForm()
   const defaultCode = locales.find((locale) => locale.isDefault)?.code ?? locales[0]?.code ?? ''
 
   const [offlineEnabled, setOfflineEnabled] = useState(chrome.offlineEnabled)
@@ -49,6 +58,24 @@ export function SiteChromeForm({ chrome, outlines, locales }: Props) {
     enabled: chrome.offlineEnabled,
     layoutId: chrome.offlineLayoutId,
   })
+
+  const [logoMode, setLogoMode] = useState<SiteLogoMode>(chrome.logo.mode)
+  const [logoMediaId, setLogoMediaId] = useState(chrome.logo.mediaId)
+  const [logoMediaUrl, setLogoMediaUrl] = useState(chrome.logo.mediaUrl)
+  const [logoAlt, setLogoAlt] = useState(chrome.logo.alt)
+  const [logoColor, setLogoColor] = useState(chrome.logo.color)
+  const [logoText, setLogoText] = useState(chrome.logo.text)
+  const [logoFontFamily, setLogoFontFamily] = useState(chrome.logo.fontFamily)
+  const [logoFontSize, setLogoFontSize] = useState(String(chrome.logo.fontSize))
+  const [logoFontWeight, setLogoFontWeight] = useState(String(chrome.logo.fontWeight))
+  const [logoLinkUrl, setLogoLinkUrl] = useState(chrome.logo.linkUrl)
+  const [logoMaxWidth, setLogoMaxWidth] = useState(
+    chrome.logo.maxWidth != null ? String(chrome.logo.maxWidth) : '',
+  )
+  const [logoMaxHeight, setLogoMaxHeight] = useState(
+    chrome.logo.maxHeight != null ? String(chrome.logo.maxHeight) : '',
+  )
+  const [logoSvgMarkup, setLogoSvgMarkup] = useState(chrome.logo.svgMarkup)
 
   /**
    * Submit offline fields ourselves. requestSubmit + disabled={pending} drops the
@@ -232,6 +259,273 @@ export function SiteChromeForm({ chrome, outlines, locales }: Props) {
             {...textAutosaveProps}
           />
         </label>
+      </fieldset>
+
+      <fieldset className="settings-fieldset">
+        <legend>Site logo</legend>
+        <p className="settings-hint">
+          Default mark for login / auth and any surface that does not use a Logo particle. Logo
+          particles can opt in with “Use site Chrome logo”.
+        </p>
+        <input type="hidden" name="logoMediaId" value={logoMediaId} />
+        <input type="hidden" name="logoMediaUrl" value={logoMediaUrl} />
+        <label className="settings-field">
+          <span>Mode</span>
+          <select
+            name="logoMode"
+            value={logoMode}
+            disabled={pending}
+            onChange={(event) => {
+              const next = event.target.value
+              setLogoMode(next === 'text' || next === 'svg' ? next : 'image')
+              saveNow()
+            }}
+          >
+            <option value="image">Image</option>
+            <option value="text">Text</option>
+            <option value="svg">SVG markup</option>
+          </select>
+        </label>
+        <label className="settings-field">
+          <span>Link URL (optional)</span>
+          <input
+            type="text"
+            name="logoLinkUrl"
+            value={logoLinkUrl}
+            onChange={(event) => {
+              setLogoLinkUrl(event.target.value)
+              saveDebounced()
+            }}
+            onBlur={flushOnBlur}
+            autoComplete="off"
+            placeholder="/"
+            disabled={pending}
+          />
+        </label>
+
+        {logoMode === 'text' ? (
+          <>
+            <label className="settings-field">
+              <span>Text</span>
+              <input
+                type="text"
+                name="logoText"
+                value={logoText}
+                onChange={(event) => {
+                  setLogoText(event.target.value)
+                  saveDebounced()
+                }}
+                onBlur={flushOnBlur}
+                autoComplete="off"
+                placeholder={chrome.siteName || 'Site name'}
+                disabled={pending}
+              />
+              <span className="settings-flag-desc">Empty → site name.</span>
+            </label>
+            <label className="settings-field">
+              <span>Font family</span>
+              <input
+                type="text"
+                name="logoFontFamily"
+                value={logoFontFamily}
+                onChange={(event) => {
+                  setLogoFontFamily(event.target.value)
+                  saveDebounced()
+                }}
+                onBlur={flushOnBlur}
+                autoComplete="off"
+                placeholder="e.g. Georgia, serif (empty = site default)"
+                disabled={pending}
+              />
+            </label>
+            <div className="admin-control-row">
+              <label className="settings-field">
+                <span>Size (px)</span>
+                <input
+                  type="number"
+                  name="logoFontSize"
+                  min={10}
+                  max={120}
+                  value={logoFontSize}
+                  onChange={(event) => {
+                    setLogoFontSize(event.target.value)
+                    saveDebounced()
+                  }}
+                  onBlur={flushOnBlur}
+                  disabled={pending}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Weight</span>
+                <input
+                  type="text"
+                  name="logoFontWeight"
+                  value={logoFontWeight}
+                  onChange={(event) => {
+                    setLogoFontWeight(event.target.value)
+                    saveDebounced()
+                  }}
+                  onBlur={flushOnBlur}
+                  placeholder="700"
+                  disabled={pending}
+                />
+              </label>
+            </div>
+            <label className="settings-field gantry-section-color-label">
+              <span>Color</span>
+              <span className="gantry-color-field">
+                <input
+                  type="color"
+                  className="gantry-color-swatch"
+                  value={cssColorToColorInputValue(logoColor)}
+                  title="Logo text color"
+                  aria-label="Logo text color picker"
+                  disabled={pending}
+                  onChange={(event) => {
+                    setLogoColor(event.target.value)
+                    saveNow()
+                  }}
+                />
+                <input
+                  type="text"
+                  className="gantry-section-color-input"
+                  name="logoColor"
+                  value={logoColor}
+                  onChange={(event) => {
+                    setLogoColor(event.target.value)
+                    saveDebounced()
+                  }}
+                  onBlur={() => {
+                    const parsed = parseCssColorInput(logoColor)
+                    if (parsed.status === 'ok') setLogoColor(parsed.value)
+                    flushOnBlur()
+                  }}
+                  placeholder="#2a3340, rgb(), or named (empty = inherit)"
+                  spellCheck={false}
+                  autoComplete="off"
+                  disabled={pending}
+                />
+              </span>
+            </label>
+          </>
+        ) : null}
+
+        {logoMode === 'image' ? (
+          <>
+            <MediaPicker
+              label="Logo image"
+              value={{
+                mediaId: logoMediaId,
+                url: logoMediaUrl,
+                alt: logoAlt,
+              }}
+              defaultFolder="logos"
+              defaultPurpose="logo"
+              includeHiddenInputs={false}
+              hint="Library Media id is primary; raw URL is advanced fallback (e.g. /brand/…)."
+              disabled={pending}
+              onChange={(next) => {
+                setLogoMediaId(next.mediaId)
+                setLogoMediaUrl(next.url ?? '')
+                setLogoAlt(next.alt || logoAlt || 'Logo')
+                saveNow()
+              }}
+            />
+            <label className="settings-field">
+              <span>Alt text</span>
+              <input
+                type="text"
+                name="logoAlt"
+                value={logoAlt}
+                onChange={(event) => {
+                  setLogoAlt(event.target.value)
+                  saveDebounced()
+                }}
+                onBlur={flushOnBlur}
+                disabled={pending}
+              />
+            </label>
+            <div className="admin-control-row">
+              <label className="settings-field">
+                <span>Max width (px)</span>
+                <input
+                  type="number"
+                  name="logoMaxWidth"
+                  min={1}
+                  value={logoMaxWidth}
+                  onChange={(event) => {
+                    setLogoMaxWidth(event.target.value)
+                    saveDebounced()
+                  }}
+                  onBlur={flushOnBlur}
+                  placeholder="e.g. 180"
+                  disabled={pending}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Max height (px)</span>
+                <input
+                  type="number"
+                  name="logoMaxHeight"
+                  min={1}
+                  value={logoMaxHeight}
+                  onChange={(event) => {
+                    setLogoMaxHeight(event.target.value)
+                    saveDebounced()
+                  }}
+                  onBlur={flushOnBlur}
+                  placeholder="e.g. 64"
+                  disabled={pending}
+                />
+              </label>
+            </div>
+          </>
+        ) : null}
+
+        {logoMode === 'svg' ? (
+          <label className="settings-field">
+            <span>SVG markup</span>
+            <textarea
+              name="logoSvgMarkup"
+              rows={8}
+              value={logoSvgMarkup}
+              onChange={(event) => {
+                setLogoSvgMarkup(event.target.value)
+                saveDebounced()
+              }}
+              onBlur={flushOnBlur}
+              spellCheck={false}
+              className="settings-field-mono"
+              placeholder={'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 48">…</svg>'}
+              disabled={pending}
+            />
+            <span className="settings-flag-desc">
+              Paste a single root <code>&lt;svg&gt;</code>. Scripts and event handlers are stripped
+              on save.
+            </span>
+          </label>
+        ) : null}
+
+        {/* Keep unused mode fields in FormData so a mode switch does not wipe stored values. */}
+        {logoMode !== 'text' ? (
+          <>
+            <input type="hidden" name="logoText" value={logoText} />
+            <input type="hidden" name="logoFontFamily" value={logoFontFamily} />
+            <input type="hidden" name="logoFontSize" value={logoFontSize} />
+            <input type="hidden" name="logoFontWeight" value={logoFontWeight} />
+            <input type="hidden" name="logoColor" value={logoColor} />
+          </>
+        ) : null}
+        {logoMode !== 'image' ? (
+          <>
+            <input type="hidden" name="logoAlt" value={logoAlt} />
+            <input type="hidden" name="logoMaxWidth" value={logoMaxWidth} />
+            <input type="hidden" name="logoMaxHeight" value={logoMaxHeight} />
+          </>
+        ) : null}
+        {logoMode !== 'svg' ? (
+          <input type="hidden" name="logoSvgMarkup" value={logoSvgMarkup} />
+        ) : null}
       </fieldset>
 
       <fieldset className="settings-fieldset">

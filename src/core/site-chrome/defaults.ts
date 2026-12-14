@@ -10,6 +10,7 @@ import {
   isWiredCaptchaProvider,
 } from '@/core/security/captcha/providers'
 
+import { defaultSiteLogoSettings } from './logo'
 import type { SiteChromeDocument } from './types'
 
 export const DEFAULT_SITE_CHROME_NAME = 'Starforge'
@@ -70,6 +71,7 @@ export const DEFAULT_SITE_CHROME: SiteChromeDocument = {
   emailProvider: 'console',
   emailFrom: '',
   siteName: DEFAULT_SITE_CHROME_NAME,
+  logo: defaultSiteLogoSettings(),
   defaultDescription: '',
   defaultOgImage: '',
   robotsMeta: DEFAULT_ROBOTS_META,

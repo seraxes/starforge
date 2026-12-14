@@ -16,6 +16,7 @@ import {
   isCaptchaProvider,
   isMailProvider,
 } from './defaults'
+import { normalizeSiteLogo } from './logo'
 import type { SiteChromeDocument } from './types'
 
 function normalizeLocalesEnabled(
@@ -147,6 +148,7 @@ export function normalizeSiteChrome(raw: unknown): SiteChromeDocument {
     emailProvider,
     emailFrom: asString(src.emailFrom).trim(),
     siteName,
+    logo: normalizeSiteLogo(src.logo),
     defaultDescription: asString(src.defaultDescription).trim(),
     defaultOgImage: asString(src.defaultOgImage).trim(),
     robotsMeta: asString(src.robotsMeta).trim() || DEFAULT_ROBOTS_META,

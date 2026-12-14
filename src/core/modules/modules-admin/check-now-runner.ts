@@ -34,7 +34,11 @@ export function defaultCheckNowRunner(
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     })
+    let stdout = ''
     let stderr = ''
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      stdout += String(chunk)
+    })
     child.stderr?.on('data', (chunk: Buffer | string) => {
       stderr += String(chunk)
     })
@@ -51,6 +55,7 @@ export function defaultCheckNowRunner(
       }
       const detail =
         stderr.trim() ||
+        stdout.trim() ||
         `modules:check exited with code ${code ?? 'unknown'}`
       resolve({ ok: false, error: detail })
     })

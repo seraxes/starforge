@@ -1,5 +1,6 @@
 import React from 'react'
 
+import { renderSiteLogoMark } from '@/components/SiteLogo'
 import { Link } from '@/core/i18n/navigation'
 import { buildLayoutSlotKey } from '@/core/i18n/content-locale-keys'
 import { pickContentLocaleText } from '@/core/i18n/locale-text.server'
@@ -56,19 +57,35 @@ async function resolveTextLogoFallback(): Promise<string> {
 }
 
 /**
- * Typed Logo / Image particle — image (Media/URL) or styled text logo.
+ * Typed Logo / Image particle — site Chrome default, image (Media/URL), or styled text.
  * Text mode replaces site-header brand when used with the Menu particle.
  */
 export const logoModule: StarforgeModule = {
   id: 'logo',
   name: 'Logo / Image',
   description:
-    'Image (library Media id, URL fallback) or text logo (font, size, weight, color). Prefer with Menu particle instead of Site Header brand text.',
+    'Site Chrome default logo, image (library Media id / URL), or text logo. Prefer with Menu particle instead of Site Header brand text.',
   builtin: true,
   defaultWidth: 25,
   render: async ({ slot, layoutId }) => {
     const cfg = readLogoConfig(slot.config)
     const href = (cfg.linkUrl ?? '').trim()
+
+    if (cfg.useSiteDefault) {
+      try {
+        const { getSiteChromeForProxy } = await import('@/core/site-chrome')
+        const chrome = await getSiteChromeForProxy()
+        return renderSiteLogoMark(chrome.logo, {
+          siteName: chrome.siteName,
+          className: 'sf-logo sf-logo-mode-site-default',
+          href: href || undefined,
+          slotId: slot.id,
+          particleId: 'logo',
+        })
+      } catch {
+        // Fall through to local image/text if Chrome is unavailable.
+      }
+    }
 
     if (cfg.mode === 'text') {
       const picked = await pickContentLocaleText(
@@ -124,7 +141,7 @@ export const logoModule: StarforgeModule = {
     ) : (
       <div className="sf-logo-placeholder" role="img" aria-label={alt || 'Logo placeholder'}>
         <span>Logo / Image</span>
-        <small>Choose Media from the library, or switch to Text logo mode</small>
+        <small>Use site Chrome logo, choose Media, or switch to Text logo mode</small>
       </div>
     )
 

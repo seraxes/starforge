@@ -6,11 +6,14 @@
 import type { MailProvider } from '@/core/mail/types'
 import type { CaptchaProviderId } from '@/core/security/captcha/types'
 
+import type { SiteLogoSettings } from './logo'
+
 /** Captcha provider id — owned by core/security/captcha; stored on Chrome JSON. */
 export type CaptchaProvider = CaptchaProviderId
 
 /** Re-export for Site Chrome consumers — secrets stay in env. */
 export type { MailProvider }
+export type { SiteLogoMode, SiteLogoSettings } from './logo'
 
 export type SiteChromeDocument = {
   version: 1
@@ -79,6 +82,12 @@ export type SiteChromeDocument = {
   emailFrom: string
   /** Public brand / default document title base. */
   siteName: string
+  /**
+   * Site-wide logo (text / image / inline SVG).
+   * Auth brand chrome and other non-particle surfaces use this by default.
+   * Logo particles may opt in via `useSiteDefault`.
+   */
+  logo: SiteLogoSettings
   defaultDescription: string
   /** Absolute or site-relative URL for default Open Graph image. */
   defaultOgImage: string

@@ -6,6 +6,7 @@ import {
   type AuthPublicOptions,
 } from '@/components/AuthOptionsLinks'
 import { SignOutButton } from '@/components/SignOutButton'
+import { SiteLogo } from '@/components/SiteLogo'
 import {
   LoginForm,
   type LoginMode,
@@ -85,7 +86,7 @@ export async function AuthWelcomePanel({
   if (signedIn) {
     return (
       <aside className={cardClass} aria-label="Account welcome">
-        <p className="brand">{siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={siteName} />
         <TitleTag className={variant === 'embed' ? 'auth-welcome-title' : undefined}>
           {heading}
         </TitleTag>
@@ -117,7 +118,7 @@ export async function AuthWelcomePanel({
 
   return (
     <aside className={cardClass} aria-label="Welcome sign-in">
-      <p className="brand">{siteName}</p>
+      <SiteLogo className="brand" href={null} fallbackName={siteName} />
       <TitleTag className={variant === 'embed' ? 'auth-welcome-title' : undefined}>
         {heading}
       </TitleTag>

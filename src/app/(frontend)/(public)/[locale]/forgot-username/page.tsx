@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
+import { SiteLogo } from '@/components/SiteLogo'
 import { getAppSession } from '@/core/auth/session'
 import { resolveCaptchaForSurface } from '@/core/security/captcha'
 import { getSiteSettings } from '@/core/settings'
@@ -23,7 +24,7 @@ export default async function ForgotUsernamePage() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <p className="brand">{settings.siteName}</p>
+        <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
         <h1>Forgot login email</h1>
         <p className="lede">
           Starforge signs in with <strong>email</strong>, not a separate username (display name is

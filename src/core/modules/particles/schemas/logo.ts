@@ -20,6 +20,7 @@ const cssColorSchema = z.string().superRefine((value, ctx) => {
 
 export const logoParticleConfigSchema = z
   .object({
+    useSiteDefault: z.boolean().optional(),
     mode: z.enum(['image', 'text']).optional(),
     mediaId: z.string().optional(),
     mediaUrl: z.string().optional(),
@@ -50,6 +51,7 @@ export const logoParticleConfigSchema = z
     const fontWeightNum = Number(fontWeightRaw)
 
     return {
+      useSiteDefault: raw.useSiteDefault === true,
       mode,
       mediaId: typeof raw.mediaId === 'string' ? raw.mediaId.trim() : '',
       mediaUrl: typeof raw.mediaUrl === 'string' ? raw.mediaUrl.trim() : '',

@@ -217,6 +217,19 @@ html[data-sf-shell-stale] .public-shell {
   font-weight: 700;
 }
 
+/* Site Chrome logo mark — keep image/SVG/custom text casing intact. */
+.brand[data-sf-site-logo] {
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.brand[data-sf-site-logo] .sf-logo-text {
+  letter-spacing: 0.02em;
+  color: inherit;
+}
+
 h1 {
   margin: 0;
   font-family: var(--font-display);

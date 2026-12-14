@@ -25,6 +25,7 @@ import {
   DEFAULT_ENV_FILE_PATH,
   DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
+  serviceUserAddArgs,
   assertNpmCiUser,
   serviceUserExecPlans,
   serviceUserRuntimeEnv,
@@ -190,7 +191,12 @@ function runAsStarforge(
 ): void {
   const isRoot =
     typeof process.getuid === 'function' ? process.getuid() === 0 : currentNpmUser() === 'root'
-  const ids = resolveStarforgeIds()
+  let ids = resolveStarforgeIds()
+
+  if (isRoot && !ids && process.platform !== 'win32') {
+    runCapture('useradd', serviceUserAddArgs())
+    ids = resolveStarforgeIds()
+  }
 
   if (isRoot) {
     if (!ids) {

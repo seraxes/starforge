@@ -118,3 +118,33 @@ export function buildModulesAdminView(input: {
     hasChecked,
   }
 }
+
+/** App admin opening Module Manager before any check has been stored. */
+export function shouldAutoCheckModules(input: {
+  isAppAdmin: boolean
+  hasChecked: boolean
+}): boolean {
+  return input.isAppAdmin && !input.hasChecked
+}
+
+/**
+ * One sentence for the last-checked line. Prefer the result file.
+ * A bare exit code is what the spawn sees when the script logged on stdout.
+ */
+export function modulesCheckPresentedError(input: {
+  spawnError?: string | null
+  resultError?: string | null
+}): string {
+  const fromFile = input.resultError?.trim() ?? ''
+  if (fromFile) return fromFile
+  const raw = (input.spawnError ?? '')
+    .replace(/^FAIL\s+modules-check:\s*/i, '')
+    .trim()
+  const logged = raw.match(/check failed at \S+:\s*(.+)$/m)
+  const fromLog = logged?.[1]?.trim() ?? ''
+  if (fromLog) return fromLog
+  if (!raw || /^modules:check exited with code /i.test(raw)) {
+    return 'Could not refresh the module list.'
+  }
+  return raw
+}
