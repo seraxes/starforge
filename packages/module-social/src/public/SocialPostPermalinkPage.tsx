@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import React from 'react'
 
 import { getAccessViewer } from '@/core/acl/access'
+import { absoluteAssetUrl } from '@/core/content/metadata'
 import { requireContentLocale } from '@/core/content/pages'
 import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
@@ -12,6 +13,7 @@ import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { buildPostPermalinkMetadata } from '../post-permalink-metadata'
 import { getPostPermalink } from '../posts-store'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
@@ -19,6 +21,17 @@ import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 
 type Args = { params: Promise<{ locale: string; id: string }> }
+
+function permalinkImageUrl(post: {
+  linkImageUrl: string | null
+  media: readonly { mediaId: string }[]
+}): string | undefined {
+  const fromLink = absoluteAssetUrl(post.linkImageUrl)
+  if (fromLink) return fromLink
+  const mediaId = post.media[0]?.mediaId?.trim()
+  if (!mediaId) return undefined
+  return absoluteAssetUrl(`/api/media/${encodeURIComponent(mediaId)}`)
+}
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { locale: localeParam, id } = await params
@@ -28,17 +41,22 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
     getAccessViewer(),
   ])
   const siteName = chrome.siteName || settings.siteName
-  const notFoundMeta = { title: `Not found — ${siteName}` }
+  const notFoundMeta = { title: 'Not found' }
 
   if (!isValidLocaleCode(localeParam)) return notFoundMeta
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) return notFoundMeta
 
   const result = await getPostPermalink(viewer.userId?.trim() || null, decodeURIComponent(id))
   if (!result.ok) return notFoundMeta
-  return {
-    title: 'Post',
-    description: `A post on ${siteName}.`,
-  }
+
+  const post = result.post
+  return buildPostPermalinkMetadata({
+    siteName,
+    audience: post.audience,
+    body: post.body,
+    imageUrl: permalinkImageUrl(post),
+    guestCanRead: post.audience === 'public',
+  })
 }
 
 /** Single post permalink — `/feed/post/[id]`. Denied reads are not-found. */

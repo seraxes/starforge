@@ -337,4 +337,148 @@ describe('feed query pagination', () => {
     assert.equal(fullPage.length, limit)
     assert.ok(fullPage.every((post) => post.authorUserId === 'bob'))
   })
+
+  it('returns the visible posts after the first page cursor (success path)', () => {
+    const viewer = 'alice'
+    const feedFacts = facts({ friendIds: new Set(['bob']) })
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 20, 12, 0, second))
+    // Same createdAt: id desc puts post-03c before post-03b before post-03a.
+    const carolOnly = textPost({
+      id: 'carol-only',
+      authorUserId: 'carol',
+      audience: 'only_me',
+      body: 'not on the feed',
+      createdAt: at(9),
+    })
+    const post06 = textPost({
+      id: 'post-06',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'six',
+      createdAt: at(6),
+    })
+    const post05 = textPost({
+      id: 'post-05',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'five',
+      createdAt: at(5),
+    })
+    const post03c = textPost({
+      id: 'post-03c',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'three-c',
+      createdAt: at(3),
+    })
+    const post03b = textPost({
+      id: 'post-03b',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'three-b',
+      createdAt: at(3),
+    })
+    const post03a = textPost({
+      id: 'post-03a',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'three-a',
+      createdAt: at(3),
+    })
+    const post01 = textPost({
+      id: 'post-01',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'one',
+      createdAt: at(1),
+    })
+    const posts = [post03a, carolOnly, post06, post01, post03b, post05, post03c]
+
+    const first = selectHomeFeedPageByPredicate(posts, viewer, feedFacts, 2)
+    assert.deepEqual(
+      first.map((post) => post.id),
+      ['post-06', 'post-05'],
+    )
+
+    const boundary = first[first.length - 1]!
+    const second = selectHomeFeedPageByPredicate(posts, viewer, feedFacts, 2, {
+      createdAt: boundary.createdAt,
+      id: boundary.id,
+    })
+    assert.deepEqual(
+      second.map((post) => post.id),
+      ['post-03c', 'post-03b'],
+    )
+    assert.equal(
+      second.some((post) => post.id === 'carol-only' || post.id === boundary.id),
+      false,
+    )
+  })
+
+  it('omits another member only_me post and a blocked author on a cursor page (failure path)', () => {
+    const viewer = 'alice'
+    const feedFacts = facts({
+      friendIds: new Set(['bob', 'dave']),
+      blockedPeerIds: new Set(['bob']),
+    })
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 21, 12, 0, second))
+    const newer = textPost({
+      id: 'dave-new',
+      authorUserId: 'dave',
+      audience: 'friends',
+      body: 'newer than the cursor',
+      createdAt: at(20),
+    })
+    const anchor = textPost({
+      id: 'anchor',
+      authorUserId: 'alice',
+      audience: 'public',
+      body: 'cursor row',
+      createdAt: at(10),
+    })
+    const onlyMe = textPost({
+      id: 'carol-private',
+      authorUserId: 'carol',
+      audience: 'only_me',
+      body: 'another member private',
+      createdAt: at(8),
+    })
+    const blocked = textPost({
+      id: 'bob-blocked',
+      authorUserId: 'bob',
+      audience: 'public',
+      body: 'blocked author',
+      createdAt: at(7),
+    })
+    const olderFriend = textPost({
+      id: 'dave-old',
+      authorUserId: 'dave',
+      audience: 'friends',
+      body: 'still visible',
+      createdAt: at(6),
+    })
+    const ownPrivate = textPost({
+      id: 'alice-private',
+      authorUserId: 'alice',
+      audience: 'only_me',
+      body: 'own private stays',
+      createdAt: at(5),
+    })
+
+    const page = selectHomeFeedPageByPredicate(
+      [newer, onlyMe, blocked, olderFriend, ownPrivate, anchor],
+      viewer,
+      feedFacts,
+      10,
+      { createdAt: anchor.createdAt, id: anchor.id },
+    )
+    assert.deepEqual(
+      page.map((post) => post.id),
+      ['dave-old', 'alice-private'],
+    )
+    assert.equal(
+      page.some((post) => post.id === 'carol-private' || post.authorUserId === 'bob'),
+      false,
+    )
+  })
 })

@@ -1,6 +1,7 @@
 /**
  * Next.js instrumentation — runs once when the Node server starts.
  * Boots Starforge env validation, then the generated module boot list,
+ * then arms the Core auth verification-reminder job,
  * then the hero boot loader (null when the active hero declares no boot).
  *
  * @see https://nextjs.org/docs/app/building-your-application/optimizing/instrumentation
@@ -14,5 +15,9 @@ export async function register() {
 
   const { runHeroBoot, runModuleBoot } = await import('@/generated/module-registry.server')
   await runModuleBoot()
+
+  const { ensureVerificationReminderJob } = await import('./core/auth/verification-reminder-job')
+  ensureVerificationReminderJob()
+
   await runHeroBoot()
 }

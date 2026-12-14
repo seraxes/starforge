@@ -1,7 +1,7 @@
 /**
  * product:social report persistence (sf_social_reports).
- * postId required; optional commentId on the same post.
- * One open row per (reporterUserId, postId) — second flag updates that row.
+ * A row names a post (optional commentId on that post), a story, or a member.
+ * One open row per reporter and target — second flag updates that row.
  */
 
 import 'server-only'
@@ -9,15 +9,18 @@ import 'server-only'
 import { and, asc, count, eq } from 'drizzle-orm'
 
 import { db } from '@/core/db'
+import { sfUsers } from '@/core/db/schema'
 
 import { findComment, setCommentStaffHidden } from './comments-store'
 import { canViewerSeePost, findPost, setPostStaffHidden } from './posts-store'
 import {
+  decideCreateMemberReport,
   decideCreateReport,
   decideCreateStoryReport,
   decideResolveReport,
   isReportReason,
   isReportStatus,
+  type CreateMemberReportInput,
   type CreateReportInput,
   type ReportMutationResult,
   type ReportRecord,
@@ -34,6 +37,7 @@ function mapRow(row: typeof sfSocialReports.$inferSelect): ReportRecord | null {
     id: row.id,
     postId: row.postId,
     storyId: row.storyId,
+    targetUserId: row.targetUserId,
     commentId: row.commentId,
     reporterUserId: row.reporterUserId,
     reason: row.reason,
@@ -252,6 +256,107 @@ export async function createStoryReport(input: {
         id: next.id,
         postId: null,
         storyId: next.storyId,
+        commentId: null,
+        reporterUserId: next.reporterUserId,
+        reason: next.reason,
+        note: next.note,
+        status: next.status,
+        createdAt: next.createdAt,
+        updatedAt: next.updatedAt,
+      })
+    } else {
+      await db
+        .update(sfSocialReports)
+        .set({
+          reason: next.reason,
+          note: next.note,
+          updatedAt: next.updatedAt,
+        })
+        .where(eq(sfSocialReports.id, next.id))
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  const stored = await findReport(next.id)
+  return stored ? { ok: true, report: stored } : { ok: true, report: next }
+}
+
+/** Open member report for this reporter, if one is still open. */
+export async function findOpenMemberReport(
+  reporterUserId: string,
+  targetUserId: string,
+): Promise<ReportRecord | null> {
+  const reporter = reporterUserId.trim()
+  const target = targetUserId.trim()
+  if (!reporter || !target) return null
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialReports)
+      .where(
+        and(
+          eq(sfSocialReports.reporterUserId, reporter),
+          eq(sfSocialReports.targetUserId, target),
+          eq(sfSocialReports.status, 'open'),
+        ),
+      )
+      .limit(1)
+    return rows[0] ? mapRow(rows[0]) : null
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) return null
+    throw error
+  }
+}
+
+async function memberUserExists(userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: sfUsers.id })
+    .from(sfUsers)
+    .where(eq(sfUsers.id, userId))
+    .limit(1)
+  return rows.length > 0
+}
+
+/**
+ * Create or update an open member report.
+ * Missing or unknown member → no_member. Reporting yourself → self.
+ */
+export async function createMemberReport(
+  input: CreateMemberReportInput,
+): Promise<ReportMutationResult> {
+  const reporter = input.reporterUserId.trim()
+  const target = (input.targetUserId ?? '').trim()
+  if (!reporter) return { ok: false, reason: 'invalid' }
+  if (!target) return { ok: false, reason: 'no_member' }
+  if (target === reporter) return { ok: false, reason: 'self' }
+
+  const targetExists = await memberUserExists(target)
+  const { loadSocialModuleSettings } = await import('./settings')
+  const pack = await loadSocialModuleSettings()
+  const currentOpen = await findOpenMemberReport(reporter, target)
+  const decision = decideCreateMemberReport(
+    currentOpen,
+    input,
+    { targetExists },
+    { enabledReasons: pack.settings.enabledReportReasons },
+  )
+  if (!decision.ok) return { ok: false, reason: decision.reason }
+  if (decision.write === 'noop') return { ok: true, report: decision.report }
+
+  const next = decision.report
+  try {
+    if (decision.write === 'insert') {
+      await db.insert(sfSocialReports).values({
+        id: next.id,
+        postId: null,
+        storyId: null,
+        targetUserId: next.targetUserId,
         commentId: null,
         reporterUserId: next.reporterUserId,
         reason: next.reason,

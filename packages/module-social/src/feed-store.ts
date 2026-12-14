@@ -7,7 +7,7 @@
 
 import 'server-only'
 
-import { and, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 import { listProfileDirectory } from '@/modules/profiles/api.server'
@@ -22,6 +22,7 @@ import {
   listLikedPageIds,
 } from './pages-store'
 import { listBlockedPeerIds } from './people-store'
+import type { HomeFeedCursor } from './feed'
 import {
   canViewPost,
   toPostRecord,
@@ -193,12 +194,27 @@ async function listHiddenAuthorIds(): Promise<Set<string>> {
 }
 
 /**
+ * Rows strictly older than the cursor in createdAt desc, id desc.
+ * Same total order as selectHomeFeedPageByPredicate.
+ */
+function homeFeedCursorSql(cursor: HomeFeedCursor | null | undefined) {
+  const id = cursor?.id.trim() ?? ''
+  if (!cursor || !id || Number.isNaN(cursor.createdAt.getTime())) return undefined
+  return or(
+    lt(sfSocialPosts.createdAt, cursor.createdAt),
+    and(eq(sfSocialPosts.createdAt, cursor.createdAt), lt(sfSocialPosts.id, id)),
+  )
+}
+
+/**
  * Home friends feed for a signed-in viewer.
  * SQL predicate matches canViewPost for the audiences home feed queries, then LIMIT.
+ * Optional cursor keeps rows strictly older than (createdAt desc, id desc).
+ * Page size stays feedPageSize unless the caller passes limit.
  */
 export async function listHomeFeedPosts(
   viewerUserId: string,
-  opts?: { limit?: number; canManagePosts?: boolean },
+  opts?: { limit?: number; canManagePosts?: boolean; cursor?: HomeFeedCursor | null },
 ): Promise<PostRecord[]> {
   const viewer = viewerUserId.trim()
   if (!viewer) return []
@@ -339,8 +355,14 @@ export async function listHomeFeedPosts(
     rows = await db
       .select()
       .from(sfSocialPosts)
-      .where(and(visibility, ne(sfSocialPosts.kind, 'conversation')))
-      .orderBy(desc(sfSocialPosts.createdAt))
+      .where(
+        and(
+          visibility,
+          ne(sfSocialPosts.kind, 'conversation'),
+          homeFeedCursorSql(opts?.cursor),
+        ),
+      )
+      .orderBy(desc(sfSocialPosts.createdAt), desc(sfSocialPosts.id))
       .limit(limit)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)

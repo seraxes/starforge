@@ -42,6 +42,7 @@ describe('social composer and feed settings (slice 15b)', () => {
     assert.equal(saved.settings.allowMedia, false)
     assert.equal(saved.settings.allowDiscover, false)
     assert.equal(saved.settings.allowPeople, false)
+    assert.equal(saved.settings.allowSearch, true)
     assert.equal(saved.settings.holdNewPostsForReview, true)
     assert.equal(saved.settings.commentLengthLimit, 1000)
     assert.equal(isComposerPostKindEnabled('text', saved.settings), true)

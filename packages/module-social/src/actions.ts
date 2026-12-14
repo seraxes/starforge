@@ -112,7 +112,7 @@ import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
 import { splitPollOptionInput } from './stage'
 import { canInteract } from './interact'
 import { createStory, deleteStory, recordStoryView } from './stories-store'
-import { createStoryReport, resolveReport } from './reports-store'
+import { createMemberReport, createStoryReport, resolveReport } from './reports-store'
 import {
   normalizeMediaIds,
   POST_MEDIA_IMAGE_MAX,
@@ -621,6 +621,7 @@ export async function joinGroupAction(
     if (result.reason === 'banned') return { error: 'You cannot join while banned.' }
     if (result.reason === 'disabled') return { error: 'Groups are turned off.' }
     if (result.reason === 'member_cap') return { error: 'This group is full.' }
+    if (result.reason === 'invite_only') return { error: 'This group is invite only.' }
     return { error: 'Could not join the group.' }
   }
 
@@ -2479,6 +2480,45 @@ export async function reportStoryAction(
   revalidatePath('/feed')
   revalidatePath('/feed/stories')
   revalidatePath('/admin/social')
+  return { ok: true }
+}
+
+export type SocialMemberReportActionState = {
+  error?: string
+  ok?: boolean
+}
+
+/** File a member report from the profile header. A second flag updates the open row. */
+export async function reportMemberAction(
+  _prev: SocialMemberReportActionState,
+  formData: FormData,
+): Promise<SocialMemberReportActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const targetUserId = String(formData.get('userId') ?? '').trim()
+  const reason = String(formData.get('reason') ?? '').trim()
+  const note = String(formData.get('note') ?? '')
+  if (!targetUserId) return { error: 'Choose a member.' }
+
+  const result = await createMemberReport({
+    reporterUserId: gate.userId,
+    targetUserId,
+    reason,
+    note,
+  })
+  if (!result.ok) {
+    if (result.reason === 'no_member') return { error: 'That member is not available.' }
+    if (result.reason === 'self') return { error: 'You cannot report yourself.' }
+    if (result.reason === 'invalid_reason') return { error: 'That report reason is off.' }
+    return { error: 'Could not report this member.' }
+  }
+
+  revalidatePath('/feed/u')
+  revalidatePath('/admin/social')
+  refreshCurrentRoute()
   return { ok: true }
 }
 

@@ -55,6 +55,7 @@ const CREATOR_LABEL: Record<(typeof SOCIAL_CREATOR_ROLES)[number], string> = {
 const JOIN_LABEL: Record<(typeof SOCIAL_GROUP_JOIN_RULES)[number], string> = {
   open: 'Open',
   closed: 'Closed',
+  invite: 'Invite only',
 }
 
 const KIND_LABEL: Record<(typeof GROUP_CATEGORY_KINDS)[number], string> = {

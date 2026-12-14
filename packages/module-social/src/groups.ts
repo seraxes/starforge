@@ -49,7 +49,7 @@ import {
 export const GROUP_CATEGORY_KINDS = ['general', 'team', 'association'] as const
 export type GroupCategoryKind = (typeof GROUP_CATEGORY_KINDS)[number]
 
-export const GROUP_VISIBILITIES = ['open', 'closed'] as const
+export const GROUP_VISIBILITIES = ['open', 'closed', 'invite'] as const
 export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number]
 
 export const GROUP_MEMBER_ROLES = ['owner', 'admin', 'member'] as const
@@ -110,6 +110,8 @@ export type GroupRefuseReason =
   | 'not_admin'
   | 'not_open'
   | 'not_closed'
+  /** Invite-only group: a stranger cannot create a membership row. */
+  | 'invite_only'
   | 'blocked'
   | 'banned'
   | 'cannot_interact'
@@ -450,6 +452,8 @@ export function readEntityCoverFrame(
 /**
  * Open group: any signed-in member becomes active.
  * Closed group: creates a requested row (admin approves later).
+ * Invite group: an existing invited row still becomes active; otherwise
+ * invite_only and no membership. A stranger cannot create a requested row.
  */
 export function decideJoinGroup(
   group: GroupRecord | null,
@@ -497,6 +501,10 @@ export function decideJoinGroup(
     if (current.status === 'requested') {
       return { ok: true, membership: current }
     }
+  }
+
+  if (group.visibility === 'invite') {
+    return { ok: false, reason: 'invite_only' }
   }
 
   const now = opts?.now ?? new Date()

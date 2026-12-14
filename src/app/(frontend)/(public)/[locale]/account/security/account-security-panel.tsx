@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState, useMemo } from 'react'
+import { useTranslations } from 'next-intl'
 import QRCode from 'react-qr-code'
 
 import {
@@ -29,6 +30,7 @@ function secretFromTotpUri(uri: string | undefined): string | null {
 }
 
 export function AccountSecurityPanel({ twoFactorEnabled }: { twoFactorEnabled: boolean }) {
+  const t = useTranslations('Auth')
   const [enableState, enableAction, enablePending] = useActionState(enableTwoFactorAction, initial)
   const [verifyState, verifyAction, verifyPending] = useActionState(verifyTotpEnrollAction, initial)
   const [disableState, disableAction, disablePending] = useActionState(disableTwoFactorAction, initial)
@@ -200,16 +202,12 @@ export function AccountSecurityPanel({ twoFactorEnabled }: { twoFactorEnabled: b
 
       <section className="auth-account-data" aria-labelledby="auth-account-data-heading">
         <h2 id="auth-account-data-heading" className="auth-account-data-title">
-          Your data
+          {t('yourData')}
         </h2>
-        <p className="auth-hint">
-          Download a JSON copy of your account (and profile when Profiles is on). Deleting hides your
-          account for a retention wait (default one year); you can restore by signing in. Final
-          removal needs a separate staff approval after that wait. Requires your current password.
-        </p>
+        <p className="auth-hint">{t('yourDataHint')}</p>
         <form className="auth-form" action={deleteAction} noValidate>
           <label>
-            Current password (required to delete)
+            {t('currentPasswordToDelete')}
             <input
               name="password"
               type="password"
@@ -220,10 +218,10 @@ export function AccountSecurityPanel({ twoFactorEnabled }: { twoFactorEnabled: b
           </label>
           <div className="page-settings-actions auth-account-data-actions">
             <a href="/api/account/download" className="gantry-btn" download>
-              Download my data
+              {t('downloadMyData')}
             </a>
             <button type="submit" className="gantry-btn" disabled={deletePending}>
-              {deletePending ? 'Hiding…' : 'Delete my account'}
+              {deletePending ? t('hidingAccount') : t('deleteMyAccount')}
             </button>
           </div>
         </form>

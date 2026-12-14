@@ -2,6 +2,7 @@
 
 import React, { useActionState, useState } from 'react'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
 
 import {
   loginAction,
@@ -85,6 +86,7 @@ export function LoginForm({
   /** Path used in OAuth `errorCallbackURL` (public or admin login). */
   socialErrorPath?: string
 }) {
+  const t = useTranslations('Auth')
   const socialErrorMessage = socialLoginErrorMessage(parseSocialLoginError(socialError))
   const magicLinkOn = authOptions?.magicLink !== false
   const emailOtpOn = authOptions?.emailOtp !== false
@@ -121,12 +123,12 @@ export function LoginForm({
     <div className="auth-login">
       {resetSuccess ? (
         <p className="auth-success" role="status">
-          Password updated. Sign in with your email and new password.
+          {t('passwordUpdated')}
         </p>
       ) : null}
       {magicError ? (
         <p className="auth-error" role="alert">
-          That magic link was invalid or expired. Request a new one below.
+          {t('magicLinkInvalid')}
         </p>
       ) : null}
       {socialErrorMessage ? (
@@ -143,13 +145,13 @@ export function LoginForm({
             errorPath={socialErrorPath}
           />
           <p className="auth-divider" role="separator">
-            or
+            {t('or')}
           </p>
         </>
       ) : null}
 
       {showModeTabs ? (
-        <div className="auth-mode-tabs" role="tablist" aria-label="Sign-in method">
+        <div className="auth-mode-tabs" role="tablist" aria-label={t('signInMethod')}>
           <button
             type="button"
             role="tab"
@@ -157,7 +159,7 @@ export function LoginForm({
             className={activeMode === 'password' ? 'auth-mode-tab is-active' : 'auth-mode-tab'}
             onClick={() => setMode('password')}
           >
-            Password
+            {t('password')}
           </button>
           {magicLinkOn ? (
             <button
@@ -167,7 +169,7 @@ export function LoginForm({
               className={activeMode === 'magic' ? 'auth-mode-tab is-active' : 'auth-mode-tab'}
               onClick={() => setMode('magic')}
             >
-              Magic link
+              {t('magicLink')}
             </button>
           ) : null}
           {emailOtpOn ? (
@@ -178,7 +180,7 @@ export function LoginForm({
               className={activeMode === 'otp' ? 'auth-mode-tab is-active' : 'auth-mode-tab'}
               onClick={() => setMode('otp')}
             >
-              Email code
+              {t('emailCode')}
             </button>
           ) : null}
         </div>
@@ -190,13 +192,10 @@ export function LoginForm({
             <input type="hidden" name="next" value={passwordState.next ?? next} />
           ) : null}
           {requireEmailVerification ? (
-            <p className="auth-hint">
-              New accounts must verify email before password sign-in. Signing in again resends the
-              link if needed.
-            </p>
+            <p className="auth-hint">{t('verifyBeforeSignIn')}</p>
           ) : null}
           <label>
-            Email
+            {t('email')}
             <input
               name="email"
               type="email"
@@ -208,7 +207,7 @@ export function LoginForm({
             />
           </label>
           <label>
-            Password
+            {t('password')}
             <input
               name="password"
               type="password"
@@ -227,7 +226,7 @@ export function LoginForm({
                 defaultChecked
                 disabled={passwordPending}
               />
-              <span>Stay signed in on this device</span>
+              <span>{t('staySignedIn')}</span>
             </label>
           ) : null}
           {passwordState.error ? (
@@ -236,11 +235,11 @@ export function LoginForm({
             </p>
           ) : null}
           <button type="submit" className="primary" disabled={passwordPending}>
-            {passwordPending ? 'Signing in…' : 'Sign in'}
+            {passwordPending ? t('signingIn') : t('signIn')}
           </button>
           {showHelperLinks && (forgotPasswordOn || forgotUsernameOn) ? (
             <p className="auth-helpers">
-              {forgotPasswordOn ? <Link href="/forgot-password">Forgot password?</Link> : null}
+              {forgotPasswordOn ? <Link href="/forgot-password">{t('forgotPassword')}</Link> : null}
               {forgotPasswordOn && forgotUsernameOn ? ' · ' : null}
               {forgotUsernameOn ? (
                 <Link href="/forgot-username">Forgot login email?</Link>
@@ -255,11 +254,9 @@ export function LoginForm({
           {next || magicState.next ? (
             <input type="hidden" name="next" value={magicState.next ?? next} />
           ) : null}
-          <p className="auth-hint">
-            We email a one-time link (Better Auth magicLink + Mailer). No new password needed.
-          </p>
+          <p className="auth-hint">{t('magicLinkHint')}</p>
           <label>
-            Email
+            {t('email')}
             <input
               name="email"
               type="email"
@@ -282,7 +279,7 @@ export function LoginForm({
             </p>
           ) : null}
           <button type="submit" className="primary" disabled={magicPending}>
-            {magicPending ? 'Sending…' : 'Email magic link'}
+            {magicPending ? t('sending') : t('emailMagicLink')}
           </button>
         </form>
       ) : null}
@@ -293,12 +290,9 @@ export function LoginForm({
             <input type="hidden" name="next" value={otpState.next ?? next} />
           ) : null}
           <input type="hidden" name="intent" value={otpState.otpSent ? 'verify' : 'request'} />
-          <p className="auth-hint">
-            We email a one-time code (Better Auth emailOTP + Mailer). Enter the code to finish
-            signing in.
-          </p>
+          <p className="auth-hint">{t('emailCodeHint')}</p>
           <label>
-            Email
+            {t('email')}
             <input
               name="email"
               type="email"
@@ -312,7 +306,7 @@ export function LoginForm({
           {otpState.otpSent ? (
             <>
               <label>
-                One-time code
+                {t('oneTimeCode')}
                 <input
                   name="otp"
                   type="text"
@@ -331,7 +325,7 @@ export function LoginForm({
                     defaultChecked
                     disabled={otpPending}
                   />
-                  <span>Stay signed in on this device</span>
+                  <span>{t('staySignedIn')}</span>
                 </label>
               ) : null}
             </>
@@ -351,11 +345,11 @@ export function LoginForm({
           <button type="submit" className="primary" disabled={otpPending}>
             {otpPending
               ? otpState.otpSent
-                ? 'Verifying…'
-                : 'Sending…'
+                ? t('verifying')
+                : t('sending')
               : otpState.otpSent
-                ? 'Verify code & sign in'
-                : 'Email me a code'}
+                ? t('verifyCodeSignIn')
+                : t('emailMeACode')}
           </button>
           {otpState.otpSent ? (
             <button
@@ -365,7 +359,7 @@ export function LoginForm({
               className="secondary ghost"
               disabled={otpPending}
             >
-              Send a new code
+              {t('sendNewCode')}
             </button>
           ) : null}
         </form>

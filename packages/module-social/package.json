@@ -49,6 +49,7 @@
     "./particles/social-member-friends-module": "./src/particles/social-member-friends-module.ts",
     "./particles/social-member-albums-module": "./src/particles/social-member-albums-module.ts",
     "./particles/social-pages-module": "./src/particles/social-pages-module.ts",
+    "./particles/social-search-module": "./src/particles/social-search-module.ts",
     "./particles/social-stories-module": "./src/particles/social-stories-module.ts",
     "./package.json": "./package.json"
   },

@@ -8,12 +8,33 @@ const emailField = z
 
 const passwordField = z.string().min(8, 'Password must be at least 8 characters').max(128)
 
-/** Shared request/form schemas for core app auth (not Payload CMS). */
-export const registerSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(100),
-  email: emailField,
-  password: passwordField,
-})
+const passwordsMatch = (data: { password: string; confirmPassword: string }) =>
+  data.password === data.confirmPassword
+
+const passwordsMismatch = {
+  message: 'Passwords do not match',
+  path: ['confirmPassword'],
+}
+
+/**
+ * Shared request/form schemas for core app auth (not Payload CMS).
+ * `requireTerms` makes the privacy checkbox (`acceptTerms`) mandatory.
+ */
+export function registerSchema({ requireTerms = false }: { requireTerms?: boolean } = {}) {
+  return z
+    .object({
+      name: z.string().trim().min(1, 'Name is required').max(100),
+      email: emailField,
+      password: passwordField,
+      confirmPassword: z.string().min(1, 'Confirm your password'),
+      acceptTerms: z.boolean().optional().default(false),
+    })
+    .refine(passwordsMatch, passwordsMismatch)
+    .refine((data) => !requireTerms || data.acceptTerms, {
+      message: 'Accept the privacy policy to create an account',
+      path: ['acceptTerms'],
+    })
+}
 
 export const loginSchema = z.object({
   email: emailField,
@@ -29,10 +50,7 @@ export const resetPasswordSchema = z.object({
   token: z.string().trim().min(1, 'Reset link is missing or expired'),
   password: passwordField,
   confirmPassword: z.string().min(1, 'Confirm your new password'),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: 'Passwords do not match',
-  path: ['confirmPassword'],
-})
+}).refine(passwordsMatch, passwordsMismatch)
 
 /** Login is email-based; this reminds the user of their sign-in email. */
 export const forgotUsernameSchema = z.object({
@@ -86,7 +104,7 @@ export const verifyTotpEnrollSchema = z.object({
     .regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app'),
 })
 
-export type RegisterInput = z.infer<typeof registerSchema>
+export type RegisterInput = z.infer<ReturnType<typeof registerSchema>>
 export type LoginInput = z.infer<typeof loginSchema>
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>

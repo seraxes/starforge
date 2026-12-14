@@ -285,7 +285,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
         <AcceptGroupInviteButton groupId={group.id} />
       ) : membership?.status === 'requested' ? (
         <p className="layout-muted">{t('joinRequestPending')}</p>
-      ) : (
+      ) : group.visibility === 'invite' ? null : (
         <>
           {group.visibility === 'closed' && group.formDefinitionId ? (
             <GroupJoinIntake

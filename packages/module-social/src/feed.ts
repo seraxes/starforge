@@ -222,8 +222,44 @@ export function paginateFeedPosts(
   return visibleNewestFirst.slice(0, capped)
 }
 
+/** Last row of the previous page. Order is createdAt desc, then id desc. */
+export type HomeFeedCursor = {
+  createdAt: Date
+  id: string
+}
+
+function compareHomeFeedNewestFirst(a: PostRecord, b: PostRecord): number {
+  const byTime = b.createdAt.getTime() - a.createdAt.getTime()
+  if (byTime !== 0) return byTime
+  if (a.id === b.id) return 0
+  return a.id < b.id ? 1 : -1
+}
+
+function usableHomeFeedCursor(
+  cursor: HomeFeedCursor | null | undefined,
+): HomeFeedCursor | null {
+  if (!cursor) return null
+  const id = cursor.id.trim()
+  if (!id || Number.isNaN(cursor.createdAt.getTime())) return null
+  return { createdAt: cursor.createdAt, id }
+}
+
+/** True when `post` sorts after `cursor` in createdAt desc, id desc. */
+function isStrictlyOlderThanHomeFeedCursor(
+  post: PostRecord,
+  cursor: HomeFeedCursor,
+): boolean {
+  const postTime = post.createdAt.getTime()
+  const cursorTime = cursor.createdAt.getTime()
+  if (postTime < cursorTime) return true
+  if (postTime > cursorTime) return false
+  return post.id < cursor.id
+}
+
 /**
- * Full home-feed page: filter with the SQL-shaped predicate, then LIMIT.
+ * Full home-feed page: order createdAt desc, then id desc, keep rows that
+ * match the visibility predicate, then LIMIT. An optional cursor keeps rows
+ * strictly older than that pair so the next page continues after the last row.
  * Scan the whole ordered list so a page does not come back short.
  */
 export function selectHomeFeedPageByPredicate(
@@ -231,8 +267,14 @@ export function selectHomeFeedPageByPredicate(
   viewerUserId: string,
   facts: HomeFeedVisibilityFacts,
   limit: number,
+  cursor?: HomeFeedCursor | null,
 ): PostRecord[] {
-  const visible = postsNewestFirst.filter((post) =>
+  const ordered = postsNewestFirst.slice().sort(compareHomeFeedNewestFirst)
+  const cutoff = usableHomeFeedCursor(cursor)
+  const inWindow = cutoff
+    ? ordered.filter((post) => isStrictlyOlderThanHomeFeedCursor(post, cutoff))
+    : ordered
+  const visible = inWindow.filter((post) =>
     matchesHomeFeedVisibilityPredicate(post, viewerUserId, facts),
   )
   return paginateFeedPosts(visible, limit)

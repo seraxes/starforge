@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import React from 'react'
@@ -10,26 +11,232 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
+import type { Persona } from '@/modules/profiles/api'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
+import type { HomeFeedCursor } from '../feed'
+import { selectFeedSearchHits } from '../feed-search'
 import { listAcceptedFriendIds, listHomeFeedPosts } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
-import { listOwnedGroups } from '../groups-store'
+import { groupCoverMediaSrc, groupHref } from '../groups'
+import {
+  listActiveMemberGroupIds,
+  listGroupsDirectory,
+  listOwnedGroups,
+  type GroupDirectoryItem,
+} from '../groups-store'
 import { socialPublicNavFlags } from '../pack-settings'
-import { listMutedAuthorIdsForViewer } from '../quiet-store'
+import { listAdminPageIds, listLikedPageIds } from '../pages-store'
+import {
+  listBlockedPeerIds,
+  listPeopleDirectory,
+  type PeopleDirectoryItem,
+} from '../people-store'
+import { memberFeedHref, type PostRecord } from '../posts'
+import {
+  listHiddenPostIdsForViewer,
+  listMutedAuthorIdsForViewer,
+} from '../quiet-store'
 import { loadSocialModuleSettings } from '../settings'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { arrangeStoryTray } from '../story-tray'
 import { listStoryTray } from '../stories-store'
 import { FeedComposer } from './FeedComposer'
-import { FeedPostList } from './FeedPostList'
+import { FeedPostList, type FeedPostListItem } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
+import { RequestFriendButton } from './PeopleActions'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
 import { storiesSurfaceHref } from './StoryTray'
 import { StoryTraySection } from './StoryTraySection'
 
 type Args = { params: Promise<{ locale: string }> }
+
+type HomeFeedSearch = { before?: string; beforeId?: string; q?: string }
+
+const HOME_FEED_SEARCH_LIMIT = 100
+
+/**
+ * Signed-in feed search. People stay on listPeopleDirectory.
+ * Group names come from listGroupsDirectory, then the pure name check.
+ * Posts come from the home-feed reader, then selectFeedSearchHits.
+ */
+async function loadHomeFeedSearch(viewerUserId: string, q: string) {
+  const [
+    people,
+    directory,
+    feedPosts,
+    friendIds,
+    blockedPeerIds,
+    memberGroupIds,
+    likedPageIds,
+    adminPageIds,
+    hiddenPostIds,
+    mutedAuthorIds,
+    canManagePosts,
+  ] = await Promise.all([
+    listPeopleDirectory(viewerUserId, { q, limit: HOME_FEED_SEARCH_LIMIT }),
+    listGroupsDirectory({ q, limit: HOME_FEED_SEARCH_LIMIT }),
+    listHomeFeedPosts(viewerUserId, { limit: HOME_FEED_SEARCH_LIMIT }),
+    listAcceptedFriendIds(viewerUserId),
+    listBlockedPeerIds(viewerUserId),
+    listActiveMemberGroupIds(viewerUserId),
+    listLikedPageIds(viewerUserId),
+    listAdminPageIds(viewerUserId),
+    listHiddenPostIdsForViewer(viewerUserId),
+    listMutedAuthorIdsForViewer(viewerUserId),
+    viewerMayModerateSocialContent(viewerUserId),
+  ])
+  const hits = selectFeedSearchHits({
+    query: q,
+    posts: feedPosts,
+    groups: directory.map((row) => row.group),
+    viewerUserId,
+    facts: {
+      friendIds: new Set(friendIds),
+      blockedPeerIds,
+      hiddenAuthorIds: new Set<string>(),
+      canManagePosts,
+      memberGroupIds: new Set(memberGroupIds),
+      likedPageIds: new Set(likedPageIds),
+      adminPageIds: new Set(adminPageIds),
+      hiddenPostIds,
+      mutedAuthorIds,
+    },
+  })
+  const hitGroupIds = new Set(hits.groups.map((group) => group.id))
+  return {
+    people,
+    groups: directory.filter((row) => hitGroupIds.has(row.group.id)),
+    posts: hits.posts,
+  }
+}
+
+function FeedSearchResults({
+  people,
+  groups,
+  postItems,
+  personas,
+  locale,
+  peopleLabel,
+  groupsLabel,
+  emptyMessage,
+  showShare,
+  ownedGroups,
+}: {
+  people: PeopleDirectoryItem[]
+  groups: GroupDirectoryItem[]
+  postItems: FeedPostListItem[]
+  personas: Map<string, Persona>
+  locale: string
+  peopleLabel: string
+  groupsLabel: string
+  emptyMessage: string
+  showShare: boolean
+  ownedGroups: { id: string; name: string }[]
+}) {
+  const noHits = people.length === 0 && groups.length === 0 && postItems.length === 0
+  return (
+    <div className="sf-social-people-page">
+      {people.length > 0 ? (
+        <section className="sf-social-people-directory" aria-label={peopleLabel}>
+          <h2 className="sf-social-section-heading">{peopleLabel}</h2>
+          <ul className="sf-social-people-list">
+            {people.map((row) => {
+              const persona = personas.get(row.userId)
+              const name =
+                persona?.displayName?.trim() ||
+                row.displayName ||
+                (row.handle ? `@${row.handle}` : row.userId)
+              const handle = (persona?.handle || row.handle).trim()
+              const href = handle
+                ? withLocalePrefix(memberFeedHref(handle), locale)
+                : withLocalePrefix('/feed', locale)
+              const avatar = personaMediaSrc(persona?.avatarMediaId || row.avatarMediaId)
+              return (
+                <li key={row.userId} className="sf-social-people-item">
+                  <Link href={href} className="sf-social-people-link">
+                    {avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatar}
+                        alt=""
+                        className="sf-social-people-avatar"
+                        width={40}
+                        height={40}
+                      />
+                    ) : (
+                      <span className="sf-social-people-avatar sf-social-people-avatar-empty" />
+                    )}
+                    <span className="sf-social-people-copy">
+                      <span className="sf-social-people-name">{name}</span>
+                    </span>
+                  </Link>
+                  <RequestFriendButton userId={row.userId} status={row.friendStatus} />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
+      {groups.length > 0 ? (
+        <section className="sf-social-directory" aria-label={groupsLabel}>
+          <h2 className="sf-social-section-heading">{groupsLabel}</h2>
+          <ul className="sf-social-directory-grid">
+            {groups.map(({ group, memberCount }) => {
+              const coverSrc = groupCoverMediaSrc(group.coverMediaId)
+              return (
+                <li key={group.id} className="sf-social-directory-card">
+                  <Link
+                    href={withLocalePrefix(groupHref(group.slug), locale)}
+                    className="sf-social-directory-card-link"
+                  >
+                    {coverSrc ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={coverSrc} alt="" className="sf-social-directory-card-cover" />
+                    ) : (
+                      <span
+                        className="sf-social-directory-card-cover sf-social-directory-card-cover-empty"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="sf-social-directory-card-body">
+                      <span className="sf-social-directory-card-title">{group.name}</span>
+                      <span className="sf-social-directory-card-meta">
+                        {memberCount} member{memberCount === 1 ? '' : 's'}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
+      {postItems.length > 0 ? (
+        <FeedPostList
+          items={postItems}
+          locale={locale}
+          showShare={showShare}
+          ownedGroups={ownedGroups}
+        />
+      ) : null}
+      {noHits ? <p className="sf-social-feed-empty">{emptyMessage}</p> : null}
+    </div>
+  )
+}
+
+function readHomeFeedCursor(
+  before: string | undefined,
+  beforeId: string | undefined,
+): HomeFeedCursor | null {
+  const id = beforeId?.trim() ?? ''
+  const raw = before?.trim() ?? ''
+  if (!id || !raw) return null
+  const createdAt = new Date(raw)
+  if (Number.isNaN(createdAt.getTime())) return null
+  return { createdAt, id }
+}
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { locale: localeParam } = await params
@@ -70,8 +277,11 @@ function authorBubbleLabel(
 
 
 /** Home friends feed + text composer — `/[locale]/feed`. */
-export default async function SocialHomeFeedPage({ params }: Args) {
-  const { locale: localeParam } = await params
+export default async function SocialHomeFeedPage({
+  params,
+  searchParams,
+}: Args & { searchParams: Promise<HomeFeedSearch> }) {
+  const [{ locale: localeParam }, query] = await Promise.all([params, searchParams])
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
@@ -114,23 +324,39 @@ export default async function SocialHomeFeedPage({ params }: Args) {
     )
   }
 
-  const [posts, ownedGroups, friendIds, canModerate, mutedAuthorIds, t] = await Promise.all([
-    listHomeFeedPosts(userId, { limit: pack.settings.feedPageSize }),
-    listOwnedGroups(userId),
-    pack.settings.allowStories ? listAcceptedFriendIds(userId) : Promise.resolve([] as string[]),
-    pack.settings.allowStories
-      ? viewerMayModerateSocialContent(userId)
-      : Promise.resolve(false),
-    pack.settings.allowStories
-      ? listMutedAuthorIdsForViewer(userId)
-      : Promise.resolve(new Set<string>()),
-    getTranslations('product:social'),
-  ])
+  const q = pack.settings.allowSearch ? (query.q ?? '').trim().slice(0, 100) : ''
+  const searching = q.length > 0
+  const pageSize = pack.settings.feedPageSize
+  const feedCursor = searching ? null : readHomeFeedCursor(query.before, query.beforeId)
+  const [feedPosts, searchResult, ownedGroups, friendIds, canModerate, mutedAuthorIds, t] =
+    await Promise.all([
+      searching
+        ? Promise.resolve([] as PostRecord[])
+        : listHomeFeedPosts(userId, { limit: pageSize, cursor: feedCursor }),
+      searching ? loadHomeFeedSearch(userId, q) : Promise.resolve(null),
+      listOwnedGroups(userId),
+      pack.settings.allowStories ? listAcceptedFriendIds(userId) : Promise.resolve([] as string[]),
+      pack.settings.allowStories
+        ? viewerMayModerateSocialContent(userId)
+        : Promise.resolve(false),
+      pack.settings.allowStories
+        ? listMutedAuthorIdsForViewer(userId)
+        : Promise.resolve(new Set<string>()),
+      getTranslations('product:social'),
+    ])
+  const posts = searchResult?.posts ?? feedPosts
   const tray =
     pack.settings.allowStories ? await listStoryTray(userId, friendIds) : []
   const storyAuthorIds = [...new Set(tray.map((row) => row.story.authorUserId))]
   const personas = await getPersonas(
-    [...new Set([userId, ...posts.map((p) => p.authorUserId), ...storyAuthorIds])],
+    [
+      ...new Set([
+        userId,
+        ...posts.map((p) => p.authorUserId),
+        ...storyAuthorIds,
+        ...(searchResult?.people.map((person) => person.userId) ?? []),
+      ]),
+    ],
     viewer,
   )
   const self = personas.get(userId)
@@ -170,6 +396,11 @@ export default async function SocialHomeFeedPage({ params }: Args) {
         mutedAuthorIds,
       })
     : []
+  const audienceGroups = ownedGroups.map((group) => ({ id: group.id, name: group.name }))
+  const lastPost = !searchResult && posts.length === pageSize ? posts.at(-1) : undefined
+  const olderHref = lastPost
+    ? `${nextPath}?before=${encodeURIComponent(lastPost.createdAt.toISOString())}&beforeId=${encodeURIComponent(lastPost.id)}`
+    : null
 
   return (
     <div className="sf-social-feed-page">
@@ -227,7 +458,7 @@ export default async function SocialHomeFeedPage({ params }: Args) {
         ) : null}
         {showComposer ? (
           <FeedComposer
-            ownedGroups={ownedGroups.map((g) => ({ id: g.id, name: g.name }))}
+            ownedGroups={audienceGroups}
             defaultAudience={pack.settings.defaultPostAudience}
             authorName={authorName}
             authorAvatarSrc={personaMediaSrc(self?.avatarMediaId) || null}
@@ -241,13 +472,35 @@ export default async function SocialHomeFeedPage({ params }: Args) {
             imageMaxHeight={pack.settings.feedImageMaxHeightPx}
           />
         ) : null}
-        <FeedPostList
-          items={items}
-          locale={locale}
-          emptyMessage={t('emptyNoPostsInFeed')}
-          showShare={pack.settings.allowShare}
-          ownedGroups={ownedGroups.map((group) => ({ id: group.id, name: group.name }))}
-        />
+        {searchResult ? (
+          <FeedSearchResults
+            people={searchResult.people}
+            groups={searchResult.groups}
+            postItems={items}
+            personas={personas}
+            locale={locale}
+            peopleLabel={t('navPeople')}
+            groupsLabel={t('navGroups')}
+            emptyMessage={t('emptyNoPostsInFeed')}
+            showShare={pack.settings.allowShare}
+            ownedGroups={audienceGroups}
+          />
+        ) : (
+          <FeedPostList
+            items={items}
+            locale={locale}
+            emptyMessage={t('emptyNoPostsInFeed')}
+            showShare={pack.settings.allowShare}
+            ownedGroups={audienceGroups}
+          />
+        )}
+        {olderHref ? (
+          <p className="sf-social-feed-empty">
+            <Link className="sf-social-cta" href={olderHref}>
+              {t('feedOlderPosts')}
+            </Link>
+          </p>
+        ) : null}
       </div>
     </div>
   )

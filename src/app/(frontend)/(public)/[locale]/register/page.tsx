@@ -1,25 +1,42 @@
 import React from 'react'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
+import { notFound, redirect } from 'next/navigation'
 
 import { SiteLogo } from '@/components/SiteLogo'
 import { getAppSession } from '@/core/auth/session'
 import { resolvePostRegisterUrl } from '@/core/auth/success-urls'
+import { isValidLocaleCode } from '@/core/i18n'
 import { resolveCaptchaForSurface } from '@/core/security/captcha'
 import { getSiteSettings } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
 import { RegisterForm } from './register-form'
 
-export const metadata = {
-  title: 'Register — Starforge',
-  description: 'Create a Starforge app account (not a Payload CMS editor).',
+type Props = {
+  params: Promise<{ locale: string }>
 }
 
-export default async function RegisterPage() {
-  const [session, settings, chrome] = await Promise.all([
+export async function generateMetadata({ params }: Props) {
+  const { locale } = await params
+  const t = await getTranslations({ locale, namespace: 'Auth' })
+  return {
+    title: t('registerTitle'),
+    description: t('registerDescription'),
+  }
+}
+
+export default async function RegisterPage({ params }: Props) {
+  const { locale } = await params
+  if (!isValidLocaleCode(locale)) {
+    notFound()
+  }
+  setRequestLocale(locale)
+
+  const [session, settings, chrome, t] = await Promise.all([
     getAppSession(),
     getSiteSettings(),
     getSiteChrome(),
+    getTranslations({ locale, namespace: 'Auth' }),
   ])
   if (session) {
     redirect(await resolvePostRegisterUrl())
@@ -30,14 +47,15 @@ export default async function RegisterPage() {
       <div className="auth-page">
         <div className="auth-card">
           <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
-          <h1>Registration closed</h1>
+          <h1>{t('registrationClosed')}</h1>
           <p className="lede">
-            New app accounts are turned off in site settings (feature toggle). Existing users can{' '}
-            <Link href="/login">sign in</Link>. Core admins can re-enable registration at{' '}
-            <Link href="/admin/settings/auth">/admin/settings/auth</Link>.
+            {t.rich('registrationClosedLede', {
+              signIn: (chunks) => <Link href="/login">{chunks}</Link>,
+              settings: (chunks) => <Link href="/admin/settings/auth">{chunks}</Link>,
+            })}
           </p>
           <p className="auth-switch">
-            <Link href="/">Back to home</Link>
+            <Link href="/">{t('backToHome')}</Link>
           </p>
         </div>
       </div>
@@ -51,26 +69,30 @@ export default async function RegisterPage() {
     <div className="auth-page">
       <div className="auth-card">
         <SiteLogo className="brand" href={null} fallbackName={settings.siteName} />
-        <h1>Create account</h1>
+        <h1>{t('registerHeading')}</h1>
         <p className="lede">
-          Registers a <strong>core app user</strong>. Your email is the sign-in ID.
-          {requireEmailVerification
-            ? ' We email a verification link — open it before signing in.'
-            : null}{' '}
-          After you are signed in you can enable authenticator 2FA under{' '}
-          <Link href="/account/security">Account security</Link>. CMS access is granted
-          separately by an admin (one login still — no second password at{' '}
-          <Link href="/cms/admin">/cms/admin</Link>).
+          {t.rich('registerLede', {
+            strong: (chunks) => <strong>{chunks}</strong>,
+          })}
+          {requireEmailVerification ? <> {t('registerVerifyHint')}</> : null}{' '}
+          {t.rich('registerAfterSignIn', {
+            security: (chunks) => <Link href="/account/security">{chunks}</Link>,
+            cms: (chunks) => <Link href="/cms/admin">{chunks}</Link>,
+          })}
         </p>
-        <RegisterForm captcha={captcha} requireEmailVerification={requireEmailVerification} />
+        <RegisterForm
+          captcha={captcha}
+          requireEmailVerification={requireEmailVerification}
+          privacyUrl={chrome.consentPrivacyUrl}
+        />
         <p className="auth-switch">
-          Already have an account? <Link href="/login">Sign in</Link>
+          {t('alreadyHaveAccount')} <Link href="/login">{t('signIn')}</Link>
           {' · '}
-          <Link href="/forgot-password">Forgot password?</Link>
+          <Link href="/forgot-password">{t('forgotPassword')}</Link>
           {' · '}
           <Link href="/forgot-username">Forgot login email?</Link>
           {' · '}
-          <Link href="/login?mode=magic">Magic link</Link>
+          <Link href="/login?mode=magic">{t('magicLink')}</Link>
           {' · '}
           <Link href="/account/security">2FA after sign-in</Link>
         </p>

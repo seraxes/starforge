@@ -81,6 +81,10 @@ export const optionalParticleLoaders: OptionalParticleLoader[] = [
     load: async () => (await import("@/modules/social/particles/social-albums-module")).socialAlbumsModule,
   },
   {
+    id: "social-search",
+    load: async () => (await import("@/modules/social/particles/social-search-module")).socialSearchModule,
+  },
+  {
     id: "social-header",
     load: async () => (await import("@/modules/social/particles/social-header-module")).socialHeaderModule,
   },
@@ -862,6 +866,19 @@ export const moduleMessageLoaders: ModuleMessageLoader[] = [
   {
     moduleId: "social-pages",
     namespaces: ["social-pages"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/social/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/social/messages/en.json")).default
+      }
+    },
+  },
+  {
+    moduleId: "social-search",
+    namespaces: ["social-search"] as const,
     load: async (locale: string): Promise<Record<string, unknown>> => {
       switch (locale) {
       case "hu":

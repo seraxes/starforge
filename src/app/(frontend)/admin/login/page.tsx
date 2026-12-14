@@ -1,4 +1,6 @@
 import React from 'react'
+import { NextIntlClientProvider } from 'next-intl'
+import { getMessages, setRequestLocale } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 
 import { AuthWelcomePanel } from '@/components/AuthWelcomePanel'
@@ -15,6 +17,7 @@ import type { AccessViewer } from '@/core/acl'
 import { getAppSession } from '@/core/auth/session'
 import { safeNextPath } from '@/core/auth/safe-next-path'
 import { getSiteSettings } from '@/core/settings'
+import { getPublicDefaultLocale } from '@/core/i18n/enabled'
 import { getSiteChrome } from '@/core/site-chrome'
 
 export const dynamic = 'force-dynamic'
@@ -71,35 +74,41 @@ export default async function AdminLoginPage({ searchParams }: Props) {
     redirect(`/api/auth/admin-session?next=${encodeURIComponent(next)}`)
   }
 
+  const locale = await getPublicDefaultLocale()
+  setRequestLocale(locale)
+  const messages = await getMessages()
+
   return (
-    <div className="admin-shell admin-login-shell" data-sf-admin-theme={theme.dataAttr}>
-      <div className="auth-page admin-login-page">
-        <AuthWelcomePanel
-          siteName={settings.siteName}
-          variant="page"
-          title="Admin sign in"
-          registrationEnabled={false}
-          welcomeNote="Sign in with your Starforge admin account. Same credentials as the public login."
-          next={next}
-          resetSuccess={query.reset === '1'}
-          magicError={query.error === 'magic_link'}
-          socialError={query.error}
-          initialMode={parseLoginMode(query.mode)}
-          showForm
-          showAuthOptions={false}
-          socialProviders={socialProviders}
-          socialErrorPath="/admin/login"
-          authOptions={{
-            forgotPassword: chrome.authForgotPasswordEnabled,
-            forgotUsername: chrome.authForgotUsernameEnabled,
-            magicLink: chrome.authMagicLinkEnabled,
-            emailOtp: chrome.authEmailOtpEnabled,
-            rememberMe: chrome.authRememberMeEnabled,
-            twoFactor: chrome.authTwoFactorEnabled,
-            requireEmailVerification: chrome.authRequireEmailVerification,
-          }}
-        />
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <div className="admin-shell admin-login-shell" data-sf-admin-theme={theme.dataAttr}>
+        <div className="auth-page admin-login-page">
+          <AuthWelcomePanel
+            siteName={settings.siteName}
+            variant="page"
+            title="Admin sign in"
+            registrationEnabled={false}
+            welcomeNote="Sign in with your Starforge admin account. Same credentials as the public login."
+            next={next}
+            resetSuccess={query.reset === '1'}
+            magicError={query.error === 'magic_link'}
+            socialError={query.error}
+            initialMode={parseLoginMode(query.mode)}
+            showForm
+            showAuthOptions={false}
+            socialProviders={socialProviders}
+            socialErrorPath="/admin/login"
+            authOptions={{
+              forgotPassword: chrome.authForgotPasswordEnabled,
+              forgotUsername: chrome.authForgotUsernameEnabled,
+              magicLink: chrome.authMagicLinkEnabled,
+              emailOtp: chrome.authEmailOtpEnabled,
+              rememberMe: chrome.authRememberMeEnabled,
+              twoFactor: chrome.authTwoFactorEnabled,
+              requireEmailVerification: chrome.authRequireEmailVerification,
+            }}
+          />
+        </div>
       </div>
-    </div>
+    </NextIntlClientProvider>
   )
 }

@@ -85,6 +85,7 @@ export function CreateGroupForm({
             <select name="visibility" defaultValue={defaultVisibility} disabled={pending}>
               <option value="open">{t('groupVisibilityOpen')}</option>
               <option value="closed">{t('groupVisibilityClosed')}</option>
+              <option value="invite">{t('groupVisibilityInvite')}</option>
             </select>
           </label>
           <label className="settings-field">

@@ -45,6 +45,15 @@ export const BUILTIN_EMAIL_TRIGGERS: readonly EmailTriggerDef[] = [
     payloadFields: ['email', 'url', 'userName'],
   },
   {
+    key: 'platform:auth/verification-reminder',
+    label: 'Verification reminder',
+    moduleCategory: 'auth',
+    moduleId: 'platform:better-auth',
+    description:
+      'Fired once by the Core verification-reminder job for an unverified account when Site Chrome requires email verification. The first verification mail stays on the Auth Mailer path.',
+    payloadFields: ['userId', 'email', 'userName', 'loginUrl'],
+  },
+  {
     key: 'platform:auth/magic-link',
     label: 'Magic link (registered)',
     moduleCategory: 'auth',

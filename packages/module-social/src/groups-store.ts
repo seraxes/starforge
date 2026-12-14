@@ -4,7 +4,7 @@
 
 import 'server-only'
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, sql } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 
@@ -728,27 +728,29 @@ export type GroupDirectoryItem = {
   memberCount: number
 }
 
-/** Directory `/feed/groups` — optional category filter. */
+/** Directory `/feed/groups` — optional category filter and name query. */
 export async function listGroupsDirectory(opts?: {
   categoryId?: string | null
+  q?: string
   limit?: number
 }): Promise<GroupDirectoryItem[]> {
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
   const categoryId = opts?.categoryId?.trim() || null
+  const q = (opts?.q ?? '').trim().slice(0, 100)
+  const conditions = []
+  if (categoryId) conditions.push(eq(sfSocialGroups.categoryId, categoryId))
+  if (q) {
+    const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`
+    conditions.push(ilike(sfSocialGroups.name, like))
+  }
   try {
     await ensureDefaultGroupCategories()
-    const rows = categoryId
-      ? await db
-          .select()
-          .from(sfSocialGroups)
-          .where(eq(sfSocialGroups.categoryId, categoryId))
-          .orderBy(desc(sfSocialGroups.createdAt))
-          .limit(limit)
-      : await db
-          .select()
-          .from(sfSocialGroups)
-          .orderBy(desc(sfSocialGroups.createdAt))
-          .limit(limit)
+    const rows = await db
+      .select()
+      .from(sfSocialGroups)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(sfSocialGroups.createdAt))
+      .limit(limit)
 
     const groups = rows.map(mapGroup).filter((row): row is GroupRecord => Boolean(row))
     if (groups.length === 0) return []

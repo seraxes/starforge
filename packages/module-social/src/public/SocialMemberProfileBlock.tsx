@@ -1,15 +1,24 @@
 import React from 'react'
+import { getTranslations } from 'next-intl/server'
 
 import type { AccessViewer } from '@/core/acl'
 import { PublicProfile, type Persona } from '@/modules/profiles/api.server'
 
+import { reportMemberAction } from '../actions'
 import { findFollow } from '../follows-store'
 import { areBlocked } from '../friends-store'
 import { getMemberBannedAt, isMemberAccountHidden } from '../members-store'
 import { formatMutualFriendCount } from '../people'
 import { countMutualFriendsBetween } from '../people-store'
+import { findOpenMemberReport } from '../reports-store'
+import { loadSocialModuleSettings } from '../settings'
 import { FollowButton, UnfollowButton } from './FollowActions'
 import { SocialMemberHeaderMenu } from './SocialMemberHeaderMenu'
+
+async function fileMemberReport(formData: FormData): Promise<void> {
+  'use server'
+  await reportMemberAction({}, formData)
+}
 
 type Props = {
   locale: string
@@ -78,6 +87,45 @@ export async function SocialMemberProfileBlock({
     )
   ) : null
 
+  const canOfferReport = Boolean(sessionUserId) && sessionUserId !== ownerUserId
+  let reportControl: React.ReactNode = null
+  if (canOfferReport) {
+    const [t, pack, openReport] = await Promise.all([
+      getTranslations('product:social'),
+      loadSocialModuleSettings(),
+      findOpenMemberReport(sessionUserId, ownerUserId),
+    ])
+    const enabled = pack.settings.enabledReportReasons
+    const reasons = [
+      enabled.includes('spam') ? { reason: 'spam', label: t('storyReportSpam') } : null,
+      enabled.includes('harassment')
+        ? { reason: 'harassment', label: t('storyReportHarassment') }
+        : null,
+    ].filter((row): row is { reason: string; label: string } => row != null)
+    reportControl =
+      reasons.length > 0 ? (
+        <details className="sf-social-follow-action">
+          <summary className="sf-social-follow-btn">
+            {openReport ? t('storyReportSent') : t('memberReport')}
+          </summary>
+          <form action={fileMemberReport} className="sf-social-follow-action">
+            <input type="hidden" name="userId" value={ownerUserId} />
+            {reasons.map((row) => (
+              <button
+                key={row.reason}
+                type="submit"
+                name="reason"
+                value={row.reason}
+                className="sf-social-follow-btn"
+              >
+                {row.label}
+              </button>
+            ))}
+          </form>
+        </details>
+      ) : null
+  }
+
   return (
     <div className="sf-social-member-header">
       <PublicProfile
@@ -95,7 +143,14 @@ export async function SocialMemberProfileBlock({
             </p>
           ) : null
         }
-        headerExtra={followControl}
+        headerExtra={
+          followControl || reportControl ? (
+            <>
+              {followControl}
+              {reportControl}
+            </>
+          ) : null
+        }
       />
       <SocialMemberHeaderMenu />
     </div>

@@ -6,6 +6,10 @@ import {
   emailAndPasswordOptions,
   isAuthEmailVerificationRequired,
 } from './email-verification-policy'
+import {
+  AUTH_VERIFICATION_REMINDER_TRIGGER,
+  decideVerificationReminder,
+} from './verification-reminder'
 
 /**
  * Better Auth credential sign-in (sign-in.mjs) refuses when
@@ -43,5 +47,49 @@ describe('auth email-verification policy', () => {
     assert.equal(betterAuthBlocksUnverifiedCredentialSignIn(false), true)
     assert.equal(betterAuthBlocksUnverifiedCredentialSignIn(true), false)
     assert.equal(loginActionRefusesUnverifiedMessage('Email not verified'), true)
+  })
+})
+
+describe('verification reminder decide', () => {
+  it('sends one trigger for an unverified account when the flag is on and no reminder went out', () => {
+    const decision = decideVerificationReminder({
+      authRequireEmailVerification: true,
+      emailVerified: false,
+      reminderSentAt: null,
+    })
+    assert.deepEqual(decision, {
+      action: 'send',
+      triggerKey: AUTH_VERIFICATION_REMINDER_TRIGGER,
+    })
+  })
+
+  it('skips with no trigger when the account is verified or the flag is off', () => {
+    const cases = [
+      {
+        input: { authRequireEmailVerification: true, emailVerified: true, reminderSentAt: null },
+        reason: 'verified',
+      },
+      {
+        input: { authRequireEmailVerification: false, emailVerified: false, reminderSentAt: null },
+        reason: 'flag_off',
+      },
+      {
+        input: { authRequireEmailVerification: false, emailVerified: true, reminderSentAt: null },
+        reason: 'flag_off',
+      },
+      {
+        input: {
+          authRequireEmailVerification: true,
+          emailVerified: false,
+          reminderSentAt: new Date('2026-12-01T00:00:00Z'),
+        },
+        reason: 'already_sent',
+      },
+    ] as const
+    for (const { input, reason } of cases) {
+      const decision = decideVerificationReminder(input)
+      assert.deepEqual(decision, { action: 'skip', reason })
+      assert.equal('triggerKey' in decision, false)
+    }
   })
 })

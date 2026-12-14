@@ -54,6 +54,8 @@ export const sfUsers = pgTable('sf_users', {
   purgeEligibleAt: timestamp('purge_eligible_at', { withTimezone: true }),
   /** When true, final delete stays refused past `purge_eligible_at`. */
   legalHold: boolean('legal_hold').default(false).notNull(),
+  /** Set once the activation reminder trigger fired; the job skips non-null rows. */
+  verificationReminderSentAt: timestamp('verification_reminder_sent_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .defaultNow()

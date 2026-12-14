@@ -409,6 +409,7 @@ export const OMITTED_MODULE_ALLOWLIST_IDS = [
   'social-pages',
   'social-albums',
   'social-stories',
+  'social-search',
   'social-header',
   'social-intro',
   'social-member-friends',

@@ -328,6 +328,21 @@ export function SocialSettingsForm({ settings }: Props) {
               <h3>Composer and feed</h3>
             </header>
             <div className="page-settings-panel-body">
+              <label className="settings-field settings-flag">
+                <input
+                  key={settings.allowSearch ? 'search-on' : 'search-off'}
+                  type="checkbox"
+                  name="allowSearch"
+                  value="1"
+                  defaultChecked={settings.allowSearch}
+                  disabled={pending}
+                />
+                <span>Search</span>
+              </label>
+              <p className="settings-hint">
+                Off hides feed results and the Social search particle. On, place Social
+                search in a layout. The field can sit in any section. Results stay on the feed.
+              </p>
               {(
                 [
                   ['allowText', 'Text posts', settings.allowText],

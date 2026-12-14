@@ -2,6 +2,7 @@
 
 import React, { useActionState } from 'react'
 import Link from 'next/link'
+import { useTranslations } from 'next-intl'
 
 import { registerAction, type AuthActionState } from '@/core/auth/actions'
 import { AuthCaptchaFields } from '@/core/security/captcha/AuthCaptchaFields'
@@ -12,11 +13,15 @@ const initialState: AuthActionState = {}
 export function RegisterForm({
   captcha,
   requireEmailVerification = false,
+  privacyUrl = '',
 }: {
   captcha: ResolvedCaptcha
   requireEmailVerification?: boolean
+  privacyUrl?: string
 }) {
+  const t = useTranslations('Auth')
   const [state, formAction, pending] = useActionState(registerAction, initialState)
+  const privacyHref = privacyUrl.trim()
 
   if (state.success) {
     return (
@@ -25,7 +30,7 @@ export function RegisterForm({
           {state.success}
         </p>
         <p className="auth-helpers">
-          <Link href="/login">Back to sign in</Link>
+          <Link href="/login">{t('backToSignIn')}</Link>
         </p>
       </div>
     )
@@ -34,7 +39,7 @@ export function RegisterForm({
   return (
     <form className="auth-form" action={formAction} noValidate>
       <label>
-        Name
+        {t('name')}
         <input
           name="name"
           type="text"
@@ -46,7 +51,7 @@ export function RegisterForm({
         />
       </label>
       <label>
-        Email
+        {t('email')}
         <input
           name="email"
           type="email"
@@ -58,12 +63,10 @@ export function RegisterForm({
         />
       </label>
       <p className="auth-hint">
-        {requireEmailVerification
-          ? 'This email is your sign-in ID. After you create the account, open the verification link we send before signing in.'
-          : 'This email is your sign-in ID (not the display name). You can add authenticator 2FA later under Account security.'}
+        {requireEmailVerification ? t('registerEmailHintVerify') : t('registerEmailHint')}
       </p>
       <label>
-        Password
+        {t('password')}
         <input
           name="password"
           type="password"
@@ -73,6 +76,32 @@ export function RegisterForm({
           disabled={pending}
         />
       </label>
+      <p className="auth-hint">{t('passwordMinHint')}</p>
+      <label>
+        {t('confirmPassword')}
+        <input
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          disabled={pending}
+        />
+      </label>
+      {privacyHref ? (
+        <label className="auth-check">
+          <input name="acceptTerms" type="checkbox" value="true" required disabled={pending} />
+          <span>
+            {t.rich('acceptPrivacy', {
+              policy: (chunks) => (
+                <a href={privacyHref} target="_blank" rel="noopener noreferrer">
+                  {chunks}
+                </a>
+              ),
+            })}
+          </span>
+        </label>
+      ) : null}
       <AuthCaptchaFields captcha={captcha} />
       {state.error ? (
         <p className="auth-error" role="alert">
@@ -80,12 +109,12 @@ export function RegisterForm({
         </p>
       ) : null}
       <button type="submit" className="primary" disabled={pending}>
-        {pending ? 'Creating account…' : 'Create account'}
+        {pending ? t('creatingAccount') : t('createAccount')}
       </button>
       <p className="auth-helpers">
-        <Link href="/login">Already have an account?</Link>
+        <Link href="/login">{t('alreadyHaveAccount')}</Link>
         {' · '}
-        <Link href="/forgot-password">Forgot password?</Link>
+        <Link href="/forgot-password">{t('forgotPassword')}</Link>
       </p>
     </form>
   )

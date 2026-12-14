@@ -4,8 +4,10 @@ import { describe, it } from 'node:test'
 import { createCommentMemory } from './comments'
 import {
   createReportMemory,
+  decideCreateMemberReport,
   decideCreateReport,
   decideCreateStoryReport,
+  type ReportRecord,
 } from './reports'
 import {
   createPostMemory,
@@ -232,5 +234,77 @@ describe('reports', () => {
       { canView: true, authorUserId: 'alice' },
     )
     assert.deepEqual(blank, { ok: false, reason: 'invalid' })
+  })
+
+  it('files one open member report and a second flag updates it (success path)', () => {
+    const rows = new Map<string, ReportRecord>()
+    const openFor = (reporter: string, target: string) =>
+      [...rows.values()].find(
+        (row) =>
+          row.reporterUserId === reporter &&
+          row.targetUserId === target &&
+          row.status === 'open',
+      ) ?? null
+
+    const first = decideCreateMemberReport(
+      openFor('bob', 'alice'),
+      { reporterUserId: 'bob', targetUserId: 'alice', reason: 'spam' },
+      { targetExists: true },
+      { newId: () => 'member-rpt-1', now: new Date('2026-12-14T20:00:00.000Z') },
+    )
+    assert.equal(first.ok, true)
+    if (!first.ok) return
+    assert.equal(first.write, 'insert')
+    assert.equal(first.report.targetUserId, 'alice')
+    assert.equal(first.report.postId, null)
+    assert.equal(first.report.storyId, null)
+    assert.equal(first.report.status, 'open')
+    rows.set(first.report.id, first.report)
+
+    const second = decideCreateMemberReport(
+      openFor('bob', 'alice'),
+      { reporterUserId: 'bob', targetUserId: 'alice', reason: 'harassment' },
+      { targetExists: true },
+      { newId: () => 'member-rpt-2', now: new Date('2026-12-14T20:05:00.000Z') },
+    )
+    assert.equal(second.ok, true)
+    if (!second.ok) return
+    assert.equal(second.write, 'update')
+    assert.equal(second.report.id, 'member-rpt-1')
+    assert.equal(second.report.reason, 'harassment')
+    rows.set(second.report.id, second.report)
+
+    assert.equal(rows.size, 1)
+    assert.equal(openFor('bob', 'alice')?.reason, 'harassment')
+  })
+
+  it('refuses a self or empty member report without a row (failure path)', () => {
+    const own = decideCreateMemberReport(
+      null,
+      { reporterUserId: 'alice', targetUserId: 'alice', reason: 'spam' },
+      { targetExists: true },
+    )
+    assert.deepEqual(own, { ok: false, reason: 'self' })
+
+    const empty = decideCreateMemberReport(
+      null,
+      { reporterUserId: 'bob', targetUserId: '  ', reason: 'spam' },
+      { targetExists: true },
+    )
+    assert.deepEqual(empty, { ok: false, reason: 'no_member' })
+
+    const missing = decideCreateMemberReport(
+      null,
+      { reporterUserId: 'bob', reason: 'spam' },
+      { targetExists: true },
+    )
+    assert.deepEqual(missing, { ok: false, reason: 'no_member' })
+
+    const unknown = decideCreateMemberReport(
+      null,
+      { reporterUserId: 'bob', targetUserId: 'ghost', reason: 'spam' },
+      { targetExists: false },
+    )
+    assert.deepEqual(unknown, { ok: false, reason: 'no_member' })
   })
 })

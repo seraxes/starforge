@@ -23,6 +23,10 @@ export const PARTICLE_CSS_CLASS_HINTS: Readonly<Record<string, readonly Particle
     { label: 'Cancel', className: '.sf-consent-btn-cancel' },
     { label: 'Save choices', className: '.sf-consent-btn-save' },
   ],
+  'social-search': [
+    { label: 'Heading', className: '.sf-social-search-heading' },
+    { label: 'Search field', className: '.sf-social-search-input' },
+  ],
   'social-groups': [
     { label: 'Heading', className: '.sf-social-groups-heading' },
     { label: 'Browse groups', className: '.sf-social-groups-directory-link a' },

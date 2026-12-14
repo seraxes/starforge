@@ -12,6 +12,7 @@ export type SocialReportQueueRow = {
   id: string
   postId: string | null
   storyId: string | null
+  targetUserId?: string | null
   commentId: string | null
   reporterUserId: string
   reason: string
@@ -86,7 +87,13 @@ export function SocialReportsQueue({ rows }: { rows: SocialReportQueueRow[] }) {
           <div className="page-settings-panel-head">
             <h3>
               {row.reason}
-              {row.storyId ? ' · story' : row.commentId ? ' · comment' : ' · post'}
+              {row.storyId
+                ? ' · story'
+                : row.targetUserId
+                  ? ' · member'
+                  : row.commentId
+                    ? ' · comment'
+                    : ' · post'}
             </h3>
           </div>
           <div className="page-settings-panel-body">
@@ -95,6 +102,10 @@ export function SocialReportsQueue({ rows }: { rows: SocialReportQueueRow[] }) {
                 <>
                   Story <code>{row.storyId}</code>
                   {row.postDeleted ? ' (gone)' : null}
+                </>
+              ) : row.targetUserId ? (
+                <>
+                  Member <code>{row.targetUserId}</code>
                 </>
               ) : (
                 <>

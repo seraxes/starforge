@@ -60,6 +60,11 @@ import {
   type SocialParticleSource,
 } from '../particles/social-particle-scope'
 import {
+  defaultSocialSearchConfig,
+  readSocialSearchConfig,
+  type SocialSearchParticleConfig,
+} from '../particles/social-search-config'
+import {
   defaultSocialStoriesConfig,
   readSocialStoriesConfig,
   type SocialStoriesParticleConfig,
@@ -722,6 +727,49 @@ function SocialAlbumsParticleEditorInner({
           }
         />
       </label>
+    </SocialParticleEditorShell>
+  )
+}
+
+export function SocialSearchParticleEditor(props: ParticleEditorProps) {
+  return (
+    <SocialSearchParticleEditorInner key={particleEditorKey(props.slot)} {...props} />
+  )
+}
+
+function SocialSearchParticleEditorInner({
+  sectionId,
+  rowId,
+  slot,
+  embedded,
+  onConfigSaved,
+}: ParticleEditorProps) {
+  const [draft, setDraft] = useState<SocialSearchParticleConfig>(() =>
+    readSocialSearchConfig(slot.config),
+  )
+
+  return (
+    <SocialParticleEditorShell
+      title="Social search"
+      sectionId={sectionId}
+      rowId={rowId}
+      slotId={slot.id}
+      configJson={JSON.stringify({ heading: draft.heading })}
+      embedded={embedded}
+      onConfigSaved={onConfigSaved}
+    >
+      <label className="settings-field">
+        <span>Heading</span>
+        <input
+          type="text"
+          value={draft.heading}
+          onChange={(e) => setDraft((d) => ({ ...d, heading: e.target.value }))}
+          placeholder={defaultSocialSearchConfig().heading || 'Search'}
+        />
+      </label>
+      <p className="settings-hint">
+        The field searches people, groups, and posts. Results open on the feed.
+      </p>
     </SocialParticleEditorShell>
   )
 }

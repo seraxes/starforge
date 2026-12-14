@@ -28,6 +28,7 @@ export default async function SocialReportsPage() {
         id: report.id,
         postId: report.postId,
         storyId: report.storyId,
+        targetUserId: report.targetUserId,
         commentId: report.commentId,
         reporterUserId: report.reporterUserId,
         reason: report.reason,

@@ -3,6 +3,8 @@ import { describe, it } from 'node:test'
 
 import {
   buildGroupPageShell,
+  decideAcceptGroupInvite,
+  decideJoinGroup,
   decideSetGroupCover,
   createGroupMemory,
   groupCoverMediaSrc,
@@ -324,6 +326,65 @@ describe('closed-group join approval', () => {
     assert.equal(again.ok, true)
     if (!again.ok) return
     assert.equal(again.membership.status, 'requested')
+  })
+})
+
+describe('invite-only groups', () => {
+  function inviteMemory() {
+    return createGroupMemory({
+      now: () => new Date('2026-11-20T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+  }
+
+  function seedInviteGroup() {
+    const mem = inviteMemory()
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) throw new Error('category')
+    const created = mem.createGroup({
+      name: 'Invite Cell',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'invite',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) throw new Error('group')
+    return { mem, group: created.group }
+  }
+
+  it('lets an invited member become active (success path)', () => {
+    const { mem, group } = seedInviteGroup()
+    const invited = mem.invite({
+      groupId: group.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      interact: interactOk(),
+    })
+    assert.equal(invited.ok, true)
+    if (!invited.ok) return
+    assert.equal(invited.membership.status, 'invited')
+    assert.equal(group.visibility, 'invite')
+
+    const accepted = decideAcceptGroupInvite(group, invited.membership, 'bob')
+    assert.equal(accepted.ok, true)
+    if (!accepted.ok) return
+    assert.equal(accepted.membership.status, 'active')
+  })
+
+  it('refuses a stranger with no membership row (failure path)', () => {
+    const { mem, group } = seedInviteGroup()
+    assert.equal(mem.getMembership(group.id, 'carol'), null)
+
+    const decision = decideJoinGroup(group, null, 'carol')
+    assert.deepEqual(decision, { ok: false, reason: 'invite_only' })
+
+    const joined = mem.join(group.id, 'carol')
+    assert.deepEqual(joined, { ok: false, reason: 'invite_only' })
+    assert.equal(mem.getMembership(group.id, 'carol'), null)
   })
 })
 

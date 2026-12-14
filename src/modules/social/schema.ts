@@ -10,7 +10,7 @@
  * Slice 7: second blocker column (blocked_by_other) for mutual block without erase.
  * Slice 7b: home feed SQL visibility predicate (no new tables).
  * Slice 8: comments (visual two-level replies); post delete cascades comments + likes.
- * Slice 9: reports (post or story; one open per reporter and target).
+ * Slice 9: reports (post, story, or member; one open per reporter and target).
  * Slice 9b: member bannedAt; comment staff hide; report resolve (review queue).
  * Slice 10: member hiddenAt (account hide keeps rows; purge is Core retention only).
  * Slice 11: activity cards (publishActivity; unique sourceModule+sourceId+activityKind).
@@ -37,6 +37,7 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -285,10 +286,12 @@ export const sfSocialReports = pgTable(
   'sf_social_reports',
   {
     id: text('id').primaryKey(),
-    /** Set for a post report. Null when the row is a story report. */
+    /** Set for a post report. Null when the row is a story or member report. */
     postId: text('post_id'),
-    /** Set for a story report. Null when the row is a post report. */
+    /** Set for a story report. Null when the row is a post or member report. */
     storyId: text('story_id'),
+    /** Set for a member report. Null when the row is a post or story report. */
+    targetUserId: text('target_user_id'),
     /** Optional — comment under the same post. */
     commentId: text('comment_id'),
     reporterUserId: text('reporter_user_id').notNull(),
@@ -310,6 +313,13 @@ export const sfSocialReports = pgTable(
     uniqueIndex('sf_social_reports_open_reporter_story_uidx')
       .on(table.reporterUserId, table.storyId)
       .where(sql`${table.status} = 'open' AND ${table.storyId} IS NOT NULL`),
+    uniqueIndex('sf_social_reports_open_reporter_target_uidx')
+      .on(table.reporterUserId, table.targetUserId)
+      .where(sql`${table.status} = 'open' AND ${table.targetUserId} IS NOT NULL`),
+    check(
+      'sf_social_reports_target_chk',
+      sql`num_nonnulls(${table.postId}, ${table.storyId}, ${table.targetUserId}) = 1`,
+    ),
     index('sf_social_reports_post_idx').on(table.postId),
     index('sf_social_reports_story_idx').on(table.storyId),
     index('sf_social_reports_comment_idx').on(table.commentId),

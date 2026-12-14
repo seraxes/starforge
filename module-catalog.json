@@ -866,6 +866,19 @@
     "locked": false
   },
   {
+    "id": "social-search",
+    "kind": "particle",
+    "label": "Social search",
+    "description": "Search field for people, groups, and posts. Place it in any layout section. Needs product:social. Results stay on /feed.",
+    "package": "",
+    "parentPackage": "@seraxes/module-social",
+    "version": "0.2.1",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false
+  },
+  {
     "id": "social-stories",
     "kind": "particle",
     "label": "Social stories",

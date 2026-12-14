@@ -1,9 +1,12 @@
 /**
- * product:social reports — abuse flags on a post (optional comment) or a story.
+ * product:social reports — abuse flags on a post (optional comment), a story, or a member.
  *
- * A row names a post or a story. commentId is optional and must belong to that post.
- * One open row per (reporterUserId, postId) and per (reporterUserId, storyId).
+ * A row names exactly one of a post, a story, or a member. commentId is optional
+ * and must belong to that post.
+ * One open row per (reporterUserId, postId), per (reporterUserId, storyId), and
+ * per (reporterUserId, targetUserId).
  * Create on a post requires canViewPost. Create on a story requires canViewStory.
+ * A member report refuses self and an unknown member.
  * Groups and pages have no Report control. Resolve sets status hidden | dismissed.
  * DB persistence lives in reports-store.ts.
  */
@@ -25,6 +28,8 @@ export type ReportRecord = {
   id: string
   postId: string | null
   storyId: string | null
+  /** Reported member. Null on post and story rows. */
+  targetUserId: string | null
   commentId: string | null
   reporterUserId: string
   reason: ReportReason
@@ -38,6 +43,7 @@ export type ReportRefuseReason =
   | 'invalid'
   | 'no_post'
   | 'no_story'
+  | 'no_member'
   | 'self'
   | 'invalid_reason'
   | 'cannot_view'
@@ -171,6 +177,7 @@ export function decideCreateReport(
       id: newId(),
       postId,
       storyId: null,
+      targetUserId: null,
       commentId,
       reporterUserId,
       reason: reasonRaw,
@@ -260,6 +267,91 @@ export function decideCreateStoryReport(
       id: newId(),
       postId: null,
       storyId,
+      targetUserId: null,
+      commentId: null,
+      reporterUserId,
+      reason: reasonRaw,
+      note: noteRaw,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    },
+  }
+}
+
+export type CreateMemberReportInput = {
+  reporterUserId: string
+  targetUserId?: string | null
+  reason?: string
+  note?: string | null
+}
+
+/**
+ * Open report on a member. One open row per reporter and member.
+ * Missing target → no_member. Reporting yourself → self. Unknown member → no_member.
+ */
+export function decideCreateMemberReport(
+  currentOpen: ReportRecord | null,
+  input: CreateMemberReportInput,
+  gates: { targetExists: boolean },
+  opts?: {
+    now?: Date
+    newId?: () => string
+    enabledReasons?: readonly string[]
+  },
+): ReportDecision {
+  const reporterUserId = input.reporterUserId.trim()
+  const targetUserId = (input.targetUserId ?? '').trim()
+  if (!reporterUserId) return { ok: false, reason: 'invalid' }
+  if (!targetUserId) return { ok: false, reason: 'no_member' }
+  if (targetUserId === reporterUserId) return { ok: false, reason: 'self' }
+
+  const reasonRaw = (input.reason ?? 'other').trim() || 'other'
+  if (!isReportReason(reasonRaw)) return { ok: false, reason: 'invalid_reason' }
+  if (
+    opts?.enabledReasons &&
+    !(opts.enabledReasons as readonly string[]).includes(reasonRaw)
+  ) {
+    return { ok: false, reason: 'invalid_reason' }
+  }
+
+  if (!gates.targetExists) return { ok: false, reason: 'no_member' }
+
+  const noteRaw = input.note?.trim() || null
+  const now = opts?.now ?? new Date()
+  const newId = opts?.newId ?? (() => crypto.randomUUID())
+
+  if (currentOpen) {
+    if (
+      currentOpen.reporterUserId !== reporterUserId ||
+      currentOpen.targetUserId !== targetUserId ||
+      currentOpen.status !== 'open'
+    ) {
+      return { ok: false, reason: 'invalid' }
+    }
+    if (currentOpen.reason === reasonRaw && currentOpen.note === noteRaw) {
+      return { ok: true, write: 'noop', report: currentOpen }
+    }
+    return {
+      ok: true,
+      write: 'update',
+      report: {
+        ...currentOpen,
+        reason: reasonRaw,
+        note: noteRaw,
+        updatedAt: now,
+      },
+    }
+  }
+
+  return {
+    ok: true,
+    write: 'insert',
+    report: {
+      id: newId(),
+      postId: null,
+      storyId: null,
+      targetUserId,
       commentId: null,
       reporterUserId,
       reason: reasonRaw,

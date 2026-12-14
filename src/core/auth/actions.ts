@@ -8,6 +8,7 @@ import { and, eq } from 'drizzle-orm'
 import { db, sfAccounts, sfUsers } from '@/core/db'
 import { enforceCaptchaFromFormData } from '@/core/security/captcha'
 import { isRegistrationEnabled } from '@/core/settings'
+import { getSiteChrome } from '@/core/site-chrome'
 import {
   isAuthEmailVerificationRequired,
   syncAuthEmailVerificationPolicy,
@@ -148,10 +149,15 @@ export async function registerAction(
     }
   }
 
-  const parsed = registerSchema.safeParse({
+  const chrome = await getSiteChrome()
+  const parsed = registerSchema({
+    requireTerms: chrome.consentPrivacyUrl.trim() !== '',
+  }).safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
     password: formData.get('password'),
+    confirmPassword: formData.get('confirmPassword'),
+    acceptTerms: formBool(formData.get('acceptTerms'), false),
   })
 
   if (!parsed.success) {

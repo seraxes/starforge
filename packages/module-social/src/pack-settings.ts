@@ -121,7 +121,7 @@ export const SOCIAL_CREATOR_ROLES = ['members', 'staff'] as const
 export type SocialCreatorRole = (typeof SOCIAL_CREATOR_ROLES)[number]
 
 /** Default join rule for new groups (matches GroupVisibility). */
-export const SOCIAL_GROUP_JOIN_RULES = ['open', 'closed'] as const
+export const SOCIAL_GROUP_JOIN_RULES = ['open', 'closed', 'invite'] as const
 export type SocialGroupJoinRule = (typeof SOCIAL_GROUP_JOIN_RULES)[number]
 
 /** 0 = no member cap. */
@@ -217,6 +217,11 @@ export type SocialModuleSettings = {
   allowMentions: boolean
   allowHashtags: boolean
   allowComments: boolean
+  /**
+   * When off, the feed ignores `q` and the Social search particle renders nothing.
+   * When on, place `social-search` in a layout. Results stay on `/feed`.
+   */
+  allowSearch: boolean
   allowDiscover: boolean
   allowFollowingTab: boolean
   allowShortVideoLayout: boolean
@@ -335,6 +340,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowMentions: true,
   allowHashtags: true,
   allowComments: true,
+  allowSearch: true,
   allowDiscover: true,
   allowFollowingTab: true,
   allowShortVideoLayout: true,
@@ -771,6 +777,7 @@ function readSettings(
     allowMentions: readFlag(obj.allowMentions, DEFAULT_SOCIAL_MODULE_SETTINGS.allowMentions),
     allowHashtags: readFlag(obj.allowHashtags, DEFAULT_SOCIAL_MODULE_SETTINGS.allowHashtags),
     allowComments: readFlag(obj.allowComments, DEFAULT_SOCIAL_MODULE_SETTINGS.allowComments),
+    allowSearch: readFlag(obj.allowSearch, DEFAULT_SOCIAL_MODULE_SETTINGS.allowSearch),
     allowDiscover: readFlag(obj.allowDiscover, DEFAULT_SOCIAL_MODULE_SETTINGS.allowDiscover),
     allowFollowingTab: readFlag(
       obj.allowFollowingTab,
@@ -1107,6 +1114,7 @@ export function socialComposerSettingsFromForm(formData: FormData): Record<strin
     allowMentions: formData.get('allowMentions') === '1',
     allowHashtags: formData.get('allowHashtags') === '1',
     allowComments: formData.get('allowComments') === '1',
+    allowSearch: formData.get('allowSearch') === '1',
     allowDiscover: formData.get('allowDiscover') === '1',
     allowFollowingTab: formData.get('allowFollowingTab') === '1',
     allowShortVideoLayout: formData.get('allowShortVideoLayout') === '1',

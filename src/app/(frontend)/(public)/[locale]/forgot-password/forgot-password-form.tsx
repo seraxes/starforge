@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState } from 'react'
+import { useTranslations } from 'next-intl'
 
 import { requestPasswordResetAction, type AuthActionState } from '@/core/auth/actions'
 import { AuthCaptchaFields } from '@/core/security/captcha/AuthCaptchaFields'
@@ -9,12 +10,13 @@ import type { ResolvedCaptcha } from '@/core/security/captcha/types'
 const initialState: AuthActionState = {}
 
 export function ForgotPasswordForm({ captcha }: { captcha: ResolvedCaptcha }) {
+  const t = useTranslations('Auth')
   const [state, formAction, pending] = useActionState(requestPasswordResetAction, initialState)
 
   return (
     <form className="auth-form" action={formAction} noValidate>
       <label>
-        Email
+        {t('email')}
         <input
           name="email"
           type="email"
@@ -37,7 +39,7 @@ export function ForgotPasswordForm({ captcha }: { captcha: ResolvedCaptcha }) {
         </p>
       ) : null}
       <button type="submit" className="primary" disabled={pending}>
-        {pending ? 'Sending…' : 'Email reset link'}
+        {pending ? t('sending') : t('emailResetLink')}
       </button>
     </form>
   )
