@@ -196,6 +196,7 @@ export function appSystemdReadWritePaths(installDir: string): string[] {
   const root = path.resolve(installDir)
   return [
     path.join(root, 'media'),
+    path.join(root, 'data'),
     path.join(root, '.starforge'),
     path.join(root, '.next'),
     path.join(root, 'node_modules'),
@@ -242,8 +243,8 @@ export function assertAppSystemdUnitHardening(
 /**
  * Build the systemd unit text. Uses absolute Node + next start (not npm).
  * Hardened: NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp,
- * OOMScoreAdjust=-500. Write only media/, .starforge/, .next/, and node_modules/.
- * No MemoryMax — the compiler scope carries the soft MemoryHigh.
+ * OOMScoreAdjust=-500. Write only media/, data/, .starforge/, .next/, and
+ * node_modules/. No MemoryMax — the compiler scope carries the soft MemoryHigh.
  */
 export function buildSystemdUnit(opts: {
   nodePath: string

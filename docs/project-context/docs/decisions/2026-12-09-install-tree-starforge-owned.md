@@ -7,7 +7,7 @@ last_verified: 2026-12-09
 
 **Date:** 2026-12-09
 
-**Decision:** After unpack, first install, `install.sh update`, and Settings → Modules core-update / modules apply, the install directory (and the staging `.release` tree while building) is owned by the service user `starforge` via `chown -R starforge:starforge`. Writable dirs (`media/`, `node_modules/`, `.next/`, `.starforge/`, `.npm/`) are created as that user. The app tree is not split so that `src/`, `scripts/`, `packages/`, or `public/` stay root-owned.
+**Decision:** After unpack, first install, `install.sh update`, and Settings → Modules core-update / modules apply, the install directory (and the staging `.release` tree while building) is owned by the service user `starforge` via `chown -R starforge:starforge`. Writable dirs (`media/`, `data/`, `node_modules/`, `.next/`, `.starforge/`, `.npm/`) are created as that user. The app tree is not split so that `src/`, `scripts/`, `packages/`, or `public/` stay root-owned. `data/` (content-locale JSON) must also be in the app unit `ReadWritePaths` under `ProtectSystem=strict`.
 
 **Status:** accepted
 

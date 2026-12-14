@@ -52,6 +52,7 @@ export const SERVICE_OWNER = `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER
  */
 export const SERVICE_USER_DIR_NAMES = [
   'media',
+  'data',
   'node_modules',
   '.next',
   '.starforge',

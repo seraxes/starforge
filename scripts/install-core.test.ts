@@ -199,7 +199,7 @@ describe('install-core npm runs as starforge in the install directory', () => {
     ])
     assert.deepEqual(
       serviceUserDirs(root),
-      ['media', 'node_modules', '.next', '.starforge', '.npm'].map((name) =>
+      ['media', 'data', 'node_modules', '.next', '.starforge', '.npm'].map((name) =>
         path.join(root, name),
       ),
     )
@@ -219,7 +219,7 @@ describe('install-core npm runs as starforge in the install directory', () => {
       !plans.some((plan) => plan.args.some((arg) => String(arg).includes('root:'))),
       'must not chown any path to root',
     )
-    for (const name of ['media', 'node_modules', '.next', '.starforge', '.npm'] as const) {
+    for (const name of ['media', 'data', 'node_modules', '.next', '.starforge', '.npm'] as const) {
       assert.ok(
         plans.some(
           (plan) =>

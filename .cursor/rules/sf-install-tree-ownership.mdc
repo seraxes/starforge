@@ -11,7 +11,7 @@ alwaysApply: true
 
 1. **Whole tree → `starforge`.** `serviceUserTreePlans` (and every unpack / update / modules-apply path that applies ownership) runs `chown -R starforge:starforge <installDir>` (or the release dir). npm ci, modules:generate, and `npm run build` run as `starforge` and must be able to write anywhere under that tree they need.
 2. **No root-owned app source.** Do not chown `src/`, `scripts/`, `packages/`, `public/`, or `install.sh` to `root` as a durable install layout. Do not reintroduce `ROOT_OWNED_TREE_NAMES` / “root owns scripts for safety”.
-3. **Writable dirs stay starforge.** Create `media/`, `node_modules/`, `.next/`, `.starforge/`, and `.npm/` with `install -d -o starforge -g starforge` when missing. That is additive to law 1, not a substitute for it.
+3. **Writable dirs stay starforge.** Create `media/`, `data/`, `node_modules/`, `.next/`, `.starforge/`, and `.npm/` with `install -d -o starforge -g starforge` when missing. That is additive to law 1, not a substitute for it. `data/` holds content-locale JSON (nav / layout multilang) and must also appear in the app unit `ReadWritePaths` under `ProtectSystem=strict`.
 4. **Host helper stays root; the tree stays starforge.** `starforge-host.service` may run as root and execute `install.sh`. That does not require root ownership of the app tree.
 
 ## Do
