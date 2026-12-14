@@ -20,7 +20,11 @@ import {
 } from '@/core/db'
 import { shouldUseSecureCookies } from '@/core/security/secure-cookies'
 import { appTrustedOrigins } from '@/core/security/trusted-origins'
-import { siteChromeCookieAttributes } from '@/core/site-chrome/cookie-attrs'
+import {
+  copySiteChromeCookieAttributes,
+  onSiteChromeCookieAttributesApplied,
+  siteChromeCookieAttributes,
+} from '@/core/site-chrome/cookie-attrs'
 import { authBaseURLConfig } from './base-url'
 import { emailIsBootstrapAdmin } from './bootstrap-admins'
 import { emailIsDeveloperAdminEmail } from './developer-admin'
@@ -193,7 +197,8 @@ export const auth = betterAuth({
   advanced: {
     // Secure + `__Secure-` prefix when HTTPS / STARFORGE_SECURE_COOKIES — not local HTTP.
     useSecureCookies: shouldUseSecureCookies(),
-    // Shared by ref with Site Chrome — domain/path/secure update on save without restart.
+    // Copied by Better Auth at startup. Site Chrome save writes path/secure/domain
+    // onto those copies through onSiteChromeCookieAttributesApplied below.
     defaultCookieAttributes: siteChromeCookieAttributes,
   },
   // nextCookies must be last so Set-Cookie from server actions reaches the browser.
@@ -236,6 +241,13 @@ export const auth = betterAuth({
     }),
     nextCookies(),
   ],
+})
+
+onSiteChromeCookieAttributesApplied(async () => {
+  const { authCookies } = await auth.$context
+  copySiteChromeCookieAttributes(authCookies.sessionToken.attributes)
+  copySiteChromeCookieAttributes(authCookies.sessionData.attributes)
+  copySiteChromeCookieAttributes(authCookies.dontRememberToken.attributes)
 })
 
 export type Session = typeof auth.$Infer.Session
