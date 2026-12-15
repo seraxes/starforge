@@ -50,6 +50,49 @@ export type ModulesTaskProgressView = {
   complete?: boolean
   /** Finished stages (chat log above the live line). */
   steps?: Array<{ key: string; label: string }>
+  /** ISO when the Install / Update click started — drives the elapsed timer. */
+  startedAt?: string
+  /** ISO when the task finished — freezes the elapsed timer. */
+  endedAt?: string
+}
+
+/** Elapsed Install / Update time for the progress console (`m:ss` / `h:mm:ss`). */
+export function formatModulesTaskElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+  const secs = totalSec % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (hours > 0) return `${hours}:${pad(mins)}:${pad(secs)}`
+  return `${mins}:${pad(secs)}`
+}
+
+function ModulesTaskElapsed({
+  startedAt,
+  endedAt,
+}: {
+  startedAt?: string
+  endedAt?: string
+}) {
+  const startMs = startedAt ? Date.parse(startedAt) : Number.NaN
+  const endMs = endedAt ? Date.parse(endedAt) : Number.NaN
+  const frozen = Number.isFinite(endMs)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (frozen || !Number.isFinite(startMs)) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [frozen, startMs])
+  if (!Number.isFinite(startMs)) return null
+  const stop = frozen ? endMs : now
+  return (
+    <span
+      className="settings-modules-progress-elapsed"
+      data-testid="modules-task-elapsed"
+    >
+      {formatModulesTaskElapsed(Math.max(0, stop - startMs))}
+    </span>
+  )
 }
 
 export type ModulesManagerListProps = {
@@ -172,16 +215,25 @@ function RowActionBar({
                 </span>
               ))}
               {complete ? (
-                <span className="settings-modules-progress-complete">
-                  <span className="settings-modules-progress-pct">100%</span>
-                  <span>Complete</span>
+                <span className="settings-modules-progress-active-line">
+                  <span className="settings-modules-progress-complete">
+                    <span className="settings-modules-progress-pct">100%</span>
+                    <span>Complete</span>
+                  </span>
+                  <ModulesTaskElapsed
+                    startedAt={progress.startedAt}
+                    endedAt={progress.endedAt}
+                  />
                 </span>
               ) : (
-                <span className="settings-modules-progress-shimmer">
-                  <span className="settings-modules-progress-pct">
-                    {progress.percent}%
+                <span className="settings-modules-progress-active-line">
+                  <span className="settings-modules-progress-shimmer">
+                    <span className="settings-modules-progress-pct">
+                      {progress.percent}%
+                    </span>
+                    <span>{progress.label}</span>
                   </span>
-                  <span>{progress.label}</span>
+                  <ModulesTaskElapsed startedAt={progress.startedAt} />
                 </span>
               )}
             </div>

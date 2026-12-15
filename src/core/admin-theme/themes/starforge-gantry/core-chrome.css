@@ -3968,6 +3968,23 @@ body:has(.admin-shell) > main {
   line-height: 1.25;
 }
 
+.admin-shell .settings-modules-progress-active-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-shell .settings-modules-progress-elapsed {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  opacity: 0.85;
+  color: var(--sf-admin-muted, var(--sf-muted));
+}
+
 .admin-shell .settings-modules-progress-error {
   align-self: stretch;
   width: 100%;

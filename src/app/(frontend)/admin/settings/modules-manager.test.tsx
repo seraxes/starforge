@@ -25,7 +25,10 @@ import {
   shouldAutoCheckModules,
 } from '@/core/modules/modules-admin/view-model'
 
-import { ModulesManagerList } from './modules-manager-list'
+import {
+  formatModulesTaskElapsed,
+  ModulesManagerList,
+} from './modules-manager-list'
 
 function row(
   partial: Partial<ModuleCatalogRow> & Pick<ModuleCatalogRow, 'id'>,
@@ -432,6 +435,7 @@ describe('modules manager list (M4)', () => {
           target: 'core',
           label: 'Building',
           percent: 80,
+          startedAt: '2026-12-15T00:00:00.000Z',
           steps: [
             { key: 'download', label: 'Downloading core package' },
             { key: 'migrate', label: 'Migrating database' },
@@ -451,7 +455,10 @@ describe('modules manager list (M4)', () => {
     assert.match(coreSlice, /settings-modules-progress-done-line/)
     assert.match(coreSlice, /Downloading core package/)
     assert.match(coreSlice, /Migrating database/)
+    assert.match(coreSlice, /settings-modules-progress-active-line/)
     assert.match(coreSlice, /settings-modules-progress-shimmer/)
+    assert.match(coreSlice, /settings-modules-progress-elapsed/)
+    assert.match(coreSlice, /data-testid="modules-task-elapsed"/)
     assert.match(coreSlice, /80%/)
     assert.match(coreSlice, /Building/)
 
@@ -464,6 +471,8 @@ describe('modules manager list (M4)', () => {
           label: 'Complete',
           percent: 100,
           complete: true,
+          startedAt: '2026-12-15T00:00:00.000Z',
+          endedAt: '2026-12-15T00:01:05.000Z',
           steps: [{ key: 'build', label: 'Building' }],
         }}
         rowFormAction={async () => undefined}
@@ -473,7 +482,10 @@ describe('modules manager list (M4)', () => {
       doneHtml.indexOf('data-module-id="core"'),
       doneHtml.indexOf('modules-core-bundled'),
     )
+    assert.match(doneSlice, /settings-modules-progress-active-line/)
     assert.match(doneSlice, /settings-modules-progress-complete/)
+    assert.match(doneSlice, /settings-modules-progress-elapsed/)
+    assert.match(doneSlice, /1:05/)
     assert.match(doneSlice, /100%/)
     assert.match(doneSlice, /Complete/)
     assert.match(doneSlice, /Building/)
@@ -481,6 +493,29 @@ describe('modules manager list (M4)', () => {
     const progressAt = coreSlice.indexOf('settings-modules-progress')
     const buttonAt = coreSlice.indexOf('>Update<')
     assert.ok(progressAt >= 0 && buttonAt > progressAt)
+  })
+
+  it('formats Install / Update elapsed as m:ss or h:mm:ss', () => {
+    assert.equal(formatModulesTaskElapsed(0), '0:00')
+    assert.equal(formatModulesTaskElapsed(5_000), '0:05')
+    assert.equal(formatModulesTaskElapsed(65_000), '1:05')
+    assert.equal(formatModulesTaskElapsed(3_725_000), '1:02:05')
+  })
+
+  it('omits the elapsed timer when startedAt is missing', () => {
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={buildView()}
+        isAppAdmin
+        progress={{
+          target: 'core',
+          label: 'Building',
+          percent: 40,
+        }}
+        rowFormAction={async () => undefined}
+      />,
+    )
+    assert.doesNotMatch(html, /data-testid="modules-task-elapsed"/)
   })
 
   it('shows a row error in the Core progress console, not as a free-floating list error', () => {

@@ -44,6 +44,7 @@ const initialState: ModulesAdminActionState = {}
 
 /** Survives the service restart so the page can still reach Complete. */
 const TASK_STORAGE_KEY = 'sf-modules-task'
+const TASK_STARTED_KEY = 'sf-modules-task-started'
 const TASK_DONE_KEY = 'sf-modules-task-done'
 const TASK_DONE_TTL_MS = 2 * 60 * 1000
 const WAITING_FOR_HOST_LABEL = 'Waiting for host…'
@@ -53,6 +54,8 @@ type StoredCompletion = {
   label: string
   at: number
   ids?: string[]
+  /** ISO click time — keeps the elapsed timer after exchange / refresh. */
+  startedAt?: string
 }
 
 function readStoredTaskTarget(): string {
@@ -67,6 +70,31 @@ function writeStoredTaskTarget(target: string): void {
   try {
     if (target) sessionStorage.setItem(TASK_STORAGE_KEY, target)
     else sessionStorage.removeItem(TASK_STORAGE_KEY)
+  } catch {
+    /* private mode */
+  }
+}
+
+function readStoredTaskStartedAt(): string {
+  try {
+    return sessionStorage.getItem(TASK_STARTED_KEY)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStoredTaskStartedAt(iso: string): void {
+  try {
+    if (iso) sessionStorage.setItem(TASK_STARTED_KEY, iso)
+    else sessionStorage.removeItem(TASK_STARTED_KEY)
+  } catch {
+    /* private mode */
+  }
+}
+
+function clearStoredTaskStartedAt(): void {
+  try {
+    sessionStorage.removeItem(TASK_STARTED_KEY)
   } catch {
     /* private mode */
   }
@@ -89,27 +117,39 @@ function readStoredCompletion(): StoredCompletion | null {
     const ids = Array.isArray(parsed.ids)
       ? parsed.ids.filter((id): id is string => typeof id === 'string' && Boolean(id.trim()))
       : undefined
+    const startedAt =
+      typeof parsed.startedAt === 'string' && parsed.startedAt.trim()
+        ? parsed.startedAt.trim()
+        : undefined
     return {
       target: parsed.target,
       label: parsed.label,
       at: parsed.at,
       ...(ids?.length ? { ids } : {}),
+      ...(startedAt ? { startedAt } : {}),
     }
   } catch {
     return null
   }
 }
 
-function writeStoredCompletion(target: string, label: string, ids?: readonly string[]): void {
+function writeStoredCompletion(
+  target: string,
+  label: string,
+  ids?: readonly string[],
+  startedAt?: string,
+): void {
   try {
     const record: StoredCompletion = {
       target,
       label,
       at: Date.now(),
       ...(ids?.length ? { ids: [...ids] } : {}),
+      ...(startedAt?.trim() ? { startedAt: startedAt.trim() } : {}),
     }
     sessionStorage.setItem(TASK_DONE_KEY, JSON.stringify(record))
     sessionStorage.removeItem(TASK_STORAGE_KEY)
+    sessionStorage.removeItem(TASK_STARTED_KEY)
   } catch {
     /* private mode */
   }
@@ -198,6 +238,11 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
   const seenLiveProgressRef = useRef(false)
   const pollMissesRef = useRef(0)
 
+  const taskClock = (): Pick<ModulesTaskProgressView, 'startedAt'> => {
+    const startedAt = taskStartedAtRef.current.trim()
+    return startedAt ? { startedAt } : {}
+  }
+
   const clearCompletionUi = () => {
     try {
       sessionStorage.removeItem(TASK_DONE_KEY)
@@ -235,8 +280,10 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
     const target = progress.target
     const ids = taskIdsRef.current
     const label = labelForTaskTarget(target, liveViewRef.current)
+    const startedAt = taskStartedAtRef.current.trim()
+    const endedAt = new Date().toISOString()
     // Session storage keeps Complete across the health retry and the refresh.
-    writeStoredCompletion(target, label, ids)
+    writeStoredCompletion(target, label, ids, startedAt)
     setPropView((current) =>
       patchModulesAdminViewAfterTask(current, {
         target,
@@ -257,6 +304,8 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         label: 'Complete',
         percent: 100,
         complete: true,
+        endedAt,
+        ...(startedAt ? { startedAt } : {}),
         ...(steps?.length ? { steps } : {}),
       }
     })
@@ -278,6 +327,8 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       label: '',
       percent: 0,
       error: err,
+      endedAt: new Date().toISOString(),
+      ...taskClock(),
     })
   }, [rowState.error])
 
@@ -392,6 +443,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         }
         if (next.state === 'failed') {
           writeStoredTaskTarget('')
+          clearStoredTaskStartedAt()
           setTaskDone(false)
           setStarted(false)
           releaseModulesTaskSlot(taskBusyRef)
@@ -400,6 +452,8 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
             label: next.label,
             percent: next.percent,
             error: next.error?.trim() || next.label,
+            endedAt: new Date().toISOString(),
+            ...taskClock(),
             ...(next.steps?.length ? { steps: next.steps } : {}),
           })
           taskTargetRef.current = next.target
@@ -409,6 +463,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
           target: next.target,
           label: next.label,
           percent: next.percent,
+          ...taskClock(),
           ...(next.steps?.length ? { steps: next.steps } : {}),
         })
         taskTargetRef.current = next.target
@@ -438,8 +493,10 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       const label =
         done?.label || labelForTaskTarget(hydrated.target, liveViewRef.current)
       const ids = done?.ids ?? []
+      const startedAt = done?.startedAt?.trim() || ''
       if (ids.length) taskIdsRef.current = ids
-      writeStoredCompletion(hydrated.target, label, ids)
+      if (startedAt) taskStartedAtRef.current = startedAt
+      writeStoredCompletion(hydrated.target, label, ids, startedAt)
       if (initialProgress) {
         setPropView((current) =>
           patchModulesAdminViewAfterTask(current, {
@@ -459,12 +516,15 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         label: 'Complete',
         percent: 100,
         complete: true,
+        endedAt: done ? new Date(done.at).toISOString() : new Date().toISOString(),
+        ...(startedAt ? { startedAt } : {}),
       })
       return
     }
 
     if (hydrated.kind === 'failed') {
       writeStoredTaskTarget('')
+      clearStoredTaskStartedAt()
       taskTargetRef.current = hydrated.target
       setTaskDone(false)
       setStarted(false)
@@ -474,13 +534,21 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         label: hydrated.label,
         percent: hydrated.percent,
         error: hydrated.error,
+        endedAt: new Date().toISOString(),
+        ...taskClock(),
       })
       return
     }
 
     if (hydrated.kind === 'follow') {
       taskTargetRef.current = hydrated.target
+      const startedAt =
+        readStoredTaskStartedAt() ||
+        taskStartedAtRef.current.trim() ||
+        new Date().toISOString()
+      taskStartedAtRef.current = startedAt
       writeStoredTaskTarget(hydrated.target)
+      writeStoredTaskStartedAt(startedAt)
       seenLiveProgressRef.current = hydrated.percent > 0 || hydrated.label !== 'Working'
       taskBusyRef.current = true
       setStarted(true)
@@ -488,6 +556,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
         target: hydrated.target,
         label: hydrated.label,
         percent: hydrated.percent,
+        startedAt,
       })
     }
   }, [initialProgress])
@@ -519,8 +588,10 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       : moduleId && moduleId !== 'batch' && moduleId !== 'core'
         ? [moduleId]
         : []
-    taskStartedAtRef.current = new Date().toISOString()
+    const startedAt = new Date().toISOString()
+    taskStartedAtRef.current = startedAt
     writeStoredTaskTarget(target)
+    writeStoredTaskStartedAt(startedAt)
     clearCompletionUi()
     // Swallow prior action errors without null (null re-shows the last flash).
     // Sentinel so a same-string refuse on the next click still paints.
@@ -534,6 +605,7 @@ export function ModulesManager({ view, isAppAdmin, initialProgress = null }: Pro
       label: 'Starting',
       percent: 0,
       steps: [],
+      startedAt,
     })
     // After React paints the active console (testid only on that row), scroll to it.
     // Double rAF: first runs before paint can still see the prior row's slot.
