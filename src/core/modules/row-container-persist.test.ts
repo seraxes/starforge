@@ -125,6 +125,50 @@ describe('row container full width persist', () => {
     )
   })
 
+  it('does not let a child container id replace the parent container for a different row', () => {
+    const parent: LayoutDocument = {
+      version: 3,
+      sections: [
+        section('left', 20, 0),
+        section('main', 60, 1),
+        section('right', 20, 2),
+        section('a', 50, 3),
+        section('b', 50, 4),
+      ],
+      rowContainers: [
+        {
+          id: 'rowc-member',
+          label: 'Container',
+          sectionIds: ['left', 'main', 'right'],
+          styles: { padding: '0rem 1rem 0rem 1rem' },
+        },
+      ],
+    }
+    const child: LayoutDocument = {
+      version: 3,
+      inheritFrom: 'starforge-pastel-default',
+      sections: [section('a', 50, 3), section('b', 50, 4)],
+      rowContainers: [
+        {
+          id: 'rowc-member',
+          label: 'Container',
+          sectionIds: ['a', 'b'],
+          styles: { padding: '0rem 1rem 0rem 1rem' },
+        },
+      ],
+    }
+    const merged = mergeLayoutDocuments(parent, child)
+    assert.equal(
+      rowContainerForSections(merged.rowContainers, ['left', 'main', 'right'])?.id,
+      'rowc-member',
+    )
+    assert.equal(
+      rowContainerForSections(merged.rowContainers, ['left', 'main', 'right'])?.styles?.padding,
+      '0rem 1rem 0rem 1rem',
+    )
+    assert.equal(rowContainerForSections(merged.rowContainers, ['a', 'b']), undefined)
+  })
+
   it('page-default wins when the row has no stored container yet', () => {
     assert.equal(
       lineContainerMode(undefined, [

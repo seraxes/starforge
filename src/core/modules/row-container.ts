@@ -1,6 +1,6 @@
 import { clampGridWidth, LAYOUT_WIDTH_FULL } from './grid'
-import type { LayoutContainerMode } from './styles'
-import type { LayoutRowContainer, LayoutSectionStyles } from './types'
+import type { LayoutContainerMode, LayoutSectionStyles } from './styles'
+import type { LayoutRowContainer } from './types'
 
 /** Section fields the row packer reads. */
 export type RowPackSection = {
@@ -59,6 +59,123 @@ function sameIdSet(a: string[], b: string[]): boolean {
   return a.every((id) => want.has(id))
 }
 
+function styleFingerprint(styles: LayoutSectionStyles | undefined): string {
+  if (!styles) return ''
+  return Object.keys(styles)
+    .sort()
+    .map((key) => `${key}=${String(styles[key as keyof LayoutSectionStyles] ?? '')}`)
+    .join('|')
+}
+
+/** True when two containers carry the same settings. Section membership is separate. */
+export function containerSettingsEqual(a: LayoutRowContainer, b: LayoutRowContainer): boolean {
+  return (
+    a.label === b.label &&
+    (a.htmlId ?? '') === (b.htmlId ?? '') &&
+    (a.cssClass ?? '') === (b.cssClass ?? '') &&
+    (a.containerMode ?? '') === (b.containerMode ?? '') &&
+    styleFingerprint(a.styles) === styleFingerprint(b.styles)
+  )
+}
+
+/** Outline id fragment safe to embed in a container id. */
+export function sanitizeLayoutKey(layoutKey: string | undefined): string {
+  return (layoutKey ?? '')
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+}
+
+const ROW_CONTAINER_ID = /^[A-Za-z_][A-Za-z0-9_-]{0,79}$/
+
+function numberFromLabel(label: string): number | undefined {
+  const match = /^Container (\d+)$/.exec(label.trim())
+  if (!match) return undefined
+  const n = Number(match[1])
+  return Number.isInteger(n) && n > 0 ? n : undefined
+}
+
+function numberFromGeneratedId(id: string, layoutKey?: string): number | undefined {
+  const key = sanitizeLayoutKey(layoutKey)
+  const patterns = key
+    ? [new RegExp(`^rowc-${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`), /^rowc-(\d+)$/]
+    : [/^rowc-(\d+)$/]
+  for (const pattern of patterns) {
+    const match = pattern.exec(id)
+    if (!match) continue
+    const n = Number(match[1])
+    if (Number.isInteger(n) && n > 0) return n
+  }
+  return undefined
+}
+
+function collectUsedNumbers(containers: LayoutRowContainer[], layoutKey?: string): Set<number> {
+  const used = new Set<number>()
+  for (const container of containers) {
+    const fromLabel = numberFromLabel(container.label)
+    if (fromLabel) used.add(fromLabel)
+    const fromId = numberFromGeneratedId(container.id, layoutKey)
+    if (fromId) used.add(fromId)
+  }
+  return used
+}
+
+function allocateRowContainerId(used: Set<string>, layoutKey: string | undefined, n: number): string {
+  const key = sanitizeLayoutKey(layoutKey)
+  let i = Math.max(1, n)
+  for (let guard = 0; guard < 1000; guard += 1) {
+    const id = (key ? `rowc-${key}-${i}` : `rowc-${i}`).slice(0, 80)
+    if (!used.has(id) && ROW_CONTAINER_ID.test(id)) return id
+    i += 1
+  }
+  return `rowc-${i}`
+}
+
+function takeNextNumber(used: Set<number>): number {
+  let n = 1
+  while (used.has(n)) n += 1
+  used.add(n)
+  return n
+}
+
+function cloneContainer(container: LayoutRowContainer): LayoutRowContainer {
+  return {
+    ...container,
+    sectionIds: [...container.sectionIds],
+    ...(container.styles ? { styles: { ...container.styles } } : {}),
+  }
+}
+
+/**
+ * A child outline must not keep a parent container id for a different section set.
+ * An untouched copy is dropped. An edited copy gets a new id and keeps its settings.
+ */
+export function separateContainerIdentities(
+  own: LayoutRowContainer[] | undefined,
+  parent: LayoutRowContainer[] | undefined,
+  layoutKey?: string,
+): LayoutRowContainer[] {
+  const parentById = new Map((parent ?? []).map((container) => [container.id, container]))
+  const used = new Set((parent ?? []).map((container) => container.id))
+  const kept: LayoutRowContainer[] = []
+  for (const container of own ?? []) {
+    const parentHit = parentById.get(container.id)
+    if (parentHit && !sameIdSet(parentHit.sectionIds, container.sectionIds)) {
+      if (containerSettingsEqual(parentHit, container)) continue
+      const numbers = collectUsedNumbers([...kept, ...(parent ?? [])], layoutKey)
+      const n = takeNextNumber(numbers)
+      const id = allocateRowContainerId(used, layoutKey, n)
+      used.add(id)
+      kept.push({ ...cloneContainer(container), id })
+      continue
+    }
+    used.add(container.id)
+    kept.push(cloneContainer(container))
+  }
+  return kept
+}
+
 /** Stored row container whose section ids match this line exactly. */
 export function rowContainerForSections(
   containers: LayoutRowContainer[] | undefined,
@@ -81,62 +198,61 @@ export function lineContainerMode(
   return undefined
 }
 
-function defaultCreateId(): string {
-  const rand =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID().slice(0, 8)
-      : Math.random().toString(36).slice(2, 10)
-  return `rowc-${rand}`
-}
-
-function takeBestOverlap(
+function takeExact(
   pool: LayoutRowContainer[],
   sectionIds: string[],
 ): LayoutRowContainer | undefined {
-  let best = -1
-  let bestScore = 0
-  const want = new Set(sectionIds)
-  pool.forEach((container, index) => {
-    const score = container.sectionIds.filter((id) => want.has(id)).length
-    if (score > bestScore) {
-      bestScore = score
-      best = index
-    }
-  })
-  if (best < 0) return undefined
-  return pool.splice(best, 1)[0]
+  const index = pool.findIndex((container) => sameIdSet(container.sectionIds, sectionIds))
+  if (index < 0) return undefined
+  return pool.splice(index, 1)[0]
 }
 
 /**
- * Keep saved row-container settings attached to the lines those sections now
- * occupy. Lines with a single section drop their container. `createMissing`
- * inserts a Container for a new side-by-side line.
+ * Keep a saved container only when this line is still exactly those sections.
+ * A different set is a different container. `createMissing` inserts the next
+ * numbered container for this layout (`Container 1`, `rowc-<layout>-1`).
  */
 export function syncRowContainers(
   sections: RowPackSection[],
   containers: LayoutRowContainer[] | undefined,
-  opts?: { createMissing?: boolean; createId?: () => string },
+  opts?: { createMissing?: boolean; createId?: () => string; layoutKey?: string },
 ): LayoutRowContainer[] | undefined {
   const lines = packSectionsIntoLines(sections).filter((line) => line.sections.length > 1)
-  const pool = (containers ?? []).map((container) => ({
-    ...container,
-    sectionIds: [...container.sectionIds],
-    ...(container.styles ? { styles: { ...container.styles } } : {}),
-  }))
-  const next: LayoutRowContainer[] = []
+  const pool = (containers ?? []).map((container) => cloneContainer(container))
+  const usedIds = new Set<string>()
+  const drafts: Array<{ container: LayoutRowContainer; fresh: boolean }> = []
   for (const line of lines) {
     const sectionIds = line.sections.map((section) => section.id)
-    const matched = takeBestOverlap(pool, sectionIds)
+    const matched = takeExact(pool, sectionIds)
     if (matched) {
-      next.push({ ...matched, sectionIds })
+      usedIds.add(matched.id)
+      drafts.push({ container: { ...matched, sectionIds }, fresh: false })
       continue
     }
     if (!opts?.createMissing) continue
-    next.push({
-      id: (opts.createId ?? defaultCreateId)(),
-      label: 'Container',
-      sectionIds,
+    drafts.push({
+      container: {
+        id: opts.createId ? opts.createId() : '',
+        label: '',
+        sectionIds,
+      },
+      fresh: true,
     })
+  }
+  const usedNumbers = collectUsedNumbers(
+    drafts.filter((draft) => !draft.fresh).map((draft) => draft.container),
+    opts?.layoutKey,
+  )
+  const next: LayoutRowContainer[] = []
+  for (const draft of drafts) {
+    if (!draft.fresh) {
+      next.push(draft.container)
+      continue
+    }
+    const n = takeNextNumber(usedNumbers)
+    const id = draft.container.id || allocateRowContainerId(usedIds, opts?.layoutKey, n)
+    usedIds.add(id)
+    next.push({ ...draft.container, id, label: `Container ${n}` })
   }
   return next.length > 0 ? next : undefined
 }
@@ -175,8 +291,8 @@ function applyStylePatch(
 export function applyRowContainerPatch(
   sections: RowPackSection[],
   containers: LayoutRowContainer[] | undefined,
-  input: { sectionIds: string[]; containerId?: string; patch: RowContainerPatch },
-  createId: () => string = defaultCreateId,
+  input: { sectionIds: string[]; containerId?: string; layoutKey?: string; patch: RowContainerPatch },
+  createId?: () => string,
 ): { ok: true; containers: LayoutRowContainer[]; sectionIds: string[] } | { ok: false; error: string } {
   const wanted = [...new Set(input.sectionIds.map((id) => id.trim()).filter(Boolean))]
   const line = packSectionsIntoLines(sections).find(
@@ -189,17 +305,25 @@ export function applyRowContainerPatch(
     return { ok: false, error: 'Container name is required.' }
   }
   const sectionIds = line.sections.map((section) => section.id)
-  const synced = syncRowContainers(sections, containers, { createMissing: false }) ?? []
+  const synced = syncRowContainers(sections, containers, {
+    createMissing: false,
+    layoutKey: input.layoutKey,
+  }) ?? []
   const containerId = input.containerId?.trim()
+  const byId = containerId ? synced.find((container) => container.id === containerId) : undefined
   const existing =
-    (containerId
-      ? synced.find((container) => container.id === containerId)
-      : undefined) ?? rowContainerForSections(synced, sectionIds)
+    byId && sameIdSet(byId.sectionIds, sectionIds)
+      ? byId
+      : rowContainerForSections(synced, sectionIds)
+  const usedIds = new Set(synced.map((container) => container.id))
+  const createdNumber = existing
+    ? undefined
+    : takeNextNumber(collectUsedNumbers(synced, input.layoutKey))
   const base: LayoutRowContainer = existing
     ? { ...existing, sectionIds, ...(existing.styles ? { styles: { ...existing.styles } } : {}) }
     : {
-        id: containerId || createId(),
-        label: 'Container',
+        id: createId?.() || allocateRowContainerId(usedIds, input.layoutKey, createdNumber ?? 1),
+        label: `Container ${createdNumber ?? 1}`,
         sectionIds,
       }
   if (input.patch.label !== undefined) base.label = input.patch.label.trim()

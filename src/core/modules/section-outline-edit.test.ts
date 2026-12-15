@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { mergeLayoutDocuments } from './inherit-merge'
-import { applyRowContainerPatch } from './row-container'
+import { applyRowContainerPatch, rowContainerForSections } from './row-container'
 import {
   appendSectionOrder,
   applyVisibleSectionOrder,
@@ -90,7 +90,8 @@ describe('inheriting outline section edits', () => {
       merged.sections.map((item) => item.id),
       ['header', 'navigation', 'feature', 'main', 'right', 'footer'],
     )
-    assert.equal(merged.rowContainers?.[0]?.styles?.padding, '0rem 1rem 0rem 1rem')
+    assert.equal(rowContainerForSections(merged.rowContainers, ['main', 'right']), undefined)
+    assert.deepEqual(parent.rowContainers?.[0]?.sectionIds, ['left', 'main', 'right'])
   })
 
   it('omits a parent-only section that is not stored on the child', () => {
@@ -189,7 +190,8 @@ describe('inheriting outline section edits', () => {
     )
     assert.equal(merged.sections.find((item) => item.id === 'header')?.rows[0]?.slots[0]?.moduleId, 'header-particle')
     assert.equal(merged.sections.find((item) => item.id === 'right')?.width, 20)
-    assert.equal(merged.rowContainers?.[0]?.styles?.margin, '0rem 1rem 0rem 1rem')
+    assert.equal(rowContainerForSections(merged.rowContainers, ['main', 'left']), undefined)
+    assert.deepEqual(parent.rowContainers?.[0]?.sectionIds, ['left', 'main', 'right'])
   })
 
   it('rejects a drag that does not list the visible sections', () => {
@@ -212,28 +214,93 @@ describe('inheriting outline section edits', () => {
     )
   })
 
-  it('keeps the parent row container styles when the canvas edits that container', () => {
+  it('starts a new numbered container when the visible line is a different section set', () => {
     const { parent, child } = memberPair()
     const source = layoutForStructureEdit(child, parent)
     const applied = applyRowContainerPatch(source.sections, source.rowContainers, {
       sectionIds: ['left', 'main'],
       containerId: 'rowc-member',
+      layoutKey: 'pastel-social-member',
       patch: { label: 'Member row' },
     })
     assert.equal(applied.ok, true)
     if (!applied.ok) return
+    assert.equal(applied.containers.length, 1)
+    assert.equal(applied.containers[0]?.id, 'rowc-pastel-social-member-1')
+    assert.notEqual(applied.containers[0]?.id, 'rowc-member')
     assert.equal(applied.containers[0]?.label, 'Member row')
-    assert.equal(applied.containers[0]?.styles?.padding, '0rem 1rem 0rem 1rem')
-    assert.equal(applied.containers[0]?.containerMode, 'boxed')
+    assert.equal(applied.containers[0]?.styles, undefined)
     assert.deepEqual(applied.containers[0]?.sectionIds, ['left', 'main'])
+    assert.deepEqual(parent.rowContainers?.[0]?.sectionIds, ['left', 'main', 'right'])
   })
 
-  it('ensures a row container from the merged line without dropping padding', () => {
-    const { parent, child } = memberPair()
-    ensureVisibleRowContainers(child, parent)
+  it('keeps a child override when the line is still the parent section set', () => {
+    const parent: LayoutDocument = {
+      version: 3,
+      sections: [section('left', 3, { width: 50 }), section('main', 4, { width: 50 })],
+      rowContainers: [
+        {
+          id: 'rowc-member',
+          label: 'Container',
+          sectionIds: ['left', 'main'],
+          styles: { padding: '1rem 1rem 1rem 1rem' },
+        },
+      ],
+    }
+    const child: LayoutDocument = {
+      version: 3,
+      inheritFrom: 'pastel',
+      sections: [],
+      rowContainers: [
+        {
+          id: 'rowc-member',
+          label: 'Mine',
+          sectionIds: ['left', 'main'],
+          styles: { padding: '2rem 2rem 2rem 2rem' },
+        },
+      ],
+    }
+    ensureVisibleRowContainers(child, parent, 'pastel-child')
+    assert.equal(child.rowContainers?.length, 1)
     assert.equal(child.rowContainers?.[0]?.id, 'rowc-member')
-    assert.equal(child.rowContainers?.[0]?.styles?.padding, '0rem 1rem 0rem 1rem')
+    assert.equal(child.rowContainers?.[0]?.label, 'Mine')
+    assert.equal(child.rowContainers?.[0]?.styles?.padding, '2rem 2rem 2rem 2rem')
+    assert.equal(parent.rowContainers?.[0]?.label, 'Container')
+  })
+
+  it('leaves the parent container on the parent when the child line is the same set', () => {
+    const parent: LayoutDocument = {
+      version: 3,
+      sections: [section('left', 3, { width: 50 }), section('main', 4, { width: 50 })],
+      rowContainers: [
+        {
+          id: 'rowc-member',
+          label: 'Container',
+          sectionIds: ['left', 'main'],
+          styles: { padding: '1rem 1rem 1rem 1rem' },
+        },
+      ],
+    }
+    const child: LayoutDocument = {
+      version: 3,
+      inheritFrom: 'pastel',
+      sections: [],
+    }
+    ensureVisibleRowContainers(child, parent, 'pastel-child')
+    assert.equal(child.rowContainers, undefined)
+    assert.equal(parent.rowContainers?.[0]?.styles?.padding, '1rem 1rem 1rem 1rem')
+  })
+
+  it('ensures a numbered container for the child line and leaves the parent container alone', () => {
+    const { parent, child } = memberPair()
+    ensureVisibleRowContainers(child, parent, 'pastel-social-member')
+    assert.equal(child.rowContainers?.[0]?.id, 'rowc-pastel-social-member-1')
+    assert.equal(child.rowContainers?.[0]?.label, 'Container 1')
+    assert.equal(child.rowContainers?.[0]?.styles, undefined)
     assert.deepEqual(child.rowContainers?.[0]?.sectionIds, ['left', 'main'])
+    assert.equal(parent.rowContainers?.[0]?.id, 'rowc-member')
+    assert.equal(parent.rowContainers?.[0]?.styles?.padding, '0rem 1rem 0rem 1rem')
+    assert.deepEqual(parent.rowContainers?.[0]?.sectionIds, ['left', 'main', 'right'])
     assert.equal(child.sections.find((item) => item.id === 'left')?.order, 3)
   })
 })

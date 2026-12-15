@@ -513,7 +513,7 @@ export async function setPageCover(input: {
 }): Promise<PageMutationResult> {
   const [page, actorIsAdmin] = await Promise.all([
     findPage(input.pageId),
-    isUserPageAdmin(input.pageId, input.actorUserId),
+    isUserPageAdmin(input.actorUserId, input.pageId),
   ])
   const decision = decideSetPageCover(
     page,

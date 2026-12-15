@@ -205,9 +205,13 @@ export function WizardShell<TValues extends Record<string, unknown>>({
     applyState(result.state, result.leftStepId)
   }
 
-  const handleSetValues = (patch: Partial<TValues>) => {
-    const result = setWizardValues(steps, state, patch)
+  const handleSetValues = (patch: Partial<TValues>): TValues => {
+    // Patch the latest state. The photo picker sets the media id and the
+    // frame in one turn; a render snapshot would drop the id on the second call.
+    if (leaveLock.current) return stateRef.current.values
+    const result = setWizardValues(steps, stateRef.current, patch)
     applyState(result.state, result.leftStepId)
+    return result.state.values
   }
 
   const onPagerScroll = () => {

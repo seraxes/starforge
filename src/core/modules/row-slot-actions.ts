@@ -38,6 +38,7 @@ import { applyRowContainerPatch, type RowContainerPatch } from './row-container'
 import {
   ensureVisibleRowContainers,
   layoutForStructureEdit,
+  writeOwnedRowContainers,
 } from './section-outline-edit'
 import { sanitizeCssBoxShorthand, sanitizeCssColor } from './styles'
 import type { LayoutRow, LayoutSection, LayoutSlot } from './types'
@@ -239,7 +240,7 @@ export async function ensureLayoutRowContainersAction(
     (await loadLayoutDocument(layoutIdFromForm(formData))).document,
   )
   const state = await mutateLayout(formData, (doc) => {
-    ensureVisibleRowContainers(doc, parent)
+    ensureVisibleRowContainers(doc, parent, layoutIdFromForm(formData))
     return doc
   })
   if (state.ok) state.message = 'Row containers updated.'
@@ -379,10 +380,11 @@ export async function updateLayoutRowContainerMetaAction(
     const applied = applyRowContainerPatch(source.sections, source.rowContainers, {
       sectionIds,
       ...(containerId ? { containerId } : {}),
+      layoutKey: layoutIdFromForm(formData),
       patch,
     })
     if (!applied.ok) return { error: applied.error }
-    doc.rowContainers = applied.containers
+    writeOwnedRowContainers(doc, containerParent, applied.containers)
     // Member containerMode is ignored on a shared row — clear stale per-section
     // values so a later dissolve does not resurrect boxed/full from the columns.
     if (patch.containerMode) {

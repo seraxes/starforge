@@ -283,6 +283,7 @@
   "pageWizardPhotosLede": "Adj avatárt és borítót. Kihagyhatod, vagy később javíthatod a feltöltést.",
   "pageWizardPhotosNeedDraft": "Előbb mentsd a név lépést, hogy a fényképek a piszkozathoz kapcsolódjanak.",
   "pageWizardPhotosOptional": "A sikertelen feltöltés nem akadályozza a létrehozást.",
+  "pageWizardPhotosSaveFailed": "A fényképet nem sikerült menteni. Próbáld újra.",
   "pageWizardAvatarLabel": "Avatár",
   "pageWizardAvatarHint": "Kerek fotó az oldalhoz.",
   "pageWizardCoverLabel": "Borító",

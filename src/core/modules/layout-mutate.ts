@@ -18,8 +18,11 @@ import type { LayoutDocument, LayoutInheritMode, LayoutSlotConfig } from './type
  * Not a Server Action module: no `'use server'`, and not exported from `index.ts`.
  */
 
-export function assignSyncedRowContainers(doc: LayoutDocument) {
-  const next = syncRowContainers(doc.sections, doc.rowContainers, { createMissing: true })
+export function assignSyncedRowContainers(doc: LayoutDocument, layoutKey?: string) {
+  const next = syncRowContainers(doc.sections, doc.rowContainers, {
+    createMissing: true,
+    layoutKey,
+  })
   if (next && next.length > 0) doc.rowContainers = next
   else delete doc.rowContainers
 }

@@ -9,7 +9,7 @@
  * - Slot `inheritMode: 'inherit'` → parent slot by id (or inheritFromSlotId).
  *   This outline’s `enabled` flag stays (off keeps the particle in place).
  */
-import { syncRowContainers } from './row-container'
+import { separateContainerIdentities, syncRowContainers } from './row-container'
 import type { LayoutDocument, LayoutRow, LayoutRowContainer, LayoutSection, LayoutSlot } from './types'
 
 function sortSections(sections: LayoutSection[]): LayoutSection[] {
@@ -229,27 +229,33 @@ export function mergeLayoutDocuments(
   return out
 }
 
+function sectionSetKey(sectionIds: string[]): string {
+  return [...sectionIds].sort().join('\0')
+}
+
 function mergeRowContainers(
   parent: LayoutRowContainer[] | undefined,
   child: LayoutRowContainer[] | undefined,
   sections: LayoutSection[],
 ): LayoutRowContainer[] | undefined {
-  const byId = new Map<string, LayoutRowContainer>()
-  for (const container of parent ?? []) {
-    byId.set(container.id, {
+  const parentList = parent ?? []
+  const childList = separateContainerIdentities(child, parentList)
+  const bySet = new Map<string, LayoutRowContainer>()
+  for (const container of parentList) {
+    bySet.set(sectionSetKey(container.sectionIds), {
       ...container,
       sectionIds: [...container.sectionIds],
       ...(container.styles ? { styles: { ...container.styles } } : {}),
     })
   }
-  for (const container of child ?? []) {
-    byId.set(container.id, {
+  for (const container of childList) {
+    bySet.set(sectionSetKey(container.sectionIds), {
       ...container,
       sectionIds: [...container.sectionIds],
       ...(container.styles ? { styles: { ...container.styles } } : {}),
     })
   }
-  return syncRowContainers(sections, [...byId.values()], { createMissing: false })
+  return syncRowContainers(sections, [...bySet.values()], { createMissing: false })
 }
 
 /**

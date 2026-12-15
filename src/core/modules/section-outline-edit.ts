@@ -6,8 +6,13 @@
  * into the side-by-side row and brings a deleted parent section back.
  */
 import { mergeLayoutDocuments } from './inherit-merge'
-import { syncRowContainers } from './row-container'
-import type { LayoutDocument, LayoutSection } from './types'
+import {
+  containerSettingsEqual,
+  rowContainerForSections,
+  separateContainerIdentities,
+  syncRowContainers,
+} from './row-container'
+import type { LayoutDocument, LayoutRowContainer, LayoutSection } from './types'
 
 export function inheritParentId(doc: LayoutDocument): string {
   return typeof doc.inheritFrom === 'string' ? doc.inheritFrom.trim() : ''
@@ -150,16 +155,49 @@ export function applyVisibleSectionOrder(
 }
 
 /**
+ * Store containers this outline owns.
+ * An inheriting outline keeps a parent container on the parent. It stores a
+ * container only when the line is its own section set, or it changed settings.
+ */
+export function writeOwnedRowContainers(
+  doc: LayoutDocument,
+  parent: LayoutDocument | null,
+  containers: LayoutRowContainer[] | undefined,
+): void {
+  const list = containers ?? []
+  if (!inheritParentId(doc) || !parent) {
+    if (list.length > 0) doc.rowContainers = list
+    else delete doc.rowContainers
+    return
+  }
+  const parentContainers = parent.rowContainers ?? []
+  const owned = list.filter((container) => {
+    const inherited = rowContainerForSections(parentContainers, container.sectionIds)
+    if (!inherited) return true
+    return inherited.id !== container.id || !containerSettingsEqual(inherited, container)
+  })
+  if (owned.length > 0) doc.rowContainers = owned
+  else delete doc.rowContainers
+}
+
+/**
  * Create missing side-by-side containers from the canvas the admin sees.
  * On an inheriting outline that is the merged document, so a row that includes
  * a parent section is not packed from the raw child alone.
+ * A new line gets the next numbered container for `layoutKey`. A parent
+ * container stays on the parent unless this outline's line is that exact set.
  */
 export function ensureVisibleRowContainers(
   doc: LayoutDocument,
   parent: LayoutDocument | null,
+  layoutKey?: string,
 ): void {
   const source = layoutForStructureEdit(doc, parent)
-  const next = syncRowContainers(source.sections, source.rowContainers, { createMissing: true })
-  if (next && next.length > 0) doc.rowContainers = next
-  else if (!inheritParentId(doc)) delete doc.rowContainers
+  const parentContainers = parent && inheritParentId(doc) ? (parent.rowContainers ?? []) : []
+  const own = separateContainerIdentities(doc.rowContainers, parentContainers, layoutKey)
+  const next = syncRowContainers(source.sections, [...own, ...parentContainers], {
+    createMissing: true,
+    layoutKey,
+  })
+  writeOwnedRowContainers(doc, parent, next)
 }

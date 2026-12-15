@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-12-09
+last_verified: 2026-12-15
 ---
 # starforge.hu
 
@@ -14,6 +14,7 @@ Live site: `https://starforge.hu`. Cloudflare fronts it. The origin hostname is 
 | Host helper | `starforge-host.service` (User=root, Group=starforge, UMask=0022; WorkingDirectory `/var/www/starforge`; RuntimeDirectory `/run/starforge` mode 750) listens on `/run/starforge/host.sock`. After listen the helper chmods the socket to `660` (`srw-rw----`) so the app user can connect — UMask 0022 alone would leave `755` and Modules Update fails with EACCES. Failures return a fixed message; detail goes to `/var/log/starforge/host.log`. After unpack/update the whole install tree is `starforge`-owned (`chown -R`); writable dirs stay that user. |
 | Daily catalog check | `starforge-modules-check.timer` |
 | Check result | `/var/www/starforge/.starforge/modules-check-result.json`. That directory is inside the app tree `starforge` already owns. Unpack does not ship `.starforge`, so an update leaves the result in place. |
+| Postgres (test + production) | Hostname `staforgedb`. SSH `root@85.155.246.241` (agent key). Database `starforge`, role `starforge`. Postgres 17 listens on `85.155.246.241:5432`; `pg_hba` allows the live web server only — do not open 5432 to the public internet. Prefer SSH + `sudo -u postgres psql` on this host for ops; app traffic uses `DATABASE_URL` from the web server env. |)
 
 ## Version on the origin
 

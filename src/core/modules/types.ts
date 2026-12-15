@@ -166,12 +166,13 @@ export type LayoutSection = {
 
 /**
  * Automatic wrapper when two or more sections share one line.
+ * Id and name are unique to this outline and to these sections (`rowc-<layout>-1`, `Container 1`).
  * Owns the basic section settings (container, colors, spacing, id, classes).
  * Member sections keep their width % and do not paint their own container mode.
  */
 export type LayoutRowContainer = {
   id: string
-  /** Section ids on this line, in canvas order. */
+  /** Section ids on this line, in canvas order. Identity is this exact set. */
   sectionIds: string[]
   label: string
   htmlId?: string
@@ -201,8 +202,8 @@ export type LayoutDocument = {
   omitSectionIds?: string[]
   sections: LayoutSection[]
   /**
-   * Side-by-side row wrappers. Created when more than one section shares a line.
-   * Membership follows section order and width; settings stay on the container.
+   * Side-by-side row wrappers. One per outline per exact section set, numbered
+   * in that outline. Settings stay on that container and paint only on that line.
    */
   rowContainers?: LayoutRowContainer[]
   /** Outline-scoped styles: breakpoints, page background, and type. */

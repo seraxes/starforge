@@ -1550,10 +1550,12 @@ export function LayoutEditor({
         }
       }
       setSectionList(next)
-      setRowContainers((prev) => syncRowContainers(next, prev, { createMissing: true }) ?? [])
+      setRowContainers(
+        (prev) => syncRowContainers(next, prev, { createMissing: true, layoutKey: outlineId }) ?? [],
+      )
       persistSectionOrder(next, widthOverrides)
     },
-    [persistSectionOrder, sectionList],
+    [outlineId, persistSectionOrder, sectionList],
   )
 
   const sectionDrag = useCanvasSectionListDrag(handleSectionDrop)
@@ -1600,7 +1602,7 @@ export function LayoutEditor({
           Gantry Layout Manager
         </a>
         : drag <strong>⋮⋮</strong> above/below to reorder, left/right to place beside — two or more
-        sections on one line get a row container ·
+        sections on one line get their own numbered container ·
         section → row → drag particles · resize by % (1% steps, min 5%).
       </p>
 
@@ -1772,7 +1774,9 @@ export function LayoutEditor({
                         .map((item, index) => ({ ...item, order: index }))
                       setSectionList(next)
                       setRowContainers(
-                        (prev) => syncRowContainers(next, prev, { createMissing: true }) ?? [],
+                        (prev) =>
+                          syncRowContainers(next, prev, { createMissing: true, layoutKey: outlineId }) ??
+                          [],
                       )
                     }}
                     canInherit={canInherit}

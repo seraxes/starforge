@@ -177,6 +177,29 @@ describe('page wizard steps (slice 5)', () => {
     assert.equal(kept.state.values.name, 'Night Ops West')
   })
 
+  it('a later frame patch keeps the photo id from the previous patch', () => {
+    const steps = pageSteps()
+    const atPhotos = hydrateWizardFromStepId(steps, 'photos', {
+      ...PAGE_WIZARD_INITIAL,
+      categoryId: 'brand',
+      name: 'Night Ops',
+    })
+    const picked = setWizardValues(steps, atPhotos, {
+      avatarMediaId: 'avatar-1',
+      coverMediaId: 'cover-1',
+      avatarFrame: { x: 50, y: 50, zoom: 1 },
+      coverFrame: { x: 50, y: 50, zoom: 1 },
+    })
+    const framed = setWizardValues(steps, picked.state, {
+      avatarFrame: { x: 12, y: 40, zoom: 1.4 },
+      coverFrame: { x: 20, y: 80, zoom: 1.5 },
+    })
+    assert.equal(framed.state.values.avatarMediaId, 'avatar-1')
+    assert.equal(framed.state.values.coverMediaId, 'cover-1')
+    assert.deepEqual(framed.state.values.avatarFrame, { x: 12, y: 40, zoom: 1.4 })
+    assert.deepEqual(framed.state.values.coverFrame, { x: 20, y: 80, zoom: 1.5 })
+  })
+
   it('description caps at 160 and photos stay skippable for publish', () => {
     const tooLong = 'x'.repeat(PAGE_WIZARD_DESCRIPTION_MAX + 1)
     assert.equal(

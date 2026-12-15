@@ -48,7 +48,8 @@ export type WizardStepComponentProps<TValues extends Record<string, unknown> = R
     values: TValues
     status: WizardStepStatus
     draftId: string | null
-    setValues: (patch: Partial<TValues>) => void
+    /** Returns the merged values. A second patch in the same turn sees the first. */
+    setValues: (patch: Partial<TValues>) => TValues
   }
 
 export type WizardPreviewProps<TValues extends Record<string, unknown> = Record<string, unknown>> = {

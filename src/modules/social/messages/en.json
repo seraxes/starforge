@@ -283,6 +283,7 @@
   "pageWizardPhotosLede": "Add an avatar and cover. You can skip or fix uploads later.",
   "pageWizardPhotosNeedDraft": "Save the name step first so photos can attach to the draft.",
   "pageWizardPhotosOptional": "A failed upload does not block Create.",
+  "pageWizardPhotosSaveFailed": "Could not save that photo. Try again.",
   "pageWizardAvatarLabel": "Avatar",
   "pageWizardAvatarHint": "Round photo for your page.",
   "pageWizardCoverLabel": "Cover",

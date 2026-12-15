@@ -17,6 +17,7 @@ import {
   publishPageAction,
   setPageCoverAction,
   updatePageDraftAction,
+  updatePageSettingsAction,
   type SocialPageActionState,
 } from '../actions'
 import {
@@ -165,40 +166,50 @@ function PhotosStep({
   draftId,
 }: WizardStepComponentProps<PageWizardValues>) {
   const t = useTranslations('product:social')
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const noteSave = (result: { ok?: boolean; error?: string } | void) => {
+    if (!result) return
+    if (result.ok) {
+      setSaveError(null)
+      return
+    }
+    if (result.error) setSaveError(result.error)
+  }
 
   const bindAvatar = (id: string, frame: ImageFrame) => {
-    setValues({
+    const next = setValues({
       avatarMediaId: id,
       avatarFrame: id ? frame : values.avatarFrame,
     })
     const pageId = (draftId ?? '').trim()
     if (!pageId) return
-    const next: PageWizardValues = {
-      ...values,
-      avatarMediaId: id,
-      avatarFrame: id ? frame : values.avatarFrame,
-    }
-    void persistDraftFields(pageId, next, ['avatarMediaId']).catch(() => {
-      // Failed bind must not block the step or later publish.
-    })
+    void persistDraftFields(pageId, next, ['avatarMediaId'])
+      .then(async (result) => {
+        noteSave(result)
+        if (!result.ok) return
+        noteSave(await persistAvatarFrame(pageId, next))
+      })
+      .catch(() => {
+        setSaveError(t('pageWizardPhotosSaveFailed'))
+      })
   }
 
   const bindCover = (id: string, frame: ImageFrame) => {
-    setValues({
+    const next = setValues({
       coverMediaId: id,
       coverFrame: id ? frame : values.coverFrame,
     })
     const pageId = (draftId ?? '').trim()
     if (!pageId) return
-    const next: PageWizardValues = {
-      ...values,
-      coverMediaId: id,
-      coverFrame: id ? frame : values.coverFrame,
-    }
     void persistDraftFields(pageId, next, ['coverMediaId'])
-      .then(() => persistCoverFrame(pageId, next))
+      .then(async (result) => {
+        noteSave(result)
+        if (!result.ok) return
+        noteSave(await persistCoverFrame(pageId, next))
+      })
       .catch(() => {
-        // Failed bind must not block the step or later publish.
+        setSaveError(t('pageWizardPhotosSaveFailed'))
       })
   }
 
@@ -216,7 +227,12 @@ function PhotosStep({
         onChange={(id) => bindAvatar(id, DEFAULT_IMAGE_FRAME)}
         frame={normalizeImageFrame(values.avatarFrame)}
         onFrameChange={(frame: ImageFrame) => {
-          setValues({ avatarFrame: frame })
+          const next = setValues({ avatarFrame: frame })
+          const pageId = (draftId ?? '').trim()
+          if (!pageId) return
+          void persistAvatarFrame(pageId, next)
+            .then(noteSave)
+            .catch(() => setSaveError(t('pageWizardPhotosSaveFailed')))
         }}
         context="social-page-avatar"
         chrome="public"
@@ -230,12 +246,12 @@ function PhotosStep({
         onChange={(id) => bindCover(id, DEFAULT_IMAGE_FRAME)}
         frame={normalizeImageFrame(values.coverFrame)}
         onFrameChange={(frame: ImageFrame) => {
-          setValues({ coverFrame: frame })
+          const next = setValues({ coverFrame: frame })
           const pageId = (draftId ?? '').trim()
           if (!pageId) return
-          void persistCoverFrame(pageId, { ...values, coverFrame: frame }).catch(
-            () => {},
-          )
+          void persistCoverFrame(pageId, next)
+            .then(noteSave)
+            .catch(() => setSaveError(t('pageWizardPhotosSaveFailed')))
         }}
         context="social-page-cover"
         chrome="public"
@@ -243,6 +259,11 @@ function PhotosStep({
         hint={t('pageWizardCoverHint')}
         disabled={!draftId}
       />
+      {saveError ? (
+        <p className="sf-social-inline-error" role="alert">
+          {saveError}
+        </p>
+      ) : null}
       <p className="sf-social-wizard-photos-note">{t('pageWizardPhotosOptional')}</p>
     </div>
   )
@@ -381,15 +402,29 @@ async function persistDraftFields(
   return updatePageDraftAction({}, formData)
 }
 
+async function persistAvatarFrame(
+  draftId: string,
+  values: PageWizardValues,
+): Promise<SocialPageActionState> {
+  const formData = new FormData()
+  formData.set('pageId', draftId)
+  formData.set('avatarMediaId', values.avatarMediaId)
+  formData.set(
+    'avatarFrameJson',
+    JSON.stringify(normalizeImageFrame(values.avatarFrame)),
+  )
+  return updatePageSettingsAction({}, formData)
+}
+
 async function persistCoverFrame(
   draftId: string,
   values: PageWizardValues,
-): Promise<void> {
+): Promise<SocialPageActionState> {
   const formData = new FormData()
   formData.set('pageId', draftId)
   formData.set('coverMediaId', values.coverMediaId)
   formData.set('coverFrameJson', JSON.stringify(normalizeImageFrame(values.coverFrame)))
-  await setPageCoverAction({}, formData)
+  return setPageCoverAction({}, formData)
 }
 
 export type CreatePageWizardStepsOptions = {
@@ -471,11 +506,18 @@ export function createPageWizardSteps(
       onLeave: async ({ values, draftId }) => {
         const id = (draftId ?? '').trim()
         if (!id) return
-        await persistDraftFields(id, values, ['avatarMediaId', 'coverMediaId'])
+        const saved = await persistDraftFields(id, values, [
+          'avatarMediaId',
+          'coverMediaId',
+        ])
+        if (!saved.ok) {
+          throw new Error(saved.error || t('pageWizardPhotosSaveFailed'))
+        }
         try {
+          await persistAvatarFrame(id, values)
           await persistCoverFrame(id, values)
         } catch {
-          // Failed cover frame write must not block leaving / publish.
+          // A failed crop write must not block leaving. The media ids are saved.
         }
       },
     },

@@ -65,38 +65,72 @@ describe('syncRowContainers', () => {
     )
     assert.equal(containers?.length, 1)
     assert.deepEqual(containers?.[0]?.sectionIds, ['left', 'right'])
-    assert.equal(containers?.[0]?.label, 'Container')
+    assert.equal(containers?.[0]?.label, 'Container 1')
     assert.equal(containers?.[0]?.containerMode, undefined)
     assert.equal(containers?.[0]?.id, 'rowc-1')
   })
 
-  it('keeps settings when a member leaves and drops the container when the line dissolves', () => {
+  it('numbers each container for its layout and its exact sections', () => {
+    const containers = syncRowContainers(
+      [
+        { id: 'a', width: 50 },
+        { id: 'b', width: 50 },
+        { id: 'c', width: 40 },
+        { id: 'd', width: 40 },
+      ],
+      undefined,
+      { createMissing: true, layoutKey: 'feed' },
+    )
+    assert.equal(containers?.length, 2)
+    assert.equal(containers?.[0]?.id, 'rowc-feed-1')
+    assert.equal(containers?.[0]?.label, 'Container 1')
+    assert.deepEqual(containers?.[0]?.sectionIds, ['a', 'b'])
+    assert.equal(containers?.[1]?.id, 'rowc-feed-2')
+    assert.equal(containers?.[1]?.label, 'Container 2')
+    assert.deepEqual(containers?.[1]?.sectionIds, ['c', 'd'])
+  })
+
+  it('keeps settings only while the same sections stay on the line', () => {
     const saved: LayoutRowContainer[] = [
       {
-        id: 'rowc-1',
+        id: 'rowc-feed-1',
         label: 'Band',
         sectionIds: ['left', 'main', 'right'],
         containerMode: 'full',
         styles: { backgroundColor: '#111111' },
       },
     ]
-    const kept = syncRowContainers(
+    const same = syncRowContainers(
+      [
+        { id: 'right', width: 20 },
+        { id: 'left', width: 20 },
+        { id: 'main', width: 60 },
+      ],
+      saved,
+      { createMissing: true, layoutKey: 'feed' },
+    )
+    assert.equal(same?.[0]?.id, 'rowc-feed-1')
+    assert.equal(same?.[0]?.label, 'Band')
+    assert.equal(same?.[0]?.styles?.backgroundColor, '#111111')
+    assert.deepEqual(same?.[0]?.sectionIds, ['right', 'left', 'main'])
+
+    const changed = syncRowContainers(
       [
         { id: 'left', width: 40 },
         { id: 'main', width: 60 },
       ],
       saved,
-      { createMissing: true, createId: seq() },
+      { createMissing: true, layoutKey: 'feed' },
     )
-    assert.equal(kept?.length, 1)
-    assert.equal(kept?.[0]?.id, 'rowc-1')
-    assert.equal(kept?.[0]?.label, 'Band')
-    assert.equal(kept?.[0]?.styles?.backgroundColor, '#111111')
-    assert.deepEqual(kept?.[0]?.sectionIds, ['left', 'main'])
+    assert.equal(changed?.length, 1)
+    assert.equal(changed?.[0]?.id, 'rowc-feed-1')
+    assert.equal(changed?.[0]?.label, 'Container 1')
+    assert.equal(changed?.[0]?.styles, undefined)
+    assert.deepEqual(changed?.[0]?.sectionIds, ['left', 'main'])
 
     const dropped = syncRowContainers([{ id: 'left', width: 100 }], saved, {
       createMissing: true,
-      createId: seq(),
+      layoutKey: 'feed',
     })
     assert.equal(dropped, undefined)
   })

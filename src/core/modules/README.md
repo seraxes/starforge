@@ -85,7 +85,7 @@ Reference: [docs.gantry.org](https://docs.gantry.org/).
 - `section.label` — editable canvas display name (id stays stable).
 - `section.containerMode` — `full` | `boxed` (edge-to-edge vs max-width container). Omitted → Page Settings sections-layout default. Ignored while the section sits in a row container.
 - `section.width` — percent `5`–`100`. Widths that fit on one line share a row container. Omitted → `100`.
-- `rowContainers[]` — automatic wrapper when two or more sections share a line. Owns container mode plus basic section settings (name, colors, spacing, HTML id, CSS classes). Members keep width % only.
+- `rowContainers[]` — automatic wrapper when two or more sections share a line. Each one belongs to that outline and that exact section set (`rowc-<layout>-1`, label `Container 1`). A different set is a new number. Owns container mode plus basic section settings (name, colors, spacing, HTML id, CSS classes). Members keep width % only. An inheriting outline stores a container only when the line is its own, or it changed that container’s settings.
 - `section.styles` — Gantry-like Section Styles: `backgroundColor` / `textColor` (hex); `backgroundImage` / `backgroundOverlay` reserved. Applied on the public section wrapper only.
 - `section.inheritMode` / `stylesInheritMode` — outline inherit vs local (`inheritFrom` parent). Absent section = inherit-by-absence. Styles inherit is **per card**, not per input.
 - `section.cssClass` — space-separated classes on the public section/`footer` wrapper (plus `sf-layout-section`).

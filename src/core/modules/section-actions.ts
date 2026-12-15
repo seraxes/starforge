@@ -85,7 +85,7 @@ export async function addLayoutSectionAction(
       ],
     }
     doc.sections.push(section)
-    if (!inheritParentId(doc)) assignSyncedRowContainers(doc)
+    if (!inheritParentId(doc)) assignSyncedRowContainers(doc, layoutIdFromForm(formData))
     return doc
   })
 
@@ -135,7 +135,7 @@ export async function removeLayoutSectionAction(
     const removed = removeVisibleSection(doc, sectionId, parent)
     if ('error' in removed) return removed
     removedLabel = removed.removedLabel
-    if (!inheritParentId(doc)) assignSyncedRowContainers(doc)
+    if (!inheritParentId(doc)) assignSyncedRowContainers(doc, layoutIdFromForm(formData))
     return doc
   })
 
@@ -532,7 +532,7 @@ export async function updateLayoutSectionMetaAction(
       if (nextStyles) section.styles = nextStyles
       else delete section.styles
     }
-    if (hasWidth && !inheritParentId(doc)) assignSyncedRowContainers(doc)
+    if (hasWidth && !inheritParentId(doc)) assignSyncedRowContainers(doc, layoutIdFromForm(formData))
     return doc
   })
 
@@ -871,9 +871,9 @@ export async function reorderLayoutSectionsAction(
   const state = await mutateLayout(formData, (doc) => {
     const failed = applyVisibleSectionOrder(doc, orderedIds, orderParent, widthById)
     if (failed) return failed
-    // Merged read retargets the parent row container. Syncing the raw child
-    // (stubs have no width) would pack every section at 100% and drop the row.
-    if (!inheritParentId(doc)) assignSyncedRowContainers(doc)
+    // Syncing the raw child (stubs have no width) would pack every section at
+    // 100% and drop the row. The canvas ensures containers from the merged view.
+    if (!inheritParentId(doc)) assignSyncedRowContainers(doc, layoutIdFromForm(formData))
     return doc
   })
 
