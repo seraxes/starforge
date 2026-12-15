@@ -19,6 +19,7 @@ import {
   layoutIdFromForm,
   loadParentResolved,
   loadResolvedOutline,
+  loadStoredInheritParent,
   mutateLayout,
   parentOutlineId,
   requireLayoutAdmin,
@@ -27,6 +28,14 @@ import {
   type LayoutActionState,
 } from './layout-mutate'
 import { loadLayoutDocument, saveLayoutDocument } from './layout-store'
+import {
+  appendSectionOrder,
+  applyVisibleSectionOrder,
+  inheritParentId,
+  materializeInheritStub,
+  orderForMaterializedSection,
+  removeVisibleSection,
+} from './section-outline-edit'
 import {
   normalizeLayoutSectionStyles,
   sanitizeBackgroundImageUrl,
@@ -52,15 +61,20 @@ export async function addLayoutSectionAction(
     ? clampGridWidth(formData.get('width'), LAYOUT_WIDTH_FULL)
     : LAYOUT_WIDTH_FULL
 
+  const denied = await requireLayoutAdmin()
+  if (denied) return denied
+  const parent = await loadStoredInheritParent(
+    (await loadLayoutDocument(layoutIdFromForm(formData))).document,
+  )
+
   const state = await mutateLayout(formData, (doc) => {
     if (doc.sections.some((s) => s.id === id)) {
       return { error: `Section id “${id}” already exists.` }
     }
-    const maxOrder = doc.sections.reduce((m, s) => Math.max(m, s.order ?? 0), -1)
     const section: LayoutSection = {
       id,
       label,
-      order: maxOrder + 1,
+      order: appendSectionOrder(doc, parent),
       width,
       rows: [
         {
@@ -71,7 +85,7 @@ export async function addLayoutSectionAction(
       ],
     }
     doc.sections.push(section)
-    assignSyncedRowContainers(doc)
+    if (!inheritParentId(doc)) assignSyncedRowContainers(doc)
     return doc
   })
 
@@ -110,21 +124,18 @@ export async function removeLayoutSectionAction(
   const sectionId = String(formData.get('sectionId') ?? '').trim()
   if (!sectionId) return { error: 'Missing section id.' }
 
+  const denied = await requireLayoutAdmin()
+  if (denied) return denied
+  const parent = await loadStoredInheritParent(
+    (await loadLayoutDocument(layoutIdFromForm(formData))).document,
+  )
+
   let removedLabel = sectionId
   const state = await mutateLayout(formData, (doc) => {
-    if (doc.sections.length <= 1) {
-      return { error: 'Cannot remove the last section — add another first.' }
-    }
-    const section = findSection(doc, sectionId)
-    if (!section) return { error: `Section “${sectionId}” not found.` }
-    removedLabel = section.label || sectionId
-    doc.sections = doc.sections
-      .filter((s) => s.id !== sectionId)
-      .map((s, index) => {
-        s.order = index
-        return s
-      })
-    assignSyncedRowContainers(doc)
+    const removed = removeVisibleSection(doc, sectionId, parent)
+    if ('error' in removed) return removed
+    removedLabel = removed.removedLabel
+    if (!inheritParentId(doc)) assignSyncedRowContainers(doc)
     return doc
   })
 
@@ -293,6 +304,12 @@ export async function updateLayoutSectionMetaAction(
     }
   }
 
+  const metaDenied = await requireLayoutAdmin()
+  if (metaDenied) return metaDenied
+  const metaParent = await loadStoredInheritParent(
+    (await loadLayoutDocument(layoutIdFromForm(formData))).document,
+  )
+
   // Resolve library id → URL before mutate so styles stay sync-renderable.
   let resolvedFromMedia: string | undefined
   if (hasBackgroundMediaId && backgroundMediaIdRaw) {
@@ -311,16 +328,17 @@ export async function updateLayoutSectionMetaAction(
     let section = findSection(doc, sectionId)
     // Inheriting children often omit sections (inherit-by-absence). Materialize a
     // thin stub so containerMode / width / styles overlay the parent on merge.
-    if (!section && doc.inheritFrom) {
-      section = {
-        id: sectionId,
-        label: label || sectionId,
-        inheritMode: 'inherit',
-        stylesInheritMode: 'inherit',
-        order: doc.sections.length,
-        rows: [],
+    // Keep the parent's order — the raw child count would drop the section into the row.
+    if (!section && inheritParentId(doc)) {
+      const parentSection = metaParent?.sections.find((item) => item.id === sectionId)
+      if (parentSection) {
+        section = materializeInheritStub(
+          parentSection,
+          orderForMaterializedSection(parentSection, doc.sections.length),
+        )
+        if (hasLabel && label) section.label = label
+        doc.sections.push(section)
       }
-      doc.sections.push(section)
     }
     if (!section) return { error: `Section “${sectionId}” not found.` }
     if (hasLabel && label) section.label = label
@@ -514,7 +532,7 @@ export async function updateLayoutSectionMetaAction(
       if (nextStyles) section.styles = nextStyles
       else delete section.styles
     }
-    if (hasWidth) assignSyncedRowContainers(doc)
+    if (hasWidth && !inheritParentId(doc)) assignSyncedRowContainers(doc)
     return doc
   })
 
@@ -844,23 +862,18 @@ export async function reorderLayoutSectionsAction(
     }
   }
 
+  const orderDenied = await requireLayoutAdmin()
+  if (orderDenied) return orderDenied
+  const orderParent = await loadStoredInheritParent(
+    (await loadLayoutDocument(layoutIdFromForm(formData))).document,
+  )
+
   const state = await mutateLayout(formData, (doc) => {
-    const byId = new Map(doc.sections.map((s) => [s.id, s]))
-    if (orderedIds.length !== doc.sections.length) {
-      return { error: 'Section order length does not match the layout.' }
-    }
-    for (const id of orderedIds) {
-      if (!byId.has(id)) return { error: `Unknown section “${id}”.` }
-    }
-    doc.sections = orderedIds.map((id, index) => {
-      const section = byId.get(id)!
-      section.order = index
-      if (widthById && Object.prototype.hasOwnProperty.call(widthById, id)) {
-        section.width = widthById[id]!
-      }
-      return section
-    })
-    assignSyncedRowContainers(doc)
+    const failed = applyVisibleSectionOrder(doc, orderedIds, orderParent, widthById)
+    if (failed) return failed
+    // Merged read retargets the parent row container. Syncing the raw child
+    // (stubs have no width) would pack every section at 100% and drop the row.
+    if (!inheritParentId(doc)) assignSyncedRowContainers(doc)
     return doc
   })
 

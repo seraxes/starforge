@@ -5561,8 +5561,16 @@ button:disabled {
   border: 1px solid var(--sf-line);
   background: color-mix(in srgb, white 58%, transparent);
   position: relative;
+  z-index: 1;
   min-width: 0;
   box-sizing: border-box;
+}
+
+/* Narrow columns inside a row container overflow the next section and cover
+   the drag handle and remove button. Raise the section while it is in use. */
+.gantry-section:hover,
+.gantry-section:focus-within {
+  z-index: 2;
 }
 
 @media (max-width: 720px) {
@@ -5575,6 +5583,12 @@ button:disabled {
 
 .gantry-section.is-section-dragging {
   opacity: 0.55;
+  z-index: 3;
+}
+
+.gantry-section.is-section-drop-before,
+.gantry-section.is-section-drop-after {
+  z-index: 3;
 }
 
 .gantry-section.is-section-drop-before {
@@ -5596,7 +5610,7 @@ button:disabled {
 
 .gantry-section-head {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.35rem 0.55rem;
   justify-content: space-between;
   align-items: center;
@@ -9649,10 +9663,13 @@ button.danger:hover,
   border-color: var(--sf-line);
   color: var(--sf-ink);
 }
+/* Top-right — the head overlaps the cover bottom (negative margin + z-index 1),
+   so a bottom-right Edit Cover sits under Edit Profile / Follow and cannot be clicked. */
 .sf-profile-btn.sf-profile-cover-edit {
   position: absolute;
   right: 0.55rem;
-  bottom: 0.55rem;
+  top: 0.55rem;
+  bottom: auto;
   z-index: 1;
   min-height: 0;
   padding: 0.18rem 0.45rem;

@@ -62,6 +62,18 @@ export async function loadResolvedOutline(outlineId: string): Promise<LayoutDocu
   return resolveLayoutInheritance(loaded.layoutId, loaded.document)
 }
 
+/**
+ * Parent of a stored `inheritFrom` link.
+ * Skin Base is not a merge parent unless this document points at it.
+ */
+export async function loadStoredInheritParent(
+  doc: LayoutDocument,
+): Promise<LayoutDocument | null> {
+  const id = typeof doc.inheritFrom === 'string' ? doc.inheritFrom.trim() : ''
+  if (!id) return null
+  return loadResolvedOutline(id)
+}
+
 export function storeOutlineSource(
   target: { inheritFromOutlineId?: string },
   sourceId: string,

@@ -21,12 +21,13 @@ import { clampGridWidth, evenColumnWidths, LAYOUT_WIDTH_FULL, resizeAdjacentPair
 import { copySlotFromParent } from './inherit-merge'
 import {
   asInheritModeForm,
-  assignSyncedRowContainers,
   formSourceOutlineId,
   layoutIdFromForm,
   loadResolvedOutline,
+  loadStoredInheritParent,
   mutateLayout,
   parentOutlineId,
+  requireLayoutAdmin,
   storeOutlineSource,
   type LayoutActionState,
 } from './layout-mutate'
@@ -34,6 +35,10 @@ import { loadLayoutDocument } from './layout-store'
 import { defaultConfigForModule } from './particles/config'
 import { getRegisteredModule, listRegisteredModules } from './registry'
 import { applyRowContainerPatch, type RowContainerPatch } from './row-container'
+import {
+  ensureVisibleRowContainers,
+  layoutForStructureEdit,
+} from './section-outline-edit'
 import { sanitizeCssBoxShorthand, sanitizeCssColor } from './styles'
 import type { LayoutRow, LayoutSection, LayoutSlot } from './types'
 
@@ -228,8 +233,13 @@ export async function ensureLayoutRowContainersAction(
   _prev: LayoutActionState,
   formData: FormData,
 ): Promise<LayoutActionState> {
+  const denied = await requireLayoutAdmin()
+  if (denied) return denied
+  const parent = await loadStoredInheritParent(
+    (await loadLayoutDocument(layoutIdFromForm(formData))).document,
+  )
   const state = await mutateLayout(formData, (doc) => {
-    assignSyncedRowContainers(doc)
+    ensureVisibleRowContainers(doc, parent)
     return doc
   })
   if (state.ok) state.message = 'Row containers updated.'
@@ -358,8 +368,15 @@ export async function updateLayoutRowContainerMetaAction(
     }
   }
 
+  const containerDenied = await requireLayoutAdmin()
+  if (containerDenied) return containerDenied
+  const containerParent = await loadStoredInheritParent(
+    (await loadLayoutDocument(layoutIdFromForm(formData))).document,
+  )
+
   const state = await mutateLayout(formData, (doc) => {
-    const applied = applyRowContainerPatch(doc.sections, doc.rowContainers, {
+    const source = layoutForStructureEdit(doc, containerParent)
+    const applied = applyRowContainerPatch(source.sections, source.rowContainers, {
       sectionIds,
       ...(containerId ? { containerId } : {}),
       patch,
