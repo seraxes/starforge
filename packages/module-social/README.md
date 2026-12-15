@@ -1,8 +1,9 @@
 # `@seraxes/module-social`
 
-Optional Social pack for Starforge: member feed, friends, follows, groups, pages, stories, albums, and the **social-*** particles (friends, groups, pages, albums, stories, header, intro, member-friends, member-albums) in one package.
+Optional Social pack for Starforge: member feed, friends, follows, groups, pages, stories, albums, and the **social-*** particles (friends, groups, pages, albums, stories, search, header, entity-header, intro, member-friends, member-albums) in one package.
 
 - **Allowlist id:** `product:social` (particles stay thin host manifests that load this package)
+- **Page and group header:** `social-entity-header` draws the cover, page avatar, name, and menus for `/feed/p/[slug]` and `/feed/g/[slug]`. The wall stays on the page. Pages admin “Header on the page” and Groups admin “Header on the group” default on. Turn one off when that outline already has the particle.
 - **Install:** listed in `starforge.modules.json` → `npm run modules:sync`
 - **Publish:** GitHub Packages (`publishConfig.registry`)
 

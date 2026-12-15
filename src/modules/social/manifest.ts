@@ -40,7 +40,7 @@ export default defineStarforgeModule({
   label: 'Social',
   description:
     'Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.',
-  version: '0.3.1',
+  version: '0.3.2',
   defaultEnabled: false,
   i18n: {
     namespaces: ['product:social'],
@@ -70,7 +70,13 @@ export default defineStarforgeModule({
     // Layout assignment for member URLs. Not a public menu link.
     { key: 'member', label: 'Member', href: '/feed/[handle]' },
     { key: 'groups', label: 'Groups', href: '/feed/groups' },
+    // Layout assignment for group URLs. Not a public menu link.
+    { key: 'group', label: 'Group', href: '/feed/g/[slug]' },
     { key: 'pages', label: 'Pages', href: '/feed/pages' },
+    // Layout assignment for page URLs. Not a public menu link.
+    { key: 'page', label: 'Page', href: '/feed/p/[slug]' },
+    // Layout assignment for the page wizard. Not a public menu link.
+    { key: 'page-wizard', label: 'Page wizard', href: '/feed/pages/new/[step]' },
     { key: 'stories', label: 'Stories', href: '/feed/stories' },
     { key: 'following', label: 'Following', href: '/feed/following' },
     { key: 'discover', label: 'Discover', href: '/feed/discover' },

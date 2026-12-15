@@ -8,6 +8,7 @@ export {
   SocialAlbumsParticleEditor,
   SocialStoriesParticleEditor,
   SocialHeaderParticleEditor,
+  SocialEntityHeaderParticleEditor,
   SocialIntroParticleEditor,
   SocialMemberFriendsParticleEditor,
   SocialMemberAlbumsParticleEditor,

@@ -9,9 +9,11 @@ import {
 } from './handles'
 import {
   decideUpdatePageSettings,
+  pageSetupChecklistHrefs,
   pageSetupChecklistItems,
   readPageShellTabs,
 } from './pages'
+import { entityImageEditDialog } from './entity-image'
 import {
   DEFAULT_SOCIAL_MODULE_SETTINGS,
   decideSocialPackSettings,
@@ -181,6 +183,19 @@ describe('social page handles (slice 6)', () => {
     assert.equal(cancelled.ok, true)
     if (!cancelled.ok) return
     assert.equal(cancelled.pending.status, 'rejected')
+  })
+
+  it('opens Adjust when a page or group image exists, otherwise the library', () => {
+    assert.equal(entityImageEditDialog('media-1'), 'frame')
+    assert.equal(entityImageEditDialog(null), 'library')
+    assert.equal(entityImageEditDialog('  '), 'library')
+  })
+
+  it('sends setup checklist links to the About tab where the forms mount', () => {
+    const hrefs = pageSetupChecklistHrefs('/en/feed/p/night-ops')
+    assert.equal(hrefs.settingsHref, '/en/feed/p/night-ops?tab=about#page-settings')
+    assert.equal(hrefs.handleHref, '/en/feed/p/night-ops?tab=about#page-handle')
+    assert.equal(pageSetupChecklistHrefs('').settingsHref, '?tab=about#page-settings')
   })
 
   it('drops finished setup checklist items and keeps drafts out of discovery', () => {

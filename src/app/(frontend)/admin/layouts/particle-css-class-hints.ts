@@ -39,6 +39,12 @@ export const PARTICLE_CSS_CLASS_HINTS: Readonly<Record<string, readonly Particle
     { label: 'Page name', className: '.sf-social-pages-name' },
     { label: 'Show more', className: '.sf-social-pages-show-more' },
   ],
+  'social-entity-header': [
+    { label: 'Title', className: '.sf-social-entity-title' },
+    { label: 'Meta', className: '.sf-social-entity-meta' },
+    { label: 'Menu tab', className: '.sf-social-entity-tab' },
+    { label: 'Cover button', className: '.sf-social-entity-cover-btn' },
+  ],
 }
 
 export function particleCssClassHintsFor(moduleId: string): readonly ParticleCssClassHint[] {

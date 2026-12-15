@@ -1,8 +1,13 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 
-const STORAGE_KEY = 'sf-notice-bar-dismissed'
+import {
+  noticeDismissToken,
+  readNoticeDismissed,
+  subscribeNoticeDismiss,
+  writeNoticeDismissed,
+} from './dismiss'
 
 type Props = {
   message: string
@@ -11,30 +16,26 @@ type Props = {
 }
 
 /**
- * Dismissible site notice — client-only dismiss via sessionStorage so a refresh
- * in the same tab keeps it closed; a new browser session shows it again.
+ * Dismissible site notice. Closed state is stored in localStorage for this
+ * title and message, so a later visit in the same browser stays closed.
+ * A different title or message shows the bar again.
  */
 export function NoticeBar({ message, title = 'Notice' }: Props) {
-  const [visible, setVisible] = useState(false)
+  const token = noticeDismissToken(title, message)
+  // Server and hydration stay hidden. After hydration the client snapshot
+  // shows the bar unless this exact notice was dismissed.
+  const storedClosed = useSyncExternalStore(
+    subscribeNoticeDismiss,
+    () => readNoticeDismissed(window.localStorage, token),
+    () => true,
+  )
+  const [closed, setClosed] = useState(false)
 
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem(STORAGE_KEY) === '1') return
-    } catch {
-      // Private mode / blocked storage — still show the bar.
-    }
-    setVisible(true)
-  }, [])
-
-  if (!visible) return null
+  if (storedClosed || closed) return null
 
   function dismiss() {
-    try {
-      sessionStorage.setItem(STORAGE_KEY, '1')
-    } catch {
-      // ignore
-    }
-    setVisible(false)
+    writeNoticeDismissed(window.localStorage, token)
+    setClosed(true)
   }
 
   return (

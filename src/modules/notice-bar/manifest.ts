@@ -7,7 +7,7 @@ export default defineStarforgeModule({
   layer: 'site',
   label: 'Notice bar',
   description: 'Dismissible site-wide notice. Seed places it in Header at 100%.',
-  version: '0.1.0',
+  version: '0.1.1',
   defaultEnabled: false,
   featureFlag: 'modules',
   importPath: '@/modules/notice-bar',

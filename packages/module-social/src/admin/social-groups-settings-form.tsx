@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect } from 'react'
+import React, { useActionState, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -160,6 +160,13 @@ export function SocialGroupsSettingsForm({ settings, categories, groups }: Props
     if (state.ok) router.refresh()
   }, [state, router])
 
+  const [showGroupHeaderOnPage, setShowGroupHeaderOnPage] = useState(
+    settings.showGroupHeaderOnPage,
+  )
+  useEffect(() => {
+    setShowGroupHeaderOnPage(settings.showGroupHeaderOnPage)
+  }, [settings.showGroupHeaderOnPage])
+
   return (
     <>
       <form action={formAction}>
@@ -168,6 +175,29 @@ export function SocialGroupsSettingsForm({ settings, categories, groups }: Props
         </div>
 
         <div className="admin-settings-mosaic sf-social-settings">
+          <section className="page-settings-panel">
+            <header className="page-settings-panel-head">
+              <h3>Group wall</h3>
+            </header>
+            <div className="page-settings-panel-body">
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="showGroupHeaderOnPage"
+                  value="1"
+                  checked={showGroupHeaderOnPage}
+                  disabled={pending}
+                  onChange={(event) => setShowGroupHeaderOnPage(event.target.checked)}
+                />
+                <span>Header on the group</span>
+              </label>
+              <p className="settings-hint">
+                Cover, name, and menus. The wall stays. When this is off, place Page
+                and group header in the Group layout.
+              </p>
+            </div>
+          </section>
+
           <section className="page-settings-panel">
             <header className="page-settings-panel-head">
               <h3>Groups</h3>

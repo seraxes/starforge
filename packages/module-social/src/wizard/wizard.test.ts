@@ -18,6 +18,13 @@ import {
   pageWizardNewHref,
   parsePageWizardPath,
 } from './paths'
+import {
+  clearWizardSession,
+  overlayFilledWizardValues,
+  readWizardSession,
+  writeWizardSession,
+  type WizardSessionStorage,
+} from './persist'
 import type { WizardStepDefinition } from './types'
 
 type DummyValues = {
@@ -181,4 +188,61 @@ describe('social wizard engine (slice 4)', () => {
     assert.equal(advanced.state.currentIndex, 2)
     assert.equal(advanced.state.statuses[1], 'valid')
   })
+
+  it('restores a category that a step change would otherwise drop', () => {
+    const base = {
+      categoryId: '',
+      name: '',
+      description: '',
+      avatarMediaId: '',
+      coverMediaId: '',
+    }
+    const restored = overlayFilledWizardValues(base, { categoryId: 'community' })
+    assert.equal(restored.categoryId, 'community')
+    assert.equal(restored.name, '')
+
+    const storage = memoryStorage()
+    writeWizardSession(storage, null, { categoryId: 'community', name: 'Night Ops' })
+    assert.deepEqual(readWizardSession(storage, null), {
+      categoryId: 'community',
+      name: 'Night Ops',
+    })
+    writeWizardSession(storage, 'draft-1', { categoryId: 'team', name: 'Night Ops' })
+    assert.equal(readWizardSession(storage, null), null)
+    assert.equal(readWizardSession<Record<string, string>>(storage, 'draft-1')?.categoryId, 'team')
+  })
+
+  it('does not let an empty stored category wipe a saved one', () => {
+    const base = {
+      categoryId: 'brand',
+      name: 'Ops',
+      description: '',
+      avatarMediaId: '',
+      coverMediaId: '',
+    }
+    const kept = overlayFilledWizardValues(base, { categoryId: '   ', name: '' })
+    assert.equal(kept.categoryId, 'brand')
+    assert.equal(kept.name, 'Ops')
+
+    const storage = memoryStorage()
+    storage.setItem('sf-social-page-wizard:new', '{')
+    assert.equal(readWizardSession(storage, null), null)
+    writeWizardSession(storage, 'draft-9', { categoryId: 'venue' })
+    clearWizardSession(storage, 'draft-9')
+    assert.equal(readWizardSession(storage, 'draft-9'), null)
+    assert.equal(readWizardSession(storage, null), null)
+  })
 })
+
+function memoryStorage(): WizardSessionStorage {
+  const map = new Map<string, string>()
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value)
+    },
+    removeItem: (key) => {
+      map.delete(key)
+    },
+  }
+}

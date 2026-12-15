@@ -447,8 +447,8 @@ export type DecideDeletePageResult =
 
 /**
  * Delete a page (slice 7 for active; draft path matches slice 3).
- * Active: staff only — retire active handle, leave retired rows, keep ledger.
- * Draft: owner or staff — drop pending/rejected holds (never public).
+ * Owner or staff. Active: retire the active handle, leave retired rows, keep the ledger.
+ * Draft: drop pending/rejected holds (never public).
  */
 export function decideDeletePage(
   page: PageRecord | null,
@@ -467,8 +467,9 @@ export function decideDeletePage(
   }
 
   if (page.status !== 'active') return { ok: false, reason: 'invalid' }
-  // Active delete is staff-only until a member delete path ships.
-  if (!opts?.staffOverride) return { ok: false, reason: 'not_allowed' }
+  if (!opts?.staffOverride && page.ownerUserId !== actor) {
+    return { ok: false, reason: 'not_owner' }
+  }
   return { ok: true, page, mode: 'active' }
 }
 
@@ -713,6 +714,21 @@ export function decideAdminUpdatePage(
       extensions,
       updatedAt: now,
     },
+  }
+}
+
+/**
+ * Owner checklist targets. Avatar, description, and handle live on the About
+ * tab — a bare hash on the wall URL never mounts those forms.
+ */
+export function pageSetupChecklistHrefs(pagePath: string): {
+  settingsHref: string
+  handleHref: string
+} {
+  const about = `${pagePath}?tab=about`
+  return {
+    settingsHref: `${about}#page-settings`,
+    handleHref: `${about}#page-handle`,
   }
 }
 

@@ -57,6 +57,11 @@ export function PageHandleClaimForm({
     }
   }, [])
 
+  useEffect(() => {
+    if (window.location.hash !== '#page-handle') return
+    document.getElementById('page-handle')?.scrollIntoView({ block: 'start' })
+  }, [])
+
   function scheduleCheck(next: string) {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {

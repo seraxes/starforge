@@ -1,9 +1,13 @@
 'use client'
 
 import React, { useMemo } from 'react'
+import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
+import { withLocalePrefix } from '@/core/i18n/path'
+
 import { WizardShell } from '../wizard/WizardShell'
+import { CreatorScreen } from './CreatorScreen'
 import {
   PAGE_WIZARD_INITIAL,
   PageWizardPreview,
@@ -23,6 +27,7 @@ export function PageWizardClient({
   initialValues?: Partial<PageWizardValues>
 }) {
   const t = useTranslations('product:social')
+  const router = useRouter()
   const steps = useMemo(
     () =>
       createPageWizardSteps({
@@ -33,20 +38,27 @@ export function PageWizardClient({
   )
 
   return (
-    <WizardShell
-      key={draftId ? `draft:${draftId}` : 'new'}
-      steps={steps}
-      stepId={stepId}
-      draftId={draftId}
-      locale={locale}
-      initialValues={{ ...PAGE_WIZARD_INITIAL, ...(initialValues ?? {}) }}
-      Preview={PageWizardPreview}
-      labels={{
-        back: t('pageWizardBack'),
-        next: t('pageWizardNext'),
-        skip: t('pageWizardSkip'),
-        progress: t('pageWizardProgress'),
-      }}
-    />
+    <CreatorScreen
+      open
+      title={t('pageWizardNewTitle')}
+      closeLabel={t('close')}
+      onClose={() => router.push(withLocalePrefix('/feed/pages', locale))}
+    >
+      <WizardShell
+        key={draftId ? `draft:${draftId}` : 'new'}
+        steps={steps}
+        stepId={stepId}
+        draftId={draftId}
+        locale={locale}
+        initialValues={{ ...PAGE_WIZARD_INITIAL, ...(initialValues ?? {}) }}
+        Preview={PageWizardPreview}
+        labels={{
+          back: t('pageWizardBack'),
+          next: t('pageWizardNext'),
+          skip: t('pageWizardSkip'),
+          progress: t('pageWizardProgress'),
+        }}
+      />
+    </CreatorScreen>
   )
 }

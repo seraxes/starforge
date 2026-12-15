@@ -9907,6 +9907,12 @@ button.sf-profile-avatar-menu-item {
   gap: 0.75rem;
   flex-shrink: 0;
 }
+.sf-member-media-library-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
 .sf-member-media-library-head h3 {
   margin: 0;
   font-size: 1.1rem;

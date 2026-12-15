@@ -57,6 +57,18 @@ export type MemberMediaPickerProps = {
   maxMb?: number
   /** When false, omit the inline thumbnail (parent shows its own list / frame). */
   showPreview?: boolean
+  /**
+   * Skip the inline preview and buttons. The parent opens the library or
+   * Adjust dialog; Apply, Cancel, and Remove report back through the callbacks.
+   */
+  dialogsOnly?: boolean
+  /** Bump `nonce` to open that dialog again. */
+  dialogRequest?: { kind: 'library' | 'frame'; nonce: number } | null
+  onDialogClose?: () => void
+  /** Adjust dialog only. Opens the library without closing the edit session. */
+  frameReplaceLabel?: string
+  frameRemoveLabel?: string
+  onFrameRemove?: () => void
 }
 
 function btnClass(chrome: 'public' | 'admin', variant: 'primary' | 'ghost'): string {
@@ -90,6 +102,12 @@ export function MemberMediaPicker({
   chrome = 'public',
   maxMb = 5,
   showPreview = true,
+  dialogsOnly = false,
+  dialogRequest = null,
+  onDialogClose,
+  frameReplaceLabel,
+  frameRemoveLabel,
+  onFrameRemove,
 }: MemberMediaPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const frameId = useId()
@@ -149,7 +167,9 @@ export function MemberMediaPicker({
 
   function selectMedia(mediaId: string) {
     onChange(mediaId)
-    if (framing) onFrameChange?.(DEFAULT_IMAGE_FRAME)
+    // Dialog-only editors commit on Apply. An early frame callback would save
+    // the default crop before the Adjust popup.
+    if (framing && !dialogsOnly) onFrameChange?.(DEFAULT_IMAGE_FRAME)
     if (framing && mediaId) {
       claimFrameEditor(frameId)
       return
@@ -169,6 +189,30 @@ export function MemberMediaPicker({
     )
     setLibraryOpen(true)
     loadOwn()
+  }
+
+  const dialogNonce = dialogRequest?.nonce
+  const dialogKind = dialogRequest?.kind
+  useEffect(() => {
+    if (!dialogsOnly || dialogNonce == null || !dialogKind) return
+    if (dialogKind === 'frame') {
+      claimFrameEditor(frameId)
+      return
+    }
+    // Parent nonce asks this picker to open. One open per nonce, so a later pick does not reopen the library.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- dialog open is the sync this effect exists for
+    openLibrary()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openLibrary closes over stable setters
+  }, [dialogsOnly, dialogNonce, dialogKind, frameId])
+
+  function closeLibrary(notify: boolean) {
+    setLibraryOpen(false)
+    if (notify && dialogsOnly) onDialogClose?.()
+  }
+
+  function closeFrame(notify: boolean) {
+    setEditorOpen(false)
+    if (notify && dialogsOnly) onDialogClose?.()
   }
 
   async function onFile(file: File | undefined) {
@@ -227,7 +271,7 @@ export function MemberMediaPicker({
             aria-modal="true"
             aria-labelledby={libraryTitleId}
             onClick={(event) => {
-              if (event.target === event.currentTarget) setLibraryOpen(false)
+              if (event.target === event.currentTarget) closeLibrary(true)
             }}
           >
             <div
@@ -242,17 +286,32 @@ export function MemberMediaPicker({
             >
               <header className="sf-member-media-library-head">
                 <h3 id={libraryTitleId}>Choose from library</h3>
-                <button
-                  type="button"
-                  className={btnClass(chrome, 'ghost')}
-                  onClick={() => setLibraryOpen(false)}
-                >
-                  Close
-                </button>
+                <div className="sf-member-media-library-head-actions">
+                  <button
+                    type="button"
+                    className={btnClass(chrome, 'primary')}
+                    disabled={busy}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    {uploading ? 'Uploading…' : 'Upload'}
+                  </button>
+                  <button
+                    type="button"
+                    className={btnClass(chrome, 'ghost')}
+                    onClick={() => closeLibrary(true)}
+                  >
+                    Close
+                  </button>
+                </div>
               </header>
               <p className="settings-hint sf-member-media-library-hint">
                 Your uploads from this site. Pick one to attach, or drop / upload a new image.
               </p>
+              {error ? (
+                <p className="admin-inline-error" role="alert">
+                  {error}
+                </p>
+              ) : null}
               <div
                 className="sf-member-media-grid sf-member-media-library-grid"
                 data-pending={loading || uploading ? '1' : '0'}
@@ -282,6 +341,63 @@ export function MemberMediaPicker({
           portal,
         )
       : null
+
+  const frameEditor =
+    framing && src ? (
+      <ImageFrameEditor
+        key={src}
+        overlayId={frameId}
+        open={editorOpen}
+        src={src}
+        value={currentFrame}
+        shape={shape}
+        title={`Adjust ${label.toLowerCase()}`}
+        chrome={chrome}
+        replaceLabel={frameReplaceLabel}
+        onReplace={
+          dialogsOnly
+            ? () => {
+                openLibrary()
+              }
+            : undefined
+        }
+        removeLabel={frameRemoveLabel}
+        onRemove={
+          dialogsOnly && onFrameRemove
+            ? () => {
+                onFrameRemove()
+                closeFrame(false)
+              }
+            : undefined
+        }
+        onCancel={() => closeFrame(dialogsOnly)}
+        onApply={(next) => {
+          onFrameChange?.(next)
+          closeFrame(false)
+        }}
+      />
+    ) : null
+
+  const fileInput = (
+    <input
+      ref={fileRef}
+      type="file"
+      accept={MEDIA_IMAGE_ACCEPT}
+      className="sf-member-media-file"
+      disabled={busy}
+      onChange={(e) => void onFile(e.target.files?.[0])}
+    />
+  )
+
+  if (dialogsOnly) {
+    return (
+      <>
+        {fileInput}
+        {libraryDialog}
+        {frameEditor}
+      </>
+    )
+  }
 
   return (
     <div className={`sf-member-media sf-member-media--${shape}`}>
@@ -370,23 +486,7 @@ export function MemberMediaPicker({
         </p>
       ) : null}
       {libraryDialog}
-      {framing && src ? (
-        <ImageFrameEditor
-          key={src}
-          overlayId={frameId}
-          open={editorOpen}
-          src={src}
-          value={currentFrame}
-          shape={shape}
-          title={`Adjust ${label.toLowerCase()}`}
-          chrome={chrome}
-          onCancel={() => setEditorOpen(false)}
-          onApply={(next) => {
-            onFrameChange?.(next)
-            setEditorOpen(false)
-          }}
-        />
-      ) : null}
+      {frameEditor}
     </div>
   )
 }

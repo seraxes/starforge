@@ -4,15 +4,10 @@ import React, { useActionState, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
-import {
-  DEFAULT_IMAGE_FRAME,
-  MemberMediaPicker,
-  normalizeImageFrame,
-  type ImageFrame,
-} from '@/modules/media/api'
+import { type ImageFrame } from '@/modules/media/api'
 
 import { updatePageSettingsAction, type SocialPageActionState } from '../actions'
-import { PageAvatar } from './PageAvatar'
+import { PageAvatarEditor } from './PageAvatarEditor'
 
 const initial: SocialPageActionState = {}
 
@@ -35,23 +30,19 @@ export function PageOwnerSettings({
     initial,
   )
   const [desc, setDesc] = useState(description)
-  const [avatarId, setAvatarId] = useState(avatarMediaId ?? '')
-  const [frame, setFrame] = useState<ImageFrame>(
-    normalizeImageFrame(avatarFrame ?? DEFAULT_IMAGE_FRAME),
-  )
 
   useEffect(() => {
     setDesc(description)
   }, [description])
 
   useEffect(() => {
-    setAvatarId(avatarMediaId ?? '')
-    setFrame(normalizeImageFrame(avatarFrame ?? DEFAULT_IMAGE_FRAME))
-  }, [avatarMediaId, avatarFrame])
-
-  useEffect(() => {
     if (state.ok) router.refresh()
   }, [state, router])
+
+  useEffect(() => {
+    if (window.location.hash !== '#page-settings') return
+    document.getElementById('page-settings')?.scrollIntoView({ block: 'start' })
+  }, [])
 
   return (
     <section
@@ -60,14 +51,14 @@ export function PageOwnerSettings({
       aria-label={t('pageOwnerSettingsAria')}
     >
       <h2 className="sf-social-section-heading">{t('pageOwnerSettingsTitle')}</h2>
+      <PageAvatarEditor
+        pageId={pageId}
+        mediaId={avatarMediaId}
+        frame={avatarFrame}
+        size={56}
+      />
       <form action={formAction} className="sf-social-page-settings-form">
         <input type="hidden" name="pageId" value={pageId} />
-        <input type="hidden" name="avatarMediaId" value={avatarId} />
-        <input
-          type="hidden"
-          name="avatarFrameJson"
-          value={JSON.stringify(frame)}
-        />
         <label className="sf-social-field">
           <span>{t('pageWizardDescriptionLabel')}</span>
           <textarea
@@ -79,26 +70,6 @@ export function PageOwnerSettings({
             onChange={(event) => setDesc(event.target.value)}
           />
         </label>
-        <div className="sf-social-page-settings-avatar">
-          <MemberMediaPicker
-            label={t('pageWizardAvatarLabel')}
-            value={avatarId}
-            onChange={(id) => {
-              setAvatarId(id)
-              if (id) setFrame(DEFAULT_IMAGE_FRAME)
-            }}
-            frame={frame}
-            onFrameChange={(next: ImageFrame) =>
-              setFrame(normalizeImageFrame(next))
-            }
-            context="social-page-avatar"
-            chrome="public"
-            shape="circle"
-            hint={t('pageWizardAvatarHint')}
-            disabled={pending}
-          />
-          <PageAvatar mediaId={avatarId || null} frame={frame} size={56} />
-        </div>
         {state.error ? (
           <p className="sf-social-inline-error" role="alert">
             {state.error}

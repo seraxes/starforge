@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 
 import { withLocalePrefix } from '@/core/i18n/path'
 
@@ -18,6 +17,12 @@ import {
 } from './state'
 import type { WizardLeaveSettlement } from './state'
 import { pageWizardDraftHref, pageWizardNewHref } from './paths'
+import {
+  browserWizardStorage,
+  overlayFilledWizardValues,
+  readWizardSession,
+  writeWizardSession,
+} from './persist'
 import type {
   WizardPreviewProps,
   WizardState,
@@ -65,7 +70,6 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   Preview,
   labels,
 }: WizardShellProps<TValues>) {
-  const router = useRouter()
   const desktop = useIsDesktop()
   const pagerRef = useRef<HTMLDivElement | null>(null)
   const syncingScroll = useRef(false)
@@ -74,10 +78,16 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   const [activeDraftId, setActiveDraftId] = useState<string | null>(draftId ?? null)
   const [leaveError, setLeaveError] = useState<string | null>(null)
   const [leavePending, setLeavePending] = useState(false)
+  const [previewExpanded, setPreviewExpanded] = useState(false)
 
-  const [state, setState] = useState<WizardState<TValues>>(() =>
-    hydrateWizardFromStepId(steps, stepId, initialValues),
-  )
+  const [state, setState] = useState<WizardState<TValues>>(() => {
+    const stored = readWizardSession<TValues>(browserWizardStorage(), draftId)
+    const seeded = overlayFilledWizardValues(
+      { ...(initialValues ?? {}) } as TValues,
+      stored,
+    )
+    return hydrateWizardFromStepId(steps, stepId, seeded)
+  })
   const stateRef = useRef(state)
 
   const current = steps[state.currentIndex]
@@ -114,8 +124,11 @@ export function WizardShell<TValues extends Record<string, unknown>>({
 
   const syncUrl = (next: WizardState<TValues>, idForDraft: string | null) => {
     const step = steps[next.currentIndex]
-    if (!step) return
-    router.replace(hrefForStep(step.id, idForDraft))
+    if (!step || typeof window === 'undefined') return
+    // router.replace remounts the page and drops values before a draft exists.
+    const href = hrefForStep(step.id, idForDraft)
+    if (window.location.pathname === href) return
+    window.history.replaceState(window.history.state, '', href)
   }
 
   const commitLeave = (settled: WizardLeaveSettlement<TValues>) => {
@@ -126,8 +139,30 @@ export function WizardShell<TValues extends Record<string, unknown>>({
     if (settled.replaceError) setLeaveError(settled.error)
     setState(settled.state)
     stateRef.current = settled.state
+    writeWizardSession(browserWizardStorage(), draftIdRef.current, settled.state.values)
     if (settled.syncUrl) syncUrl(settled.state, draftIdRef.current)
   }
+
+  useEffect(() => {
+    writeWizardSession(browserWizardStorage(), activeDraftId, stateRef.current.values)
+  }, [activeDraftId, state])
+
+  if (desktop && previewExpanded) {
+    setPreviewExpanded(false)
+  }
+
+  useEffect(() => {
+    if (!previewExpanded) return
+    document.querySelector<HTMLButtonElement>('.sf-social-wizard-preview-close')?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreviewExpanded(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.querySelector<HTMLButtonElement>('.sf-social-wizard-preview-open')?.focus()
+    }
+  }, [previewExpanded])
 
   useEffect(() => {
     if (desktop || !pagerRef.current) return
@@ -241,6 +276,12 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   const StepBody = current.component
   const canSkip = Boolean(current.optional)
   const isLast = state.currentIndex >= steps.length - 1
+  const previewProps = {
+    values: state.values,
+    currentStepId: current.id,
+    draftId: activeDraftId,
+  }
+  const coverWizard = previewExpanded && !desktop
 
   return (
     <div
@@ -250,6 +291,10 @@ export function WizardShell<TValues extends Record<string, unknown>>({
           : 'sf-social-wizard sf-social-wizard--mobile'
       }
     >
+      <div
+        className="sf-social-wizard-body"
+        {...(coverWizard ? { inert: true } : {})}
+      >
       <header className="sf-social-wizard-progress" aria-label={progressLabel}>
         <div
           className="sf-social-wizard-progress-bar"
@@ -317,16 +362,17 @@ export function WizardShell<TValues extends Record<string, unknown>>({
               ) : null}
             </div>
           </div>
-          {Preview ? (
-            <Preview
-              values={state.values}
-              currentStepId={current.id}
-              draftId={activeDraftId}
-            />
-          ) : null}
+          {Preview ? <Preview {...previewProps} presentation="desktop" /> : null}
         </div>
       ) : (
         <>
+          {Preview ? (
+            <Preview
+              {...previewProps}
+              presentation="peek"
+              onExpandPreview={() => setPreviewExpanded(true)}
+            />
+          ) : null}
           <div
             ref={pagerRef}
             className="sf-social-wizard-pager"
@@ -394,6 +440,16 @@ export function WizardShell<TValues extends Record<string, unknown>>({
           </div>
         </>
       )}
+      </div>
+      {coverWizard && Preview ? (
+        <div className="sf-social-wizard-preview-overlay">
+          <Preview
+            {...previewProps}
+            presentation="expanded"
+            onClosePreview={() => setPreviewExpanded(false)}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

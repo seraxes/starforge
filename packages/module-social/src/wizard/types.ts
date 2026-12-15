@@ -52,8 +52,14 @@ export type WizardStepComponentProps<TValues extends Record<string, unknown> = R
     setValues: (patch: Partial<TValues>) => TValues
   }
 
+export type WizardPreviewPresentation = 'desktop' | 'peek' | 'expanded'
+
 export type WizardPreviewProps<TValues extends Record<string, unknown> = Record<string, unknown>> = {
   values: TValues
   currentStepId: string
   draftId: string | null
+  /** Desktop pane, mobile strip, or the full-screen mobile preview. */
+  presentation?: WizardPreviewPresentation
+  onExpandPreview?: () => void
+  onClosePreview?: () => void
 }

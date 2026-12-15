@@ -1159,9 +1159,11 @@ export async function createPageDraftAction(
   if (rateLimited) return { error: rateLimited }
 
   const session = await getAppSession()
-  const emailVerified = Boolean(
+  const sessionVerified = Boolean(
     (session?.user as { emailVerified?: boolean } | undefined)?.emailVerified,
   )
+  // The session copy can stay false after the user row is verified.
+  const emailVerified = sessionVerified || (await userEmailIsVerified(gate.userId))
 
   const name = String(formData.get('name') ?? '').trim()
   const description = String(formData.get('description') ?? '').trim()
@@ -1246,6 +1248,29 @@ export async function listOwnPageDraftsAction(): Promise<
   if (!gate.ok) return { ok: false, error: gate.error }
   const drafts = await listOwnPageDrafts(gate.userId)
   return { ok: true, drafts }
+}
+
+/** Owner or Social staff delete a page (draft or active). Member path does not audit. */
+export async function deleteSocialPageAction(
+  _prev: SocialPageActionState,
+  formData: FormData,
+): Promise<SocialPageActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  if (!pageId) return { error: 'Missing page.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await deletePage(pageId, gate.userId, { staffOverride })
+  if (!result.ok) return { error: pageWizardActionError(result.reason) }
+
+  revalidatePath('/feed/pages')
+  revalidatePath(`/feed/p/${result.page.id}`)
+  revalidatePath(`/feed/p/${result.page.slug}`)
+  return { ok: true, pageId: result.page.id, slug: result.page.slug }
 }
 
 /** Delete own draft (owner or Social staff). Media files stay. */
@@ -3306,6 +3331,24 @@ export async function setSocialPageVerifiedAction(
   revalidatePath('/feed/pages')
   revalidatePath('/feed/p')
   return { ok: true }
+}
+
+async function userEmailIsVerified(userId: string): Promise<boolean> {
+  const id = userId.trim()
+  if (!id) return false
+  try {
+    const { db } = await import('@/core/db')
+    const { sfUsers } = await import('@/core/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const rows = await db
+      .select({ emailVerified: sfUsers.emailVerified })
+      .from(sfUsers)
+      .where(eq(sfUsers.id, id))
+      .limit(1)
+    return rows[0]?.emailVerified === true
+  } catch {
+    return false
+  }
 }
 
 async function lookupUserEmail(userId: string): Promise<string> {

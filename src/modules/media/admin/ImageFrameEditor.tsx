@@ -33,6 +33,11 @@ export type ImageFrameEditorProps = {
   chrome?: 'public' | 'admin'
   onApply: (frame: ImageFrame) => void
   onCancel: () => void
+  /** Optional. Page and group editors swap the photo without leaving the popup. */
+  replaceLabel?: string
+  onReplace?: () => void
+  removeLabel?: string
+  onRemove?: () => void
 }
 
 function btn(chrome: 'public' | 'admin', kind: 'save' | 'muted'): string {
@@ -63,6 +68,10 @@ export function ImageFrameEditor({
   chrome = 'public',
   onApply,
   onCancel,
+  replaceLabel = 'Replace',
+  onReplace,
+  removeLabel = 'Remove',
+  onRemove,
 }: ImageFrameEditorProps) {
   const titleId = useId()
   const onCancelRef = useRef(onCancel)
@@ -280,6 +289,16 @@ export function ImageFrameEditor({
         </label>
 
         <div className="page-settings-actions sf-image-frame-actions">
+          {onReplace ? (
+            <button type="button" className={btn(chrome, 'muted')} onClick={onReplace}>
+              {replaceLabel}
+            </button>
+          ) : null}
+          {onRemove ? (
+            <button type="button" className={btn(chrome, 'muted')} onClick={onRemove}>
+              {removeLabel}
+            </button>
+          ) : null}
           <button type="button" className={btn(chrome, 'muted')} onClick={onCancel}>
             Cancel
           </button>

@@ -5,7 +5,9 @@ import { pageKeyForModuleHref, preferLayoutPageKey } from '@/core/nav/layout-vie
 
 import {
   bootSocial,
+  clearSocialGroupLayoutView,
   clearSocialMemberLayoutView,
+  clearSocialPageLayoutView,
   registerSocialMemberLayoutView,
   socialMemberLayoutPageKey,
 } from './boot'
@@ -23,6 +25,8 @@ function feedPageKey(pathname: string): string | null {
 
 after(() => {
   clearSocialMemberLayoutView()
+  clearSocialGroupLayoutView()
+  clearSocialPageLayoutView()
 })
 
 describe('Social member layout view', () => {
@@ -36,6 +40,8 @@ describe('Social member layout view', () => {
   })
 
   it('does not use the member page key for directory, post, or non-reserved /u/ paths', () => {
+    clearSocialGroupLayoutView()
+    clearSocialPageLayoutView()
     registerSocialMemberLayoutView()
     for (const path of ['/feed', '/feed/people', '/feed/post/abc', '/feed/u/demo', '/feed/g/team']) {
       assert.equal(preferLayoutPageKey(path, feedPageKey(path)), 'feed', path)

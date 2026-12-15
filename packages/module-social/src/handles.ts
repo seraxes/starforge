@@ -229,6 +229,26 @@ export function pagePassesDiscoveryGate(page: {
   return Boolean(avatar) && Boolean(description)
 }
 
+/**
+ * `/feed/pages` for one viewer. Public rows use the discovery gate.
+ * The owner also sees their own active pages before avatar and description.
+ */
+export function pageVisibleOnDirectory(
+  page: {
+    status: string
+    discoveryExempt: boolean
+    avatarMediaId: string | null | undefined
+    description: string
+    ownerUserId?: string | null
+  },
+  viewerUserId?: string | null,
+): boolean {
+  if (pagePassesDiscoveryGate(page)) return true
+  const viewer = viewerUserId?.trim()
+  if (!viewer || page.status !== 'active') return false
+  return page.ownerUserId === viewer
+}
+
 /** Default handle-change cool-down (≈ 1 month). */
 export const PAGE_HANDLE_CHANGE_INTERVAL_DAYS_DEFAULT = 30
 export const PAGE_HANDLE_CHANGE_INTERVAL_DAYS_MIN = 0

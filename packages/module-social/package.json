@@ -1,6 +1,6 @@
 {
   "name": "@seraxes/module-social",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Starforge optional Social pack — feed, friends, groups, pages, stories, albums, and social-* particles",
   "license": "MIT",
   "type": "module",
@@ -44,6 +44,7 @@
     "./particles/social-albums-module": "./src/particles/social-albums-module.ts",
     "./particles/social-friends-module": "./src/particles/social-friends-module.ts",
     "./particles/social-groups-module": "./src/particles/social-groups-module.ts",
+    "./particles/social-entity-header-module": "./src/particles/social-entity-header-module.ts",
     "./particles/social-header-module": "./src/particles/social-header-module.ts",
     "./particles/social-intro-module": "./src/particles/social-intro-module.ts",
     "./particles/social-member-friends-module": "./src/particles/social-member-friends-module.ts",

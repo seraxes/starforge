@@ -55,6 +55,7 @@ import {
   evaluateHandleAvailability,
   normalizeSocialHandle,
   pagePassesDiscoveryGate,
+  pageVisibleOnDirectory,
   type HandleAvailability,
   type PageHandleClaimRefuseReason,
   type SocialHandleRecord,
@@ -637,8 +638,10 @@ export async function listPagesDirectory(opts?: {
   /**
    * When true (default), keep grandfathered pages and active pages that have
    * both avatar and description. Admin verified list uses false.
+   * The signed-in owner still sees their own active pages.
    */
   discoveryOnly?: boolean
+  viewerUserId?: string | null
 }): Promise<PageDirectoryItem[]> {
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
   const discoveryOnly = opts?.discoveryOnly !== false
@@ -649,7 +652,9 @@ export async function listPagesDirectory(opts?: {
       .orderBy(desc(sfSocialPages.createdAt))
       .limit(limit)
     const pages = discoveryOnly
-      ? rows.map(mapPage).filter(pagePassesDiscoveryGate)
+      ? rows
+          .map(mapPage)
+          .filter((page) => pageVisibleOnDirectory(page, opts?.viewerUserId))
       : rows.map(mapPage)
     if (pages.length === 0) return []
     const pageIds = pages.map((p) => p.id)

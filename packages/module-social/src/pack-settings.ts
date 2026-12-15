@@ -261,6 +261,13 @@ export type SocialModuleSettings = {
   blockedWords: string[]
   /** Slice 15d — groups / pages. */
   allowGroups: boolean
+  /**
+   * When on, `/feed/g/[slug]` shows the group header (cover, name, menus)
+   * above the wall. When off, place `social-entity-header` in the Group
+   * layout so the header is not drawn twice. The wall stays on the page.
+   * Missing stored value reads as true.
+   */
+  showGroupHeaderOnPage: boolean
   groupWhoCanCreate: SocialCreatorRole
   groupsNeedApproval: boolean
   defaultGroupJoinRule: SocialGroupJoinRule
@@ -269,6 +276,13 @@ export type SocialModuleSettings = {
   allowGroupAnnouncements: boolean
   allowGroupJoinForm: boolean
   allowPages: boolean
+  /**
+   * When on, `/feed/p/[slug]` shows the page header (cover, avatar, menus)
+   * above the wall. When off, place `social-entity-header` in the Page layout
+   * so the header is not drawn twice. The wall stays on the page. Missing
+   * stored value reads as true.
+   */
+  showPageHeaderOnPage: boolean
   pageWhoCanCreate: SocialCreatorRole
   pagesNeedApproval: boolean
   /** Stored drafts per user (wizard). Default 5. */
@@ -362,6 +376,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   autoHideOpenReportThreshold: SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_DEFAULT,
   blockedWords: [],
   allowGroups: true,
+  showGroupHeaderOnPage: true,
   groupWhoCanCreate: 'members',
   groupsNeedApproval: false,
   defaultGroupJoinRule: 'open',
@@ -370,6 +385,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   allowGroupAnnouncements: true,
   allowGroupJoinForm: true,
   allowPages: true,
+  showPageHeaderOnPage: true,
   pageWhoCanCreate: 'members',
   pagesNeedApproval: false,
   pageDraftsPerUser: SOCIAL_PAGE_DRAFTS_PER_USER_DEFAULT,
@@ -829,6 +845,10 @@ function readSettings(
     autoHideOpenReportThreshold,
     blockedWords: normalizeBlockedWords(obj.blockedWords),
     allowGroups: readFlag(obj.allowGroups, DEFAULT_SOCIAL_MODULE_SETTINGS.allowGroups),
+    showGroupHeaderOnPage: readFlag(
+      obj.showGroupHeaderOnPage,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.showGroupHeaderOnPage,
+    ),
     groupWhoCanCreate,
     groupsNeedApproval: readFlag(
       obj.groupsNeedApproval,
@@ -849,6 +869,10 @@ function readSettings(
       DEFAULT_SOCIAL_MODULE_SETTINGS.allowGroupJoinForm,
     ),
     allowPages: readFlag(obj.allowPages, DEFAULT_SOCIAL_MODULE_SETTINGS.allowPages),
+    showPageHeaderOnPage: readFlag(
+      obj.showPageHeaderOnPage,
+      DEFAULT_SOCIAL_MODULE_SETTINGS.showPageHeaderOnPage,
+    ),
     pageWhoCanCreate,
     pagesNeedApproval: readFlag(
       obj.pagesNeedApproval,
@@ -1174,6 +1198,7 @@ export function socialGroupsSettingsFromForm(formData: FormData): Record<string,
     allowGroupDocuments: formData.get('allowGroupDocuments') === '1',
     allowGroupAnnouncements: formData.get('allowGroupAnnouncements') === '1',
     allowGroupJoinForm: formData.get('allowGroupJoinForm') === '1',
+    showGroupHeaderOnPage: formData.get('showGroupHeaderOnPage') === '1',
   }
 }
 
@@ -1181,6 +1206,7 @@ export function socialGroupsSettingsFromForm(formData: FormData): Record<string,
 export function socialPagesSettingsFromForm(formData: FormData): Record<string, unknown> {
   return {
     allowPages: formData.get('allowPages') === '1',
+    showPageHeaderOnPage: formData.get('showPageHeaderOnPage') === '1',
     pageWhoCanCreate: formData.get('pageWhoCanCreate'),
     pagesNeedApproval: formData.get('pagesNeedApproval') === '1',
     pageDraftsPerUser: formData.get('pageDraftsPerUser'),

@@ -1,18 +1,11 @@
-import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
-import React from 'react'
+import React, { Suspense } from 'react'
 
-import type { PageCategoryTab } from '../page-categories'
+import { EntityTabsNav, SocialEntityTabsNav } from './SocialEntityTabsNav'
+import type { EntityTab } from './entity-tab'
 
-export type EntityTab = PageCategoryTab
-
-function tabHref(baseHref: string, tab: EntityTab): string {
-  return tab === 'wall' ? baseHref : `${baseHref}?tab=${tab}`
-}
-
-function tabClass(active: boolean): string {
-  return active ? 'sf-social-entity-tab is-active' : 'sf-social-entity-tab'
-}
+export type { EntityTab } from './entity-tab'
+export { resolveEntityTab } from './entity-tab'
 
 const TAB_LABEL_KEY: Record<EntityTab, 'tabWall' | 'tabMembers' | 'tabAbout' | 'tabCalendar'> = {
   wall: 'tabWall',
@@ -24,6 +17,7 @@ const TAB_LABEL_KEY: Record<EntityTab, 'tabWall' | 'tabMembers' | 'tabAbout' | '
 /**
  * Wall / Members / About / Calendar.
  * `tabs` is the snapshotted set (page publish). Calendar still omits when Events is off.
+ * The active tab follows `?tab=` in the browser so a layout particle stays in sync.
  */
 export async function SocialEntityTabs({
   baseHref,
@@ -40,44 +34,22 @@ export async function SocialEntityTabs({
   const t = await getTranslations('product:social')
   const allowed = tabs && tabs.length > 0 ? tabs : (['wall', 'members', 'about', 'calendar'] as const)
   const visible = allowed.filter((tab) => tab !== 'calendar' || showCalendar)
+  const labels: Partial<Record<EntityTab, string>> = {}
+  for (const tab of visible) {
+    labels[tab] = t(TAB_LABEL_KEY[tab])
+  }
+  const ariaLabel = t('entityTabsAriaLabel')
+  const navProps = {
+    baseHref,
+    active,
+    tabs: visible,
+    labels,
+    ariaLabel,
+  }
 
   return (
-    <nav className="sf-social-entity-tabs" aria-label={t('entityTabsAriaLabel')}>
-      {visible.map((tab) => (
-        <Link
-          key={tab}
-          className={tabClass(active === tab)}
-          href={tabHref(baseHref, tab)}
-          aria-current={active === tab ? 'page' : undefined}
-        >
-          {t(TAB_LABEL_KEY[tab])}
-        </Link>
-      ))}
-    </nav>
+    <Suspense fallback={<EntityTabsNav {...navProps} />}>
+      <SocialEntityTabsNav {...navProps} showCalendar={showCalendar} />
+    </Suspense>
   )
-}
-
-/** Resolve `?tab=` for group/page surfaces. Invalid or Events-off calendar falls back. */
-export function resolveEntityTab(
-  raw: string | undefined,
-  eventsEnabled: boolean,
-  fallback: EntityTab,
-  allowed?: readonly EntityTab[],
-): EntityTab {
-  const tab = (raw ?? '').trim()
-  const set = allowed && allowed.length > 0 ? new Set(allowed) : null
-  const permitted = (candidate: EntityTab) => !set || set.has(candidate)
-
-  if (tab === 'members' && permitted('members')) return 'members'
-  if (tab === 'about' && permitted('about')) return 'about'
-  if (tab === 'wall' && permitted('wall')) return 'wall'
-  if (tab === 'calendar' && eventsEnabled && permitted('calendar')) return 'calendar'
-  if (set && set.has(fallback)) return fallback
-  if (set) {
-    for (const candidate of ['wall', 'about', 'members', 'calendar'] as const) {
-      if (candidate === 'calendar' && !eventsEnabled) continue
-      if (set.has(candidate)) return candidate
-    }
-  }
-  return fallback
 }

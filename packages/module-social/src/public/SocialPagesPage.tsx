@@ -78,7 +78,7 @@ export default async function SocialPagesPage({ params }: Args) {
   })
 
   const [directory, staff, t] = await Promise.all([
-    listPagesDirectory(),
+    listPagesDirectory({ viewerUserId: userId || null }),
     userId ? requireAdminArea('admin.social', 'manage') : Promise.resolve(null),
     getTranslations('product:social'),
   ])

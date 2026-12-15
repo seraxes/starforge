@@ -11,7 +11,6 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import { FramedImage } from '@/modules/media/api'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
@@ -37,6 +36,7 @@ import {
   listGroupWallPosts,
   listRequestedGroupMembers,
 } from '../groups-store'
+import { groupWallShowsHeader } from '../group-page-layout'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { memberFeedHref } from '../posts'
 import { socialPublicNavFlags } from '../pack-settings'
@@ -44,8 +44,8 @@ import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
-import { EntityCoverEditor } from './EntityCoverEditor'
 import { FeedPostList } from './FeedPostList'
+import { SocialGroupHeader } from './SocialGroupHeader'
 import { FeedTabs } from './FeedTabs'
 import {
   AcceptGroupInviteButton,
@@ -226,6 +226,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     (perms.isOwner || perms.isAdmin || perms.canManageMembers)
   const loadRoster = (shell.showMembersList && activeTab === 'members') || needsManageRoster
   const tabFlags = socialPublicNavFlags(pack.settings)
+  const showHeader = groupWallShowsHeader(pack.settings)
 
   const [posts, ranks, documents, members, pendingRequests, albums] = await Promise.all([
     shell.showWall && activeTab === 'wall' ? listGroupWallPosts(group.id) : Promise.resolve([]),
@@ -304,57 +305,25 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     <div className="sf-social-feed-page sf-social-entity-page sf-social-group-page">
       <FeedTabs locale={locale} active="groups" {...tabFlags} />
       <div className="sf-social-feed-column">
-        <header className="sf-social-entity-header">
-          {canEditCover ? (
-            <EntityCoverEditor
-              kind="group"
-              entityId={group.id}
-              coverMediaId={group.coverMediaId}
-              coverFrame={shell.coverFrame}
-              coverSrc={shell.coverSrc}
-            />
-          ) : shell.coverSrc ? (
-            <div className="sf-social-entity-cover">
-              {shell.coverFrame ? (
-                <FramedImage
-                  src={shell.coverSrc}
-                  frame={shell.coverFrame}
-                  shape="wide"
-                  alt=""
-                  className="sf-social-entity-cover-frame"
-                />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={shell.coverSrc} alt="" className="sf-social-entity-cover-img" />
-              )}
-            </div>
-          ) : (
-            <div
-              className="sf-social-entity-cover sf-social-entity-cover-empty"
-              aria-hidden="true"
-            />
-          )}
-          <div className="sf-social-entity-header-body">
-            <p className="sf-social-entity-crumb layout-muted">
-              <Link href={withLocalePrefix('/feed/groups', locale)}>Groups</Link>
-              {category ? ` · ${category.name}` : null}
-            </p>
-            <h1 className="sf-social-entity-title">{group.name}</h1>
-            <p className="sf-social-entity-meta layout-muted">
-              <span className="sf-social-entity-visibility">{group.visibility}</span>
-              <span aria-hidden="true"> · </span>
-              <span>
-                {memberCount} member{memberCount === 1 ? '' : 's'}
-              </span>
-            </p>
-          </div>
-        </header>
+        {showHeader ? (
+          <SocialGroupHeader
+            locale={locale}
+            group={group}
+            categoryName={category?.name ?? null}
+            memberCount={memberCount}
+            canEditCover={canEditCover}
+            coverSrc={shell.coverSrc}
+            coverFrame={shell.coverFrame}
+          />
+        ) : null}
 
-        <SocialEntityTabs
-          baseHref={groupPath}
-          active={activeTab}
-          showCalendar={eventsEnabled}
-        />
+        {showHeader ? (
+          <SocialEntityTabs
+            baseHref={groupPath}
+            active={activeTab}
+            showCalendar={eventsEnabled}
+          />
+        ) : null}
 
         {activeTab === 'about' ? (
           <section className="sf-social-entity-about" aria-label="About">

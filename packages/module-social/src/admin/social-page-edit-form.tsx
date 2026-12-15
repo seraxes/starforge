@@ -1,10 +1,11 @@
 'use client'
 
-import React, { useActionState, useEffect, useState } from 'react'
+import React, { useActionState, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
+import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
 import {
   DEFAULT_IMAGE_FRAME,
   MediaPicker,
@@ -75,6 +76,8 @@ function SocialPageEditFormInner({ page, publicHref }: Props) {
     adminDeleteSocialPageAction,
     initial,
   )
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const deleteFormRef = useRef<HTMLFormElement>(null)
 
   useNotifySavedOnOk(saveState)
 
@@ -297,22 +300,14 @@ function SocialPageEditFormInner({ page, publicHref }: Props) {
               Removes the page, admins, and likes. An active handle becomes
               retired and stays reserved. The publish ledger is kept.
             </p>
-            <form action={deleteAction}>
+            <form ref={deleteFormRef} action={deleteAction}>
               <input type="hidden" name="pageId" value={page.id} />
               <div className="page-settings-actions">
                 <button
-                  type="submit"
+                  type="button"
                   className="gantry-toolbar-btn"
                   disabled={pending}
-                  onClick={(event) => {
-                    if (
-                      !window.confirm(
-                        'Delete this page? Active handles stay reserved.',
-                      )
-                    ) {
-                      event.preventDefault()
-                    }
-                  }}
+                  onClick={() => setDeleteOpen(true)}
                 >
                   {deletePending ? 'Deleting…' : 'Delete page'}
                 </button>
@@ -323,6 +318,19 @@ function SocialPageEditFormInner({ page, publicHref }: Props) {
                 </p>
               ) : null}
             </form>
+            <AdminConfirmDialog
+              open={deleteOpen}
+              title="Delete page"
+              message="Delete this page? An active handle stays reserved. The publish ledger is kept."
+              confirmLabel="Delete page"
+              cancelLabel="Cancel"
+              danger
+              onCancel={() => setDeleteOpen(false)}
+              onConfirm={() => {
+                setDeleteOpen(false)
+                deleteFormRef.current?.requestSubmit()
+              }}
+            />
           </div>
         </section>
       </div>

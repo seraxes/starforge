@@ -5392,7 +5392,7 @@ body:has(.admin-shell) > main {
 
 .admin-shell .sf-media-library-filters-row > .settings-field,
 .admin-shell .sf-media-library-upload-row > .settings-field,
-.admin-shell .sf-media-picker-upload label {
+.admin-shell .sf-media-picker-upload > .settings-field {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -5408,13 +5408,14 @@ body:has(.admin-shell) > main {
   gap: 0.4rem;
 }
 
-.admin-shell .sf-media-library-filters input,
+/* Text wells only. Decode / Resize stay the admin slide toggle. */
+.admin-shell .sf-media-library-filters input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
 .admin-shell .sf-media-library-filters select,
-.admin-shell .sf-media-library-upload-row input,
+.admin-shell .sf-media-library-upload-row input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
 .admin-shell .sf-media-library-upload-row select,
-.admin-shell .sf-media-picker-upload input:not([type='file']),
+.admin-shell .sf-media-picker-upload input:not([type='file']):not([type='checkbox']):not([type='radio']):not([type='hidden']),
 .admin-shell .sf-media-picker-upload select,
-.admin-shell .sf-media-picker-toolbar input,
+.admin-shell .sf-media-picker-toolbar input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
 .admin-shell .sf-media-picker-toolbar select {
   background: var(--sf-admin-input) !important;
   border: 1px solid var(--sf-admin-blue-border) !important;

@@ -1,6 +1,7 @@
 /**
  * A module nav view whose href contains `[param]` assigns one outline to every
- * public path a pack matcher accepts. The page key is the pattern (`feed/[handle]`).
+ * public path a pack matcher accepts. The page key is the pattern (`feed/[handle]`,
+ * `feed/g/[slug]`, `feed/p/[slug]`, `feed/pages/new/[step]`).
  * It is not a public menu link and cannot own the site root.
  * Brochure pages and exact module hrefs stay on `pageKeyFromPathname`.
  */

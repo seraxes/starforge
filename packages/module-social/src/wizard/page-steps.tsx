@@ -1,12 +1,12 @@
 'use client'
 
 import React, { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { withLocalePrefix } from '@/core/i18n/path'
 import {
   DEFAULT_IMAGE_FRAME,
+  FramedImage,
   MemberMediaPicker,
   normalizeImageFrame,
   type ImageFrame,
@@ -25,6 +25,7 @@ import {
   type PageCategoryConfig,
 } from '../page-categories'
 import { pageHref } from '../pages'
+import { browserWizardStorage, clearWizardSession } from './persist'
 import { PageAvatar } from '../public/PageAvatar'
 import { SocialCategoryIcon } from '../public/SocialCategoryIcon'
 import {
@@ -275,7 +276,6 @@ function ReviewStep({
   locale,
 }: WizardStepComponentProps<PageWizardValues> & { locale: string }) {
   const t = useTranslations('product:social')
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const categories = listPageCategories()
@@ -286,8 +286,23 @@ function ReviewStep({
       setError(t('pageWizardPublishNeedDraft'))
       return
     }
+    if (!values.categoryId.trim()) {
+      setError(t('pageWizardCategoryRequired'))
+      return
+    }
     setError(null)
     startTransition(async () => {
+      const saved = await persistDraftFields(draftId, values, [
+        'categoryId',
+        'name',
+        'description',
+        'avatarMediaId',
+        'coverMediaId',
+      ])
+      if (!saved.ok) {
+        setError(saved.error || t('pageWizardPublishFailed'))
+        return
+      }
       const formData = new FormData()
       formData.set('pageId', draftId)
       const result: SocialPageActionState = await publishPageAction({}, formData)
@@ -295,8 +310,10 @@ function ReviewStep({
         setError(result.error || t('pageWizardPublishFailed'))
         return
       }
+      clearWizardSession(browserWizardStorage(), draftId)
       const slug = (result.slug || draftId).trim()
-      router.push(withLocalePrefix(pageHref(slug), locale))
+      const href = withLocalePrefix(pageHref(slug), locale)
+      window.location.assign(href)
     })
   }
 
@@ -346,33 +363,152 @@ function ReviewStep({
   )
 }
 
+function wizardCoverSrc(mediaId: string): string {
+  const id = mediaId.trim()
+  return id ? `/api/media/${encodeURIComponent(id)}` : ''
+}
+
+function WizardPreviewCover({
+  mediaId,
+  frame,
+}: {
+  mediaId: string
+  frame: PageWizardValues['coverFrame']
+}) {
+  const src = wizardCoverSrc(mediaId)
+  if (!src) {
+    return (
+      <div className="sf-social-entity-cover sf-social-entity-cover-empty" aria-hidden="true" />
+    )
+  }
+  return (
+    <div className="sf-social-entity-cover">
+      <FramedImage
+        src={src}
+        frame={normalizeImageFrame(frame)}
+        shape="wide"
+        alt=""
+        className="sf-social-entity-cover-frame"
+      />
+    </div>
+  )
+}
+
 export function PageWizardPreview({
   values,
+  presentation = 'desktop',
+  onExpandPreview,
+  onClosePreview,
 }: WizardPreviewProps<PageWizardValues>) {
   const t = useTranslations('product:social')
   const categories = listPageCategories()
   const category = categories.find((row) => row.id === values.categoryId)
+  const name = values.name.trim()
+  const description = values.description.trim()
+  const nameText = name || t('pageWizardUntitled')
+  const descriptionText = description || t('pageWizardNoDescription')
+  const categoryText = category ? t(category.labelKey) : t('pageWizardNoCategory')
+  const peek = presentation === 'peek'
+
   return (
-    <aside className="sf-social-wizard-preview" aria-label={t('pageWizardPreviewAria')}>
-      <p className="sf-social-wizard-preview-title">{t('pageWizardPreviewTitle')}</p>
-      <div className="sf-social-wizard-preview-avatar-row">
-        <PageAvatar
-          mediaId={values.avatarMediaId}
-          frame={values.avatarFrame}
-          size={56}
-        />
-        <div>
-          <p className="sf-social-wizard-preview-line">
-            <strong>{values.name.trim() || t('pageWizardUntitled')}</strong>
-          </p>
-          <p className="sf-social-wizard-preview-line sf-social-wizard-preview-muted">
-            {category ? t(category.labelKey) : t('pageWizardNoCategory')}
-          </p>
+    <aside
+      className={`sf-social-wizard-preview sf-social-wizard-preview--${presentation}`}
+      aria-label={t('pageWizardPreviewAria')}
+      role={presentation === 'expanded' ? 'dialog' : undefined}
+      aria-modal={presentation === 'expanded' ? true : undefined}
+    >
+      {presentation === 'expanded' ? (
+        <button
+          type="button"
+          className="sf-social-btn sf-social-btn-ghost sf-social-wizard-preview-close"
+          onClick={onClosePreview}
+        >
+          {t('pageWizardPreviewClose')}
+        </button>
+      ) : null}
+      {peek ? null : (
+        <p className="sf-social-wizard-preview-title">{t('pageWizardPreviewTitle')}</p>
+      )}
+      {peek ? (
+        <div className="sf-social-wizard-preview-peek-body">
+          <div className="sf-social-wizard-preview-peek-cover">
+            <WizardPreviewCover mediaId={values.coverMediaId} frame={values.coverFrame} />
+          </div>
+          <PageAvatar
+            mediaId={values.avatarMediaId}
+            frame={values.avatarFrame}
+            size={40}
+            className="sf-social-wizard-preview-peek-avatar"
+          />
+          <div className="sf-social-wizard-preview-peek-copy">
+            <p
+              className={
+                name
+                  ? 'sf-social-wizard-preview-peek-name'
+                  : 'sf-social-wizard-preview-peek-name sf-social-wizard-preview-muted'
+              }
+            >
+              {nameText}
+            </p>
+            <p
+              className={
+                description
+                  ? 'sf-social-wizard-preview-peek-description'
+                  : 'sf-social-wizard-preview-peek-description sf-social-wizard-preview-muted'
+              }
+            >
+              {descriptionText}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="sf-social-btn sf-social-wizard-preview-open"
+            onClick={onExpandPreview}
+          >
+            {t('pageWizardPreviewOpen')}
+          </button>
         </div>
-      </div>
-      <p className="sf-social-wizard-preview-line sf-social-wizard-preview-muted">
-        {values.description.trim() || t('pageWizardNoDescription')}
-      </p>
+      ) : (
+        <>
+          <header className="sf-social-entity-header sf-social-page-header sf-social-wizard-preview-header">
+            <div className="sf-social-page-header-cover">
+              <WizardPreviewCover mediaId={values.coverMediaId} frame={values.coverFrame} />
+              <div className="sf-social-page-header-identity">
+                <PageAvatar
+                  mediaId={values.avatarMediaId}
+                  frame={values.avatarFrame}
+                  size={88}
+                  className="sf-social-page-header-avatar"
+                  alt=""
+                />
+                <div className="sf-social-entity-header-body">
+                  <h2
+                    className={
+                      name
+                        ? 'sf-social-entity-title'
+                        : 'sf-social-entity-title sf-social-wizard-preview-muted'
+                    }
+                  >
+                    {nameText}
+                  </h2>
+                  <p className="sf-social-entity-meta sf-social-wizard-preview-muted">
+                    {categoryText}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </header>
+          <p
+            className={
+              description
+                ? 'sf-social-wizard-preview-description'
+                : 'sf-social-wizard-preview-description sf-social-wizard-preview-muted'
+            }
+          >
+            {descriptionText}
+          </p>
+        </>
+      )}
     </aside>
   )
 }

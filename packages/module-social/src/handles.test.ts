@@ -7,6 +7,7 @@ import {
   isPageIdShape,
   normalizeSocialHandle,
   pagePassesDiscoveryGate,
+  pageVisibleOnDirectory,
   shouldBackfillPageHandle,
   transliterateSocialHandleInput,
 } from './handles'
@@ -139,6 +140,23 @@ describe('social handles', () => {
         avatarMediaId: 'media-1',
         description: 'hello',
       }),
+      false,
+    )
+  })
+
+  it('shows the owner their active page before it is publicly listed', () => {
+    const page = {
+      status: 'active',
+      discoveryExempt: false,
+      avatarMediaId: null,
+      description: '...',
+      ownerUserId: 'owner-1',
+    }
+    assert.equal(pageVisibleOnDirectory(page, 'owner-1'), true)
+    assert.equal(pageVisibleOnDirectory(page, 'someone-else'), false)
+    assert.equal(pageVisibleOnDirectory(page, null), false)
+    assert.equal(
+      pageVisibleOnDirectory({ ...page, status: 'draft' }, 'owner-1'),
       false,
     )
   })

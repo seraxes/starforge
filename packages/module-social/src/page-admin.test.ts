@@ -90,11 +90,16 @@ describe('social page admin (slice 7)', () => {
     assert.equal(badCategory.reason, 'unknown_category')
   })
 
-  it('active delete is staff-only and marks mode active; draft allows owner', () => {
-    const activeMember = decideDeletePage(page(), 'alice')
-    assert.equal(activeMember.ok, false)
-    if (activeMember.ok) return
-    assert.equal(activeMember.reason, 'not_allowed')
+  it('lets the owner or staff delete an active page; a stranger cannot', () => {
+    const activeOwner = decideDeletePage(page(), 'alice')
+    assert.equal(activeOwner.ok, true)
+    if (!activeOwner.ok) return
+    assert.equal(activeOwner.mode, 'active')
+
+    const stranger = decideDeletePage(page(), 'bob')
+    assert.equal(stranger.ok, false)
+    if (stranger.ok) return
+    assert.equal(stranger.reason, 'not_owner')
 
     const activeStaff = decideDeletePage(page(), 'staff', {
       staffOverride: true,

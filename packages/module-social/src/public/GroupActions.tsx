@@ -7,6 +7,8 @@ import { useTranslations } from 'next-intl'
 import { MemberMediaPicker } from '@/modules/media/api'
 import { EmojiInsertButton } from '@/modules/rich-editor/api'
 
+import { CreatorScreen } from './CreatorScreen'
+
 import {
   acceptGroupInviteAction,
   addGroupDocumentAction,
@@ -45,7 +47,12 @@ export function CreateGroupForm({
   const t = useTranslations('product:social')
   const router = useRouter()
   const [open, setOpen] = React.useState(false)
+  const [name, setName] = React.useState('')
+  const [categoryId, setCategoryId] = React.useState('')
+  const [visibility, setVisibility] = React.useState<GroupVisibility>(defaultVisibility)
+  const [description, setDescription] = React.useState('')
   const [state, action, pending] = useActionState(createGroupAction, initial)
+  const category = categories.find((row) => row.id === categoryId)
 
   useEffect(() => {
     if (state.ok) router.refresh()
@@ -57,70 +64,133 @@ export function CreateGroupForm({
         type="button"
         className="sf-social-directory-create-toggle"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(true)}
       >
-        {open ? t('close') : t('createGroup')}
+        {t('createGroup')}
       </button>
-      {open ? (
-        <form action={action} className="sf-social-create-group">
-          <label className="settings-field">
-            <span>{t('groupFormName')}</span>
-            <input type="text" name="name" maxLength={120} required disabled={pending} />
-          </label>
-          <label className="settings-field">
-            <span>{t('groupFormCategory')}</span>
-            <select name="categoryId" required disabled={pending} defaultValue="">
-              <option value="" disabled>
-                {t('groupFormChoose')}
-              </option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
+      <CreatorScreen
+        open={open}
+        title={t('createGroup')}
+        closeLabel={t('close')}
+        onClose={() => setOpen(false)}
+      >
+        <div className="sf-social-creator-split">
+          <form action={action} className="sf-social-create-group">
+            <label className="settings-field">
+              <span>{t('groupFormName')}</span>
+              <input
+                type="text"
+                name="name"
+                maxLength={120}
+                required
+                disabled={pending}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label className="settings-field">
+              <span>{t('groupFormCategory')}</span>
+              <select
+                name="categoryId"
+                required
+                disabled={pending}
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+              >
+                <option value="" disabled>
+                  {t('groupFormChoose')}
                 </option>
-              ))}
-            </select>
-          </label>
-          <label className="settings-field">
-            <span>{t('groupFormVisibility')}</span>
-            <select name="visibility" defaultValue={defaultVisibility} disabled={pending}>
-              <option value="open">{t('groupVisibilityOpen')}</option>
-              <option value="closed">{t('groupVisibilityClosed')}</option>
-              <option value="invite">{t('groupVisibilityInvite')}</option>
-            </select>
-          </label>
-          <label className="settings-field">
-            <span>{t('groupFormDescription')}</span>
-            <textarea name="description" rows={2} maxLength={2000} disabled={pending} />
-          </label>
-          <label className="settings-field">
-            <span>{t('groupFormJoinFormId')}</span>
-            <input
-              type="text"
-              name="formDefinitionId"
-              maxLength={120}
-              disabled={pending}
-              placeholder={t('groupFormJoinFormPlaceholder')}
-            />
-          </label>
-          <div className="sf-social-directory-create-actions">
-            <button
-              type="submit"
-              className="sf-social-directory-create-submit"
-              disabled={pending}
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{t('groupFormVisibility')}</span>
+              <select
+                name="visibility"
+                value={visibility}
+                disabled={pending}
+                onChange={(event) => setVisibility(event.target.value as GroupVisibility)}
+              >
+                <option value="open">{t('groupVisibilityOpen')}</option>
+                <option value="closed">{t('groupVisibilityClosed')}</option>
+                <option value="invite">{t('groupVisibilityInvite')}</option>
+              </select>
+            </label>
+            <label className="settings-field">
+              <span>{t('groupFormDescription')}</span>
+              <textarea
+                name="description"
+                rows={2}
+                maxLength={2000}
+                disabled={pending}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </label>
+            <label className="settings-field">
+              <span>{t('groupFormJoinFormId')}</span>
+              <input
+                type="text"
+                name="formDefinitionId"
+                maxLength={120}
+                disabled={pending}
+                placeholder={t('groupFormJoinFormPlaceholder')}
+              />
+            </label>
+            <div className="sf-social-directory-create-actions">
+              <button
+                type="submit"
+                className="sf-social-directory-create-submit"
+                disabled={pending}
+              >
+                {pending ? t('creatingGroup') : t('createGroupSubmit')}
+              </button>
+            </div>
+            {state.error ? (
+              <p className="sf-social-inline-error" role="alert">
+                {state.error}
+              </p>
+            ) : null}
+            {state.ok && state.slug ? (
+              <p className="sf-social-inline-ok">{t('groupCreated')}</p>
+            ) : null}
+          </form>
+          <aside className="sf-social-wizard-preview" aria-label={t('pageWizardPreviewAria')}>
+            <p className="sf-social-wizard-preview-title">{t('pageWizardPreviewTitle')}</p>
+            <h3
+              className={
+                name.trim()
+                  ? 'sf-social-entity-title'
+                  : 'sf-social-entity-title sf-social-wizard-preview-muted'
+              }
             >
-              {pending ? t('creatingGroup') : t('createGroupSubmit')}
-            </button>
-          </div>
-          {state.error ? (
-            <p className="sf-social-inline-error" role="alert">
-              {state.error}
+              {name.trim() || t('groupCreatorUntitled')}
+            </h3>
+            <p className="sf-social-entity-meta sf-social-wizard-preview-muted">
+              {category?.name ?? t('groupFormChoose')}
+              <span aria-hidden="true"> · </span>
+              {visibility === 'closed'
+                ? t('groupVisibilityClosed')
+                : visibility === 'invite'
+                  ? t('groupVisibilityInvite')
+                  : t('groupVisibilityOpen')}
             </p>
-          ) : null}
-          {state.ok && state.slug ? (
-            <p className="sf-social-inline-ok">{t('groupCreated')}</p>
-          ) : null}
-        </form>
-      ) : null}
+            <p
+              className={
+                description.trim()
+                  ? 'sf-social-wizard-preview-description'
+                  : 'sf-social-wizard-preview-description sf-social-wizard-preview-muted'
+              }
+            >
+              {description.trim() || t('pageWizardNoDescription')}
+            </p>
+          </aside>
+        </div>
+      </CreatorScreen>
     </div>
   )
 }

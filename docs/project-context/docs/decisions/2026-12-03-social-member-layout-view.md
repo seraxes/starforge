@@ -14,6 +14,8 @@ last_verified: 2026-12-03
 
 **Constraint (one sentence an agent can follow):** Member URLs take their outline from the Social `member` nav view (`feed/[handle]`); do not put that outline on People or `/feed`, and do not render the pattern href as a menu link.
 
+Group walls (`/feed/g/[slug]`) and page walls (`/feed/p/[slug]`) no longer stay on page key `feed`. See [2026-12-15-social-group-page-layout-view](./2026-12-15-social-group-page-layout-view.md).
+
 **Consequences:**
 
 - Place `social-header` and the other member particles on the outline assigned to Member. People can use a layout that does not include them.

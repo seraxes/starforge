@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 
 import { AccessTagsField } from '@/components/admin/AccessTagsField'
 import { GantryBarRemoveButton } from '@/components/admin/GantryBarRemoveButton'
+import { SETTINGS_NESTED_OVERLAY_SELECTOR } from '@/components/admin/useFloatingSettingsPanel'
 import { resolveAccessTags } from '@/core/acl/nav-access'
 import type { UserGroupOption } from '@/core/acl/types'
 import {
@@ -75,6 +76,7 @@ import { InheritSourceControls, type InheritOutlineOption } from './layout-inher
 import { ParticleAttributesEditor } from './particle-attributes-editor'
 import { ParticleEditorHost } from './particle-editor-host'
 import { ParticleSettingsPopover } from './particle-settings-popover'
+import { cogOutsideClickDismisses } from './settings-dismiss'
 import { RowContainerFrame } from './row-container-frame'
 import { SectionBoxSpacingFields } from './section-box-spacing-fields'
 import type { FormDefinitionOption, NavMenuOption } from './typed-particle-editors'
@@ -499,6 +501,7 @@ function ParticleBlock({
             </button>
             <ParticleSettingsPopover
               title={`${displayName} settings`}
+              dismissOnOutsideClick
               tabs={[
                 {
                   id: 'config',
@@ -1583,6 +1586,32 @@ export function LayoutEditor({
       if (result.ok) router.refresh()
     })
   }, [ensureKey, missingRowContainer, outlineId, router, sectionPendingSave])
+
+  useEffect(() => {
+    const page = window.document
+    const onClick = (event: MouseEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      const insideNestedOverlay =
+        target instanceof Element && Boolean(target.closest(SETTINGS_NESTED_OVERLAY_SELECTOR))
+      const open = page.querySelectorAll<HTMLDetailsElement>(
+        'details.gantry-section-settings[open]',
+      )
+      for (const details of open) {
+        if (
+          cogOutsideClickDismisses({
+            insidePopup: details.contains(target),
+            insideTrigger: false,
+            insideNestedOverlay,
+          })
+        ) {
+          details.open = false
+        }
+      }
+    }
+    page.addEventListener('click', onClick)
+    return () => page.removeEventListener('click', onClick)
+  }, [])
 
   return (
     <ContentLocalesProvider locales={contentLocales}>

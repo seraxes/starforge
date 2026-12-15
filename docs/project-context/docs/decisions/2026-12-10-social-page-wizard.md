@@ -20,7 +20,7 @@ last_verified: 2026-12-10
 - Handles are Social (`kind` page|group), not Profiles usernames. Exact match, reserved feed words, retired rows, and admin review — no similar-name heuristic.
 - Status `retired` never returns to `available`. Rejected/cancelled release the hold.
 - Existing pages migrate as `active` with `discoveryExempt=true` and one backfilled `active` handle from the current slug (skip empty / id-shaped).
-- Directory and `social-pages` particle list a page when it is exempt, or when it is `active` with both an avatar and a description.
+- Directory and `social-pages` particle list a page when it is exempt, or when it is `active` with both an avatar and a description. On `/feed/pages` the owner also sees their own active pages before that gate. Other viewers and the particle stay on the gate.
 - Publish inserts one ledger row in the same transaction; deleting the page does not delete the ledger row.
 - `recordAdminAudit` is staff-only (member publish / draft create / member handle request do not write it).
 - Staff bypass edits/deletes someone else’s page; it does not skip creation caps.

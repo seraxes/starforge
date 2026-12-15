@@ -29,6 +29,10 @@ import {
   type SocialHeaderParticleConfig,
 } from '../particles/social-header-config'
 import {
+  readSocialEntityHeaderConfig,
+  type SocialEntityHeaderParticleConfig,
+} from '../particles/social-entity-header-config'
+import {
   readSocialIntroConfig,
   type SocialIntroParticleConfig,
 } from '../particles/social-intro-config'
@@ -185,6 +189,48 @@ function SocialHeaderParticleEditorInner({
   return (
     <SocialParticleEditorShell
       title="Social header"
+      sectionId={sectionId}
+      rowId={rowId}
+      slotId={slot.id}
+      configJson={JSON.stringify({
+        heading: draft.heading,
+      })}
+      embedded={embedded}
+      onConfigSaved={onConfigSaved}
+    >
+      <label className="settings-field">
+        <span>Heading</span>
+        <input
+          type="text"
+          value={draft.heading}
+          onChange={(e) => setDraft((d) => ({ ...d, heading: e.target.value }))}
+          placeholder="(optional)"
+        />
+      </label>
+    </SocialParticleEditorShell>
+  )
+}
+
+export function SocialEntityHeaderParticleEditor(props: ParticleEditorProps) {
+  return (
+    <SocialEntityHeaderParticleEditorInner key={particleEditorKey(props.slot)} {...props} />
+  )
+}
+
+function SocialEntityHeaderParticleEditorInner({
+  sectionId,
+  rowId,
+  slot,
+  embedded,
+  onConfigSaved,
+}: ParticleEditorProps) {
+  const [draft, setDraft] = useState<SocialEntityHeaderParticleConfig>(() =>
+    readSocialEntityHeaderConfig(slot.config),
+  )
+
+  return (
+    <SocialParticleEditorShell
+      title="Page and group header"
       sectionId={sectionId}
       rowId={rowId}
       slotId={slot.id}

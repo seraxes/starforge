@@ -23,15 +23,19 @@ type Props = {
   tabs?: ParticleSettingsTab[]
   /** When true, render only the body (no gear trigger / portal). */
   embedded?: boolean
+  /** Layout manager: a click on the dimmed page closes the window. */
+  dismissOnOutsideClick?: boolean
 }
 
 const PANEL_WIDTH = 460
 
 /**
  * Particle settings as a floating overlay — does not expand the slot or push the row.
- * Opens centered; title chrome is draggable; SE corner resizes. Configuration window:
- * Escape / Close only (not outside click). Portal is dark Gantry Helium–styled
- * inside `.admin-shell` so Media Library can stack above it.
+ * Opens centered; title chrome is draggable; SE corner resizes.
+ * Escape and Close always dismiss. `dismissOnOutsideClick` also dismisses a
+ * click on the dimmed page (layout manager). A media picker or confirm stacked
+ * above the window does not. Portal is dark Gantry Helium–styled inside
+ * `.admin-shell` so Media Library can stack above it.
  */
 export function ParticleSettingsPopover({
   title,
@@ -39,6 +43,7 @@ export function ParticleSettingsPopover({
   children,
   tabs,
   embedded = false,
+  dismissOnOutsideClick = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -170,7 +175,13 @@ export function ParticleSettingsPopover({
               className="gantry-settings-layer gantry-settings-theme-dark"
               data-sf-settings-overlay=""
             >
-              <div className="gantry-settings-backdrop" aria-hidden="true" />
+              <div
+                className="gantry-settings-backdrop"
+                aria-hidden="true"
+                onClick={() => {
+                  if (dismissOnOutsideClick) setOpen(false)
+                }}
+              />
               <div
                 ref={panelRef}
                 className={panelClassName}

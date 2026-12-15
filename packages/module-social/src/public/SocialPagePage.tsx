@@ -11,18 +11,13 @@ import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
-import {
-  DEFAULT_IMAGE_FRAME,
-  FramedImage,
-  normalizeImageFrame,
-} from '@/modules/media/api'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
-import { readEntityCoverFrame } from '../groups'
 import { pageHandleChangeAllowed } from '../handles'
 import {
   isPageAdminRow,
+  pageSetupChecklistHrefs,
   pageSetupChecklistItems,
   readPageShellTabs,
 } from '../pages'
@@ -36,17 +31,18 @@ import {
   resolvePublicPageBySegment,
 } from '../pages-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { pageWallShowsHeader } from '../group-page-layout'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
-import { EntityCoverEditor } from './EntityCoverEditor'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { HostedEventsPanel } from './HostedEventsPanel'
-import { PageAvatar } from './PageAvatar'
+import { readPageAvatarFrame, SocialPageHeader } from './SocialPageHeader'
 import { PageHandleClaimForm } from './PageHandleClaimForm'
+import { DeleteSocialPageButton } from './DeleteSocialPageButton'
 import { PageOwnerSettings } from './PageOwnerSettings'
 import { PageSetupChecklist } from './PageSetupChecklist'
 import {
@@ -89,11 +85,6 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
     title: resolved.page.name,
     description: resolved.page.description || `Page on ${siteName}.`,
   }
-}
-
-function pageCoverMediaSrc(coverMediaId: string | null | undefined): string {
-  const id = (coverMediaId ?? '').trim()
-  return id ? `/api/media/${encodeURIComponent(id)}` : ''
 }
 
 /** Page wall — `/feed/p/[slug]`. Non-likers (and non-admins) do not see wall posts. */
@@ -164,14 +155,8 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     canSeeWall ? 'wall' : 'about',
     shellTabs,
   )
-  const coverSrc = pageCoverMediaSrc(page.coverMediaId)
-  const coverFrame = coverSrc ? readEntityCoverFrame(page.extensions) : null
-  const avatarFrameRaw = page.extensions?.avatarFrame
-  const avatarFrame = normalizeImageFrame(
-    avatarFrameRaw && typeof avatarFrameRaw === 'object'
-      ? avatarFrameRaw
-      : DEFAULT_IMAGE_FRAME,
-  )
+  const avatarFrame = readPageAvatarFrame(page.extensions)
+  const showHeader = pageWallShowsHeader(pack.settings)
   const tabFlags = socialPublicNavFlags(pack.settings)
 
   const posts =
@@ -201,12 +186,22 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
           hasHandle,
         })
       : []
-  const settingsHref = `${pagePath}#page-settings`
-  const handleHref = `${pagePath}#page-handle`
+  const { settingsHref, handleHref } = pageSetupChecklistHrefs(pagePath)
   const canChangeHandle = pageHandleChangeAllowed(
     page.handleChangedAt,
     pack.settings.pageHandleChangeIntervalDays,
   )
+
+  const header = showHeader ? (
+    <SocialPageHeader
+      locale={locale}
+      page={page}
+      canManageSettings={canManageSettings}
+      canEditCover={canEditCover}
+      activeHandle={activeHandle}
+      likeCount={likeCount}
+    />
+  ) : null
 
   const likeBlock = !userId ? (
     <p className="sf-social-entity-join-copy">
@@ -233,81 +228,11 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     </div>
   )
 
-  const coverBlock = canEditCover ? (
-    <EntityCoverEditor
-      kind="page"
-      entityId={page.id}
-      coverMediaId={page.coverMediaId}
-      coverFrame={coverFrame}
-      coverSrc={coverSrc || null}
-    />
-  ) : coverSrc ? (
-    <div className="sf-social-entity-cover">
-      {coverFrame ? (
-        <FramedImage
-          src={coverSrc}
-          frame={coverFrame}
-          shape="wide"
-          alt=""
-          className="sf-social-entity-cover-frame"
-        />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={coverSrc} alt="" className="sf-social-entity-cover-img" />
-      )}
-    </div>
-  ) : (
-    <div
-      className="sf-social-entity-cover sf-social-entity-cover-empty"
-      aria-hidden="true"
-    />
-  )
-
   return (
     <div className="sf-social-feed-page sf-social-entity-page sf-social-page-detail">
       <FeedTabs locale={locale} active="pages" {...tabFlags} />
       <div className="sf-social-feed-column">
-        <header className="sf-social-entity-header sf-social-page-header">
-          <div className="sf-social-page-header-cover">
-            {coverBlock}
-            <div className="sf-social-page-header-identity">
-              <PageAvatar
-                mediaId={page.avatarMediaId}
-                frame={avatarFrame}
-                size={88}
-                className="sf-social-page-header-avatar"
-                alt=""
-              />
-              <div className="sf-social-entity-header-body">
-                <p className="sf-social-entity-crumb layout-muted">
-                  <Link href={withLocalePrefix('/feed/pages', locale)}>Pages</Link>
-                </p>
-                <h1 className="sf-social-entity-title">
-                  {page.name}
-                  {page.verifiedAt ? (
-                    <span className="sf-social-entity-verified layout-muted">
-                      {' '}
-                      · verified
-                    </span>
-                  ) : null}
-                </h1>
-                <p className="sf-social-entity-meta layout-muted">
-                  {activeHandle ? (
-                    <span className="sf-social-entity-visibility">@{activeHandle}</span>
-                  ) : page.verifiedAt ? (
-                    <span className="sf-social-entity-visibility">verified</span>
-                  ) : (
-                    <span className="sf-social-entity-visibility">page</span>
-                  )}
-                  <span aria-hidden="true"> · </span>
-                  <span>
-                    {likeCount} {likeCount === 1 ? 'like' : 'likes'}
-                  </span>
-                </p>
-              </div>
-            </div>
-          </div>
-        </header>
+        {header}
 
         {checklistItems.length > 0 ? (
           <PageSetupChecklist
@@ -317,12 +242,14 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
           />
         ) : null}
 
-        <SocialEntityTabs
-          baseHref={pagePath}
-          active={activeTab}
-          showCalendar={eventsEnabled}
-          tabs={shellTabs}
-        />
+        {showHeader ? (
+          <SocialEntityTabs
+            baseHref={pagePath}
+            active={activeTab}
+            showCalendar={eventsEnabled}
+            tabs={shellTabs}
+          />
+        ) : null}
 
         {activeTab === 'about' ? (
           <section className="sf-social-entity-about" aria-label="About">
@@ -343,6 +270,9 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
                   avatarMediaId={page.avatarMediaId}
                   avatarFrame={avatarFrame}
                 />
+                {isOwner || staffCanManage ? (
+                  <DeleteSocialPageButton pageId={page.id} locale={locale} />
+                ) : null}
                 {page.status === 'active' && (isOwner || staffCanManage) ? (
                   <PageHandleClaimForm
                     pageId={page.id}

@@ -136,6 +136,13 @@ export function SocialPagesSettingsForm({ settings, pages }: Props) {
     setPageHandlePendingPerUser(String(settings.pageHandlePendingPerUser))
   }, [settings.pageHandlePendingPerUser])
 
+  const [showPageHeaderOnPage, setShowPageHeaderOnPage] = useState(
+    settings.showPageHeaderOnPage,
+  )
+  useEffect(() => {
+    setShowPageHeaderOnPage(settings.showPageHeaderOnPage)
+  }, [settings.showPageHeaderOnPage])
+
   return (
     <>
       <form action={formAction}>
@@ -144,6 +151,29 @@ export function SocialPagesSettingsForm({ settings, pages }: Props) {
         </div>
 
         <div className="admin-settings-mosaic sf-social-settings">
+          <section className="page-settings-panel">
+            <header className="page-settings-panel-head">
+              <h3>Page wall</h3>
+            </header>
+            <div className="page-settings-panel-body">
+              <label className="settings-field settings-flag">
+                <input
+                  type="checkbox"
+                  name="showPageHeaderOnPage"
+                  value="1"
+                  checked={showPageHeaderOnPage}
+                  disabled={pending}
+                  onChange={(event) => setShowPageHeaderOnPage(event.target.checked)}
+                />
+                <span>Header on the page</span>
+              </label>
+              <p className="settings-hint">
+                Cover, avatar, and menus. The wall stays. When this is off, place Page
+                and group header in the Page layout.
+              </p>
+            </div>
+          </section>
+
           <section className="page-settings-panel">
             <header className="page-settings-panel-head">
               <h3>Pages</h3>
