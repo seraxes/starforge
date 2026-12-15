@@ -599,7 +599,7 @@
     "description": "Member identity — username, display name, avatar/cover, bio, location and per-field privacy. The persona every other module (Events, Marketplace, Social…) resolves through getPersonas().",
     "package": "@seraxes/module-profiles",
     "parentPackage": "",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "requires": [
       "product:media",
       "product:forms"

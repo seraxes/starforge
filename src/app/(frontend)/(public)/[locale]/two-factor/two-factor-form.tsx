@@ -3,12 +3,22 @@
 import React, { useActionState, useState } from 'react'
 
 import { verifyTwoFactorAction, type AuthActionState } from '@/core/auth/actions'
+import { followDocumentNavigation } from '@/core/auth/follow-document-navigation'
 
 const initialState: AuthActionState = { twoFactorRequired: true }
 
+async function twoFactorFormAction(
+  prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const state = await verifyTwoFactorAction(prev, formData)
+  followDocumentNavigation(state.navigate)
+  return state
+}
+
 export function TwoFactorForm({ next }: { next?: string }) {
   const [mode, setMode] = useState<'totp' | 'backup'>('totp')
-  const [state, formAction, pending] = useActionState(verifyTwoFactorAction, {
+  const [state, formAction, pending] = useActionState(twoFactorFormAction, {
     ...initialState,
     next,
   })

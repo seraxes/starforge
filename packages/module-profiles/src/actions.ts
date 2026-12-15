@@ -8,7 +8,7 @@ import { getEnabledPublicLocales } from '@/core/i18n/enabled'
 import { findMediaById } from '@/core/media/resolve'
 import { getRateLimiter } from '@/core/security/rate-limit'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
-import { memberOwnsMedia } from '@/modules/media/api.server'
+import { memberOwnsMedia, parseImageFrameJson } from '@/modules/media/api.server'
 
 import {
   PROFILE_FIELDS,
@@ -16,6 +16,8 @@ import {
   isVisibilityScope,
 } from './fields'
 import { parseProfileFormData } from './form'
+import { readProfileImageKind, readProfileImageMediaId } from './profile-image-edit'
+import { isFieldEnabled } from './privacy'
 import { ensureProfileFormSeeded } from './profile-form'
 import { loadProfilesModuleSettings, saveProfilesModuleSettings } from './settings.server'
 import {
@@ -23,6 +25,7 @@ import {
   provisionMissingProfiles,
   setProfileStatus,
   updateProfile,
+  updateProfileImage,
 } from './store'
 import {
   isProfileStatus,
@@ -61,6 +64,20 @@ function revalidateProfiles(userId?: string) {
   }
 }
 
+/** Account editor, public profile, and feeds must show the row that was just saved. */
+function revalidateSavedProfile(userId: string, handle: string, previousHandle = '') {
+  revalidateProfiles(userId)
+  revalidatePath('/account/profile')
+  const names = new Set(
+    [handle, previousHandle].map((value) => value.trim()).filter((value) => value.length > 0),
+  )
+  for (const name of names) {
+    revalidatePath(`/u/${name}`)
+    revalidatePath(`/feed/${name}`)
+    revalidatePath(`/feed/u/${name}`)
+  }
+}
+
 /**
  * A member may only point avatar / cover at images they uploaded themselves
  * (or keep the one already on their profile). Admin picks skip this and only
@@ -91,6 +108,62 @@ async function checkMediaChange(
     }
   }
   return null
+}
+
+/**
+ * Member edits the avatar or cover from the profile header (member feed).
+ * Does not rewrite the rest of the profile.
+ */
+export async function saveOwnProfileImageAction(
+  _prev: ProfilesActionState,
+  formData: FormData,
+): Promise<ProfilesActionState> {
+  const session = await getAppSession()
+  const userId = session?.user?.id
+  if (!userId) return { error: 'Sign in to edit your profile.' }
+  const off = await profilesModuleOff()
+  if (off) return off
+
+  const kind = readProfileImageKind(formData.get('kind'))
+  if (!kind) return { error: 'Choose a profile image to update.' }
+  const media = readProfileImageMediaId(formData.get('mediaId'))
+  if (!media.ok) return { error: media.error }
+
+  const limited = await getRateLimiter().consume(`profile-save:${userId}`, {
+    limit: 30,
+    windowSec: 600,
+  })
+  if (!limited.ok) return { error: 'Too many saves — wait a moment and try again.' }
+
+  const current = await ensureProfile(userId)
+  if (!current) return { error: 'Account not found.' }
+
+  const { settings } = await loadProfilesModuleSettings()
+  if (!isFieldEnabled(kind, settings)) {
+    return {
+      error: kind === 'cover' ? 'Cover images are turned off.' : 'Profile photos are turned off.',
+    }
+  }
+
+  const currentId = kind === 'avatar' ? current.avatarMediaId : current.coverMediaId
+  if (media.mediaId && media.mediaId !== currentId) {
+    if (!settings.memberUploadsEnabled) return { error: 'Image uploads are turned off.' }
+    if (!(await memberOwnsMedia(userId, media.mediaId))) {
+      return { error: 'Choose an image you uploaded yourself.' }
+    }
+  }
+
+  const frame = parseImageFrameJson(formData.get('frameJson'))
+  const saved = await updateProfileImage(
+    userId,
+    kind === 'avatar'
+      ? { avatarMediaId: media.mediaId, avatarFrame: frame }
+      : { coverMediaId: media.mediaId, coverFrame: frame },
+  )
+  if (!saved) return { error: 'Could not save the profile.' }
+
+  revalidateSavedProfile(userId, current.handle)
+  return { ok: true, message: 'Profile saved.', handle: current.handle }
 }
 
 /** Member edits their own profile (`/account/profile`). */
@@ -135,7 +208,7 @@ export async function saveOwnProfileAction(
   })
   if (!result.ok) return { error: result.error }
 
-  revalidateProfiles(userId)
+  revalidateSavedProfile(userId, result.profile.handle, current.handle)
   return { ok: true, message: 'Profile saved.', handle: result.profile.handle }
 }
 
@@ -175,8 +248,7 @@ export async function saveProfileAdminAction(
   })
   if (!result.ok) return { error: result.error }
 
-  revalidateProfiles(userId)
-  revalidatePath(`/admin/users/${userId}`)
+  revalidateSavedProfile(userId, result.profile.handle, current.handle)
   return { ok: true, message: 'Profile saved.', handle: result.profile.handle }
 }
 

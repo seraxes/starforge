@@ -25,7 +25,7 @@ import {
   validateHandle,
   type ProfileFieldKey,
 } from './fields'
-import { normalizeImageFrame } from '@/modules/media/api.server'
+import { normalizeImageFrame, type ImageFrame } from '@/modules/media/api.server'
 import { isFieldEnabled, profileCompleteness, sanitizeVisibility } from './privacy'
 import { sfProfiles } from '@/modules/profiles/schema'
 import {
@@ -395,6 +395,23 @@ export async function updateProfile(
   return saved
     ? { ok: true, profile: saved }
     : { ok: false, error: 'Could not save the profile.' }
+}
+
+/** Replace only the member's avatar or cover. Other profile fields stay as stored. */
+export async function updateProfileImage(
+  userId: string,
+  patch:
+    | { avatarMediaId: string; avatarFrame: ImageFrame }
+    | { coverMediaId: string; coverFrame: ImageFrame },
+): Promise<boolean> {
+  const id = userId.trim()
+  if (!id) return false
+  const updated = await db
+    .update(sfProfiles)
+    .set(patch)
+    .where(eq(sfProfiles.userId, id))
+    .returning({ userId: sfProfiles.userId })
+  return updated.length > 0
 }
 
 export async function setProfileStatus(

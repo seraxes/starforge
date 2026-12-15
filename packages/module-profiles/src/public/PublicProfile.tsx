@@ -6,8 +6,8 @@ import { withLocalePrefix } from '@/core/i18n/path'
 import { FramedImage } from '@/modules/media/api'
 
 import { personaMediaSrc } from '../api.server'
-import { ProfileAvatarMenu } from '../components/ProfileAvatarMenu'
 import type { Persona } from '../types'
+import { OwnProfileHeader } from './OwnProfileHeader'
 
 function countryName(code: string, locale: string): string {
   try {
@@ -101,59 +101,54 @@ export async function PublicProfile({
   return (
     <article className="sf-profile" aria-label={persona.displayName}>
       {showHeader ? (
-        <>
-          <div className="sf-profile-cover">
-            {cover ? (
-              <FramedImage
-                src={cover}
-                frame={persona.coverFrame}
-                shape="wide"
-                alt=""
-                className="sf-profile-cover-frame"
-              />
-            ) : null}
-            {persona.isSelf ? (
-              <Link
-                href={`${accountProfileHref}#pf-cover`}
-                className="sf-profile-btn sf-profile-cover-edit"
-              >
-                {t('editCover')}
-              </Link>
-            ) : null}
-          </div>
-          <header className="sf-profile-head">
-            {persona.isSelf ? (
-              <ProfileAvatarMenu editHref={`${accountProfileHref}#pf-avatar`}>
-                <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
-                  {avatarFace}
-                </div>
-              </ProfileAvatarMenu>
-            ) : (
+        persona.isSelf ? (
+          <OwnProfileHeader
+            displayName={persona.displayName}
+            handle={persona.handle}
+            headline={persona.headline}
+            avatarMediaId={persona.avatarMediaId}
+            avatarFrame={persona.avatarFrame}
+            coverMediaId={persona.coverMediaId ?? ''}
+            coverFrame={persona.coverFrame}
+            editProfileHref={accountProfileHref}
+            adminEditHref={adminEditHref}
+            underName={underName}
+            headerExtra={headerExtra}
+          />
+        ) : (
+          <>
+            <div className="sf-profile-cover">
+              {cover ? (
+                <FramedImage
+                  src={cover}
+                  frame={persona.coverFrame}
+                  shape="wide"
+                  alt=""
+                  className="sf-profile-cover-frame"
+                />
+              ) : null}
+            </div>
+            <header className="sf-profile-head">
               <div className="sf-profile-avatar" aria-hidden={avatar ? undefined : true}>
                 {avatarFace}
               </div>
-            )}
-            <div className="sf-profile-id">
-              <h1>{persona.displayName}</h1>
-              {underName ? <div className="sf-profile-under-name">{underName}</div> : null}
-              <p className="sf-profile-handle">@{persona.handle}</p>
-              {persona.headline ? <p className="sf-profile-headline">{persona.headline}</p> : null}
-            </div>
-            <div className="sf-profile-actions">
-              {headerExtra}
-              {persona.isSelf ? (
-                <Link href={accountProfileHref} className="sf-profile-btn">
-                  {t('editProfile')}
-                </Link>
-              ) : null}
-              {adminEditHref ? (
-                <Link href={adminEditHref} className="sf-profile-btn sf-profile-btn--ghost">
-                  {t('editInAdmin')}
-                </Link>
-              ) : null}
-            </div>
-          </header>
-        </>
+              <div className="sf-profile-id">
+                <h1>{persona.displayName}</h1>
+                {underName ? <div className="sf-profile-under-name">{underName}</div> : null}
+                <p className="sf-profile-handle">@{persona.handle}</p>
+                {persona.headline ? <p className="sf-profile-headline">{persona.headline}</p> : null}
+              </div>
+              <div className="sf-profile-actions">
+                {headerExtra}
+                {adminEditHref ? (
+                  <Link href={adminEditHref} className="sf-profile-btn sf-profile-btn--ghost">
+                    {t('editInAdmin')}
+                  </Link>
+                ) : null}
+              </div>
+            </header>
+          </>
+        )
       ) : null}
 
       {showDetails ? (

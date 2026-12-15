@@ -16,8 +16,6 @@ import {
   MemberMediaPicker,
   claimFrameEditor,
   mediaFrameSrc,
-  normalizeImageFrame,
-  type ImageFrame,
 } from '@/modules/media/api'
 const VenueLocationMap = dynamic(() =>
   import('@/modules/maps/api').then((mod) => mod.VenueLocationMap),
@@ -25,14 +23,14 @@ const VenueLocationMap = dynamic(() =>
 
 import { clampGridWidth, LAYOUT_WIDTH_FULL } from '@/core/modules/grid'
 
-import { countryOptions } from '../countries'
+import { countryOptions, withSelectedCountryOption } from '../countries'
 import {
   GENDER_OPTIONS,
   PROFILE_LINKS_MAX,
   type ProfileFieldKey,
-  type ProfileLink,
   type VisibilityScope,
 } from '../fields'
+import { profileEditorDraftFromModel, type ProfileEditorDraft } from '../profile-editor-draft'
 import { HeroProfileFields } from './HeroProfileFields'
 import { ProfileVisibilityControl } from './ProfileVisibilityControl'
 import type { ProfileEditorModel } from '../form'
@@ -56,6 +54,20 @@ type Props = {
 }
 
 const initial: ProfilesActionState = {}
+
+type TextDraftKey =
+  | 'displayName'
+  | 'handle'
+  | 'headline'
+  | 'bio'
+  | 'birthDate'
+  | 'gender'
+  | 'country'
+  | 'city'
+  | 'website'
+  | 'phone'
+  | 'locale'
+  | 'timezone'
 
 function btn(chrome: 'public' | 'admin', kind: 'save' | 'muted'): string {
   if (chrome === 'admin') {
@@ -105,35 +117,32 @@ export function ProfileEditor({
   const router = useRouter()
   const t = useTranslations('product:profiles')
   const [state, formAction, pending] = useActionState(action, initial)
-  const v = model.values
   const f = model.fields
+  const saved = useMemo(() => profileEditorDraftFromModel(model), [model])
+  const savedKey = JSON.stringify(saved)
+  // A successful action resets uncontrolled defaultValues to the first render.
+  // Copy the refreshed profile during render so each control shows the save.
+  const [draft, setDraft] = useState<ProfileEditorDraft>(saved)
+  const [appliedKey, setAppliedKey] = useState(savedKey)
+  if (appliedKey !== savedKey) {
+    setAppliedKey(savedKey)
+    setDraft(saved)
+  }
 
-  const [avatar, setAvatar] = useState(v.avatarMediaId)
-  const [cover, setCover] = useState(v.coverMediaId)
-  const [avatarFrame, setAvatarFrame] = useState<ImageFrame>(() =>
-    normalizeImageFrame(v.avatarFrame),
-  )
-  const [coverFrame, setCoverFrame] = useState<ImageFrame>(() =>
-    normalizeImageFrame(v.coverFrame),
-  )
   const [frameEditor, setFrameEditor] = useState<'avatar' | 'cover' | null>(null)
   const libraryFrameId = useId()
-  const [links, setLinks] = useState<ProfileLink[]>(v.links)
-  const [latitude, setLatitude] = useState(v.latitude == null ? '' : String(v.latitude))
-  const [longitude, setLongitude] = useState(v.longitude == null ? '' : String(v.longitude))
-  const [visibility, setVisibility] = useState<
-    Partial<Record<ProfileFieldKey, VisibilityScope>>
-  >(() => {
-    const out: Partial<Record<ProfileFieldKey, VisibilityScope>> = {}
-    for (const key of Object.keys(f) as ProfileFieldKey[]) {
-      if (f[key].configurable) out[key] = f[key].visibility
-    }
-    return out
-  })
 
   useEffect(() => {
     if (state.ok) router.refresh()
   }, [state, router])
+
+  function onField(key: TextDraftKey) {
+    return function handleField(
+      event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+    ) {
+      setDraft((prev) => ({ ...prev, [key]: event.target.value }))
+    }
+  }
 
   const [countries, setCountries] = useState<Array<{ code: string; name: string }>>([])
   const [zones, setZones] = useState<string[]>([])
@@ -148,17 +157,17 @@ export function ProfileEditor({
     }
   }, [locale])
 
-  const latNum = latitude.trim() === '' ? null : Number(latitude)
-  const lngNum = longitude.trim() === '' ? null : Number(longitude)
+  const latNum = draft.latitude.trim() === '' ? null : Number(draft.latitude)
+  const lngNum = draft.longitude.trim() === '' ? null : Number(draft.longitude)
   const lat = latNum != null && Number.isFinite(latNum) ? latNum : null
   const lng = lngNum != null && Number.isFinite(lngNum) ? lngNum : null
 
   const handleLocked = Boolean(model.handleLockedUntil)
   const handleLockedDate = model.handleLockedUntil?.slice(0, 10) ?? ''
 
-  const visibilityJson = useMemo(() => JSON.stringify(visibility), [visibility])
+  const visibilityJson = useMemo(() => JSON.stringify(draft.visibility), [draft.visibility])
   const setScope = (key: ProfileFieldKey, scope: VisibilityScope) =>
-    setVisibility((prev) => ({ ...prev, [key]: scope }))
+    setDraft((prev) => ({ ...prev, visibility: { ...prev.visibility, [key]: scope } }))
 
   const canUpload = imagePicker === 'library' || model.memberUploadsEnabled
 
@@ -170,7 +179,7 @@ export function ProfileEditor({
   function visibilityFor(key: ProfileFieldKey): VisibilityScope | null {
     const state = f[key]
     if (!state?.configurable) return null
-    return visibility[key] ?? state.visibility
+    return draft.visibility[key] ?? state.visibility
   }
 
   function withVisibility(
@@ -196,10 +205,10 @@ export function ProfileEditor({
 
   function renderImage(kind: 'avatar' | 'cover') {
     const label = f[kind].label
-    const value = kind === 'avatar' ? avatar : cover
-    const setValue = kind === 'avatar' ? setAvatar : setCover
-    const frame = kind === 'avatar' ? avatarFrame : coverFrame
-    const setFrame = kind === 'avatar' ? setAvatarFrame : setCoverFrame
+    const mediaKey = kind === 'avatar' ? 'avatarMediaId' : 'coverMediaId'
+    const frameKey = kind === 'avatar' ? 'avatarFrame' : 'coverFrame'
+    const value = draft[mediaKey]
+    const frame = draft[frameKey]
     const shape = kind === 'avatar' ? 'circle' : 'wide'
     const src = value ? mediaFrameSrc(value) : ''
 
@@ -223,8 +232,11 @@ export function ProfileEditor({
             allowUrlFallback={false}
             showPreview={false}
             onChange={(next) => {
-              setValue(next.mediaId)
-              setFrame(DEFAULT_IMAGE_FRAME)
+              setDraft((prev) => ({
+                ...prev,
+                [mediaKey]: next.mediaId,
+                [frameKey]: DEFAULT_IMAGE_FRAME,
+              }))
               if (next.mediaId) openLibraryFrame(kind)
             }}
           />
@@ -248,9 +260,9 @@ export function ProfileEditor({
       <MemberMediaPicker
         label={label}
         value={value}
-        onChange={setValue}
+        onChange={(mediaId) => setDraft((prev) => ({ ...prev, [mediaKey]: mediaId }))}
         frame={frame}
-        onFrameChange={setFrame}
+        onFrameChange={(next) => setDraft((prev) => ({ ...prev, [frameKey]: next }))}
         context={`profile-${kind}`}
         shape={shape}
         chrome={chrome}
@@ -278,7 +290,8 @@ export function ProfileEditor({
               name="displayName"
               required
               maxLength={80}
-              defaultValue={v.displayName}
+              value={draft.displayName}
+              onChange={onField('displayName')}
               disabled={pending}
               autoComplete="name"
               placeholder={placeholder || undefined}
@@ -296,7 +309,8 @@ export function ProfileEditor({
               required
               minLength={3}
               maxLength={30}
-              defaultValue={v.handle}
+              value={draft.handle}
+              onChange={onField('handle')}
               disabled={pending || handleLocked}
               autoComplete="username"
               spellCheck={false}
@@ -308,7 +322,7 @@ export function ProfileEditor({
                 ? t('handleLockedHint', { date: handleLockedDate })
                 : hint || t('handleHintDefault')}
             </span>
-            {handleLocked ? <input type="hidden" name="handle" value={v.handle} /> : null}
+            {handleLocked ? <input type="hidden" name="handle" value={draft.handle} /> : null}
           </div>
         )
       case 'headline':
@@ -323,7 +337,8 @@ export function ProfileEditor({
                 type="text"
                 name="headline"
                 maxLength={120}
-                defaultValue={v.headline}
+                value={draft.headline}
+                onChange={onField('headline')}
                 disabled={pending}
                 placeholder={placeholder || t('headlinePlaceholder')}
               />,
@@ -354,7 +369,8 @@ export function ProfileEditor({
                 name="bio"
                 rows={6}
                 maxLength={2000}
-                defaultValue={v.bio}
+                value={draft.bio}
+                onChange={onField('bio')}
                 disabled={pending}
                 placeholder={placeholder || t('bioPlaceholder')}
               />,
@@ -372,7 +388,8 @@ export function ProfileEditor({
                 id="pf-birthDate"
                 type="date"
                 name="birthDate"
-                defaultValue={v.birthDate}
+                value={draft.birthDate}
+                onChange={onField('birthDate')}
                 disabled={pending}
                 min="1900-01-01"
               />,
@@ -404,14 +421,20 @@ export function ProfileEditor({
         const options = mapped.some((o) => o.value === '')
           ? mapped
           : [{ value: '', label: genderChrome[''] ?? 'Prefer not to say' }, ...mapped]
-        const genderValue = options.some((o) => o.value === v.gender) ? v.gender : ''
+        const genderValue = options.some((o) => o.value === draft.gender) ? draft.gender : ''
         return (
           <div key={key} className="settings-field">
             <FieldHead htmlFor="pf-gender" label={label} required={required} />
             {withVisibility(
               key,
               'inline',
-              <select id="pf-gender" name="gender" defaultValue={genderValue} disabled={pending}>
+              <select
+                id="pf-gender"
+                name="gender"
+                value={genderValue}
+                onChange={onField('gender')}
+                disabled={pending}
+              >
                 {options.map((o) => (
                   <option key={o.value || '_empty'} value={o.value}>
                     {o.label}
@@ -429,12 +452,15 @@ export function ProfileEditor({
             {withVisibility(
               key,
               'inline',
-              <select id="pf-country" name="country" defaultValue={v.country} disabled={pending}>
+              <select
+                id="pf-country"
+                name="country"
+                value={draft.country}
+                onChange={onField('country')}
+                disabled={pending}
+              >
                 <option value="">—</option>
-                {countries.length === 0 && v.country ? (
-                  <option value={v.country}>{v.country}</option>
-                ) : null}
-                {countries.map((c) => (
+                {withSelectedCountryOption(countries, draft.country).map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.name}
                   </option>
@@ -455,7 +481,8 @@ export function ProfileEditor({
                 type="text"
                 name="city"
                 maxLength={80}
-                defaultValue={v.city}
+                value={draft.city}
+                onChange={onField('city')}
                 disabled={pending}
                 autoComplete="address-level2"
                 placeholder={placeholder || undefined}
@@ -467,8 +494,8 @@ export function ProfileEditor({
         return (
           <div key={key} className="settings-field">
             <FieldHead label={label} required={required} />
-            <input type="hidden" name="latitude" value={latitude} />
-            <input type="hidden" name="longitude" value={longitude} />
+            <input type="hidden" name="latitude" value={draft.latitude} />
+            <input type="hidden" name="longitude" value={draft.longitude} />
             {withVisibility(
               key,
               'corner',
@@ -481,8 +508,11 @@ export function ProfileEditor({
                     disabled={pending}
                     height="14rem"
                     onPick={(a, b) => {
-                      setLatitude(String(Number(a.toFixed(5))))
-                      setLongitude(String(Number(b.toFixed(5))))
+                      setDraft((prev) => ({
+                        ...prev,
+                        latitude: String(Number(a.toFixed(5))),
+                        longitude: String(Number(b.toFixed(5))),
+                      }))
                     }}
                   />
                 ) : (
@@ -494,8 +524,7 @@ export function ProfileEditor({
                     className={btn(chrome, 'muted')}
                     disabled={pending}
                     onClick={() => {
-                      setLatitude('')
-                      setLongitude('')
+                      setDraft((prev) => ({ ...prev, latitude: '', longitude: '' }))
                     }}
                   >
                     {t('clearPin')}
@@ -520,7 +549,8 @@ export function ProfileEditor({
                 type="url"
                 name="website"
                 maxLength={500}
-                defaultValue={v.website}
+                value={draft.website}
+                onChange={onField('website')}
                 disabled={pending}
                 placeholder={placeholder || t('websitePlaceholder')}
               />,
@@ -539,7 +569,8 @@ export function ProfileEditor({
                 type="text"
                 name="phone"
                 maxLength={32}
-                defaultValue={v.phone}
+                value={draft.phone}
+                onChange={onField('phone')}
                 disabled={pending}
                 autoComplete="tel"
                 placeholder={placeholder || undefined}
@@ -556,7 +587,7 @@ export function ProfileEditor({
               'corner',
               <div className="sf-profile-links-body">
                 <ul className="sf-profile-links">
-                  {links.map((link, i) => (
+                  {draft.links.map((link, i) => (
                     <li key={i}>
                       <input
                         type="text"
@@ -566,9 +597,12 @@ export function ProfileEditor({
                         value={link.label}
                         disabled={pending}
                         onChange={(e) =>
-                          setLinks((prev) =>
-                            prev.map((l, j) => (j === i ? { ...l, label: e.target.value } : l)),
-                          )
+                          setDraft((prev) => ({
+                            ...prev,
+                            links: prev.links.map((l, j) =>
+                              j === i ? { ...l, label: e.target.value } : l,
+                            ),
+                          }))
                         }
                       />
                       <input
@@ -579,28 +613,41 @@ export function ProfileEditor({
                         value={link.url}
                         disabled={pending}
                         onChange={(e) =>
-                          setLinks((prev) =>
-                            prev.map((l, j) => (j === i ? { ...l, url: e.target.value } : l)),
-                          )
+                          setDraft((prev) => ({
+                            ...prev,
+                            links: prev.links.map((l, j) =>
+                              j === i ? { ...l, url: e.target.value } : l,
+                            ),
+                          }))
                         }
                       />
                       <button
                         type="button"
                         className={btn(chrome, 'muted')}
                         disabled={pending}
-                        onClick={() => setLinks((prev) => prev.filter((_, j) => j !== i))}
+                        onClick={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            links: prev.links.filter((_, j) => j !== i),
+                          }))
+                        }
                       >
                         {t('remove')}
                       </button>
                     </li>
                   ))}
                 </ul>
-                {links.length < PROFILE_LINKS_MAX ? (
+                {draft.links.length < PROFILE_LINKS_MAX ? (
                   <button
                     type="button"
                     className={btn(chrome, 'muted')}
                     disabled={pending}
-                    onClick={() => setLinks((prev) => [...prev, { label: '', url: '' }])}
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        links: [...prev.links, { label: '', url: '' }],
+                      }))
+                    }
                   >
                     {t('addLink')}
                   </button>
@@ -614,8 +661,17 @@ export function ProfileEditor({
         return (
           <div key={key} className="settings-field">
             <FieldHead htmlFor="pf-locale" label={label} />
-            <select id="pf-locale" name="locale" defaultValue={v.locale} disabled={pending}>
+            <select
+              id="pf-locale"
+              name="locale"
+              value={draft.locale}
+              onChange={onField('locale')}
+              disabled={pending}
+            >
               <option value="">{t('siteDefaultLocale')}</option>
+              {draft.locale && !model.locales.some((l) => l.code === draft.locale) ? (
+                <option value={draft.locale}>{draft.locale}</option>
+              ) : null}
               {model.locales.map((l) => (
                 <option key={l.code} value={l.code}>
                   {l.label}
@@ -633,7 +689,8 @@ export function ProfileEditor({
               type="text"
               name="timezone"
               list="pf-timezones"
-              defaultValue={v.timezone}
+              value={draft.timezone}
+              onChange={onField('timezone')}
               disabled={pending}
               placeholder={placeholder || t('timezonePlaceholder')}
               autoComplete="off"
@@ -660,11 +717,11 @@ export function ProfileEditor({
   return (
     <form action={formAction} className="sf-profile-editor">
       {includeUserId ? <input type="hidden" name="userId" value={model.userId} /> : null}
-      <input type="hidden" name="avatarMediaId" value={avatar} />
-      <input type="hidden" name="coverMediaId" value={cover} />
-      <input type="hidden" name="avatarFrameJson" value={JSON.stringify(avatarFrame)} />
-      <input type="hidden" name="coverFrameJson" value={JSON.stringify(coverFrame)} />
-      <input type="hidden" name="linksJson" value={JSON.stringify(links)} />
+      <input type="hidden" name="avatarMediaId" value={draft.avatarMediaId} />
+      <input type="hidden" name="coverMediaId" value={draft.coverMediaId} />
+      <input type="hidden" name="avatarFrameJson" value={JSON.stringify(draft.avatarFrame)} />
+      <input type="hidden" name="coverFrameJson" value={JSON.stringify(draft.coverFrame)} />
+      <input type="hidden" name="linksJson" value={JSON.stringify(draft.links)} />
       <input type="hidden" name="visibilityJson" value={visibilityJson} />
 
       <div className="sf-profile-form-mosaic">
@@ -774,18 +831,21 @@ export function ProfileEditor({
 
       {imagePicker === 'library' && frameEditor ? (
         <ImageFrameEditor
-          key={frameEditor === 'avatar' ? `avatar:${avatar}` : `cover:${cover}`}
+          key={frameEditor === 'avatar' ? `avatar:${draft.avatarMediaId}` : `cover:${draft.coverMediaId}`}
           overlayId={libraryFrameId}
           open
-          src={mediaFrameSrc(frameEditor === 'avatar' ? avatar : cover)}
-          value={frameEditor === 'avatar' ? avatarFrame : coverFrame}
+          src={mediaFrameSrc(frameEditor === 'avatar' ? draft.avatarMediaId : draft.coverMediaId)}
+          value={frameEditor === 'avatar' ? draft.avatarFrame : draft.coverFrame}
           shape={frameEditor === 'avatar' ? 'circle' : 'wide'}
           title={frameEditor === 'avatar' ? t('adjustAvatar') : t('adjustCover')}
           chrome={chrome}
           onCancel={() => setFrameEditor(null)}
           onApply={(next) => {
-            if (frameEditor === 'avatar') setAvatarFrame(next)
-            else setCoverFrame(next)
+            setDraft((prev) =>
+              frameEditor === 'avatar'
+                ? { ...prev, avatarFrame: next }
+                : { ...prev, coverFrame: next },
+            )
             setFrameEditor(null)
           }}
         />

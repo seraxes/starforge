@@ -17,6 +17,16 @@ type Props = {
   disabled: boolean
 }
 
+/** Saved hero values for the controlled inputs. A missing key stays blank. */
+export function heroProfileFieldValues(
+  fields: readonly { key: string }[],
+  initial: Record<string, string>,
+): Record<string, string> {
+  const next: Record<string, string> = {}
+  for (const field of fields) next[field.key] = initial[field.key] ?? ''
+  return next
+}
+
 /**
  * Hero profile fields. An empty list renders nothing.
  * Values post as `heroExtensionsJson` and are stored in `extensions[heroId]`.
@@ -28,11 +38,17 @@ export function HeroProfileFields({
   values: initial,
   disabled,
 }: Props) {
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const next: Record<string, string> = {}
-    for (const field of fields) next[field.key] = initial[field.key] ?? ''
-    return next
-  })
+  const saved = heroProfileFieldValues(fields, initial)
+  const savedKey = fields
+    .map((field) => `${field.key}\u0000${initial[field.key] ?? ''}`)
+    .join('\u0001')
+  const [values, setValues] = useState<Record<string, string>>(saved)
+  const [appliedKey, setAppliedKey] = useState(savedKey)
+  // Copy refreshed hero values during render so a save does not leave the old text.
+  if (appliedKey !== savedKey) {
+    setAppliedKey(savedKey)
+    setValues(saved)
+  }
   if (fields.length === 0) return null
 
   function setValue(key: string, value: string) {

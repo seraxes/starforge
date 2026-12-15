@@ -1,18 +1,17 @@
 'use client'
 
 import React, { useEffect, useId, useRef, useState } from 'react'
-import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 
 /**
  * Own-profile avatar: click opens a small menu (Edit photo).
- * Viewers without edit rights just see the children.
+ * Edit stays on this page. Viewers without edit rights just see the children.
  */
 export function ProfileAvatarMenu({
-  editHref,
+  onEdit,
   children,
 }: {
-  editHref: string
+  onEdit: () => void
   children: React.ReactNode
 }) {
   const t = useTranslations('product:profiles')
@@ -55,14 +54,17 @@ export function ProfileAvatarMenu({
       {open ? (
         <ul id={menuId} className="sf-profile-avatar-menu-list" role="menu">
           <li role="none">
-            <Link
-              href={editHref}
+            <button
+              type="button"
               role="menuitem"
               className="sf-profile-avatar-menu-item"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false)
+                onEdit()
+              }}
             >
               {t('editAvatar')}
-            </Link>
+            </button>
           </li>
         </ul>
       ) : null}

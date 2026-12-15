@@ -14,7 +14,9 @@
 
   "editProfile": "Edit profile",
   "editCover": "Edit cover",
+  "addCover": "Add cover",
   "editAvatar": "Edit photo",
+  "imageEditHint": "Upload a photo, then Adjust to set the visible area. Save updates this image only.",
   "avatarMenuAria": "Profile photo options",
   "editInAdmin": "Edit in admin",
   "about": "About",

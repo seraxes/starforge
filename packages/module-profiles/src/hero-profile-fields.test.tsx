@@ -5,12 +5,11 @@ import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { HeroProfileFields } from './components/HeroProfileFields'
+import { HeroProfileFields, heroProfileFieldValues } from './components/HeroProfileFields'
 
-const editorSource = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), 'components/ProfileEditor.tsx'),
-  'utf8',
-)
+const here = path.dirname(fileURLToPath(import.meta.url))
+const editorSource = readFileSync(path.join(here, 'components/ProfileEditor.tsx'), 'utf8')
+const heroSource = readFileSync(path.join(here, 'components/HeroProfileFields.tsx'), 'utf8')
 
 describe('hero profile editor fields', () => {
   it('shows a fixture field and renders nothing for an empty list', () => {
@@ -33,6 +32,15 @@ describe('hero profile editor fields', () => {
     assert.match(html, /value="Red"/)
     assert.match(html, /heroExtensionsJson/)
     assert.match(html, /data-hero="fixture"/)
+  })
+
+  it('copies a saved hero value and clears a field the save left blank', () => {
+    const fields = [{ key: 'teamName' }]
+    assert.deepEqual(heroProfileFieldValues(fields, { teamName: 'Red' }), { teamName: 'Red' })
+    assert.deepEqual(heroProfileFieldValues(fields, { teamName: 'Blue' }), { teamName: 'Blue' })
+    assert.deepEqual(heroProfileFieldValues(fields, {}), { teamName: '' })
+    assert.match(heroSource, /heroProfileFieldValues\(fields, initial\)/)
+    assert.match(heroSource, /setValues\(saved\)/)
   })
 
   it('the profile editor reads ACTIVE_HERO and skips the section when it is empty', () => {

@@ -12,6 +12,19 @@ export const COUNTRY_CODES = (
   'UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
 ).split(' ')
 
+/**
+ * The saved code must stay selectable before display names load, and after.
+ * An uncontrolled select loses that code when the option list is replaced.
+ */
+export function withSelectedCountryOption(
+  countries: ReadonlyArray<{ code: string; name: string }>,
+  selected: string,
+): ReadonlyArray<{ code: string; name: string }> {
+  const code = selected.trim()
+  if (!code || countries.some((country) => country.code === code)) return countries
+  return [{ code, name: code }, ...countries]
+}
+
 export function countryOptions(locale: string): Array<{ code: string; name: string }> {
   let names: Intl.DisplayNames | null = null
   try {

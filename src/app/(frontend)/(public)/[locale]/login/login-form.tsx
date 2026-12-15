@@ -11,6 +11,7 @@ import {
   verifyEmailOtpAction,
   type AuthActionState,
 } from '@/core/auth/actions'
+import { followDocumentNavigation } from '@/core/auth/follow-document-navigation'
 import type { AuthPublicOptions } from '@/components/AuthOptionsLinks'
 import { AuthCaptchaFields } from '@/core/security/captcha/AuthCaptchaFields'
 import type { ResolvedCaptcha } from '@/core/security/captcha/types'
@@ -29,15 +30,26 @@ export { parseLoginMode }
 
 const initialState: AuthActionState = {}
 
+async function passwordFormAction(
+  prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const state = await loginAction(prev, formData)
+  followDocumentNavigation(state.navigate)
+  return state
+}
+
 async function otpFormAction(
   prev: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
   const intent = String(formData.get('intent') ?? 'request')
-  if (intent === 'verify') {
-    return verifyEmailOtpAction(prev, formData)
-  }
-  return requestEmailOtpAction(prev, formData)
+  const state =
+    intent === 'verify'
+      ? await verifyEmailOtpAction(prev, formData)
+      : await requestEmailOtpAction(prev, formData)
+  followDocumentNavigation(state.navigate)
+  return state
 }
 
 const IDLE_CAPTCHA: ResolvedCaptcha = {
@@ -99,7 +111,7 @@ export function LoginForm({
   const [mode, setMode] = useState<LoginMode>(() =>
     resolveInitialMode(initialMode, magicLinkOn, emailOtpOn),
   )
-  const [passwordState, passwordAction, passwordPending] = useActionState(loginAction, {
+  const [passwordState, passwordAction, passwordPending] = useActionState(passwordFormAction, {
     ...initialState,
     next,
   })

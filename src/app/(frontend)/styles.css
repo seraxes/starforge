@@ -9648,6 +9648,7 @@ button.danger:hover,
 .sf-profile-btn {
   display: inline-flex;
   align-items: center;
+  cursor: pointer;
   min-height: 2.15rem;
   padding: 0.4rem 0.8rem;
   border: 1px solid color-mix(in srgb, var(--sf-primary) 70%, var(--sf-primary-strong));
@@ -9679,6 +9680,27 @@ button.danger:hover,
   border-color: var(--sf-line);
   color: var(--sf-ink);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--sf-ink) 14%, transparent);
+}
+button.sf-profile-avatar-menu-item {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+}
+.sf-profile-image-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 0.75rem 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+}
+.sf-profile-image-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
 }
 .sf-profile-body {
   display: grid;

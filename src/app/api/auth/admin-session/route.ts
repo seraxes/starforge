@@ -18,6 +18,11 @@ import { safeNextPath } from '@/core/auth/safe-next-path'
 /**
  * Mint a staff backend session cookie from the public Better Auth session, then
  * redirect to `next` (default `/admin`). Route Handler required for Set-Cookie.
+ *
+ * Callers must reach this with a browser navigation (`location.assign` or a
+ * document redirect). A server-action `redirect()` prefetches this URL from
+ * the app process and follows the public-origin Location, which stalls login
+ * on the live host.
  */
 export async function GET(request: NextRequest) {
   const next = safeNextPath(request.nextUrl.searchParams.get('next'), '/admin')

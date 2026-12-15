@@ -14,7 +14,9 @@
 
   "editProfile": "Profil szerkesztése",
   "editCover": "Borítókép szerkesztése",
+  "addCover": "Borítókép hozzáadása",
   "editAvatar": "Profilkép szerkesztése",
+  "imageEditHint": "Tölts fel egy fotót, majd az Igazítás gombbal állítsd a látható részt. A mentés csak ezt a képet frissíti.",
   "avatarMenuAria": "Profilkép beállításai",
   "editInAdmin": "Szerkesztés az adminban",
   "about": "Rólam",

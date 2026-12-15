@@ -19,7 +19,7 @@ export default defineStarforgeModule({
   label: 'Profiles',
   description:
     'Member identity — username, display name, avatar/cover, bio, location and per-field privacy. The persona every other module (Events, Marketplace, Social…) resolves through getPersonas().',
-  version: '0.1.1',
+  version: '0.1.2',
   defaultEnabled: true,
   i18n: {
     namespaces: ['product:profiles'],

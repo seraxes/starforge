@@ -15,6 +15,7 @@ import {
 } from './email-verification-policy'
 import { sendAccountReminderMail } from './mail'
 import { auth } from './index'
+import { postLoginDocumentHref } from './post-login-navigation'
 import {
   resolvePostLoginUrl,
   resolvePostLogoutUrl,
@@ -38,6 +39,11 @@ export type AuthActionState = {
   email?: string
   name?: string
   next?: string
+  /**
+   * Same-origin path the browser must load with `location.assign`.
+   * Used for staff sign-in so the admin-session cookie hop is not a server-action redirect.
+   */
+  navigate?: string
   /** When password sign-in needs a second factor. */
   twoFactorRequired?: boolean
   /** OTP step after requesting an email code. */
@@ -107,11 +113,14 @@ async function findAppCredential(email: string) {
   }
 }
 
-/** Staff next path. Legacy `/cms` bookmarks land on Core `/admin`. */
-function staffDestination(next: string): string | null {
-  if (next === '/cms' || next.startsWith('/cms/')) return '/admin'
-  if (next.startsWith('/admin')) return next
-  return null
+/**
+ * Staff sign-in returns a document path. Other destinations use `redirect()`,
+ * which Next can render as a page. Never `redirect()` to `/api/auth/admin-session`.
+ */
+function finishSignIn(next: string): AuthActionState {
+  const documentHref = postLoginDocumentHref(next)
+  if (documentHref) return { navigate: documentHref }
+  redirect(next)
 }
 
 function appOrigin(): string {
@@ -310,12 +319,7 @@ export async function loginAction(
     }
   }
 
-  // Staff destinations need the admin session cookie minted (Set-Cookie via route).
-  const staffNext = staffDestination(next)
-  if (staffNext) {
-    redirect(`/api/auth/admin-session?next=${encodeURIComponent(staffNext)}`)
-  }
-  redirect(next)
+  return finishSignIn(next)
 }
 
 export async function requestPasswordResetAction(
@@ -572,11 +576,7 @@ export async function verifyEmailOtpAction(
     }
   }
 
-  const staffNext = staffDestination(next)
-  if (staffNext) {
-    redirect(`/api/auth/admin-session?next=${encodeURIComponent(staffNext)}`)
-  }
-  redirect(next)
+  return finishSignIn(next)
 }
 
 export async function verifyTwoFactorAction(
@@ -623,11 +623,7 @@ export async function verifyTwoFactorAction(
     }
   }
 
-  const staffNext = staffDestination(next)
-  if (staffNext) {
-    redirect(`/api/auth/admin-session?next=${encodeURIComponent(staffNext)}`)
-  }
-  redirect(next)
+  return finishSignIn(next)
 }
 
 export async function logoutAction(): Promise<void> {
