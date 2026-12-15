@@ -17,6 +17,6 @@ export default defineStarforgeModule({
   exportName: 'socialSearchModule',
   requires: ['product:social'],
   navViews: [{ key: 'feed', label: 'Social', href: '/feed' }],
-  editorImportPath: '@/modules/social/admin/social-particle-editors',
+  editorImportPath: '@/modules/social/admin/social-search-particle-editor',
   editorExportName: 'SocialSearchParticleEditor',
 })

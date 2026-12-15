@@ -331,7 +331,7 @@ export const particleEditorLoaders: ParticleEditorLoader[] = [
   },
   {
     id: "social-search",
-    load: async () => (await import("@/modules/social/admin/social-particle-editors")).SocialSearchParticleEditor,
+    load: async () => (await import("@/modules/social/admin/social-search-particle-editor")).SocialSearchParticleEditor,
   },
   {
     id: "social-header",

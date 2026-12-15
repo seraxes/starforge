@@ -6,7 +6,6 @@ export {
   SocialGroupsParticleEditor,
   SocialPagesParticleEditor,
   SocialAlbumsParticleEditor,
-  SocialSearchParticleEditor,
   SocialStoriesParticleEditor,
   SocialHeaderParticleEditor,
   SocialIntroParticleEditor,
