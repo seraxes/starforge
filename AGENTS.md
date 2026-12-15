@@ -10,6 +10,7 @@ Start here. This file only points to the sources of truth.
 - [Staff bypass](.cursor/rules/sf-staff-bypass.mdc) — app admins / developers may use ownership-gated member actions anywhere.
 - [Security](.cursor/rules/sf-security.mdc) — media audience, production seed refusal, distinct secrets, proxy hops, member-write rate limits.
 - [Install tree ownership](.cursor/rules/sf-install-tree-ownership.mdc) — after unpack/update the install tree is `starforge`-owned; never root-own `src/`/`scripts/`/`packages/`/`public/`.
+- [Build memory](.cursor/rules/sf-build-memory.mdc) — size install/modules-apply heap from free RAM (reserve + headroom); never hardcode 2048/3G.
 - [Pack and core versions](.cursor/rules/sf-pack-core-versions.mdc) — own semver for Core and each pack; Install and Update require the catalog Core floor.
 - [Admin stays in admin](.cursor/rules/sf-admin-stays-admin.mdc) — admin Edit stays under `/admin`; public has its own editor; shared form elements OK.
 - [Admin form defaults](.cursor/rules/sf-admin-form-defaults.mdc) — new selects/options on `useActionState` forms must survive post-save reset (controlled or remount `key`).

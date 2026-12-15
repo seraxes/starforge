@@ -12,7 +12,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const ALWAYS_APPLY_BUDGET_BYTES = 15 * 1024
+/** Room for the locked always-apply set (staff bypass, install ownership, architecture, …). */
+const ALWAYS_APPLY_BUDGET_BYTES = 18 * 1024
 const LIVE_STALE_DAYS = 30
 
 export type DocsIssue = {

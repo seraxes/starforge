@@ -1,0 +1,31 @@
+---
+description: Size install/modules-apply Node heap and compile MemoryHigh from free RAM (reserve + headroom); never hardcode 2048/3G caps.
+globs: scripts/**/*.{mts,ts},package.json
+alwaysApply: false
+---
+
+# Starforge — build memory from free RAM
+
+**Locked.** `npm run build` and the modules-apply compile scope size the V8 heap (and soft `MemoryHigh`) from current free memory. Do not hardcode a 2048 MB heap or `MemoryHigh=3G`.
+
+## Laws
+
+1. **Floor 2048 MB.** Preflight still requires at least 2 GiB free. The heap never goes below 2048 MB.
+2. **Leave-behind = reserve + headroom.** Reserve 2 GiB for OS + live `starforge.service` + sibling `tsc`. Headroom is an extra 1 GiB. Heap = `max(2048, MemAvailable_MB − 3072)`.
+3. **MemoryHigh tracks the heap.** Soft cgroup signal = heap + 512 MB native overhead. Still **no** `MemoryMax` under that heap.
+4. **Probe MemAvailable.** Linux `/proc/meminfo`; elsewhere `os.freemem()`. Helpers: `scripts/lib/build-memory.mts`. Build entry: `scripts/run-install-build.mts`.
+
+## Do
+
+- Change heap or MemoryHigh only via `resolveBuildHeapMb` / `compileMemoryHighForHeap`.
+- Keep the 2 GiB preflight floor.
+
+## Don’t
+
+- Hardcode `--max-old-space-size=2048` or `MemoryHigh=3G`.
+- Set `MemoryMax` on the compile scope at or under heap + native overhead.
+- Drain MemAvailable with no reserve or headroom.
+
+## Quick check
+
+On ~11 GiB MemAvailable, heap must be about 8 GiB, not 2048. Decision: [2026-12-15-build-memory-from-free-ram](../../docs/project-context/docs/decisions/2026-12-15-build-memory-from-free-ram.md).

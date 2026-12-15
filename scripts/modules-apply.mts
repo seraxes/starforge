@@ -11,7 +11,7 @@
  * .next/cache). The copy does not start unless free disk can hold the live
  * tree, the release copy, and one .previous. It writes the new allowlist
  * only there, and runs modules:sync and build as starforge at low CPU
- * priority (MemoryHigh near 3 GB, no MemoryMax under the 2048 MB heap)
+ * priority (MemoryHigh from free-RAM heap + overhead; no MemoryMax)
  * while the service stays up. After the build exits 0: stop,
  * db:migrate, rename-exchange including the allowlist, start. Progress done
  * is written only when the loopback install check on 127.0.0.1:3000 reports

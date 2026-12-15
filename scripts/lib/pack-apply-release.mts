@@ -25,8 +25,9 @@
  *
  * `modules:sync` and `npm run build` run there as `starforge` at low CPU
  * priority. The compile scope sets cgroup `CPUWeight` below the default
- * and `MemoryHigh` near 3 GB. It does not set `MemoryMax` under the 2048 MB
- * heap. `Nice=` and `OOMScoreAdjust=` are process settings: a scope rejects
+ * and `MemoryHigh` to heap + native overhead from free RAM (see
+ * `build-memory.mts`). It does not set `MemoryMax` under that heap.
+ * `Nice=` and `OOMScoreAdjust=` are process settings: a scope rejects
  * them with `Unknown assignment` and never starts the command. The child
  * raises `oom_score_adj` and execs under `nice` instead.
  *
@@ -64,6 +65,13 @@ import {
   type InstallIdentityConfirm,
   type InstallOutcomeProgress,
 } from './install-health.mts'
+import {
+  BUILD_HEAP_FLOOR_MB,
+  COMPILE_NATIVE_OVERHEAD_MB,
+  compileMemoryHighForHeap,
+  readAvailableMemoryBytes,
+  resolveBuildHeapMb,
+} from './build-memory.mts'
 import { APP_OOM_SCORE_ADJUST } from './install-service.mts'
 import {
   UPDATE_EXCHANGE_NAMES,
@@ -72,6 +80,19 @@ import {
   releaseDirForTarget,
   restoreLiveFromPrevious,
 } from './install-update.mts'
+
+export {
+  BUILD_HEAP_FLOOR_MB,
+  BUILD_HEAP_MB,
+  BUILD_MEMORY_HEADROOM_MB,
+  BUILD_MEMORY_LEAVE_BEHIND_MB,
+  BUILD_MEMORY_RESERVE_MB,
+  COMPILE_NATIVE_OVERHEAD_MB,
+  compileMemoryHighForHeap,
+  readAvailableMemoryBytes,
+  resolveBuildHeapMb,
+  resolveBuildHeapMbFromHost,
+} from './build-memory.mts'
 
 /**
  * Top-level names that stay on the live tree. Uploads live in `media/`.
@@ -82,10 +103,6 @@ export const PACK_APPLY_RELEASE_EXCLUDES = ['media', '.starforge'] as const
 /** Seeded into the release so `npm run build` can reuse the compile cache. */
 export const PACK_APPLY_NEXT_CACHE_REL = path.join('.next', 'cache')
 
-/** `npm run build` heap. A MemoryMax at or under this plus native overhead kills the build. */
-export const BUILD_HEAP_MB = 2048
-/** Room above the heap for the compiler's native allocations. */
-export const COMPILE_NATIVE_OVERHEAD_MB = 512
 /** Lowest CPU priority. The live site keeps the CPU. */
 export const COMPILE_NICE = 19
 /**
@@ -99,8 +116,6 @@ export const COMPILE_CPU_WEIGHT = 1
  * before `starforge.service`. Written to the child, not as a scope property.
  */
 export const COMPILE_OOM_SCORE_ADJUST = 500
-/** Soft signal near 3 GB. Not a hard cap. */
-export const COMPILE_MEMORY_HIGH = '3G'
 
 /**
  * Process settings a transient scope cannot apply. `systemd-run --scope -p`
@@ -285,11 +300,16 @@ export function measureReleaseCopyDisk(targetDir: string): ReleaseCopyDiskBytes 
 }
 
 /**
- * A MemoryMax at or under the 2048 MB heap plus native overhead kills the build.
- * The compile scope does not set one. `MemoryHigh` near 3 GB is the soft signal.
+ * A MemoryMax at or under the heap plus native overhead kills the build.
+ * The compile scope does not set one. `MemoryHigh` tracks heap + overhead.
+ * `heapMb` defaults to the floor so a max at or under floor+overhead always
+ * counts as fatal; pass the resolved heap when checking a larger build.
  */
-export function compileMemoryMaxKillsBuild(memoryMaxMb: number): boolean {
-  return memoryMaxMb <= BUILD_HEAP_MB + COMPILE_NATIVE_OVERHEAD_MB
+export function compileMemoryMaxKillsBuild(
+  memoryMaxMb: number,
+  heapMb: number = BUILD_HEAP_FLOOR_MB,
+): boolean {
+  return memoryMaxMb <= heapMb + COMPILE_NATIVE_OVERHEAD_MB
 }
 
 export function compileArgsSetMemoryMax(args: readonly string[]): boolean {
@@ -297,10 +317,11 @@ export function compileArgsSetMemoryMax(args: readonly string[]): boolean {
 }
 
 /**
- * Cgroup settings only. `CPUWeight` below the default, `MemoryHigh` near 3 GB.
- * No `Nice=`, no `OOMScoreAdjust=`, no `MemoryMax`.
+ * Cgroup settings only. `CPUWeight` below the default, `MemoryHigh` from the
+ * resolved heap (or `availableBytes` when injected for tests). No `Nice=`,
+ * no `OOMScoreAdjust=`, no `MemoryMax`.
  */
-export function compileScopeProperties(): readonly string[] {
+export function compileScopeProperties(availableBytes?: number): readonly string[] {
   if (!(COMPILE_OOM_SCORE_ADJUST > APP_OOM_SCORE_ADJUST)) {
     throw new Error(
       'Compiler OOMScoreAdjust must be higher than starforge.service so the kernel prefers the compiler',
@@ -309,9 +330,13 @@ export function compileScopeProperties(): readonly string[] {
   if (!(Number.isInteger(COMPILE_CPU_WEIGHT) && COMPILE_CPU_WEIGHT >= 1 && COMPILE_CPU_WEIGHT < 100)) {
     throw new Error('Compile CPUWeight must be an integer from 1 through 99')
   }
+  const heapMb = resolveBuildHeapMb(
+    availableBytes === undefined ? readAvailableMemoryBytes() : availableBytes,
+  )
+  const memoryHigh = compileMemoryHighForHeap(heapMb)
   const properties = [
     `CPUWeight=${COMPILE_CPU_WEIGHT}`,
-    `MemoryHigh=${COMPILE_MEMORY_HIGH}`,
+    `MemoryHigh=${memoryHigh}`,
   ] as const
   if (properties.some((property) => scopeUnitRejectsProperty(property))) {
     throw new Error(
@@ -319,7 +344,7 @@ export function compileScopeProperties(): readonly string[] {
     )
   }
   if (compileArgsSetMemoryMax(properties)) {
-    throw new Error('Compile scope must not set MemoryMax under the 2048 MB heap')
+    throw new Error('Compile scope must not set MemoryMax under the build heap')
   }
   return properties
 }
@@ -333,8 +358,9 @@ export function compileScopeProperties(): readonly string[] {
 export function compileExecPlans(
   command: string,
   args: string[],
+  availableBytes?: number,
 ): { command: string; args: string[] }[] {
-  const propArgs = compileScopeProperties().flatMap((property) => ['-p', property])
+  const propArgs = compileScopeProperties(availableBytes).flatMap((property) => ['-p', property])
   const plans = [
     {
       command: 'systemd-run',
@@ -379,7 +405,7 @@ export function compileExecPlans(
   ]
   for (const plan of plans) {
     if (compileArgsSetMemoryMax(plan.args)) {
-      throw new Error('Compile scope must not set MemoryMax under the 2048 MB heap')
+      throw new Error('Compile scope must not set MemoryMax under the build heap')
     }
   }
   return plans

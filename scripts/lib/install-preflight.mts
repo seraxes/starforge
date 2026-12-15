@@ -11,8 +11,9 @@ export const NODE_ENGINES_RANGE = '^22.23.4 || >=24.22.1'
 export const MIN_POSTGRES_MAJOR = 16
 export const MIN_REDIS_MAJOR = 7
 export const MIN_NGINX_VERSION = '1.18.0'
-/** Matches the install plan: at least 2 GiB free for `npm run build` (--max-old-space-size=2048). */
+/** Matches the install plan: at least 2 GiB free for `npm run build` (heap floor). */
 export const MIN_FREE_RAM_BYTES = 2 * 1024 * 1024 * 1024
+/** @deprecated Use BUILD_HEAP_FLOOR_MB from build-memory.mts. */
 export const BUILD_NODE_HEAP_MB = 2048
 
 export type PreflightRowId = 'node' | 'postgres' | 'redis' | 'nginx' | 'ram'
@@ -349,7 +350,7 @@ export function checkRam(probe: RamProbe | null): PreflightRowResult {
     return {
       id: 'ram',
       ok: false,
-      detail: `Free RAM ${freeGiB.toFixed(2)} GiB is under 2 GiB (build uses --max-old-space-size=${BUILD_NODE_HEAP_MB})`,
+      detail: `Free RAM ${freeGiB.toFixed(2)} GiB is under 2 GiB (build heap floor is ${BUILD_NODE_HEAP_MB} MB; sized from free RAM above that)`,
     }
   }
   const freeGiB = probe.freeBytes / (1024 * 1024 * 1024)

@@ -18,7 +18,7 @@ alwaysApply: true
 
 - Keep `serviceUserTreePlans` as: one recursive `chown` of the install/release dir to `starforge`, then ensure the writable dirs exist as `starforge`.
 - Run npm / build / migrate as `starforge` (`runuser` / `sudo -u starforge`).
-- Point agents and reviews at this rule and [2026-12-09-install-tree-starforge-owned](../../docs/project-context/docs/decisions/2026-12-09-install-tree-starforge-owned.md).
+- Point agents and reviews at this rule. Decision: [2026-12-09-install-tree-starforge-owned](../../docs/project-context/docs/decisions/2026-12-09-install-tree-starforge-owned.md).
 
 ## Don’t
 

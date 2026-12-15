@@ -20,9 +20,12 @@ import { APP_OOM_SCORE_ADJUST } from './lib/install-service.mts'
 import { releaseDirForTarget } from './lib/install-update.mts'
 import { planModulesApplySteps } from './lib/modules-apply.mts'
 import {
+  BUILD_HEAP_FLOOR_MB,
   BUILD_HEAP_MB,
+  BUILD_MEMORY_HEADROOM_MB,
+  BUILD_MEMORY_LEAVE_BEHIND_MB,
+  BUILD_MEMORY_RESERVE_MB,
   COMPILE_CPU_WEIGHT,
-  COMPILE_MEMORY_HIGH,
   COMPILE_NATIVE_OVERHEAD_MB,
   COMPILE_NICE,
   COMPILE_OOM_SCORE_ADJUST,
@@ -30,9 +33,11 @@ import {
   assessReleaseCopyDisk,
   compileArgsSetMemoryMax,
   compileExecPlans,
+  compileMemoryHighForHeap,
   compileMemoryMaxKillsBuild,
   compileScopeProperties,
   compileYieldArgv,
+  resolveBuildHeapMb,
   scopeUnitRejectsProperty,
   copyLiveTreeToRelease,
   measureReleaseCopyDisk,
@@ -233,23 +238,53 @@ describe('pack-apply release copy', () => {
   })
 })
 
+describe('pack-apply build memory', () => {
+  const mb = 1024 * 1024
+
+  it('pass: large MemAvailable yields heap above the floor and MemoryHigh tracks heap', () => {
+    assert.equal(BUILD_MEMORY_RESERVE_MB, 2048)
+    assert.equal(BUILD_MEMORY_HEADROOM_MB, 1024)
+    assert.equal(BUILD_MEMORY_LEAVE_BEHIND_MB, 3072)
+    const availableBytes = 11 * 1024 * mb
+    const heapMb = resolveBuildHeapMb(availableBytes)
+    assert.equal(heapMb, 11 * 1024 - BUILD_MEMORY_LEAVE_BEHIND_MB)
+    assert.ok(heapMb > BUILD_HEAP_FLOOR_MB)
+    assert.equal(compileMemoryHighForHeap(heapMb), `${heapMb + COMPILE_NATIVE_OVERHEAD_MB}M`)
+    const props = compileScopeProperties(availableBytes)
+    assert.deepEqual(props, [
+      `CPUWeight=${COMPILE_CPU_WEIGHT}`,
+      `MemoryHigh=${compileMemoryHighForHeap(heapMb)}`,
+    ])
+  })
+
+  it('fail: low MemAvailable keeps the 2048 MB floor', () => {
+    assert.equal(resolveBuildHeapMb(2 * 1024 * mb), BUILD_HEAP_FLOOR_MB)
+    assert.equal(resolveBuildHeapMb(BUILD_MEMORY_LEAVE_BEHIND_MB * mb), BUILD_HEAP_FLOOR_MB)
+    assert.equal(resolveBuildHeapMb(0), BUILD_HEAP_FLOOR_MB)
+    assert.equal(BUILD_HEAP_MB, BUILD_HEAP_FLOOR_MB)
+  })
+})
+
 describe('pack-apply compile scope', () => {
-  it('pass: compile scope is low priority, yields to the app, and sets MemoryHigh near 3 GB', () => {
+  const fixtureAvailableBytes = 11 * 1024 * 1024 * 1024
+
+  it('pass: compile scope is low priority, yields to the app, and sets MemoryHigh from free RAM', () => {
     assert.ok(COMPILE_OOM_SCORE_ADJUST > APP_OOM_SCORE_ADJUST)
     assert.equal(APP_OOM_SCORE_ADJUST, -500)
     assert.equal(COMPILE_CPU_WEIGHT, 1)
-    assert.deepEqual(compileScopeProperties(), [
+    const heapMb = resolveBuildHeapMb(fixtureAvailableBytes)
+    const memoryHigh = compileMemoryHighForHeap(heapMb)
+    assert.deepEqual(compileScopeProperties(fixtureAvailableBytes), [
       `CPUWeight=${COMPILE_CPU_WEIGHT}`,
-      `MemoryHigh=${COMPILE_MEMORY_HIGH}`,
+      `MemoryHigh=${memoryHigh}`,
     ])
-    assert.equal(COMPILE_MEMORY_HIGH, '3G')
-    const plans = compileExecPlans('npm', ['run', 'build'])
+    const plans = compileExecPlans('npm', ['run', 'build'], fixtureAvailableBytes)
     assert.equal(plans[0]?.command, 'systemd-run')
     const scope = plans[0]?.args ?? []
     assert.ok(scope.includes('--scope'))
     assert.ok(scope.includes('--uid=starforge'))
     assert.ok(scope.includes(`CPUWeight=${COMPILE_CPU_WEIGHT}`))
-    assert.ok(scope.includes(`MemoryHigh=${COMPILE_MEMORY_HIGH}`))
+    assert.ok(scope.includes(`MemoryHigh=${memoryHigh}`))
     assert.equal(scope.includes(`Nice=${COMPILE_NICE}`), false)
     assert.equal(scope.includes(`OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`), false)
     const separator = scope.indexOf('--')
@@ -268,24 +303,31 @@ describe('pack-apply compile scope', () => {
   })
 
   it('fail: Nice= and OOMScoreAdjust= are not scope properties', () => {
+    const memoryHigh = compileMemoryHighForHeap(resolveBuildHeapMb(fixtureAvailableBytes))
     assert.equal(scopeUnitRejectsProperty(`Nice=${COMPILE_NICE}`), true)
     assert.equal(scopeUnitRejectsProperty(`OOMScoreAdjust=${COMPILE_OOM_SCORE_ADJUST}`), true)
     assert.equal(scopeUnitRejectsProperty('LimitNOFILE=1024'), true)
     assert.equal(scopeUnitRejectsProperty(`CPUWeight=${COMPILE_CPU_WEIGHT}`), false)
-    assert.equal(scopeUnitRejectsProperty(`MemoryHigh=${COMPILE_MEMORY_HIGH}`), false)
-    for (const property of compileScopeProperties()) {
+    assert.equal(scopeUnitRejectsProperty(`MemoryHigh=${memoryHigh}`), false)
+    for (const property of compileScopeProperties(fixtureAvailableBytes)) {
       assert.equal(scopeUnitRejectsProperty(property), false)
     }
   })
 
-  it('fail: a MemoryMax at or under the 2048 MB heap plus native overhead kills the build', () => {
-    assert.equal(compileMemoryMaxKillsBuild(BUILD_HEAP_MB), true)
-    assert.equal(compileMemoryMaxKillsBuild(BUILD_HEAP_MB + COMPILE_NATIVE_OVERHEAD_MB), true)
+  it('fail: a MemoryMax at or under the heap plus native overhead kills the build', () => {
+    assert.equal(compileMemoryMaxKillsBuild(BUILD_HEAP_FLOOR_MB), true)
+    assert.equal(compileMemoryMaxKillsBuild(BUILD_HEAP_FLOOR_MB + COMPILE_NATIVE_OVERHEAD_MB), true)
     assert.equal(
-      compileMemoryMaxKillsBuild(BUILD_HEAP_MB + COMPILE_NATIVE_OVERHEAD_MB + 1),
+      compileMemoryMaxKillsBuild(BUILD_HEAP_FLOOR_MB + COMPILE_NATIVE_OVERHEAD_MB + 1),
+      false,
+    )
+    const largeHeap = resolveBuildHeapMb(fixtureAvailableBytes)
+    assert.equal(compileMemoryMaxKillsBuild(largeHeap + COMPILE_NATIVE_OVERHEAD_MB, largeHeap), true)
+    assert.equal(
+      compileMemoryMaxKillsBuild(largeHeap + COMPILE_NATIVE_OVERHEAD_MB + 1, largeHeap),
       false,
     )
     assert.equal(compileArgsSetMemoryMax(['-p', 'MemoryMax=2048M']), true)
-    assert.equal(compileArgsSetMemoryMax(compileScopeProperties()), false)
+    assert.equal(compileArgsSetMemoryMax(compileScopeProperties(fixtureAvailableBytes)), false)
   })
 })

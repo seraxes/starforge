@@ -1,6 +1,6 @@
 {
   "name": "starforge",
-  "version": "0.1.53",
+  "version": "0.1.54",
   "private": true,
   "description": "Starforge — reusable product core. Content manager is product:pages.",
   "license": "MIT",
@@ -14,7 +14,7 @@
     "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
     "dev:webpack": "cross-env NODE_OPTIONS=--no-deprecation next dev --webpack",
     "prebuild": "npm run modules:generate",
-    "build": "tsx scripts/write-install-build-id.mts && cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=2048\" SERWIST_SUPPRESS_TURBOPACK_WARNING=1 next build",
+    "build": "tsx scripts/run-install-build.mts",
     "start": "cross-env NODE_OPTIONS=--no-deprecation next start",
     "lint": "cross-env NODE_OPTIONS=--no-deprecation eslint .",
     "db:core:generate": "drizzle-kit generate",

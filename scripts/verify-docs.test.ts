@@ -178,10 +178,10 @@ describe('verify-docs', () => {
     assert.equal(report.errors.filter((e) => e.code === 'rule-globs-and-always-apply').length, 0)
   })
 
-  it('failure: alwaysApply rules total more than 15 KB', async () => {
+  it('failure: alwaysApply rules total more than 18 KB', async () => {
     const root = await makeRoot()
     await seedMinimalPassing(root)
-    const padding = 'x'.repeat(16 * 1024)
+    const padding = 'x'.repeat(19 * 1024)
     await writeFile(
       path.join(root, '.cursor', 'rules', 'sf-huge.mdc'),
       fm({ description: 'Huge always-apply rule.', alwaysApply: 'true' }, `# Huge\n\n${padding}\n`),
@@ -190,7 +190,7 @@ describe('verify-docs', () => {
     assert.ok(report.errors.some((e) => e.code === 'always-apply-oversize'))
   })
 
-  it('success: alwaysApply total within 15 KB budget', async () => {
+  it('success: alwaysApply total within 18 KB budget', async () => {
     const root = await makeRoot()
     await seedMinimalPassing(root)
     const report = await auditDocs({ root, now: new Date('2026-11-22T12:00:00Z') })
