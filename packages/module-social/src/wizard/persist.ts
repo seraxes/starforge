@@ -33,20 +33,22 @@ export function overlayFilledWizardValues<T extends Record<string, unknown>>(
   stored: Partial<T> | null | undefined,
 ): T {
   if (!stored) return base
-  const next = { ...base }
+  // Write through a plain record. Assigning `next[key]` on generic `T` is a
+  // type error (TS2862) and fails the Core Update build.
+  const next: Record<string, unknown> = { ...base }
   for (const key of FILLED_STRING_KEYS) {
     const value = stored[key]
     if (typeof value === 'string' && value.trim()) {
-      next[key] = value as T[typeof key]
+      next[key] = value
     }
   }
   for (const key of FRAME_KEYS) {
     const value = stored[key]
     if (value && typeof value === 'object') {
-      next[key] = value as T[typeof key]
+      next[key] = value
     }
   }
-  return next
+  return next as T
 }
 
 export function readWizardSession<T extends Record<string, unknown>>(
