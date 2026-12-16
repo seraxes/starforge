@@ -4,13 +4,13 @@ last_verified: 2026-11-29
 ---
 # product:chat — build spec
 
-**Status:** Spec only. **Parked.** Do not scaffold `src/modules/chat`, schema, routes, or a manifest from this file. Do not unpark the pack. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Spec only. In the ASN 1.0 queue after Ads slice 7 ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Do not scaffold `src/modules/chat` before that. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
 **Product rules:** [chat-pack-plan](./chat-pack-plan.md). If the two disagree, the pack plan wins on behavior and this file wins on which chat does the work.  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 
 ## How to run a slice
 
-One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Do not start slice 1 until the live map takes Chat off the parked line.
+One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Do not start slice 1 until Ads slice 7 is in tree ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)).
 
 Every slice, once a build is allowed:
 
@@ -163,4 +163,4 @@ Do not schedule this slice with the messenger. It waits on its own live-map line
 
 ## What this spec does not start
 
-Slice 1 waits until [architecture-current](./architecture-current.md) says Chat is no longer parked. Shop, notifications, and calls are not part of slices 1–9.
+Slice 1 waits until Ads slice 7 is in tree ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Shop and calls are not part of slices 1–8. Notifications is its own pack after Chat slices 1–8.

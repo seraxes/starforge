@@ -59,14 +59,18 @@ describe('module-catalog.json (M1)', () => {
     const registry = normalizeRegistryPackages(file.registryPackages)
     const rebuilt = buildModuleCatalogRows(ALL_MODULE_MANIFESTS, registry)
     const onDisk = readCatalogFile()
-    assert.deepEqual(onDisk, rebuilt)
+    // `core` floors are kept on the catalog file. The manifest rebuild does not
+    // emit them, and modules:catalog must not be used to drop them.
+    const withoutCore = (rows: ModuleCatalogRow[]) =>
+      rows.map(({ core: _core, ...row }) => row)
+    assert.deepEqual(withoutCore(onDisk), withoutCore(rebuilt))
   })
 
   it('includes unpackaged packs with an empty package', () => {
     const rows = readCatalogFile()
     const fleet = rows.find((row) => row.id === 'product:fleet')
     assert.ok(fleet, 'product:fleet must stay in the catalog')
-    assert.equal(fleet.package, '')
+    assert.equal(fleet.package, '@seraxes/module-fleet')
     assert.equal(fleet.locked, false)
   })
 })

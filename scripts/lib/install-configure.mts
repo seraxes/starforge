@@ -36,19 +36,25 @@ export const MIN_OWNER_PASSWORD_LENGTH = 8
 export const INSTALLER_OPTIONAL_MODULE_IDS = [
   'product:ads',
   'product:audit',
+  'product:chat',
   'product:documents',
   'product:events',
+  'product:fleet',
+  'product:inspection',
   'product:lexical-editor',
   'product:maps',
   'product:marketplace',
+  'product:notifications',
   'product:onboarding',
   'product:payments',
   'product:profiles',
   'product:pwa',
   'product:redirects',
+  'product:resources',
   'product:search',
   'product:social',
   'product:subscriptions',
+  'product:support',
   'notice-bar',
 ] as const
 
@@ -79,6 +85,11 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
     version: '0.1.0',
     localPath: 'packages/module-audit',
   },
+  'product:chat': {
+    name: '@seraxes/module-chat',
+    version: '0.1.0',
+    localPath: 'packages/module-chat',
+  },
   'product:documents': {
     name: '@seraxes/module-documents',
     version: '0.1.0',
@@ -88,6 +99,16 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
     name: '@seraxes/module-events',
     version: '0.1.0',
     localPath: 'packages/module-events',
+  },
+  'product:fleet': {
+    name: '@seraxes/module-fleet',
+    version: '0.3.0',
+    localPath: 'packages/module-fleet',
+  },
+  'product:inspection': {
+    name: '@seraxes/module-inspection',
+    version: '0.1.0',
+    localPath: 'packages/module-inspection',
   },
   'product:lexical-editor': {
     name: '@seraxes/module-lexical-editor',
@@ -103,6 +124,11 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
     name: '@seraxes/module-marketplace',
     version: '0.1.0',
     localPath: 'packages/module-marketplace',
+  },
+  'product:notifications': {
+    name: '@seraxes/module-notifications',
+    version: '0.1.0',
+    localPath: 'packages/module-notifications',
   },
   'product:onboarding': {
     name: '@seraxes/module-onboarding',
@@ -129,6 +155,11 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
     version: '0.1.0',
     localPath: 'packages/module-redirects',
   },
+  'product:resources': {
+    name: '@seraxes/module-resources',
+    version: '0.3.0',
+    localPath: 'packages/module-resources',
+  },
   'product:search': {
     name: '@seraxes/module-search',
     version: '0.1.0',
@@ -143,6 +174,11 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
     name: '@seraxes/module-subscriptions',
     version: '0.1.0',
     localPath: 'packages/module-subscriptions',
+  },
+  'product:support': {
+    name: '@seraxes/module-support',
+    version: '0.6.0',
+    localPath: 'packages/module-support',
   },
   'notice-bar': {
     name: '@seraxes/module-notice-bar',

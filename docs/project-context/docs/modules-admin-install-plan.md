@@ -28,7 +28,7 @@ The route stays `/admin/settings`. Check now, Install, Update, and Remove requir
 | `version` | Version on this catalog |
 | `requires` | Manifest `requires` |
 
-A manifest with no `registryPackages` row is still listed. Install of that id is refused until a package row exists. Fleet, Support, Resources, and Inspection are in that state today.
+A manifest with no `registryPackages` row is still listed. Install of that id is refused until a package row exists. Fleet, Support, Resources, and Inspection are in that state until [primeone-package-plan](./primeone-package-plan.md) lands, one pack per chat.
 
 The locked set is `DEFAULT_PACK_MODULE_IDS` in `scripts/lib/pack-core-package.mts`. That is the default pack (Media, Forms, Pages, Email Manager, the rich editor, Consent), the platform rows, the host particles (`page-content`, `site-header`, `logo`, `menu`, `locale-switcher`, `copyright`, `spacer`, `social`, `custom`, `login`, `account-menu`), the form particle, cookie settings, and the atoms. Those rows have no Remove and no Install.
 

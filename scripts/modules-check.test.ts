@@ -468,6 +468,165 @@ describe('modules-check parsers and merge helpers', () => {
     assert.notEqual(page.source, 'stable')
   })
 
+  it('pass: an empty stable package adopts the shipped package, parent, and core floor', () => {
+    const check: ModulesCheckResult = {
+      catalog: [
+        {
+          id: 'product:fleet',
+          kind: 'product',
+          label: 'Fleet',
+          description: '',
+          package: '',
+          parentPackage: '',
+          version: '0.3.0',
+          requires: ['product:media'],
+          locked: false,
+        },
+        {
+          id: 'product:events',
+          kind: 'product',
+          label: 'Events',
+          package: '@seraxes/module-events',
+          parentPackage: '',
+          version: '1.0.0',
+          requires: [],
+          locked: false,
+        },
+        {
+          id: 'product:forms',
+          kind: 'product',
+          label: 'Forms',
+          package: '',
+          parentPackage: '',
+          version: '0.1.0',
+          requires: [],
+          locked: true,
+        },
+        {
+          id: 'event-list',
+          kind: 'particle',
+          label: 'Event list',
+          package: '',
+          parentPackage: '',
+          version: '1.0.0',
+          requires: ['product:events'],
+          locked: false,
+        },
+        {
+          id: 'product:inspection',
+          kind: 'product',
+          label: 'Inspection',
+          package: '',
+          parentPackage: '',
+          version: '0.1.0',
+          requires: [],
+          locked: false,
+        },
+      ],
+      coreVersion: '0.1.61',
+      checkedAt: '2026-12-16T12:00:00.000Z',
+      error: null,
+      source: 'stable',
+    }
+    const shipped: ModuleCatalogRow[] = [
+      {
+        id: 'product:fleet',
+        kind: 'product',
+        label: 'Fleet',
+        description: 'Stations and vehicles.',
+        package: '@seraxes/module-fleet',
+        parentPackage: '',
+        version: '0.9.0',
+        core: '^0.1.61',
+        requires: ['product:media'],
+        locked: false,
+      },
+      {
+        id: 'product:events',
+        kind: 'product',
+        label: 'Events',
+        package: '@seraxes/module-events-other',
+        parentPackage: '',
+        version: '9.0.0',
+        requires: [],
+        locked: false,
+      },
+      {
+        id: 'product:forms',
+        kind: 'product',
+        label: 'Forms',
+        package: '@seraxes/module-forms',
+        parentPackage: '',
+        version: '0.1.0',
+        requires: [],
+        locked: false,
+      },
+      {
+        id: 'event-list',
+        kind: 'particle',
+        label: 'Event list',
+        package: '',
+        parentPackage: '@seraxes/module-events',
+        version: '1.0.0',
+        requires: ['product:events'],
+        locked: false,
+      },
+      {
+        id: 'product:support',
+        kind: 'product',
+        label: 'Support',
+        package: '@seraxes/module-support',
+        parentPackage: '',
+        version: '0.6.0',
+        requires: [],
+        locked: true,
+      },
+      {
+        id: 'product:inspection',
+        kind: 'product',
+        label: 'Inspection',
+        package: '@seraxes/module-inspection',
+        parentPackage: '',
+        version: '0.1.0',
+        requires: [],
+        locked: true,
+      },
+    ]
+    const page = modulesCatalogForPage(check, shipped)
+    const fleet = page.catalog.find((row) => row.id === 'product:fleet')
+    assert.ok(fleet)
+    assert.equal(fleet.package, '@seraxes/module-fleet')
+    assert.equal(fleet.parentPackage, '')
+    assert.equal(fleet.version, '0.3.0')
+    assert.equal(fleet.core, '^0.1.61')
+    assert.equal(fleet.description, 'Stations and vehicles.')
+    assert.equal(fleet.requires[0], 'product:media')
+
+    const events = page.catalog.find((row) => row.id === 'product:events')
+    assert.equal(events?.package, '@seraxes/module-events')
+    assert.equal(events?.version, '1.0.0')
+
+    const forms = page.catalog.find((row) => row.id === 'product:forms')
+    assert.equal(forms?.package, '')
+    assert.equal(forms?.locked, true)
+
+    const list = page.catalog.find((row) => row.id === 'event-list')
+    assert.equal(list?.package, '')
+    assert.equal(list?.parentPackage, '@seraxes/module-events')
+
+    const inspection = page.catalog.find((row) => row.id === 'product:inspection')
+    assert.equal(inspection?.package, '')
+    assert.equal(inspection?.locked, false)
+
+    assert.equal(
+      page.catalog.find((row) => row.id === 'product:support'),
+      undefined,
+    )
+    assert.equal(page.source, 'stable')
+    assert.equal(page.coreVersion, '0.1.61')
+    assert.equal(page.error, null)
+  })
+
   it('pass: result path is inside the install tree and the npm token stays in /etc', () => {
     assert.equal(
       modulesCheckResultPath('/var/www/starforge'),

@@ -32,9 +32,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
+  modulesCatalogForPage,
   parseModulesCheckResultJson,
   type ModulesCheckResult,
 } from './lib/modules-check.mts'
+import type { ModuleCatalogRow } from '../src/core/modules/modules-admin/catalog-row.ts'
 import {
   parseModulesApplyArgv,
   planModulesApply,
@@ -178,6 +180,17 @@ function resolveCheckResultPath(): string {
   )
 }
 
+function readShippedCatalog(rootDir: string): ModuleCatalogRow[] {
+  const body = readJsonFile(path.join(rootDir, 'module-catalog.json'))
+  if (body == null) return []
+  try {
+    const raw = JSON.parse(body) as unknown
+    return Array.isArray(raw) ? (raw as ModuleCatalogRow[]) : []
+  } catch {
+    return []
+  }
+}
+
 function readCheck(resultPath: string): ModulesCheckResult {
   const body = readJsonFile(resultPath)
   if (body == null) {
@@ -187,7 +200,9 @@ function readCheck(resultPath: string): ModulesCheckResult {
   }
   const parsed = parseModulesCheckResultJson(body)
   if (!parsed) fail(`Invalid modules-check result at ${resultPath}`)
-  return parsed
+  // Same fill as the page: a stale stable row with an empty package still
+  // Updates and Removes when this tree's catalog names the package.
+  return modulesCatalogForPage(parsed, readShippedCatalog(process.cwd()))
 }
 
 function isRootProcess(): boolean {

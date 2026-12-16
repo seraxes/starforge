@@ -1,0 +1,103 @@
+/**
+ * Chat decisions for ASN 1.0 slices 1–8. Calls stay out. Video files stay out.
+ * Stores apply these. Tests do not need a database.
+ */
+
+export type DmPolicy = 'everyone' | 'followers' | 'nobody'
+
+export function dmPair(a: string, b: string): { ok: true; low: string; high: string } | { ok: false; reason: 'self' } {
+  const left = a.trim()
+  const right = b.trim()
+  if (!left || !right || left === right) return { ok: false, reason: 'self' }
+  return left < right ? { ok: true, low: left, high: right } : { ok: true, low: right, high: left }
+}
+
+export function nextSeq(lastSeq: number, clientKey: string, existingKey: string | null): { seq: number; reused: boolean } {
+  const key = clientKey.trim()
+  if (existingKey && existingKey === key) return { seq: lastSeq, reused: true }
+  return { seq: lastSeq + 1, reused: false }
+}
+
+export function needsHistoryFetch(lastSeen: number, eventSeq: number): boolean {
+  return eventSeq > lastSeen + 1
+}
+
+export function decideSend(input: {
+  member: boolean
+  body: string
+  attachmentCount: number
+}): { ok: true } | { ok: false; reason: 'not_member' | 'empty' } {
+  if (!input.member) return { ok: false, reason: 'not_member' }
+  const body = input.body.trim()
+  if (!body && input.attachmentCount < 1) return { ok: false, reason: 'empty' }
+  if (body.length > 4000) return { ok: false, reason: 'empty' }
+  return { ok: true }
+}
+
+export function unreadCount(input: {
+  lastSeq: number
+  lastReadSeq: number
+  tombstones: readonly number[]
+  firstVisibleSeq: number
+}): number {
+  const start = Math.max(input.firstVisibleSeq, input.lastReadSeq + 1)
+  let count = 0
+  const tombs = new Set(input.tombstones)
+  for (let seq = start; seq <= input.lastSeq; seq += 1) {
+    if (!tombs.has(seq)) count += 1
+  }
+  return count
+}
+
+export function markRead(lastSeq: number, requested: number): number {
+  if (requested > lastSeq) return lastSeq
+  return requested
+}
+
+export function decideDmStart(input: {
+  blocked: boolean
+  dmPolicy: DmPolicy
+  senderIsFollowed: boolean
+  socialEnabled: boolean
+  chatDisabled: boolean
+}): { ok: true } | { ok: false; reason: 'refused' } {
+  if (input.chatDisabled || input.blocked || input.dmPolicy === 'nobody') {
+    return { ok: false, reason: 'refused' }
+  }
+  if (input.dmPolicy === 'followers' && (!input.socialEnabled || !input.senderIsFollowed)) {
+    return { ok: false, reason: 'refused' }
+  }
+  return { ok: true }
+}
+
+export function decideGroupAdd(input: {
+  memberCount: number
+  cap: number
+  lastSeq: number
+  blocked: boolean
+}): { ok: true; firstVisibleSeq: number } | { ok: false; reason: 'cap' | 'refused' } {
+  if (input.blocked) return { ok: false, reason: 'refused' }
+  if (input.memberCount >= input.cap) return { ok: false, reason: 'cap' }
+  return { ok: true, firstVisibleSeq: input.lastSeq + 1 }
+}
+
+export function decideAttachment(input: {
+  count: number
+  mime: string
+  name: string
+}): { ok: true } | { ok: false; reason: 'cap' | 'type' } {
+  if (input.count >= 4) return { ok: false, reason: 'cap' }
+  const mime = input.mime.trim().toLowerCase()
+  const images = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+  const docs = ['application/pdf', 'text/plain']
+  if (!images.includes(mime) && !docs.includes(mime)) return { ok: false, reason: 'type' }
+  if (input.name.toLowerCase().endsWith('.docx') || input.name.toLowerCase().endsWith('.svg')) {
+    return { ok: false, reason: 'type' }
+  }
+  return { ok: true }
+}
+
+export function pdfBytesMatch(bytes: Uint8Array): boolean {
+  const head = String.fromCharCode(...bytes.slice(0, 4))
+  return head === '%PDF'
+}

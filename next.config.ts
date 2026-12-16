@@ -27,8 +27,10 @@ const nextConfig: NextConfig = {
   // Local / GitHub Packages module packs (TypeScript source consumed via transpile).
   transpilePackages: [
     '@seraxes/module-notice-bar',
+    '@seraxes/module-notifications',
     '@seraxes/module-consent',
     '@seraxes/module-audit',
+    '@seraxes/module-chat',
     '@seraxes/module-lexical-editor',
     '@seraxes/module-search',
     '@seraxes/module-redirects',
@@ -39,6 +41,10 @@ const nextConfig: NextConfig = {
     '@seraxes/module-payments',
     '@seraxes/module-subscriptions',
     '@seraxes/module-onboarding',
+    '@seraxes/module-fleet',
+    '@seraxes/module-support',
+    '@seraxes/module-resources',
+    '@seraxes/module-inspection',
     '@seraxes/module-events',
     '@seraxes/module-marketplace',
     '@seraxes/module-social',

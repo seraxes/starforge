@@ -4,8 +4,8 @@ last_verified: 2026-11-29
 ---
 # product:chat — pack plan
 
-**Status:** Proposed. **Parked.** Do not scaffold `src/modules/chat`, schema, admin UI, or a manifest from this plan. Live map: [architecture-current](./architecture-current.md). Coding order: [chat-build-spec](./chat-build-spec.md).  
-**Queue:** After Marketplace ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)). This file does not move that queue.  
+**Status:** In the ASN 1.0 queue after Ads slice 7 ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Do not scaffold `src/modules/chat` before Ads slice 7 is in tree. Slices 9–10 stay out. Live map: [architecture-current](./architecture-current.md). Coding order: [chat-build-spec](./chat-build-spec.md).  
+**Queue:** After Ads slice 7. Shop stays out of ASN 1.0 ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)). This file does not move that queue.  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 
 **Principle:** Never rebuild an existing module’s job ([sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-architecture](../../../.cursor/rules/sf-architecture.mdc)).

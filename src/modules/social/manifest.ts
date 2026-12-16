@@ -57,6 +57,7 @@ export default defineStarforgeModule({
     'product:subscriptions',
     'product:events',
     'product:pages',
+    'product:notifications',
   ],
   /** Public member view chrome — pack-owned (not Skin, not styles.css). */
   styles: ['@/modules/social/social.css'],

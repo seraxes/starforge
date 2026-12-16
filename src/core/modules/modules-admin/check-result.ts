@@ -130,11 +130,21 @@ export function parseModulesCheckResultJson(
   }
 }
 
+function catalogPackageName(row: ModuleCatalogRow): string {
+  return row.package.trim() || row.parentPackage.trim()
+}
+
 /**
- * Rows for Module Manager. A check that has not run yet has an empty catalog.
- * Use the catalog file shipped in the install tree so the list is not blank.
- * When the check has rows, keep them and fill a missing description from that file.
- * Display-only: does not clear error and does not set source to `"stable"`.
+ * Rows for Module Manager and `modules apply`.
+ * A check that has not run yet has an empty catalog. Use the catalog file
+ * shipped in the install tree so the list is not blank.
+ * When the check has rows, keep that list, version, and locked flag.
+ * Fill a missing description from the shipped file.
+ * An unlocked row with an empty package and empty parent package takes
+ * `package`, `parentPackage`, and a missing `core` floor from the shipped
+ * row when that shipped row is unlocked and names a package. Stable’s own
+ * package name stays. This fill is not written back into the result file
+ * and does not set source to `"stable"`.
  */
 export function modulesCatalogForPage(
   check: ModulesCheckResult,
@@ -148,17 +158,31 @@ export function modulesCatalogForPage(
     }
   }
   if (shipped.length === 0) return check
-  const descriptions = new Map<string, string>()
-  for (const row of shipped) {
-    const description = row.description?.trim()
-    if (row.id && description) descriptions.set(row.id, description)
-  }
-  if (descriptions.size === 0) return check
-  return {
-    ...check,
-    catalog: check.catalog.map((row) => ({
+  const shippedById = new Map(shipped.map((row) => [row.id, row]))
+  let changed = false
+  const catalog = check.catalog.map((row) => {
+    const fromShip = shippedById.get(row.id)
+    const description =
+      row.description?.trim() || fromShip?.description?.trim() || ''
+    const descriptionChanged = description !== (row.description ?? '')
+    const adoptPackage =
+      fromShip != null &&
+      !row.locked &&
+      !fromShip.locked &&
+      !catalogPackageName(row) &&
+      Boolean(catalogPackageName(fromShip))
+    if (!descriptionChanged && !adoptPackage) return row
+    changed = true
+    if (!adoptPackage || fromShip == null) return { ...row, description }
+    const core = row.core?.trim() ? row.core : fromShip.core
+    return {
       ...row,
-      description: row.description?.trim() || descriptions.get(row.id) || '',
-    })),
-  }
+      description,
+      package: fromShip.package,
+      parentPackage: fromShip.parentPackage,
+      ...(core ? { core } : {}),
+    }
+  })
+  if (!changed) return check
+  return { ...check, catalog }
 }

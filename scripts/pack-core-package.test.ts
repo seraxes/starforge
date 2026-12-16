@@ -154,30 +154,48 @@ describe('pack-core-package helpers', () => {
   it('core manifest-index keeps installer shims and drops unpublished hosts', () => {
     const source = stripUnpublishedHostFromManifestIndex(`
 import socialManifest from './social/manifest'
-import fleetManifest from './fleet/manifest'
+import supportManifest from './support/manifest'
+import resourcesManifest from './resources/manifest'
+import inspectionManifest from './inspection/manifest'
 import adsManifest from './ads/manifest'
 export const ALL_MODULE_MANIFESTS = [
   socialManifest,
-  fleetManifest,
+  supportManifest,
+  resourcesManifest,
+  inspectionManifest,
   adsManifest,
 ]
 `)
     assert.equal(assertManifestIndexOmitsOptionals(source).length, 0)
     assert.ok(source.includes("./social/manifest"))
     assert.ok(source.includes("./ads/manifest"))
-    assert.ok(!source.includes("./fleet/"))
-    assert.ok(!source.includes("fleetManifest"))
+    assert.ok(source.includes("./support/manifest"))
+    assert.ok(source.includes("supportManifest"))
+    assert.ok(source.includes("./resources/manifest"))
+    assert.ok(source.includes("resourcesManifest"))
+    assert.ok(source.includes("./inspection/manifest"))
+    assert.ok(source.includes("inspectionManifest"))
   })
 
   it('assertNoOmittedTrees reports optional paths (failure path)', () => {
     const bad = assertNoOmittedTrees([
       'src/modules/media',
       'src/modules/social',
-      'src/modules/fleet',
+      'src/modules/support',
+      'src/modules/resources',
+      'src/modules/inspection',
       'packages/module-consent',
       'packages/module-events',
+      'packages/module-support',
+      'packages/module-resources',
+      'packages/module-inspection',
     ])
-    assert.deepEqual(bad, ['packages/module-events', 'src/modules/fleet'])
+    assert.deepEqual(bad, [
+      'packages/module-events',
+      'packages/module-inspection',
+      'packages/module-resources',
+      'packages/module-support',
+    ])
   })
 
   it('assertNoOmittedTrees accepts default-pack trees (success path)', () => {

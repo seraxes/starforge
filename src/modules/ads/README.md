@@ -55,16 +55,13 @@ Deep-links (later slices): coupons → `/admin/payments/coupons`, mail → `/adm
 
 ## Boot
 
-None in this slice. Planned: `registerPaymentConsumerHook` (`ads.*`) from pack boot when Payments bridge ships.
+`bootAds` when the pack is on: registers `ads.packagePaid`, seeds Email Manager starters, and seeds the Forms definition `ads-advertiser`. Off → returns immediately.
 
 ## Known gaps
 
-- Payments bridge (quote, cart, consumer hook) — slice 3
-- Social publish / take-down — slice 4
-- Email + Forms starters — slice 5
-- Subscriptions advertisement gate — slice 6
+- Payments bridge, Social publish / take-down, Email Manager starters, advertiser form `ads-advertiser`, and the advertisement-period gate are in tree (`ads.packagePaid`). Repo `defaultEnabled` stays false until the ASN install turns the pack on. Layout banner particle stays out.
 - Out of scope: Shop SKUs, Marketplace listings, Stream, parallel Ads feed, cart/gateway inside Ads
 
 ## Tests
 
-Registered in `test:unit`: `packages/module-ads/src/catalog.test.ts` — package create validation success + failure (empty title, negative price); placement key validation.
+Registered in `test:unit`: `catalog.test.ts`, `fulfillment.test.ts` (entitled go-live and refund take-down; unentitled and Social-off refuse), `asn-catalog.test.ts`.

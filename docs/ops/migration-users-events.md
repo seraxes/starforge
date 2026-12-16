@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-22
+last_verified: 2026-12-16
 ---
 # Migration — users and events (launch scope)
 
@@ -36,4 +36,4 @@ TODO(owner): source table names and field mapping — only after a real export i
 
 ## Marketplace posts
 
-Examination later — not a cutover requirement. Past events and all other content stay on the old site.
+Allowed in 1.0 only when a real export includes them and the column map is written from that export. No export is in this repo, so the cutover checklist records the waiver and posts stay on the old site. Past events and all other content stay on the old site. Do not invent a Joomla column map. The importer is not written until that export exists.

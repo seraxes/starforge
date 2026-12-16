@@ -171,6 +171,7 @@ export async function publishActivityInDb(
           body: post.body,
           kind: post.kind,
           audience: post.audience,
+          staffHidden: post.staffHidden,
           updatedAt: post.updatedAt,
         })
         .where(eq(sfSocialPosts.id, post.id))

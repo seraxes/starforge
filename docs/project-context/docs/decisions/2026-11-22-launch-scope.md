@@ -8,7 +8,7 @@ last_verified: 2026-11-22
 
 **Decision:** Airsoft Nexus is the first production site and uses every module that is already built. Lexical may stay off. InspecTra (a simpler quality-inspection app) may ship before Airsoft Nexus; Core is polished first. Packs not in the tree (Ads, Chat, Shop, Stream) stay absent until built. Nothing built stays off except the possible Lexical exception — do not archive built modules. Migration: users, avatars, and profile settings; no passwords (new password on first login); upcoming events only (past events stay archived on the old site); marketplace user ratings included; marketplace posts are a later examination, not a cutover requirement; everything else stays on the old site.
 
-**Status:** accepted
+**Status:** accepted — the Airsoft Nexus “every in-tree module” sentence is superseded by [2026-12-16-asn-1-0-release](./2026-12-16-asn-1-0-release.md). The migrate set in this file still holds.
 
 **Supersedes:** —
 

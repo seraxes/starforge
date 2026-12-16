@@ -8,7 +8,10 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { ModuleCatalogRow } from '@/core/modules/modules-admin/catalog-row'
-import type { ModulesCheckResult } from '@/core/modules/modules-admin/check-result'
+import {
+  modulesCatalogForPage,
+  type ModulesCheckResult,
+} from '@/core/modules/modules-admin/check-result'
 import { checkModulesRowConfirm } from '@/core/modules/modules-admin/row-confirm'
 import {
   CORE_PACKAGE_NAME,
@@ -97,6 +100,18 @@ const CATALOG: ModuleCatalogRow[] = [
     version: '0.1.0',
     locked: true,
   }),
+  row({
+    id: 'product:fleet',
+    label: 'Fleet',
+    version: '0.3.0',
+  }),
+  row({
+    id: 'social',
+    kind: 'particle',
+    label: 'Social',
+    version: '0.1.0',
+    locked: true,
+  }),
 ]
 
 function check(
@@ -149,10 +164,20 @@ describe('modules manager list (M4)', () => {
     assert.ok(view.coreBundled.some((r) => r.id === 'product:media'))
     assert.ok(view.coreBundled.some((r) => r.id === 'product:forms'))
     assert.ok(view.coreBundled.some((r) => r.id === 'page-content'))
+    assert.ok(view.coreBundled.some((r) => r.id === 'social'))
     assert.equal(
       view.rows.find((r) => r.id === 'product:media'),
       undefined,
     )
+    assert.equal(
+      view.coreBundled.find((r) => r.id === 'product:fleet'),
+      undefined,
+    )
+    const fleet = view.rows.find((r) => r.id === 'product:fleet')
+    assert.ok(fleet)
+    assert.equal(fleet.unpackaged, true)
+    assert.equal(fleet.locked, false)
+    assert.equal(fleet.action, 'none')
 
     const events = view.rows.find((r) => r.id === 'product:events')
     const notice = view.rows.find((r) => r.id === 'notice-bar')
@@ -187,6 +212,8 @@ describe('modules manager list (M4)', () => {
     )
     assert.match(coreSlice, /data-module-id="product:media"/)
     assert.match(coreSlice, /data-module-id="page-content"/)
+    assert.match(coreSlice, /data-module-id="social"/)
+    assert.doesNotMatch(coreSlice, /data-module-id="product:fleet"/)
     assert.match(coreSlice, />Update</)
     assert.doesNotMatch(coreSlice, /data-modules-update="disabled"/)
     assert.doesNotMatch(coreSlice, />Remove</)
@@ -203,8 +230,15 @@ describe('modules manager list (M4)', () => {
 
     const noticeSlice = adminHtml.slice(
       adminHtml.indexOf('data-module-id="notice-bar"'),
+      adminHtml.indexOf('data-module-id="product:fleet"'),
     )
     assert.match(noticeSlice, />Install</)
+    const fleetSlice = adminHtml.slice(
+      adminHtml.indexOf('data-module-id="product:fleet"'),
+    )
+    assert.match(fleetSlice, /Not packaged/)
+    assert.doesNotMatch(fleetSlice, /data-core-bundled="1"/)
+    assert.doesNotMatch(fleetSlice, />Install</)
     assert.match(eventsSlice, /data-testid="modules-pack-pass"/)
     assert.match(adminHtml, /data-testid="modules-apply-selected"/)
 
@@ -217,6 +251,116 @@ describe('modules manager list (M4)', () => {
     assert.doesNotMatch(memberHtml, />Install</)
     assert.doesNotMatch(memberHtml, />Update</)
     assert.doesNotMatch(memberHtml, />Remove</)
+  })
+
+  it('offers Update and Remove when stable still lists Fleet, Inspection, and Support unpackaged', () => {
+    const stableCatalog: ModuleCatalogRow[] = [
+      row({
+        id: 'product:media',
+        label: 'Media',
+        package: '@seraxes/module-media',
+        locked: true,
+      }),
+      row({
+        id: 'product:fleet',
+        label: 'Fleet',
+        version: '0.3.0',
+        requires: ['product:media'],
+      }),
+      row({
+        id: 'product:inspection',
+        label: 'Inspection',
+        version: '0.1.0',
+        requires: ['product:media'],
+      }),
+      row({
+        id: 'product:support',
+        label: 'Support',
+        version: '0.6.0',
+        requires: ['product:media'],
+      }),
+    ]
+    const shipped: ModuleCatalogRow[] = [
+      row({
+        id: 'product:fleet',
+        label: 'Fleet',
+        package: '@seraxes/module-fleet',
+        version: '0.3.0',
+        requires: ['product:media'],
+        core: '^0.1.61',
+      }),
+      row({
+        id: 'product:inspection',
+        label: 'Inspection',
+        package: '@seraxes/module-inspection',
+        version: '0.1.0',
+        requires: ['product:media'],
+        core: '^0.1.61',
+      }),
+      row({
+        id: 'product:support',
+        label: 'Support',
+        package: '@seraxes/module-support',
+        version: '0.6.0',
+        requires: ['product:media'],
+        core: '^0.1.61',
+      }),
+    ]
+    const merged = modulesCatalogForPage(
+      check({ catalog: stableCatalog, source: 'stable' }),
+      shipped,
+    )
+    const allowlist = [
+      'product:media',
+      'product:fleet',
+      'product:inspection',
+      'product:support',
+    ]
+    const plan = planModulesRows({
+      check: merged,
+      installedCoreVersion: '0.1.61',
+      allowlist,
+      installedPackVersions: {
+        '@seraxes/module-fleet': '0.3.0',
+        '@seraxes/module-inspection': '0.1.0',
+        '@seraxes/module-support': '0.6.0',
+      },
+    })
+    const view = buildModulesAdminView({ plan, check: merged, allowlist })
+    for (const id of [
+      'product:fleet',
+      'product:inspection',
+      'product:support',
+    ] as const) {
+      const pack = view.rows.find((entry) => entry.id === id)
+      assert.ok(pack, id)
+      assert.equal(pack.unpackaged, false)
+      assert.equal(pack.locked, false)
+      assert.equal(pack.action, 'remove')
+      assert.equal(pack.remove?.packageToRemove, shipped.find((entry) => entry.id === id)?.package)
+    }
+
+    const html = renderToStaticMarkup(
+      <ModulesManagerList
+        view={view}
+        isAppAdmin
+        rowFormAction={async () => undefined}
+      />,
+    )
+    const ids = ['product:fleet', 'product:inspection', 'product:support']
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]!
+      const start = html.indexOf(`data-module-id="${id}"`)
+      const end =
+        i + 1 < ids.length
+          ? html.indexOf(`data-module-id="${ids[i + 1]}"`)
+          : html.length
+      const slice = html.slice(start, end)
+      assert.match(slice, />Update</)
+      assert.match(slice, /data-modules-update="disabled"/)
+      assert.match(slice, />Remove</)
+      assert.doesNotMatch(slice, /Not packaged/)
+    }
   })
 
   it('shows Install all for a pack with related particles and hard deps', () => {

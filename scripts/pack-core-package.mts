@@ -2,7 +2,7 @@
  * Build the published Starforge core package (C1).
  *
  * Stages a default-pack-only tree (Consent bundled as file:packages/module-consent),
- * omits optional P1–P16 (+ unpackaged PrimeOne) source, regenerates the module
+ * omits optional pack packages, regenerates the module
  * registry, packs a versioned tarball, and optionally publishes to GitHub Packages
  * when NODE_AUTH_TOKEN is set.
  *
@@ -222,7 +222,7 @@ function rewriteStaging(stagingRoot: string, version: string): void {
   }
   writeFileSync(manifestPath, manifestSource, 'utf8')
 
-  // Unpublished packs (fleet and friends) are not on disk. Strip only those
+  // Unpublished host packs are not on disk. Strip only those
   // optionalRequires so modules:generate can run. Installer packs stay.
   for (const folder of readdirSync(path.join(stagingRoot, 'src', 'modules'))) {
     const packManifest = path.join(stagingRoot, 'src', 'modules', folder, 'manifest.ts')

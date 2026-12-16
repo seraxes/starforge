@@ -28,6 +28,35 @@ export async function emitFriendRequestedEmail(payload: {
   addresseeEmail?: string
 }): Promise<void> {
   try {
+    try {
+      const { loadModuleDoor } = await import('@/generated/module-registry.server')
+      const door = await loadModuleDoor('notifications-api-server')
+      const record = door?.recordNotificationThroughDoor as
+        | ((input: {
+            userId: string
+            kind: string
+            sourceModule: string
+            sourceId: string
+          }) => Promise<unknown>)
+        | undefined
+      const allow = door?.emailChannelAllowsThroughDoor as
+        | ((userId: string, kind: string) => Promise<boolean>)
+        | undefined
+      if (typeof record === 'function') {
+        await record({
+          userId: payload.addresseeId,
+          kind: 'friend.requested',
+          sourceModule: 'product:social',
+          sourceId: payload.friendshipId,
+        })
+      }
+      if (typeof allow === 'function') {
+        const ok = await allow(payload.addresseeId, 'friend.requested')
+        if (!ok) return
+      }
+    } catch {
+      /* bell pack off or missing — mail still sends */
+    }
     const { emitEmailTrigger, isEmailManagerEnabled } = await import(
       '@/modules/email-manager/api.server'
     )

@@ -39,6 +39,11 @@ export type PublishActivityInput = {
   snapshot?: ActivitySnapshot | null
   /** Default friends — card shows on the actor’s friends’ feeds. */
   audience?: PostAudience
+  /**
+   * Default true. False staff-hides the linked post (Ads take-down).
+   * The unique key stays the same so a later visible publish restores it.
+   */
+  visible?: boolean
 }
 
 export type ActivityRefuseReason = 'invalid' | 'disabled' | 'failed'
@@ -101,6 +106,7 @@ export function decidePublishActivity(
   const audienceRaw = input.audience ?? 'friends'
   if (!isPostAudience(audienceRaw)) return { ok: false, reason: 'invalid' }
   const audience: PostAudience = audienceRaw
+  const staffHidden = input.visible === false
   const now = opts?.now ?? new Date()
   const newId = opts?.newId ?? (() => crypto.randomUUID())
   const body = snapshotTitle(snapshot)
@@ -125,7 +131,7 @@ export function decidePublishActivity(
             audience,
             groupId: null,
             pageId: null,
-            staffHidden: false,
+            staffHidden,
             pendingReview: false,
             isAnnouncement: false,
             editedAt: null,
@@ -151,6 +157,7 @@ export function decidePublishActivity(
       current.actorUserId === actorUserId &&
       post.body === body &&
       post.audience === audience &&
+      post.staffHidden === staffHidden &&
       post.authorUserId === actorUserId
 
     if (sameSnapshot) {
@@ -169,6 +176,7 @@ export function decidePublishActivity(
       body,
       kind: 'activity',
       audience,
+      staffHidden,
       updatedAt: now,
     }
     return { ok: true, write: 'update', activity: nextActivity, post: nextPost }
@@ -184,7 +192,7 @@ export function decidePublishActivity(
     audience,
     groupId: null,
     pageId: null,
-    staffHidden: false,
+    staffHidden,
     pendingReview: false,
     isAnnouncement: false,
     editedAt: null,

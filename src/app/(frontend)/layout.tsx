@@ -1,5 +1,6 @@
 import React from 'react'
 
+import { FormChoiceResetGuard } from './form-choice-reset-guard'
 import './styles.css'
 /* Core builtin particle chrome — once per type family, not per placement. */
 import '@/core/modules/particles/particles.css'
@@ -24,6 +25,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
     <html lang="en">
       {/* BodyAttributesClientImpl stamps skin/outline classes before hydration. */}
       <body suppressHydrationWarning>
+        <FormChoiceResetGuard />
         <main>{children}</main>
       </body>
     </html>

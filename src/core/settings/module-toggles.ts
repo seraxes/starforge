@@ -30,6 +30,8 @@ export const MODULE_IDS = {
   maps: 'product:maps',
   social: 'product:social',
   ads: 'product:ads',
+  notifications: 'product:notifications',
+  chat: 'product:chat',
   marketplace: 'product:marketplace',
   documents: 'product:documents',
   onboarding: 'product:onboarding',

@@ -405,7 +405,7 @@ function PackRowMeta({ row }: { row: ModulesAdminPackView }) {
         ) : null}
         {row.unpackaged ? (
           <span className="settings-modules-badge settings-modules-badge-muted">
-            Built-in
+            {row.locked ? 'Built-in' : 'Not packaged'}
           </span>
         ) : null}
         <code className="settings-modules-id">{row.id}</code>

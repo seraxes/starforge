@@ -48,9 +48,12 @@ export type ModulesAdminView = {
   hasChecked: boolean
 }
 
-/** Locked default pack or unpackaged host particle/atom → belongs under Core. */
+/**
+ * Only the locked default pack nests under Core.
+ * An unpackaged optional pack (no npm package yet) stays its own row.
+ */
 export function isModulesCoreBundledRow(row: ModulesAdminPackView): boolean {
-  return row.locked || row.unpackaged
+  return row.locked
 }
 
 const KIND_LABEL: Record<string, string> = {

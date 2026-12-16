@@ -108,6 +108,7 @@ describe('instrumentation boot wiring', () => {
       'product:marketplace',
       'product:social',
       'product:subscriptions',
+      'product:ads',
     ])
     assert.match(block, /@\/modules\/email-manager\/boot/)
     assert.match(block, /bootEmailManager/)
@@ -121,5 +122,7 @@ describe('instrumentation boot wiring', () => {
     assert.match(block, /bootSocial/)
     assert.match(block, /@\/modules\/subscriptions\/boot/)
     assert.match(block, /bootSubscriptions/)
+    assert.match(block, /@\/modules\/ads\/boot/)
+    assert.match(block, /bootAds/)
   })
 })

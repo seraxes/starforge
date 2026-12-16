@@ -97,6 +97,46 @@ describe('publishActivity', () => {
     assert.equal(mem.count(), 1)
   })
 
+  it('staff-hides the same card when visible is false and restores it on the next publish', async () => {
+    const mem = createActivityMemory({
+      now: () => new Date('2026-12-16T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `ad-${++n}`
+      })(),
+    })
+    const live = await mem.publishThroughDoor(true, {
+      sourceModule: 'product:ads',
+      sourceId: 'camp-1',
+      activityKind: 'campaign.live',
+      actorUserId: 'buyer',
+      audience: 'public',
+      snapshot: { title: 'Field banner' },
+    })
+    assert.equal(live.ok, true)
+    if (!live.ok || !live.value.ok) return
+    assert.equal(live.value.post.staffHidden, false)
+
+    const down = await mem.publishThroughDoor(true, {
+      sourceModule: 'product:ads',
+      sourceId: 'camp-1',
+      activityKind: 'campaign.live',
+      actorUserId: 'buyer',
+      audience: 'public',
+      visible: false,
+      snapshot: { title: 'Field banner' },
+    })
+    assert.equal(down.ok, true)
+    if (!down.ok || !down.value.ok) return
+    assert.equal(mem.count(), 1)
+    assert.equal(down.value.post.id, live.value.post.id)
+    assert.equal(down.value.post.staffHidden, true)
+    assert.equal(
+      canViewPost(down.value.post, viewCtx({ viewerUserId: 'stranger', areFriends: false })),
+      false,
+    )
+  })
+
   it('refuses canViewPost on an activity card when the pair is blocked (blocked-user case)', async () => {
     const mem = createActivityMemory()
     const door = await mem.publishThroughDoor(true, {

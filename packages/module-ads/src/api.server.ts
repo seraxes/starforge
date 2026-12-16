@@ -31,3 +31,10 @@ export {
   listPackages,
   listPlacements,
 } from './store'
+export {
+  ADS_PAYMENT_HOOK,
+  ensureAdsPaymentHook,
+  ensureAdsPaymentHookReady,
+  startAdsPackageCheckout,
+} from './payment-bridge'
+export type { StartAdsCheckoutInput, StartAdsCheckoutResult } from './payment-bridge'

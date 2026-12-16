@@ -2,7 +2,7 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
  * product:ads — packages, credits, placements, campaigns.
- * Slice 2: catalog schema + /admin/ads. No Payments bridge / Social publish yet.
+ * Slices 2–7: catalog, Payments bridge, Social publish, email, advertiser form.
  * Plan: docs/project-context/docs/ads-pack-plan.md
  */
 export default defineStarforgeModule({
@@ -22,6 +22,10 @@ export default defineStarforgeModule({
     'product:payments',
   ],
   optionalRequires: ['product:media'],
+  boot: {
+    importPath: '@/modules/ads/boot',
+    exportName: 'bootAds',
+  },
   navViews: [
     { key: 'admin', label: 'Ads', href: '/admin/ads' },
     { key: 'packages', label: 'Packages', href: '/admin/ads' },

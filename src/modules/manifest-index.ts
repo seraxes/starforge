@@ -58,6 +58,8 @@ import socialPagesParticleManifest from './social/particles/social-pages-manifes
 import socialSearchParticleManifest from './social/particles/social-search-manifest'
 import socialStoriesParticleManifest from './social/particles/social-stories-manifest'
 import adsManifest from './ads/manifest'
+import notificationsManifest from './notifications/manifest'
+import chatManifest from './chat/manifest'
 
 /** All installable manifests (host + packs). Source of truth for codegen. */
 export const ALL_MODULE_MANIFESTS: StarforgeModuleManifest[] = [
@@ -91,6 +93,8 @@ export const ALL_MODULE_MANIFESTS: StarforgeModuleManifest[] = [
   socialMemberFriendsParticleManifest,
   socialMemberAlbumsParticleManifest,
   adsManifest,
+  notificationsManifest,
+  chatManifest,
   mapsManifest,
   mapParticleManifest,
   liveMapParticleManifest,

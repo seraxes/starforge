@@ -1,6 +1,6 @@
 /**
  * Helpers for the Starforge core package (C1).
- * Staging omits optional P1–P16 trees (and unpackaged PrimeOne packs)
+ * Staging omits optional pack packages (host shims stay)
  * so a clean unpack is default-pack + Consent only.
  */
 
@@ -10,6 +10,7 @@ export const CORE_PACKAGE_NAME = '@seraxes/core'
 export const OMITTED_MODULE_FOLDER_IDS = [
   'ads',
   'audit',
+  'chat',
   'documents',
   'events',
   'fleet',
@@ -18,6 +19,7 @@ export const OMITTED_MODULE_FOLDER_IDS = [
   'maps',
   'marketplace',
   'notice-bar',
+  'notifications',
   'onboarding',
   'payments',
   'profiles',
@@ -35,19 +37,9 @@ export const OMITTED_MODULE_FOLDER_IDS = [
  * These stay out of the core tarball. Installer optional packs keep their
  * thin `src/modules/<id>` shims so modules:sync can see their manifests.
  */
-export const UNPUBLISHED_HOST_FOLDERS = [
-  'fleet',
-  'inspection',
-  'resources',
-  'support',
-] as const
+export const UNPUBLISHED_HOST_FOLDERS = [] as const
 
-export const UNPUBLISHED_ALLOWLIST_IDS = [
-  'product:fleet',
-  'product:inspection',
-  'product:resources',
-  'product:support',
-] as const
+export const UNPUBLISHED_ALLOWLIST_IDS = [] as const
 
 /** Kept product / particle folders that stay in the published tree. */
 export const KEPT_MODULE_FOLDER_IDS = [
@@ -64,20 +56,26 @@ export const KEPT_MODULE_FOLDER_IDS = [
 export const OMITTED_NPM_PACKAGE_NAMES = [
   '@seraxes/module-ads',
   '@seraxes/module-audit',
+  '@seraxes/module-chat',
   '@seraxes/module-documents',
   '@seraxes/module-events',
+  '@seraxes/module-fleet',
+  '@seraxes/module-inspection',
   '@seraxes/module-lexical-editor',
   '@seraxes/module-maps',
   '@seraxes/module-marketplace',
   '@seraxes/module-notice-bar',
+  '@seraxes/module-notifications',
   '@seraxes/module-onboarding',
   '@seraxes/module-payments',
   '@seraxes/module-profiles',
   '@seraxes/module-pwa',
   '@seraxes/module-redirects',
+  '@seraxes/module-resources',
   '@seraxes/module-search',
   '@seraxes/module-social',
   '@seraxes/module-subscriptions',
+  '@seraxes/module-support',
 ] as const
 
 /**
@@ -354,9 +352,9 @@ export function assertManifestIndexOmitsOptionals(source: string): string[] {
   return bad
 }
 
-/** Drop unpublished host packs (fleet and friends) from a full manifest-index. */
+/** Drop unpublished host packs from a full manifest-index. */
 export function stripUnpublishedHostFromManifestIndex(source: string): string {
-  const dropNames = ['fleetManifest', 'supportManifest', 'resourcesManifest', 'inspectionManifest']
+  const dropNames = UNPUBLISHED_HOST_FOLDERS.map((id) => `${id}Manifest`)
   return source
     .split('\n')
     .filter((line) => {
@@ -374,6 +372,7 @@ export function stripUnpublishedHostFromManifestIndex(source: string): string {
 export const OMITTED_MODULE_ALLOWLIST_IDS = [
   'product:ads',
   'product:audit',
+  'product:chat',
   'product:documents',
   'product:events',
   'product:fleet',
@@ -381,6 +380,7 @@ export const OMITTED_MODULE_ALLOWLIST_IDS = [
   'product:lexical-editor',
   'product:maps',
   'product:marketplace',
+  'product:notifications',
   'product:onboarding',
   'product:payments',
   'product:profiles',

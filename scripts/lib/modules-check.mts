@@ -8,7 +8,9 @@
  * the shipped `module-catalog.json` is never treated as a successful check by
  * default. Local fallback is only when the caller injects `readLocalFallback`
  * (`STARFORGE_MODULES_CHECK_ALLOW_LOCAL=1` on the CLI). Prefer `stable`
- * whenever it responds.
+ * whenever it responds. At read time, an unlocked row with an empty package
+ * still takes its package name from the shipped catalog. That fill is not
+ * written back into the result file and does not count as a local check.
  *
  * Check now and the daily timer share the same argv (`planModulesCheckArgv`).
  * Systemd unit text: `scripts/lib/modules-check-timer.mts` (M6).

@@ -785,6 +785,20 @@
       "when": 1795890000000,
       "tag": "0112_social_member_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1795891000000,
+      "tag": "0113_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1795892000000,
+      "tag": "0114_chat",
+      "breakpoints": true
     }
   ]
 }

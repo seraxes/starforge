@@ -17,6 +17,10 @@ export {
   listCampaigns,
   listPackages,
   listPlacements,
+  ADS_PAYMENT_HOOK,
+  ensureAdsPaymentHook,
+  ensureAdsPaymentHookReady,
+  startAdsPackageCheckout,
 } from '@seraxes/module-ads/api.server'
 export type {
   AdsCampaignRecord,

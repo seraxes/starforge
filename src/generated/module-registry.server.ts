@@ -1006,6 +1006,26 @@ export const moduleDoorLoaders: ModuleDoorLoader[] = [
     load: async () => import("@/modules/ads/api.server"),
   },
   {
+    id: "notifications-api",
+    moduleId: "product:notifications",
+    load: async () => import("@/modules/notifications/api"),
+  },
+  {
+    id: "notifications-api-server",
+    moduleId: "product:notifications",
+    load: async () => import("@/modules/notifications/api.server"),
+  },
+  {
+    id: "chat-api",
+    moduleId: "product:chat",
+    load: async () => import("@/modules/chat/api"),
+  },
+  {
+    id: "chat-api-server",
+    moduleId: "product:chat",
+    load: async () => import("@/modules/chat/api.server"),
+  },
+  {
     id: "marketplace-api",
     moduleId: "product:marketplace",
     load: async () => import("@/modules/marketplace/api"),
@@ -1168,6 +1188,10 @@ export const bootLoaders: ModuleBootLoader[] = [
   {
     moduleId: "product:subscriptions",
     load: async () => (await import("@/modules/subscriptions/boot")).bootSubscriptions,
+  },
+  {
+    moduleId: "product:ads",
+    load: async () => (await import("@/modules/ads/boot")).bootAds,
   }
 ]
 

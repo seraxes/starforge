@@ -1,0 +1,35 @@
+{
+  "name": "@seraxes/module-inspection",
+  "version": "0.1.0",
+  "description": "Starforge optional Inspection pack — checklist templates and runs against a subject",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./home-summary-rules": "./src/home-summary-rules.ts",
+    "./admin/InspectionAdminPage": "./src/admin/InspectionAdminPage.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-inspection"
+  }
+}

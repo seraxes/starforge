@@ -108,7 +108,7 @@ Revenue floor — **`product:payments`**, then consumers on the same API: **subs
 
 ## What to build next
 
-Live queue: [architecture-current](./architecture-current.md) — **Active:** Social polish and complete. **In progress:** Maps. **Next after Social:** Marketplace slices 1–10 are in tree. **PrimeOne:** Onboarding slices 1–12 and Documents slices 1–5 are in tree (both default-off). Onboarding continues now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. Remaining Onboarding slices, Fleet, Support, and Resources follow the PrimeOne waves. Inspection I4 is in tree (default-off; templates, items, runs, listRunsForSubject / getHomeSummary; I5 not started). Ledger is later. Warehouse is replaced by Resources. InspecTra may continue Inspection earlier. **After Marketplace:** Chat and Shop. Ads parked until after Marketplace. Live video stays in Social. Core / launch polish in parallel where it blocks cutover.
+Live queue: [architecture-current](./architecture-current.md) — **Active:** ASN 1.0 ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Social must-have close, then money CHECKs, then ASN subscription plans, then Ads slices 3–7, then Chat slices 1–8, then Notifications, then cutover. PrimeOne packs stay off on that site. Shop, Hero theme, and Chat slices 9–10 stay out. Live video stays in Social.
 
 - Feed layout variants = Social **Module** + Layout options; Hero **theme** brands them — still one Social Module.
 - Voice/video calling = later optional RTC **port** on Chat — decide when Chat ships.

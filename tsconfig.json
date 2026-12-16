@@ -105,6 +105,30 @@
       "@seraxes/module-onboarding/*": [
         "./packages/module-onboarding/src/*"
       ],
+      "@seraxes/module-fleet": [
+        "./packages/module-fleet/src/index.ts"
+      ],
+      "@seraxes/module-fleet/*": [
+        "./packages/module-fleet/src/*"
+      ],
+      "@seraxes/module-support": [
+        "./packages/module-support/src/index.ts"
+      ],
+      "@seraxes/module-support/*": [
+        "./packages/module-support/src/*"
+      ],
+      "@seraxes/module-resources": [
+        "./packages/module-resources/src/index.ts"
+      ],
+      "@seraxes/module-resources/*": [
+        "./packages/module-resources/src/*"
+      ],
+      "@seraxes/module-inspection": [
+        "./packages/module-inspection/src/index.ts"
+      ],
+      "@seraxes/module-inspection/*": [
+        "./packages/module-inspection/src/*"
+      ],
       "@seraxes/module-events": [
         "./packages/module-events/src/index.ts"
       ],
@@ -128,6 +152,18 @@
       ],
       "@seraxes/module-ads/*": [
         "./packages/module-ads/src/*"
+      ],
+      "@seraxes/module-notifications": [
+        "./packages/module-notifications/src/index.ts"
+      ],
+      "@seraxes/module-notifications/*": [
+        "./packages/module-notifications/src/*"
+      ],
+      "@seraxes/module-chat": [
+        "./packages/module-chat/src/index.ts"
+      ],
+      "@seraxes/module-chat/*": [
+        "./packages/module-chat/src/*"
       ]
     },
     "target": "ES2022"

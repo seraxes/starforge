@@ -4,7 +4,7 @@ last_verified: 2026-11-25
 ---
 # product:ads — pack plan
 
-**Status:** Slice 2 shipped (catalog schema + `/admin/ads`). **Parked** on the live queue until after Social polish and Marketplace (and other major advanced modules). Live map: [architecture-current](./architecture-current.md). Do not start slice 3 (Payments bridge) while parked.  
+**Status:** Slice 2 shipped (catalog schema + `/admin/ads`). Slices 3–7 are in the ASN 1.0 queue after Social must-have close, money CHECKs, Marketplace account doors, and the ASN subscription catalog ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Live map: [architecture-current](./architecture-current.md). Do not start slice 3 before that line. Do not enable the pack on ASN before slice 7.  
 **Placement:** Advanced module (`product:ads`). Not Core. Not base.  
 **Principle:** Never rebuild an existing module’s job ([modular-core](../principles/modular-core.md), [sf-module-ownership](../../../.cursor/rules/sf-module-ownership.mdc), [sf-payments-module](../../../.cursor/rules/sf-payments-module.mdc)). Decisions: [2026-11-22-social-built-parked](./decisions/2026-11-22-social-built-parked.md), [2026-11-22-launch-scope](./decisions/2026-11-22-launch-scope.md).
 

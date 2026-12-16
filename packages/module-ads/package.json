@@ -10,6 +10,8 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./api.server": "./src/api.server.ts",
+    "./asn-catalog": "./src/asn-catalog.ts",
+    "./boot": "./src/boot.ts",
     "./admin/AdsPackagesPage": "./src/admin/AdsPackagesPage.tsx",
     "./admin/AdsPlacementsPage": "./src/admin/AdsPlacementsPage.tsx",
     "./admin/AdsCampaignsPage": "./src/admin/AdsCampaignsPage.tsx",

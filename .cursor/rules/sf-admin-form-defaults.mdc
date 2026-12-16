@@ -1,5 +1,5 @@
 ---
-description: New selects/options in useActionState forms must survive post-save reset — prefer controlled value, not defaultValue alone.
+description: Checkbox, radio, and select survive the post-action form reset via FormChoiceResetGuard. Text fields still need a controlled value, not defaultValue alone.
 globs: "**/*.{ts,tsx}"
 ---
 
@@ -7,30 +7,33 @@ globs: "**/*.{ts,tsx}"
 
 ## Cause
 
-React **resets uncontrolled fields** after a successful `useActionState` / Server Action submit. Reset restores mount-time `defaultValue` / `defaultChecked`.
+React **calls `form.reset()`** after a `useActionState` / Server Action submit. Reset restores mount-time `defaultValue`, `defaultChecked`, and `defaultSelected`.
 
-`router.refresh()` then updates props, but React **ignores** `defaultValue` after mount. The control keeps the reset (old) value until a hard remount/reload — even though the save succeeded.
+That includes **controlled** checkboxes, radios, and selects. React updates `checked` / `value` on render, then reset puts the mount-time default back, and nothing renders again. The control shows the old choice until a hard reload — even though the save succeeded.
 
-Symptom: “saves, but the select only shows the saved option after reloading.”
+`FormChoiceResetGuard` (root layout) and autosave forms put the submitted checkbox, radio, and select values back after that reset. Text and hidden fields still reset.
+
+Symptom: “saves, but the toggle only shows the real status after reloading.”
 
 ## Check every time you add an option
 
 When adding a **select**, radio group, checkbox, or other choice to a form that uses `useActionState` (or any Server Action form that can reset):
 
 1. Ask: will this control still show the **just-saved** value after submit + `router.refresh()`, without a hard reload?
-2. If it uses only `defaultValue` / `defaultChecked` → **fix it** before shipping.
+2. Checkbox, radio, and select are covered by the guard. A text, textarea, or hidden field that uses only `defaultValue` still snaps back — fix that before shipping.
 
 ## Do
 
-- Prefer **controlled** state: `value` + `onChange`, sync from props with `useEffect` when the server value changes (see Social People → tray hover animation).
-- Or remount after saved props arrive: `key` on the form/control tied to the saved setting(s).
+- Rely on `FormChoiceResetGuard` for checkbox, radio, and select. Do not add a second per-field reset workaround.
+- Prefer **controlled** state for text, textarea, and hidden JSON: `value` + `onChange`, sync from props with `useEffect` when the server value changes (see Social People → tray hover animation). The guard does not keep those.
+- Or remount text after saved props arrive: `key` on the control tied to the saved setting(s).
 - Apply the same check to **every** new option field in that form — not only the one you noticed.
 
 ## Don’t
 
-- Ship a new select/option on a `useActionState` form with `defaultValue` alone and assume refresh will update the UI.
+- Ship a new text, textarea, or hidden field on a `useActionState` form with `defaultValue` alone and assume refresh will update the UI.
 - Treat “hard reload fixes it” as done.
 
 ## Quick check
 
-Change the option → Save → **without** reloading, confirm the control still shows the saved choice. If it snaps back, the field is uncontrolled against a post-save reset.
+Change the option → Save → **without** reloading, confirm the control still shows the saved choice. If a checkbox, radio, or select snaps back, the choice-reset guard is missing. If a text field snaps back, it is still on `defaultValue` alone.

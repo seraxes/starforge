@@ -1,0 +1,38 @@
+{
+  "name": "@seraxes/module-resources",
+  "version": "0.3.0",
+  "description": "Starforge optional Resources pack — who holds what: types, items, depot keys, and handover",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
+    "./home-summary-rules": "./src/home-summary-rules.ts",
+    "./admin/ResourcesTypesPage": "./src/admin/ResourcesTypesPage.tsx",
+    "./admin/ResourcesItemsPage": "./src/admin/ResourcesItemsPage.tsx",
+    "./admin/ResourcesDepotsPage": "./src/admin/ResourcesDepotsPage.tsx",
+    "./public/AccountItemsPage": "./src/public/AccountItemsPage.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "drizzle-orm": ">=0.40.0",
+    "next": ">=15.0.0",
+    "next-intl": ">=4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seraxes/starforge.git",
+    "directory": "packages/module-resources"
+  }
+}

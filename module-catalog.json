@@ -338,6 +338,20 @@
     "locked": false
   },
   {
+    "id": "product:chat",
+    "kind": "product",
+    "label": "Chat",
+    "description": "Direct messages and groups. Staff do not browse inboxes. Calls stay out.",
+    "package": "@seraxes/module-chat",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:profiles"
+    ],
+    "locked": false,
+    "core": "^0.1.62"
+  },
+  {
     "id": "product:consent",
     "kind": "product",
     "label": "Consent",
@@ -409,13 +423,14 @@
     "kind": "product",
     "label": "Fleet",
     "description": "Stations, vehicles, shifts, leave, holidays, rentals, and home-run. Default off until a PrimeOne site turns it on.",
-    "package": "",
+    "package": "@seraxes/module-fleet",
     "parentPackage": "",
     "version": "0.3.0",
     "requires": [
       "product:media"
     ],
-    "locked": false
+    "locked": false,
+    "core": "^0.1.61"
   },
   {
     "id": "product:font-awesome",
@@ -446,13 +461,14 @@
     "kind": "product",
     "label": "Inspection",
     "description": "Checklist templates and runs against a subject. One engine for every site. Default off until a site turns it on.",
-    "package": "",
+    "package": "@seraxes/module-inspection",
     "parentPackage": "",
     "version": "0.1.0",
     "requires": [
       "product:media"
     ],
-    "locked": false
+    "locked": false,
+    "core": "^0.1.61"
   },
   {
     "id": "product:layout-manager",
@@ -515,6 +531,20 @@
     "version": "0.3.0",
     "requires": [],
     "locked": true
+  },
+  {
+    "id": "product:notifications",
+    "kind": "product",
+    "label": "Notifications",
+    "description": "In-app bell and per-kind channel preferences. Email stays in Email Manager.",
+    "package": "@seraxes/module-notifications",
+    "parentPackage": "",
+    "version": "0.1.0",
+    "requires": [
+      "product:social"
+    ],
+    "locked": false,
+    "core": "^0.1.62"
   },
   {
     "id": "product:onboarding",
@@ -647,13 +677,14 @@
     "kind": "product",
     "label": "Resources",
     "description": "Who holds what: types, individual items, depot keys, person issue/return, and optional handover protocol. Default off until a site turns it on.",
-    "package": "",
+    "package": "@seraxes/module-resources",
     "parentPackage": "",
     "version": "0.3.0",
     "requires": [
       "product:media"
     ],
-    "locked": false
+    "locked": false,
+    "core": "^0.1.61"
   },
   {
     "id": "product:rich-editor",
@@ -718,7 +749,7 @@
     "kind": "product",
     "label": "Support",
     "description": "One ticket engine for faults, requests, delays, and workwear. Default off until a site turns it on.",
-    "package": "",
+    "package": "@seraxes/module-support",
     "parentPackage": "",
     "version": "0.6.0",
     "requires": [
@@ -726,7 +757,8 @@
       "product:media",
       "product:email-manager"
     ],
-    "locked": false
+    "locked": false,
+    "core": "^0.1.61"
   },
   {
     "id": "search",

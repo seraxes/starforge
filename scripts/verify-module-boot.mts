@@ -83,7 +83,10 @@ assert.deepEqual(bootLoaderIds(serverRegistry), [
   'product:email-manager',
   'product:profiles',
   'product:events',
+  'product:marketplace',
+  'product:social',
   'product:subscriptions',
+  'product:ads',
 ])
 
 type SweepGlobal = typeof globalThis & {
@@ -151,6 +154,6 @@ assert.equal(
 )
 
 console.log(
-  'verify-module-boot: pass (email → profiles → events → subscriptions; preset, collect resolver, broadcast job, sweep armed; Events-off sweep global unset)',
+  'verify-module-boot: pass (email → profiles → events → marketplace → social → subscriptions → ads; preset, collect resolver, broadcast job, sweep armed; Events-off sweep global unset)',
 )
 process.exit(0)

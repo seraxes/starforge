@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
+import { installFormChoiceResetGuard } from '../form-choice-reset'
 import { useAdminAutosaveDebounceMs } from './admin-autosave-context'
 
 /**
@@ -24,6 +25,11 @@ export function useAutosaveForm(delayMs?: number) {
     }
   }, [])
 
+  useLayoutEffect(() => {
+    const form = formRef.current
+    if (form) installFormChoiceResetGuard(form)
+  }, [])
+
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current)
@@ -41,7 +47,9 @@ export function useAutosaveForm(delayMs?: number) {
     clearTimer()
     dirtyRef.current = false
     queueMicrotask(() => {
-      formRef.current?.requestSubmit()
+      const form = formRef.current
+      if (form) installFormChoiceResetGuard(form)
+      form?.requestSubmit()
     })
   }, [clearTimer])
 
@@ -52,7 +60,9 @@ export function useAutosaveForm(delayMs?: number) {
     timerRef.current = setTimeout(() => {
       timerRef.current = null
       dirtyRef.current = false
-      formRef.current?.requestSubmit()
+      const form = formRef.current
+      if (form) installFormChoiceResetGuard(form)
+      form?.requestSubmit()
     }, ms)
   }, [clearTimer, ms])
 

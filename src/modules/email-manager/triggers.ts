@@ -539,6 +539,24 @@ export const BUILTIN_EMAIL_TRIGGERS: readonly EmailTriggerDef[] = [
       'Fired when status becomes done or rejected (including workwear withdraw). Mail failure must not roll back the ticket.',
     payloadFields: ['name', 'email', 'title', 'status', 'link'],
   },
+  {
+    key: 'product:ads/campaign.live',
+    label: 'Ad campaign live',
+    moduleCategory: 'other',
+    moduleId: 'product:ads',
+    description:
+      'Fired after a paid ad campaign is published to Social. Mail failure does not roll back the campaign.',
+    payloadFields: ['buyerEmail', 'campaignId', 'title', 'packageTitle'],
+  },
+  {
+    key: 'product:ads/campaign.offline',
+    label: 'Ad campaign offline',
+    moduleCategory: 'other',
+    moduleId: 'product:ads',
+    description:
+      'Fired after a refund takes an ad campaign offline. Mail failure does not roll back the take-down.',
+    payloadFields: ['buyerEmail', 'campaignId', 'title', 'packageTitle'],
+  },
 ] as const
 
 const BY_KEY = new Map(BUILTIN_EMAIL_TRIGGERS.map((t) => [t.key, t]))
