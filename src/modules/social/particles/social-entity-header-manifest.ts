@@ -21,6 +21,6 @@ export default defineStarforgeModule({
     { key: 'group', label: 'Group', href: '/feed/g/[slug]' },
     { key: 'page', label: 'Page', href: '/feed/p/[slug]' },
   ],
-  editorImportPath: '@/modules/social/admin/social-particle-editors',
+  editorImportPath: '@/modules/social/admin/social-entity-header-particle-editor',
   editorExportName: 'SocialEntityHeaderParticleEditor',
 })

@@ -148,7 +148,7 @@ export const particleEditorLoaders: ParticleEditorLoader[] = [
   },
   {
     id: "social-entity-header",
-    load: async () => (await import("@/modules/social/admin/social-particle-editors")).SocialEntityHeaderParticleEditor,
+    load: async () => (await import("@/modules/social/admin/social-entity-header-particle-editor")).SocialEntityHeaderParticleEditor,
   },
   {
     id: "social-header",
