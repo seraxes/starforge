@@ -3,7 +3,7 @@
 import React, { useEffect, useState, type ComponentType } from 'react'
 
 import type { ParticleEditorProps } from '@/core/modules/particles/editor-props'
-import { particleEditorLoaders } from '@/generated/module-registry'
+import { particleEditorLoaders } from '@/generated/module-registry-editors'
 
 /**
  * Loads the particle cog editor from the generated manifest registry (M1).

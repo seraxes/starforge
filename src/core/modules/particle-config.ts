@@ -4,7 +4,7 @@ import {
   particleConfigSchemaLoaders,
   particleDefaultsLoaders,
   particleEditorLoaders,
-} from '@/generated/module-registry'
+} from '@/generated/module-registry-editors'
 import type { LayoutSlotConfig } from '@/core/modules/types'
 
 export async function loadParticleConfigSchema(
