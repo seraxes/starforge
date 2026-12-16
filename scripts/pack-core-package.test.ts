@@ -17,6 +17,8 @@ import {
   missingCorePackageFiles,
   slimPackageJson,
   keepModulesWhosePackIsPresent,
+  unresolvedOptionalPackFolders,
+  withMissingPackTypecheckExcludes,
   slimTsconfigPaths,
   slimTranspilePackages,
   stripOmittedOptionalRequires,
@@ -78,11 +80,19 @@ describe('pack-core-package helpers', () => {
       assert.deepEqual(missing.kept, ['product:media'])
       assert.deepEqual(missing.skipped, ['product:resources', 'product:support', 'driver-home'])
 
-      mkdirSync(path.join(root, 'node_modules', '@seraxes', 'module-resources'), { recursive: true })
-      writeFileSync(
-        path.join(root, 'node_modules', '@seraxes', 'module-resources', 'package.json'),
-        '{}',
+      const packDir = path.join(root, 'node_modules', '@seraxes', 'module-resources')
+      mkdirSync(packDir, { recursive: true })
+      writeFileSync(path.join(packDir, 'package.json'), '{}')
+      const stub = keepModulesWhosePackIsPresent(
+        root,
+        ['product:media', 'product:resources', 'driver-home'],
+        manifests,
       )
+      assert.deepEqual(stub.kept, ['product:media'])
+      assert.deepEqual(stub.skipped, ['product:resources', 'driver-home'])
+
+      mkdirSync(path.join(packDir, 'src'), { recursive: true })
+      writeFileSync(path.join(packDir, 'src', 'index.ts'), 'export {}\n')
       const installed = keepModulesWhosePackIsPresent(
         root,
         ['product:media', 'product:resources', 'driver-home'],
@@ -90,6 +100,28 @@ describe('pack-core-package helpers', () => {
       )
       assert.deepEqual(installed.kept, ['product:media', 'product:resources', 'driver-home'])
       assert.deepEqual(installed.skipped, [])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('excludes missing pack shims and the tests that import them', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-pack-exclude-'))
+    try {
+      assert.deepEqual(unresolvedOptionalPackFolders(root).includes('resources'), true)
+      const next = withMissingPackTypecheckExcludes(
+        { exclude: ['node_modules'] },
+        ['resources', 'support'],
+      )
+      const exclude = next.exclude as string[]
+      assert.ok(exclude.includes('src/modules/resources/**'))
+      assert.ok(exclude.includes('src/modules/support/**'))
+      assert.ok(exclude.includes('**/*.test.ts'))
+      assert.ok(exclude.includes('scripts/**/*.test.ts'))
+      const again = withMissingPackTypecheckExcludes(next, ['resources', 'support'])
+      assert.equal(again, next)
+      const unchanged = withMissingPackTypecheckExcludes({ exclude: ['node_modules'] }, [])
+      assert.deepEqual(unchanged.exclude, ['node_modules'])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

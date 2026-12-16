@@ -19,7 +19,10 @@ import type { StarforgeModuleManifest } from '../src/core/modules/define-module.
 import type { HeroManifest } from '../src/hero/types.ts'
 import { ALL_MODULE_MANIFESTS } from '../src/modules/manifest-index.ts'
 import { orderModuleBoot } from '../src/core/modules/boot-order.ts'
-import { keepModulesWhosePackIsPresent } from './lib/pack-core-package.mts'
+import {
+  applyMissingPackTypecheckExcludes,
+  keepModulesWhosePackIsPresent,
+} from './lib/pack-core-package.mts'
 import { assertKnownOptional, closeModuleRequires } from '../src/core/modules/requires-graph.ts'
 import {
   ROOT,
@@ -428,6 +431,12 @@ async function main(): Promise<void> {
   if (present.skipped.length) {
     console.log(
       `[modules:generate] skipped packs with no installed package: ${present.skipped.join(', ')}`,
+    )
+  }
+  const excluded = applyMissingPackTypecheckExcludes(ROOT)
+  if (excluded.length) {
+    console.log(
+      `[modules:generate] typecheck exclude for missing packs: ${excluded.join(', ')}`,
     )
   }
   const allowlisted = present.kept

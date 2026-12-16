@@ -4,7 +4,7 @@
  * so a clean unpack is default-pack + Consent only.
  */
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 export const CORE_PACKAGE_NAME = '@seraxes/core'
@@ -260,13 +260,71 @@ export function optionalPackFolder(moduleId: string): string | null {
   return null
 }
 
-/** True when the pack source or the installed npm package is on disk. */
+/**
+ * True when the pack source or the installed npm package can satisfy host
+ * shims. A bare `package.json` with no `src/index.ts` does not count — that
+ * is what a failed or stub install leaves behind.
+ */
 export function optionalPackPresent(root: string, folder: string): boolean {
   const name = `module-${folder}`
   return (
-    existsSync(path.join(root, 'packages', name, 'package.json')) ||
-    existsSync(path.join(root, 'node_modules', '@seraxes', name, 'package.json'))
+    optionalPackDirReady(path.join(root, 'packages', name)) ||
+    optionalPackDirReady(path.join(root, 'node_modules', '@seraxes', name))
   )
+}
+
+function optionalPackDirReady(dir: string): boolean {
+  if (!existsSync(path.join(dir, 'package.json'))) return false
+  return existsSync(path.join(dir, 'src', 'index.ts')) || existsSync(path.join(dir, 'src', 'index.js'))
+}
+
+/**
+ * Optional packs whose host shims must stay out of `next build`.
+ * Core update does not replace `tsconfig.json`, so an older install still
+ * typechecks every file under `src/modules/<id>` after the package moved out.
+ */
+export function unresolvedOptionalPackFolders(root: string): string[] {
+  return OMITTED_MODULE_FOLDER_IDS.filter((folder) => !optionalPackPresent(root, folder))
+}
+
+/** Globs added so a missing pack's shims and the tests that import them are not roots. */
+export function withMissingPackTypecheckExcludes(
+  tsconfig: TsconfigLike,
+  folders: readonly string[],
+): TsconfigLike {
+  if (folders.length === 0) return tsconfig
+  const exclude = Array.isArray(tsconfig.exclude) ? [...(tsconfig.exclude as string[])] : []
+  const add = [
+    ...folders.map((folder) => `src/modules/${folder}/**`),
+    '**/*.test.ts',
+    '**/*.test.tsx',
+    'scripts/**/*.test.ts',
+  ]
+  let changed = false
+  for (const row of add) {
+    if (!exclude.includes(row)) {
+      exclude.push(row)
+      changed = true
+    }
+  }
+  if (!changed) return tsconfig
+  return { ...tsconfig, exclude }
+}
+
+/**
+ * Write `tsconfig.json` excludes for optional packs that are not installed.
+ * Returns the folder ids that were excluded. No write when every pack resolves.
+ */
+export function applyMissingPackTypecheckExcludes(root: string): string[] {
+  const folders = unresolvedOptionalPackFolders(root)
+  if (folders.length === 0) return []
+  const tsPath = path.join(root, 'tsconfig.json')
+  if (!existsSync(tsPath)) return [...folders]
+  const current = JSON.parse(readFileSync(tsPath, 'utf8')) as TsconfigLike
+  const next = withMissingPackTypecheckExcludes(current, folders)
+  if (next === current) return [...folders]
+  writeFileSync(tsPath, `${JSON.stringify(next, null, 2)}\n`)
+  return [...folders]
 }
 
 /**
