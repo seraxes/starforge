@@ -125,4 +125,13 @@ describe('instrumentation boot wiring', () => {
     assert.match(block, /@\/modules\/ads\/boot/)
     assert.match(block, /bootAds/)
   })
+
+  it('ads host shim builds against an older pinned package', async () => {
+    const apiServer = await readFile(path.join(ROOT, 'src/modules/ads/api.server.ts'), 'utf8')
+    const boot = await readFile(path.join(ROOT, 'src/modules/ads/boot.ts'), 'utf8')
+    assert.match(apiServer, /export \* from '@seraxes\/module-ads\/api\.server'/)
+    assert.doesNotMatch(apiServer, /startAdsPackageCheckout/)
+    assert.doesNotMatch(boot, /@seraxes\/module-ads\/boot/)
+    assert.match(boot, /import\('@seraxes\/module-ads'\)/)
+  })
 })

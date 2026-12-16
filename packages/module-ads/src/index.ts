@@ -9,3 +9,4 @@
  */
 
 export { ADS_MODULE_ID } from './ids'
+export { bootAds } from './boot'

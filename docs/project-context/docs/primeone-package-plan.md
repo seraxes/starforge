@@ -52,7 +52,7 @@ Callers keep `@/modules/<id>/api` and `api.server`. No pack imports another pack
 - Root `package.json` dependency `file:packages/module-<id>`. Edit that one line. Do not run `modules:sync`.
 - `tsconfig.json` paths `@seraxes/module-<id>` and `@seraxes/module-<id>/*`.
 - `next.config.ts` `transpilePackages`.
-- `module-catalog.json`: one row only. Set `package` to the npm name and `core` to `^` plus the `version` in root `package.json` (`^0.1.62` on 2026-12-16). Keep `locked: false` and the manifest version. Do not rewrite the file.
+- `module-catalog.json`: one row only. Set `package` to the npm name and `core` to `^` plus the `version` in root `package.json` (`^0.1.63` on 2026-12-16). Keep `locked: false` and the manifest version. Do not rewrite the file.
 - Remove that id from `UNPUBLISHED_HOST_FOLDERS` and `UNPUBLISHED_ALLOWLIST_IDS`. The folder id is already in `OMITTED_MODULE_FOLDER_IDS`. Add `@seraxes/module-<id>` to `OMITTED_NPM_PACKAGE_NAMES`.
 - Move `test:unit` paths from `src/modules/<id>/` to `packages/module-<id>/src/` for files that moved.
 - `npm run check:atomic` when the public door or manifest moved. `npm run lint` and the pack’s unit tests.
