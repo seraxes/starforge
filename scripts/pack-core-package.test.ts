@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 
@@ -15,6 +16,7 @@ import {
   rewriteNextConfigTranspile,
   missingCorePackageFiles,
   slimPackageJson,
+  keepModulesWhosePackIsPresent,
   slimTsconfigPaths,
   slimTranspilePackages,
   stripOmittedOptionalRequires,
@@ -56,6 +58,40 @@ describe('pack-core-package helpers', () => {
       'notice-bar',
     ] as const) {
       assert.ok((OMITTED_MODULE_FOLDER_IDS as readonly string[]).includes(id), id)
+    }
+  })
+
+  it('skips a moved-out pack when its package is missing and keeps it when present', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-pack-present-'))
+    const manifests = [
+      { id: 'product:media' },
+      { id: 'product:resources' },
+      { id: 'product:support', requires: ['product:media'] },
+      { id: 'driver-home', requires: ['product:resources'] },
+    ]
+    try {
+      const missing = keepModulesWhosePackIsPresent(
+        root,
+        ['product:media', 'product:resources', 'product:support', 'driver-home'],
+        manifests,
+      )
+      assert.deepEqual(missing.kept, ['product:media'])
+      assert.deepEqual(missing.skipped, ['product:resources', 'product:support', 'driver-home'])
+
+      mkdirSync(path.join(root, 'node_modules', '@seraxes', 'module-resources'), { recursive: true })
+      writeFileSync(
+        path.join(root, 'node_modules', '@seraxes', 'module-resources', 'package.json'),
+        '{}',
+      )
+      const installed = keepModulesWhosePackIsPresent(
+        root,
+        ['product:media', 'product:resources', 'driver-home'],
+        manifests,
+      )
+      assert.deepEqual(installed.kept, ['product:media', 'product:resources', 'driver-home'])
+      assert.deepEqual(installed.skipped, [])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 

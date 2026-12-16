@@ -4,6 +4,9 @@
  * so a clean unpack is default-pack + Consent only.
  */
 
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+
 export const CORE_PACKAGE_NAME = '@seraxes/core'
 
 /** Folder ids under `src/modules` / `packages/module-*` omitted from the core package. */
@@ -243,6 +246,62 @@ export function slimTsconfigPaths(tsconfig: TsconfigLike): TsconfigLike {
 
 export function slimTranspilePackages(packages: string[]): string[] {
   return packages.filter((name) => name === '@seraxes/module-consent')
+}
+
+/**
+ * Folder of an optional `@seraxes/module-*` pack. In-tree modules (Media,
+ * Forms, Email Manager) return null — they have no separate package.
+ */
+export function optionalPackFolder(moduleId: string): string | null {
+  const folder = moduleId.startsWith('product:')
+    ? moduleId.slice('product:'.length)
+    : moduleId
+  if ((OMITTED_MODULE_FOLDER_IDS as readonly string[]).includes(folder)) return folder
+  return null
+}
+
+/** True when the pack source or the installed npm package is on disk. */
+export function optionalPackPresent(root: string, folder: string): boolean {
+  const name = `module-${folder}`
+  return (
+    existsSync(path.join(root, 'packages', name, 'package.json')) ||
+    existsSync(path.join(root, 'node_modules', '@seraxes', name, 'package.json'))
+  )
+}
+
+/**
+ * Drop allowlist ids whose optional package is not installed, and ids that
+ * hard-require one of those. An old core preset still names Resources and
+ * Support after they moved into packages. Generating their shims fails the
+ * build until the package is actually installed.
+ */
+export function keepModulesWhosePackIsPresent(
+  root: string,
+  ids: readonly string[],
+  manifests: readonly { id: string; requires?: readonly string[] }[],
+): { kept: string[]; skipped: string[] } {
+  const byId = new Map(manifests.map((entry) => [entry.id, entry]))
+  const missing = new Set<string>()
+  for (const id of ids) {
+    const folder = optionalPackFolder(id)
+    if (folder && !optionalPackPresent(root, folder)) missing.add(id)
+  }
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const id of ids) {
+      if (missing.has(id)) continue
+      const reqs = byId.get(id)?.requires ?? []
+      if (reqs.some((req) => missing.has(req))) {
+        missing.add(id)
+        grew = true
+      }
+    }
+  }
+  return {
+    kept: ids.filter((id) => !missing.has(id)),
+    skipped: ids.filter((id) => missing.has(id)),
+  }
 }
 
 export function buildCoreStarforgeModulesJson(version: string): Record<string, unknown> {

@@ -19,6 +19,7 @@ import type { StarforgeModuleManifest } from '../src/core/modules/define-module.
 import type { HeroManifest } from '../src/hero/types.ts'
 import { ALL_MODULE_MANIFESTS } from '../src/modules/manifest-index.ts'
 import { orderModuleBoot } from '../src/core/modules/boot-order.ts'
+import { keepModulesWhosePackIsPresent } from './lib/pack-core-package.mts'
 import { assertKnownOptional, closeModuleRequires } from '../src/core/modules/requires-graph.ts'
 import {
   ROOT,
@@ -422,7 +423,14 @@ async function main(): Promise<void> {
   if (closed.pulled.length) {
     console.log(`[modules:generate] pulled requires: ${closed.pulled.join(', ')}`)
   }
-  const allowlisted = uniqSorted(closed.ids)
+  const closedIds = uniqSorted(closed.ids)
+  const present = keepModulesWhosePackIsPresent(ROOT, closedIds, ALL_MODULE_MANIFESTS)
+  if (present.skipped.length) {
+    console.log(
+      `[modules:generate] skipped packs with no installed package: ${present.skipped.join(', ')}`,
+    )
+  }
+  const allowlisted = present.kept
 
   const allowSet = new Set(allowlisted)
   const allowlistedEntries = ALL_MODULE_MANIFESTS.filter((e) => allowSet.has(e.id))
