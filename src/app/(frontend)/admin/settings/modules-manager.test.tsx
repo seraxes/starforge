@@ -30,6 +30,7 @@ import {
 
 import {
   formatModulesTaskElapsed,
+  modulesUpdateAllIds,
   ModulesManagerList,
 } from './modules-manager-list'
 
@@ -402,6 +403,53 @@ describe('modules manager list (M4)', () => {
     assert.match(eventsSlice, /value="event-calendar"/)
     assert.doesNotMatch(html, /data-modules-install-all="event-list"/)
     assert.doesNotMatch(html, /data-modules-install-all="notice-bar"/)
+  })
+
+  it('Update all submits every pack that can update and stays disabled when none can', () => {
+    const ready = buildView()
+    const readyIds = modulesUpdateAllIds(ready.rows)
+    assert.ok(readyIds.includes('product:events'))
+    assert.equal(readyIds.includes('notice-bar'), false)
+    assert.equal(readyIds.includes('product:fleet'), false)
+    const readyHtml = renderToStaticMarkup(
+      <ModulesManagerList
+        view={ready}
+        isAppAdmin
+        rowFormAction={async () => undefined}
+      />,
+    )
+    assert.match(readyHtml, /data-testid="modules-update-all"/)
+    assert.match(readyHtml, new RegExp(`Update all \\(${readyIds.length}\\)`))
+    for (const id of readyIds) {
+      assert.match(readyHtml, new RegExp(`name="moduleIds"[^>]*value="${id}"`))
+    }
+    const pass = readyHtml.slice(readyHtml.indexOf('settings-modules-pass-row'))
+    const applyAt = pass.indexOf('data-testid="modules-apply-selected"')
+    const updateAt = pass.indexOf('data-testid="modules-update-all"')
+    assert.ok(applyAt >= 0 && updateAt > applyAt)
+
+    const current = buildView({
+      allowlist: ['product:media', 'product:forms', 'product:events', 'notice-bar'],
+      installedPackVersions: {
+        '@seraxes/module-media': '1.0.0',
+        '@seraxes/module-forms': '1.0.0',
+        '@seraxes/module-events': '2.0.0',
+        '@seraxes/module-notice-bar': '1.2.0',
+      },
+    })
+    assert.deepEqual(modulesUpdateAllIds(current.rows), [])
+    const currentHtml = renderToStaticMarkup(
+      <ModulesManagerList
+        view={current}
+        isAppAdmin
+        rowFormAction={async () => undefined}
+      />,
+    )
+    assert.match(
+      currentHtml,
+      /disabled[^>]*data-testid="modules-update-all"|data-testid="modules-update-all"[^>]*disabled/,
+    )
+    assert.match(currentHtml, />Update all</)
   })
 
   it('greys out Install and names missing hard dependencies', () => {

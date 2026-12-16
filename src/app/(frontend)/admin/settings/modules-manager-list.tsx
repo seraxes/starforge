@@ -147,6 +147,15 @@ function packUpdateAvailable(row: ModulesAdminPackView): boolean {
   return isVersionNewer(row.catalogVersion, installed)
 }
 
+/** Every pack whose row Update button is enabled. Core stays on the Core row. */
+export function modulesUpdateAllIds(
+  rows: readonly ModulesAdminPackView[],
+): string[] {
+  return rows
+    .filter((row) => packUpdateAvailable(row) && row.missingRequireLabels.length === 0)
+    .map((row) => row.id)
+}
+
 function formatCoreVersions(core: ModulesAdminCoreView): string {
   const installed = core.installedVersion || '—'
   if (coreUpdateAvailable(core)) {
@@ -632,6 +641,7 @@ export function ModulesManagerList({
       .map((row) => row.id),
   )
   const chosen = selected.filter((id) => selectable.has(id))
+  const updateAllIds = modulesUpdateAllIds(view.rows)
   const toggle = (id: string, on: boolean) => {
     setSelected((current) => {
       const next = new Set(current)
@@ -652,9 +662,10 @@ export function ModulesManagerList({
           <code>@seraxes/core</code>), with default modules and built-in
           particles nested under it. Other rows come from the last git{' '}
           <code>stable</code> check. Check the packs to install or update
-          together, then apply them in one pass. Install all on a pack pulls
-          its hard dependencies and related particles in that same pass. Core
-          Update stays its own button. Remove stays on the row. Install,
+          together, then apply them in one pass. Update all updates every
+          installed pack that already has a newer version. Install all on a
+          pack pulls its hard dependencies and related particles in that same
+          pass. Core Update stays its own button. Remove stays on the row. Install,
           Update, and Remove ask the host helper on{' '}
           <code>/run/starforge/host.sock</code> (app admin only).
         </p>
@@ -791,36 +802,69 @@ export function ModulesManagerList({
           ))}
         </ul>
         {isAppAdmin && rowFormAction ? (
-          <form
-            className="admin-control-row settings-modules-pass-row"
-            action={rowFormAction}
-            onSubmit={(event) => {
-              if (pending) {
-                event.preventDefault()
-                return
-              }
-              const ok = allowModulesTaskSubmit({
-                pending: false,
-                claim: () => onTaskStart?.('batch', 'batch', chosen) !== false,
-              })
-              if (!ok) event.preventDefault()
-            }}
-          >
-            <input type="hidden" name="modulesAction" value="batch" />
-            {chosen.map((id) => (
-              <input key={id} type="hidden" name="moduleIds" value={id} />
-            ))}
+          <div className="admin-control-row settings-modules-pass-row">
             <RowActionBar progress={progress?.target === 'batch' ? progress : null}>
-              <button
-                type="submit"
-                className="gantry-toolbar-btn gantry-toolbar-btn-save"
-                disabled={pending || chosen.length === 0}
-                data-testid="modules-apply-selected"
+              <form
+                action={rowFormAction}
+                onSubmit={(event) => {
+                  if (pending) {
+                    event.preventDefault()
+                    return
+                  }
+                  const ok = allowModulesTaskSubmit({
+                    pending: false,
+                    claim: () => onTaskStart?.('batch', 'batch', chosen) !== false,
+                  })
+                  if (!ok) event.preventDefault()
+                }}
               >
-                Apply selected{chosen.length ? ` (${chosen.length})` : ''}
-              </button>
+                <input type="hidden" name="modulesAction" value="batch" />
+                {chosen.map((id) => (
+                  <input key={id} type="hidden" name="moduleIds" value={id} />
+                ))}
+                <button
+                  type="submit"
+                  className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                  disabled={pending || chosen.length === 0}
+                  data-testid="modules-apply-selected"
+                >
+                  Apply selected{chosen.length ? ` (${chosen.length})` : ''}
+                </button>
+              </form>
+              <form
+                action={rowFormAction}
+                onSubmit={(event) => {
+                  if (pending || updateAllIds.length === 0) {
+                    event.preventDefault()
+                    return
+                  }
+                  const ok = allowModulesTaskSubmit({
+                    pending: false,
+                    claim: () => onTaskStart?.('batch', 'batch', updateAllIds) !== false,
+                  })
+                  if (!ok) event.preventDefault()
+                }}
+              >
+                <input type="hidden" name="modulesAction" value="batch" />
+                {updateAllIds.map((id) => (
+                  <input key={id} type="hidden" name="moduleIds" value={id} />
+                ))}
+                <button
+                  type="submit"
+                  className="gantry-toolbar-btn gantry-toolbar-btn-save"
+                  disabled={pending || updateAllIds.length === 0}
+                  data-testid="modules-update-all"
+                  title={
+                    updateAllIds.length === 0
+                      ? 'Nothing to update'
+                      : 'Update every installed pack that has a newer version'
+                  }
+                >
+                  Update all{updateAllIds.length ? ` (${updateAllIds.length})` : ''}
+                </button>
+              </form>
             </RowActionBar>
-          </form>
+          </div>
         ) : null}
       </div>
     </article>
