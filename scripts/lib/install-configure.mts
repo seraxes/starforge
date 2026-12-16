@@ -77,7 +77,7 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
 > = {
   'product:ads': {
     name: '@seraxes/module-ads',
-    version: '0.1.0',
+    version: '0.2.0',
     localPath: 'packages/module-ads',
   },
   'product:audit': {
@@ -167,7 +167,7 @@ export const OPTIONAL_MODULE_REGISTRY_PACKAGES: Record<
   },
   'product:social': {
     name: '@seraxes/module-social',
-    version: '0.1.0',
+    version: '0.3.4',
     localPath: 'packages/module-social',
   },
   'product:subscriptions': {
