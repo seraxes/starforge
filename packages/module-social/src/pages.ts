@@ -15,6 +15,12 @@ import {
   type SocialHandleRecord,
 } from './handles'
 import {
+  EMPTY_PAGE_CONTACT,
+  decidePageContact,
+  pageNameTaken,
+  pageNamesMatch,
+} from './page-contact'
+import {
   isPageCategoryTab,
   resolvePageCategory,
   type PageCategoryTab,
@@ -33,6 +39,12 @@ export type PageRecord = {
   name: string
   slug: string
   description: string
+  email: string
+  telephone: string
+  website: string
+  whatsapp: string
+  tiktok: string
+  instagram: string
   coverMediaId: string | null
   avatarMediaId: string | null
   ownerUserId: string
@@ -91,6 +103,18 @@ export type PageRefuseReason =
   | 'unknown_category'
   /** Update / delete / first publish require status draft. */
   | 'not_draft'
+  /** Publish or draft rename needs a non-empty name. */
+  | 'name_required'
+  /** Another draft or live page already uses this name (trim, ignore case). */
+  | 'name_taken'
+  /** Publish of a new page needs a contact email. */
+  | 'email_required'
+  | 'invalid_email'
+  | 'invalid_telephone'
+  | 'invalid_website'
+  | 'invalid_whatsapp'
+  | 'invalid_tiktok'
+  | 'invalid_instagram'
 
 export type PageMutationResult =
   | { ok: true; page: PageRecord }
@@ -121,6 +145,12 @@ export type CreatePageDraftInput = {
   categoryId?: string | null
   avatarMediaId?: string | null
   coverMediaId?: string | null
+  email?: string
+  telephone?: string
+  website?: string
+  whatsapp?: string
+  tiktok?: string
+  instagram?: string
   extensions?: Record<string, unknown>
 }
 
@@ -132,6 +162,12 @@ export type UpdatePageDraftInput = {
   description?: string
   avatarMediaId?: string | null
   coverMediaId?: string | null
+  email?: string
+  telephone?: string
+  website?: string
+  whatsapp?: string
+  tiktok?: string
+  instagram?: string
 }
 
 /** Owner / admin / staff update fields on a live (or draft) page. */
@@ -142,6 +178,12 @@ export type UpdatePageSettingsInput = {
   description?: string
   avatarMediaId?: string | null
   avatarFrame?: { x: number; y: number; zoom: number } | null
+  email?: string
+  telephone?: string
+  website?: string
+  whatsapp?: string
+  tiktok?: string
+  instagram?: string
 }
 
 /**
@@ -159,6 +201,12 @@ export type AdminUpdatePageInput = {
   coverMediaId?: string | null
   coverFrame?: { x: number; y: number; zoom: number } | null
   sitePageId?: string | null
+  email?: string
+  telephone?: string
+  website?: string
+  whatsapp?: string
+  tiktok?: string
+  instagram?: string
 }
 
 export type PublishPageInput = {
@@ -258,6 +306,7 @@ export function decideCreatePage(
     name,
     slug,
     description: (input.description ?? '').trim(),
+    ...EMPTY_PAGE_CONTACT,
     coverMediaId: input.coverMediaId?.trim() || null,
     avatarMediaId: null,
     ownerUserId,
@@ -301,6 +350,8 @@ export function decideCreatePageDraft(
     pagesNeedApproval?: boolean
     draftCount?: number
     pageDraftsPerUser?: number
+    /** Application uniqueness — another draft or live page already has this name. */
+    nameTaken?: boolean
   },
 ):
   | { ok: true; page: PageRecord; ownerAdmin: PageAdminRecord }
@@ -333,14 +384,28 @@ export function decideCreatePageDraft(
     categoryId = resolved.category.id
   }
 
+  const name = (input.name ?? '').trim()
+  if (name && opts?.nameTaken) return { ok: false, reason: 'name_taken' }
+
+  const contact = decidePageContact({
+    email: input.email,
+    telephone: input.telephone,
+    website: input.website,
+    whatsapp: input.whatsapp,
+    tiktok: input.tiktok,
+    instagram: input.instagram,
+  })
+  if (!contact.ok) return contact
+
   const now = opts?.now ?? new Date()
   const newId = opts?.newId ?? (() => crypto.randomUUID())
   const pageId = newId()
   const page: PageRecord = {
     id: pageId,
-    name: (input.name ?? '').trim(),
+    name,
     slug: pageId,
     description: (input.description ?? '').trim(),
+    ...contact.contact,
     coverMediaId: input.coverMediaId?.trim() || null,
     avatarMediaId: input.avatarMediaId?.trim() || null,
     ownerUserId,
@@ -367,12 +432,14 @@ export function decideCreatePageDraft(
 }
 
 /**
- * Owner or Social staff update a draft (category / name / description / avatar / cover).
+ * Owner or Social staff update a draft (category / name / description / contact /
+ * avatar / cover). A save that keeps this row’s current name is allowed even
+ * when that name is duplicated. A rename to a taken name is refused.
  */
 export function decideUpdatePageDraft(
   page: PageRecord | null,
   input: UpdatePageDraftInput,
-  opts?: { now?: Date; staffOverride?: boolean },
+  opts?: { now?: Date; staffOverride?: boolean; nameTaken?: boolean },
 ): PageMutationResult {
   if (!page) return { ok: false, reason: 'not_found' }
   if (page.status !== 'draft') return { ok: false, reason: 'not_draft' }
@@ -396,15 +463,38 @@ export function decideUpdatePageDraft(
     }
   }
 
+  let name = page.name
+  if (input.name !== undefined) {
+    name = input.name.trim()
+    if (!name) return { ok: false, reason: 'name_required' }
+    if (!pageNamesMatch(name, page.name) && opts?.nameTaken) {
+      return { ok: false, reason: 'name_taken' }
+    }
+  }
+
+  const contact = decidePageContact(
+    {
+      email: input.email,
+      telephone: input.telephone,
+      website: input.website,
+      whatsapp: input.whatsapp,
+      tiktok: input.tiktok,
+      instagram: input.instagram,
+    },
+    { current: page },
+  )
+  if (!contact.ok) return contact
+
   const now = opts?.now ?? new Date()
   return {
     ok: true,
     page: {
       ...page,
       categoryId,
-      name: input.name !== undefined ? input.name.trim() : page.name,
+      name,
       description:
         input.description !== undefined ? input.description.trim() : page.description,
+      ...contact.contact,
       avatarMediaId:
         input.avatarMediaId !== undefined
           ? input.avatarMediaId?.trim() || null
@@ -487,6 +577,8 @@ export function decidePublishPage(
     staffOverride?: boolean
     recentPublishCount?: number
     pagePublishesPer7Days?: number
+    /** Another draft or live page already uses this name. */
+    nameTaken?: boolean
   },
 ): PagePublishMutationResult {
   if (!page) return { ok: false, reason: 'not_found' }
@@ -517,6 +609,12 @@ export function decidePublishPage(
   const categoryRaw = page.categoryId?.trim() || ''
   const resolved = resolvePageCategory(categoryRaw)
   if (!resolved.ok) return { ok: false, reason: 'unknown_category' }
+
+  if (!page.name.trim()) return { ok: false, reason: 'name_required' }
+  if (opts?.nameTaken) return { ok: false, reason: 'name_taken' }
+
+  const contact = decidePageContact(page, { requireEmail: true, current: page })
+  if (!contact.ok) return contact
 
   const now = opts?.now ?? new Date()
   const newId = opts?.newId ?? (() => crypto.randomUUID())
@@ -559,14 +657,17 @@ export function decideSetPageVerified(
 }
 
 /**
- * Owner / page admin / Social staff update name, description, or avatar on a
- * published (or draft) page. Used by the setup checklist and page settings.
+ * Owner / page admin / Social staff update name, description, contact, or
+ * avatar on a published (or draft) page. Used by the setup checklist and page
+ * settings. A blank email is allowed. A non-empty invalid email is refused.
+ * A save that keeps this row’s current name is allowed even when that name is
+ * duplicated. A rename to a taken name is refused.
  */
 export function decideUpdatePageSettings(
   page: PageRecord | null,
   actorIsAdmin: boolean,
   input: UpdatePageSettingsInput,
-  opts?: { now?: Date; staffOverride?: boolean },
+  opts?: { now?: Date; staffOverride?: boolean; nameTaken?: boolean },
 ): PageMutationResult {
   if (!page) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
@@ -576,6 +677,28 @@ export function decideUpdatePageSettings(
   if (!opts?.staffOverride && !actorIsAdmin && page.ownerUserId !== actor) {
     return { ok: false, reason: 'not_admin' }
   }
+
+  let name = page.name
+  if (input.name !== undefined) {
+    name = input.name.trim()
+    if (!name) return { ok: false, reason: 'name_required' }
+    if (!pageNamesMatch(name, page.name) && opts?.nameTaken) {
+      return { ok: false, reason: 'name_taken' }
+    }
+  }
+
+  const contact = decidePageContact(
+    {
+      email: input.email,
+      telephone: input.telephone,
+      website: input.website,
+      whatsapp: input.whatsapp,
+      tiktok: input.tiktok,
+      instagram: input.instagram,
+    },
+    { current: page },
+  )
+  if (!contact.ok) return contact
 
   const now = opts?.now ?? new Date()
   const extensions = { ...(page.extensions ?? {}) }
@@ -602,11 +725,12 @@ export function decideUpdatePageSettings(
     ok: true,
     page: {
       ...page,
-      name: input.name !== undefined ? input.name.trim() || page.name : page.name,
+      name,
       description:
         input.description !== undefined
           ? input.description.trim()
           : page.description,
+      ...contact.contact,
       avatarMediaId:
         input.avatarMediaId !== undefined
           ? input.avatarMediaId?.trim() || null
@@ -624,7 +748,7 @@ export function decideUpdatePageSettings(
 export function decideAdminUpdatePage(
   page: PageRecord | null,
   input: AdminUpdatePageInput,
-  opts?: { now?: Date; staffOverride?: boolean },
+  opts?: { now?: Date; staffOverride?: boolean; nameTaken?: boolean },
 ): PageMutationResult {
   if (!page) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
@@ -692,8 +816,27 @@ export function decideAdminUpdatePage(
     }
   }
 
-  const name =
-    input.name !== undefined ? input.name.trim() || page.name : page.name
+  let name = page.name
+  if (input.name !== undefined) {
+    name = input.name.trim()
+    if (!name) return { ok: false, reason: 'name_required' }
+    if (!pageNamesMatch(name, page.name) && opts?.nameTaken) {
+      return { ok: false, reason: 'name_taken' }
+    }
+  }
+
+  const contact = decidePageContact(
+    {
+      email: input.email,
+      telephone: input.telephone,
+      website: input.website,
+      whatsapp: input.whatsapp,
+      tiktok: input.tiktok,
+      instagram: input.instagram,
+    },
+    { current: page },
+  )
+  if (!contact.ok) return contact
 
   return {
     ok: true,
@@ -704,6 +847,7 @@ export function decideAdminUpdatePage(
         input.description !== undefined
           ? input.description.trim()
           : page.description,
+      ...contact.contact,
       categoryId,
       avatarMediaId: nextAvatarMediaId,
       coverMediaId: nextCoverMediaId,
@@ -1026,6 +1170,14 @@ export function createPageMemory(opts?: {
     input: UpdatePageDraftInput,
     extras?: { staffOverride?: boolean },
   ) => PageMutationResult
+  updateSettings: (
+    input: UpdatePageSettingsInput,
+    extras?: { staffOverride?: boolean },
+  ) => PageMutationResult
+  adminUpdate: (
+    input: AdminUpdatePageInput,
+    extras?: { staffOverride?: boolean },
+  ) => PageMutationResult
   deleteDraft: (
     pageId: string,
     actorUserId: string,
@@ -1098,6 +1250,10 @@ export function createPageMemory(opts?: {
     },
     createDraft: (input, extras) => {
       // Cap check + insert stay atomic: refuse leaves the bag untouched.
+      const nameTaken = pageNameTaken(
+        [...bag.pages.values()],
+        input.name ?? '',
+      )
       const decision = decideCreatePageDraft(input, {
         now: now(),
         newId,
@@ -1106,6 +1262,7 @@ export function createPageMemory(opts?: {
         allowPages: true,
         canCreate: true,
         ...extras,
+        nameTaken: extras?.nameTaken ?? nameTaken,
       })
       if (!decision.ok) return decision
       bag.pages.set(decision.page.id, decision.page)
@@ -1117,9 +1274,60 @@ export function createPageMemory(opts?: {
     },
     updateDraft: (input, extras) => {
       const page = bag.pages.get(input.pageId.trim()) ?? null
+      const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
+      const keepingOwn =
+        page != null && input.name !== undefined
+          ? pageNamesMatch(input.name, page.name)
+          : true
+      const nameTaken =
+        input.name !== undefined && !keepingOwn
+          ? pageNameTaken([...bag.pages.values()], nextName, input.pageId)
+          : false
       const decision = decideUpdatePageDraft(page, input, {
         now: now(),
         staffOverride: extras?.staffOverride,
+        nameTaken,
+      })
+      if (!decision.ok) return decision
+      bag.pages.set(decision.page.id, decision.page)
+      return decision
+    },
+    updateSettings: (input, extras) => {
+      const page = bag.pages.get(input.pageId.trim()) ?? null
+      const actorIsAdmin = isPageAdminRow(
+        getAdmin(input.pageId, input.actorUserId),
+      )
+      const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
+      const keepingOwn =
+        page != null &&
+        (input.name === undefined || pageNamesMatch(input.name, page.name))
+      const nameTaken =
+        input.name !== undefined && !keepingOwn
+          ? pageNameTaken([...bag.pages.values()], nextName, input.pageId)
+          : false
+      const decision = decideUpdatePageSettings(page, actorIsAdmin, input, {
+        now: now(),
+        staffOverride: extras?.staffOverride,
+        nameTaken,
+      })
+      if (!decision.ok) return decision
+      bag.pages.set(decision.page.id, decision.page)
+      return decision
+    },
+    adminUpdate: (input, extras) => {
+      const page = bag.pages.get(input.pageId.trim()) ?? null
+      const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
+      const keepingOwn =
+        page != null &&
+        (input.name === undefined || pageNamesMatch(input.name, page.name))
+      const nameTaken =
+        input.name !== undefined && !keepingOwn
+          ? pageNameTaken([...bag.pages.values()], nextName, input.pageId)
+          : false
+      const decision = decideAdminUpdatePage(page, input, {
+        now: now(),
+        staffOverride: extras?.staffOverride,
+        nameTaken,
       })
       if (!decision.ok) return decision
       bag.pages.set(decision.page.id, decision.page)
@@ -1157,6 +1365,9 @@ export function createPageMemory(opts?: {
           PAGE_PUBLISH_WINDOW_MS,
         ),
         pagePublishesPer7Days: extras?.pagePublishesPer7Days,
+        nameTaken: page
+          ? pageNameTaken([...bag.pages.values()], page.name, page.id)
+          : false,
       })
       if (!decision.ok) return decision
       if (decision.alreadyPublished) return decision

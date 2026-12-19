@@ -134,6 +134,11 @@ export const SOCIAL_PAGE_DRAFTS_PER_USER_DEFAULT = 5
 export const SOCIAL_PAGE_DRAFTS_PER_USER_MIN = 0
 export const SOCIAL_PAGE_DRAFTS_PER_USER_MAX = 50
 
+/** Stored group drafts per user (group wizard G1). Staff do not skip this cap. */
+export const SOCIAL_GROUP_DRAFTS_PER_USER_DEFAULT = 5
+export const SOCIAL_GROUP_DRAFTS_PER_USER_MIN = 0
+export const SOCIAL_GROUP_DRAFTS_PER_USER_MAX = 50
+
 /** Page publishes per user in a rolling 7×24h window (wizard slice 3). */
 export const SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_DEFAULT = 3
 export const SOCIAL_PAGE_PUBLISHES_PER_7_DAYS_MIN = 0
@@ -270,6 +275,8 @@ export type SocialModuleSettings = {
   showGroupHeaderOnPage: boolean
   groupWhoCanCreate: SocialCreatorRole
   groupsNeedApproval: boolean
+  /** Stored group drafts per user (wizard). Default 5. Staff do not skip. */
+  groupDraftsPerUser: number
   defaultGroupJoinRule: SocialGroupJoinRule
   maxGroupMembers: number
   allowGroupDocuments: boolean
@@ -379,6 +386,7 @@ export const DEFAULT_SOCIAL_MODULE_SETTINGS: SocialModuleSettings = {
   showGroupHeaderOnPage: true,
   groupWhoCanCreate: 'members',
   groupsNeedApproval: false,
+  groupDraftsPerUser: SOCIAL_GROUP_DRAFTS_PER_USER_DEFAULT,
   defaultGroupJoinRule: 'open',
   maxGroupMembers: SOCIAL_MAX_GROUP_MEMBERS_DEFAULT,
   allowGroupDocuments: true,
@@ -420,6 +428,7 @@ export type SocialPackSettingsRefuseReason =
   | 'invalid_max_pending'
   | 'invalid_auto_hide_threshold'
   | 'invalid_group_creator'
+  | 'invalid_group_drafts_cap'
   | 'invalid_page_creator'
   | 'invalid_page_drafts_cap'
   | 'invalid_page_publishes_cap'
@@ -580,6 +589,15 @@ function readSettings(
     mode,
   )
   if (groupWhoCanCreate === 'invalid') return 'invalid_group_creator'
+
+  const groupDraftsPerUser = readBoundedInt(
+    obj.groupDraftsPerUser,
+    DEFAULT_SOCIAL_MODULE_SETTINGS.groupDraftsPerUser,
+    SOCIAL_GROUP_DRAFTS_PER_USER_MIN,
+    SOCIAL_GROUP_DRAFTS_PER_USER_MAX,
+    mode,
+  )
+  if (groupDraftsPerUser === 'invalid') return 'invalid_group_drafts_cap'
 
   const pageWhoCanCreate = readChoice(
     obj.pageWhoCanCreate,
@@ -854,6 +872,7 @@ function readSettings(
       obj.groupsNeedApproval,
       DEFAULT_SOCIAL_MODULE_SETTINGS.groupsNeedApproval,
     ),
+    groupDraftsPerUser,
     defaultGroupJoinRule,
     maxGroupMembers,
     allowGroupDocuments: readFlag(
@@ -974,6 +993,8 @@ export function socialPackSettingsError(reason: SocialPackSettingsRefuseReason):
       return 'Auto-hide open-report threshold must be a whole number from 0 to 100.'
     case 'invalid_group_creator':
       return 'Group creators must be members or staff.'
+    case 'invalid_group_drafts_cap':
+      return `Stored group drafts per user must be a whole number from ${SOCIAL_GROUP_DRAFTS_PER_USER_MIN} to ${SOCIAL_GROUP_DRAFTS_PER_USER_MAX}.`
     case 'invalid_page_creator':
       return 'Page creators must be members or staff.'
     case 'invalid_page_drafts_cap':
@@ -1193,6 +1214,7 @@ export function socialGroupsSettingsFromForm(formData: FormData): Record<string,
     allowGroups: formData.get('allowGroups') === '1',
     groupWhoCanCreate: formData.get('groupWhoCanCreate'),
     groupsNeedApproval: formData.get('groupsNeedApproval') === '1',
+    groupDraftsPerUser: formData.get('groupDraftsPerUser'),
     defaultGroupJoinRule: formData.get('defaultGroupJoinRule'),
     maxGroupMembers: formData.get('maxGroupMembers'),
     allowGroupDocuments: formData.get('allowGroupDocuments') === '1',

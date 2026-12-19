@@ -217,6 +217,21 @@ export default defineStarforgeModule({
       reexport: ['generateMetadata'],
     },
     {
+      path: 'feed/groups/new',
+      pageImportPath: '@/modules/social/public/SocialGroupWizardNewPage',
+      reexport: ['generateMetadata'],
+    },
+    {
+      path: 'feed/groups/new/[step]',
+      pageImportPath: '@/modules/social/public/SocialGroupWizardNewPage',
+      reexport: ['generateMetadata'],
+    },
+    {
+      path: 'feed/groups/d/[id]/[step]',
+      pageImportPath: '@/modules/social/public/SocialGroupWizardDraftPage',
+      reexport: ['generateMetadata'],
+    },
+    {
       path: 'feed/g/[slug]',
       pageImportPath: '@/modules/social/public/SocialGroupPage',
       reexport: ['generateMetadata'],

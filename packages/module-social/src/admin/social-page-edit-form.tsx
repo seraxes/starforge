@@ -43,6 +43,12 @@ type Props = {
     coverMediaId: string | null
     sitePageId: string | null
     status: string
+    email: string
+    telephone: string
+    website: string
+    whatsapp: string
+    tiktok: string
+    instagram: string
     avatarFrame: ImageFrame | null
     coverFrame: ImageFrame | null
   }
@@ -58,6 +64,12 @@ function pageEditFormKey(page: Props['page']): string {
     page.avatarMediaId ?? '',
     page.coverMediaId ?? '',
     page.sitePageId ?? '',
+    page.email,
+    page.telephone,
+    page.website,
+    page.whatsapp,
+    page.tiktok,
+    page.instagram,
   ].join('\0')
 }
 
@@ -93,6 +105,12 @@ function SocialPageEditFormInner({ page, publicHref }: Props) {
   const [description, setDescription] = useState(page.description)
   const [categoryId, setCategoryId] = useState(page.categoryId ?? '')
   const [sitePageId, setSitePageId] = useState(page.sitePageId ?? '')
+  const [email, setEmail] = useState(page.email)
+  const [telephone, setTelephone] = useState(page.telephone)
+  const [website, setWebsite] = useState(page.website)
+  const [whatsapp, setWhatsapp] = useState(page.whatsapp)
+  const [tiktok, setTiktok] = useState(page.tiktok)
+  const [instagram, setInstagram] = useState(page.instagram)
   const [avatarId, setAvatarId] = useState(page.avatarMediaId ?? '')
   const [coverId, setCoverId] = useState(page.coverMediaId ?? '')
   const [avatarFrame, setAvatarFrame] = useState<ImageFrame>(
@@ -192,6 +210,71 @@ function SocialPageEditFormInner({ page, publicHref }: Props) {
                   value={sitePageId}
                   disabled={pending}
                   onChange={(event) => setSitePageId(event.target.value)}
+                />
+              </label>
+              <p className="settings-hint">
+                Existing pages may leave email blank. A filled email must be
+                valid. Optional contact fields use the same formats as the page
+                wizard.
+              </p>
+              <label className="settings-field">
+                <span>Email</span>
+                <input
+                  type="email"
+                  name="email"
+                  value={email}
+                  disabled={pending}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Telephone</span>
+                <input
+                  type="tel"
+                  name="telephone"
+                  value={telephone}
+                  disabled={pending}
+                  onChange={(event) => setTelephone(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Website</span>
+                <input
+                  type="url"
+                  name="website"
+                  value={website}
+                  disabled={pending}
+                  onChange={(event) => setWebsite(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>WhatsApp</span>
+                <input
+                  type="text"
+                  name="whatsapp"
+                  value={whatsapp}
+                  disabled={pending}
+                  onChange={(event) => setWhatsapp(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>TikTok</span>
+                <input
+                  type="text"
+                  name="tiktok"
+                  value={tiktok}
+                  disabled={pending}
+                  onChange={(event) => setTiktok(event.target.value)}
+                />
+              </label>
+              <label className="settings-field">
+                <span>Instagram</span>
+                <input
+                  type="text"
+                  name="instagram"
+                  value={instagram}
+                  disabled={pending}
+                  onChange={(event) => setInstagram(event.target.value)}
                 />
               </label>
               <p className="settings-hint">

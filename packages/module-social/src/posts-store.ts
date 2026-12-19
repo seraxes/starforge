@@ -17,11 +17,16 @@ import { viewerMayModerateSocialContent } from './staff-grant'
 import {
   albumOwnerMediaAccess,
   canViewPost,
+  filterPostsVisibleToViewer,
   createPostRecord,
+  decideApproveGroupHold,
   decideApprovePendingPost,
   decideDeletePost,
   decideEditPost,
+  decideHideGroupWallPost,
+  decideRejectGroupHold,
   decideRejectPendingPost,
+  decideRestoreGroupModeratorHide,
   decideSetPostAudience,
   decideStaffHidePost,
   groupDocumentMediaAccess,
@@ -43,6 +48,7 @@ import {
   type PostMediaAttachment,
   type PostMutationResult,
   type PostRecord,
+  type ReviewGroupHoldInput,
   type ReviewPendingPostInput,
   type StaffHidePostInput,
 } from './posts'
@@ -317,7 +323,22 @@ export async function createPost(input: CreatePostInput): Promise<PostMutationRe
   })
   if (!decided.ok) return decided
 
-  const next = decided.post
+  let next = decided.post
+  if (next.audience === 'group' && next.groupId) {
+    const { findGroup, findGroupMembership } = await import('./groups-store')
+    const { decideGroupWallWrite } = await import('./groups')
+    const { viewerMayModerateSocialContent } = await import('./staff-grant')
+    const [membership, group, staffCanManage] = await Promise.all([
+      findGroupMembership(next.groupId, next.authorUserId),
+      findGroup(next.groupId),
+      viewerMayModerateSocialContent(next.authorUserId),
+    ])
+    const policy = decideGroupWallWrite(membership, group, next.authorUserId, {
+      staffCanManage,
+    })
+    if (!policy.ok) return { ok: false, reason: policy.reason }
+    next = { ...next, groupHold: policy.hold }
+  }
   await db.transaction(async (tx) => {
     await tx.insert(sfSocialPosts).values({
       id: next.id,
@@ -340,7 +361,10 @@ export async function createPost(input: CreatePostInput): Promise<PostMutationRe
       placeLng: next.placeLng,
       staffHidden: next.staffHidden,
       pendingReview: next.pendingReview,
+      groupHold: next.groupHold,
+      groupModeratorHidden: next.groupModeratorHidden,
       isAnnouncement: next.isAnnouncement,
+      isSticky: next.isSticky,
       editedAt: next.editedAt,
       extensions: next.extensions,
       createdAt: next.createdAt,
@@ -388,15 +412,25 @@ export async function loadCanViewPostContext(
       | 'canManagePosts'
       | 'guestCanReadPublic'
       | 'hostCanView'
+      | 'isGroupModerator'
     >
   >,
 ): Promise<CanViewPostContext> {
   const viewer = viewerUserId?.trim() || null
   const author = post.authorUserId
-  const { isUserActiveGroupMember } = await import('./groups-store')
+  const { isUserActiveGroupMember, isUserGroupModerator } = await import(
+    './groups-store'
+  )
   const { isUserPageAdmin, isUserPageLiker } = await import('./pages-store')
-  const [friends, blocked, socialHidden, isGroupMember, isPageLiker, isPageAdmin] =
-    await Promise.all([
+  const [
+    friends,
+    blocked,
+    socialHidden,
+    isGroupMember,
+    isGroupModerator,
+    isPageLiker,
+    isPageAdmin,
+  ] = await Promise.all([
       viewer && viewer !== author ? areFriends(viewer, author) : Promise.resolve(false),
       viewer && viewer !== author ? areBlocked(viewer, author) : Promise.resolve(false),
       extras?.authorHidden !== undefined
@@ -411,6 +445,11 @@ export async function loadCanViewPostContext(
         ? Promise.resolve(extras.isGroupMember)
         : viewer && post.groupId
           ? isUserActiveGroupMember(viewer, post.groupId)
+          : Promise.resolve(false),
+      extras?.isGroupModerator !== undefined
+        ? Promise.resolve(extras.isGroupModerator)
+        : viewer && post.groupId
+          ? isUserGroupModerator(viewer, post.groupId)
           : Promise.resolve(false),
       extras?.isPageLiker !== undefined
         ? Promise.resolve(extras.isPageLiker)
@@ -460,6 +499,7 @@ export async function loadCanViewPostContext(
     isBlocked: blocked,
     authorHidden: socialHidden,
     isGroupMember,
+    isGroupModerator,
     isPageLiker,
     isPageAdmin,
     canManagePosts,
@@ -477,6 +517,57 @@ export async function canViewerSeePost(
   return canViewPost(post, await loadCanViewPostContext(viewerUserId, post, extras))
 }
 
+export type WallViewFacts = {
+  isGroupMember?: boolean
+  isGroupModerator?: boolean
+  isPageLiker?: boolean
+  isPageAdmin?: boolean
+  canManagePosts?: boolean
+}
+
+/**
+ * Drop wall posts `canViewPost` denies for this viewer.
+ * Candidate rows may be loaded first; the wall renders only the kept posts.
+ */
+export async function filterWallPostsForViewer(
+  viewerUserId: string | null,
+  posts: readonly PostRecord[],
+  facts?: WallViewFacts,
+): Promise<PostRecord[]> {
+  if (posts.length === 0) return []
+  const viewer = viewerUserId?.trim() || null
+  const { listAcceptedFriendIds } = await import('./feed-store')
+  const { listBlockedPeerIds } = await import('./people-store')
+  const { listSocialHiddenUserIds } = await import('./members-store')
+  const [friendIds, blockedPeerIds, hiddenAuthorIds, canManagePosts] =
+    await Promise.all([
+      viewer ? listAcceptedFriendIds(viewer) : Promise.resolve([] as string[]),
+      viewer ? listBlockedPeerIds(viewer) : Promise.resolve(new Set<string>()),
+      listSocialHiddenUserIds(),
+      facts?.canManagePosts !== undefined
+        ? Promise.resolve(facts.canManagePosts)
+        : viewer
+          ? viewerMayModerateSocialContent(viewer)
+          : Promise.resolve(false),
+    ])
+  const friendSet = new Set(friendIds)
+  return filterPostsVisibleToViewer(posts, (post) => {
+    const author = post.authorUserId
+    const self = Boolean(viewer) && viewer === author
+    return {
+      viewerUserId: viewer,
+      areFriends: Boolean(viewer) && !self && friendSet.has(author),
+      isBlocked: Boolean(viewer) && !self && blockedPeerIds.has(author),
+      authorHidden: self ? false : hiddenAuthorIds.has(author),
+      isGroupMember: facts?.isGroupMember === true,
+      isGroupModerator: facts?.isGroupModerator === true,
+      isPageLiker: facts?.isPageLiker === true,
+      isPageAdmin: facts?.isPageAdmin === true,
+      canManagePosts,
+    }
+  })
+}
+
 export async function getPostPermalink(
   viewerUserId: string | null,
   postId: string,
@@ -486,10 +577,19 @@ export async function getPostPermalink(
   if (!post) return { ok: false, reason: 'not_found' }
   const viewer = viewerUserId?.trim() || null
   const author = post.authorUserId
-  const { isUserActiveGroupMember } = await import('./groups-store')
+  const { isUserActiveGroupMember, isUserGroupModerator } = await import(
+    './groups-store'
+  )
   const { isUserPageAdmin, isUserPageLiker } = await import('./pages-store')
-  const [friends, blocked, socialHidden, isGroupMember, isPageLiker, isPageAdmin] =
-    await Promise.all([
+  const [
+    friends,
+    blocked,
+    socialHidden,
+    isGroupMember,
+    isGroupModerator,
+    isPageLiker,
+    isPageAdmin,
+  ] = await Promise.all([
       viewer && viewer !== author ? areFriends(viewer, author) : Promise.resolve(false),
       viewer && viewer !== author ? areBlocked(viewer, author) : Promise.resolve(false),
       extras?.authorHidden !== undefined
@@ -501,6 +601,11 @@ export async function getPostPermalink(
         ? Promise.resolve(extras.isGroupMember)
         : viewer && post.groupId
           ? isUserActiveGroupMember(viewer, post.groupId)
+          : Promise.resolve(false),
+      extras?.isGroupModerator !== undefined
+        ? Promise.resolve(extras.isGroupModerator)
+        : viewer && post.groupId
+          ? isUserGroupModerator(viewer, post.groupId)
           : Promise.resolve(false),
       extras?.isPageLiker !== undefined
         ? Promise.resolve(extras.isPageLiker)
@@ -535,6 +640,7 @@ export async function getPostPermalink(
     isBlocked: blocked,
     authorHidden: socialHidden,
     isGroupMember,
+    isGroupModerator,
     isPageLiker,
     isPageAdmin,
     canManagePosts,
@@ -626,11 +732,12 @@ export async function editPost(
  */
 export async function deletePost(
   input: DeletePostInput,
-  gates?: { canManagePosts?: boolean },
+  gates?: { canManagePosts?: boolean; isGroupModerator?: boolean },
 ): Promise<PostDeleteResult> {
   const current = await findPost(input.postId)
   const result = decideDeletePost(current, input, {
     canManagePosts: gates?.canManagePosts,
+    isGroupModerator: gates?.isGroupModerator,
   })
   if (!result.ok) return result
 
@@ -825,4 +932,71 @@ export async function rejectPendingPost(
 
   const stored = await findPost(next.id)
   return stored ? { ok: true, post: stored } : { ok: true, post: next }
+}
+
+async function persistGroupHoldPatch(
+  next: PostRecord,
+): Promise<PostMutationResult> {
+  try {
+    await db
+      .update(sfSocialPosts)
+      .set({
+        groupHold: next.groupHold,
+        groupModeratorHidden: next.groupModeratorHidden,
+        updatedAt: next.updatedAt,
+      })
+      .where(eq(sfSocialPosts.id, next.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_posts|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  const stored = await findPost(next.id)
+  return stored ? { ok: true, post: stored } : { ok: true, post: next }
+}
+
+/** Approve a group hold. Does not clear pendingReview. */
+export async function approveGroupHold(
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+): Promise<PostMutationResult> {
+  const current = await findPost(input.postId)
+  const result = decideApproveGroupHold(current, input, gates)
+  if (!result.ok) return result
+  return persistGroupHoldPatch(result.post)
+}
+
+/** Reject a group hold with a group-moderator hide. Does not set staffHidden. */
+export async function rejectGroupHold(
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+): Promise<PostMutationResult> {
+  const current = await findPost(input.postId)
+  const result = decideRejectGroupHold(current, input, gates)
+  if (!result.ok) return result
+  return persistGroupHoldPatch(result.post)
+}
+
+/** Hide a live group wall post with a group-moderator hide. */
+export async function hideGroupWallPost(
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+): Promise<PostMutationResult> {
+  const current = await findPost(input.postId)
+  const result = decideHideGroupWallPost(current, input, gates)
+  if (!result.ok) return result
+  return persistGroupHoldPatch(result.post)
+}
+
+/** Restore a group-moderator hide. Does not clear staffHidden. */
+export async function restoreGroupModeratorHide(
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+): Promise<PostMutationResult> {
+  const current = await findPost(input.postId)
+  const result = decideRestoreGroupModeratorHide(current, input, gates)
+  if (!result.ok) return result
+  return persistGroupHoldPatch(result.post)
 }

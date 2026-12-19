@@ -20,7 +20,7 @@ export type WizardStepDefinition<TValues extends Record<string, unknown> = Recor
     autoAdvance?: boolean
     /**
      * Commit hook when leaving the step forward (e.g. create draft).
-     * May return a new `draftId` so the shell switches to `/feed/pages/d/…`.
+     * May return a new `draftId` so the shell switches to the draft resume URL.
      */
     onLeave?: (
       ctx: WizardLeaveContext<TValues>,
@@ -40,7 +40,8 @@ export type WizardLeaveContext<TValues extends Record<string, unknown> = Record<
 export type WizardState<TValues extends Record<string, unknown> = Record<string, unknown>> = {
   values: TValues
   currentIndex: number
-  statuses: WizardStepStatus[]
+  /** Progress keyed by step id so a category change can add or drop a step. */
+  statuses: Record<string, WizardStepStatus>
 }
 
 export type WizardStepComponentProps<TValues extends Record<string, unknown> = Record<string, unknown>> =

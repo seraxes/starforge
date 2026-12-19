@@ -62,6 +62,8 @@ export async function findNarrowestSocialMediaBind(
         authorUserId: sfSocialPosts.authorUserId,
         staffHidden: sfSocialPosts.staffHidden,
         pendingReview: sfSocialPosts.pendingReview,
+        groupHold: sfSocialPosts.groupHold,
+        groupModeratorHidden: sfSocialPosts.groupModeratorHidden,
       })
       .from(sfSocialPostMedia)
       .innerJoin(sfSocialPosts, eq(sfSocialPostMedia.postId, sfSocialPosts.id))
@@ -75,6 +77,8 @@ export async function findNarrowestSocialMediaBind(
         pageId: row.pageId,
         staffHidden: row.staffHidden,
         pendingReview: row.pendingReview,
+        groupHold: row.groupHold,
+        groupModeratorHidden: row.groupModeratorHidden,
       })
     }
   } catch (error) {
@@ -185,7 +189,9 @@ async function resolveServeViewContext(
   const groupId = owning.groupId?.trim() || null
   const pageId = owning.pageId?.trim() || null
 
-  const { isUserActiveGroupMember } = await import('./groups-store')
+  const { isUserActiveGroupMember, isUserGroupModerator } = await import(
+    './groups-store'
+  )
   const { isUserPageAdmin, isUserPageLiker } = await import('./pages-store')
 
   const [
@@ -193,6 +199,7 @@ async function resolveServeViewContext(
     blocked,
     socialHidden,
     isGroupMember,
+    isGroupModerator,
     isPageLiker,
     isPageAdmin,
     canManagePosts,
@@ -204,6 +211,9 @@ async function resolveServeViewContext(
       : isMemberAccountHidden(author),
     viewer && groupId
       ? isUserActiveGroupMember(viewer, groupId)
+      : Promise.resolve(false),
+    viewer && groupId
+      ? isUserGroupModerator(viewer, groupId)
       : Promise.resolve(false),
     viewer && pageId ? isUserPageLiker(viewer, pageId) : Promise.resolve(false),
     viewer && pageId ? isUserPageAdmin(viewer, pageId) : Promise.resolve(false),
@@ -228,6 +238,7 @@ async function resolveServeViewContext(
     isBlocked: blocked,
     authorHidden: socialHidden,
     isGroupMember,
+    isGroupModerator,
     isPageLiker,
     isPageAdmin,
     canManagePosts,

@@ -17,9 +17,10 @@ import {
   PAGE_WIZARD_STEP_IDS,
   isPageWizardStepId,
   pageWizardCategorySchema,
+  pageWizardContactSchema,
   pageWizardDescriptionSchema,
   pageWizardDraftWriteMode,
-  pageWizardNameSchema,
+  pageWizardNameStepSchema,
   pageWizardPhotosSchema,
   type PageWizardValues,
 } from './page-step-schemas'
@@ -39,15 +40,14 @@ function pageSteps(): WizardStepDefinition<PageWizardValues>[] {
     {
       id: 'name',
       title: 'Name',
-      schema: pageWizardNameSchema,
+      schema: pageWizardNameStepSchema,
       component: noop,
     },
     {
-      id: 'description',
-      title: 'Description',
-      schema: pageWizardDescriptionSchema,
+      id: 'contact',
+      title: 'Contact',
+      schema: pageWizardContactSchema,
       component: noop,
-      optional: true,
     },
     {
       id: 'photos',
@@ -65,16 +65,17 @@ function pageSteps(): WizardStepDefinition<PageWizardValues>[] {
   ]
 }
 
-describe('page wizard steps (slice 5)', () => {
+describe('page wizard steps (P1)', () => {
   it('registers five real step ids', () => {
     assert.deepEqual(PAGE_WIZARD_STEP_IDS, [
       'category',
       'name',
-      'description',
+      'contact',
       'photos',
       'review',
     ])
-    assert.equal(isPageWizardStepId('photos'), true)
+    assert.equal(isPageWizardStepId('contact'), true)
+    assert.equal(isPageWizardStepId('description'), false)
     assert.equal(isPageWizardStepId('pick'), false)
   })
 
@@ -88,11 +89,11 @@ describe('page wizard steps (slice 5)', () => {
     const picked = setWizardValues(steps, state, { categoryId: 'brand' })
     assert.equal(picked.state.currentIndex, 1)
     assert.equal(picked.leftStepId, 'category')
-    assert.equal(picked.state.statuses[0], 'valid')
+    assert.equal(picked.state.statuses.category, 'valid')
 
     const blocked = goNext(steps, picked.state)
     assert.equal(blocked.state.currentIndex, 1)
-    assert.equal(blocked.state.statuses[1], 'invalid')
+    assert.equal(blocked.state.statuses.name, 'invalid')
     assert.equal(blocked.leftStepId, null)
     const stayed = settleWizardLeave(picked.state, blocked, {
       ok: true,
@@ -101,7 +102,7 @@ describe('page wizard steps (slice 5)', () => {
     assert.equal(stayed.replaceError, true)
     assert.equal(stayed.error, null)
     assert.equal(stayed.syncUrl, false)
-    assert.equal(stayed.state.statuses[1], 'invalid')
+    assert.equal(stayed.state.statuses.name, 'invalid')
     assert.equal(stayed.state.currentIndex, 1)
 
     const named = setWizardValues(steps, picked.state, { name: 'Night Ops' })
@@ -127,10 +128,10 @@ describe('page wizard steps (slice 5)', () => {
     assert.equal(settled.syncUrl, true)
     assert.equal(settled.draftId, 'draft-1')
     assert.equal(settled.state.currentIndex, 2)
-    assert.equal(steps[settled.state.currentIndex]?.id, 'description')
+    assert.equal(steps[settled.state.currentIndex]?.id, 'contact')
     assert.equal(
       pageWizardDraftHref('draft-1', steps[settled.state.currentIndex]?.id ?? ''),
-      '/feed/pages/d/draft-1/description',
+      '/feed/pages/d/draft-1/contact',
     )
   })
 
@@ -145,6 +146,7 @@ describe('page wizard steps (slice 5)', () => {
       'You already have the maximum number of page drafts.',
       'Pages are turned off.',
       'Only staff can create pages.',
+      'That page name is taken.',
     ]
 
     for (const message of messages) {
@@ -177,12 +179,85 @@ describe('page wizard steps (slice 5)', () => {
     assert.equal(kept.state.values.name, 'Night Ops West')
   })
 
+  it('contact step requires a valid email and refuses bad optional fields', () => {
+    const steps = pageSteps()
+    const atContact = hydrateWizardFromStepId(steps, 'contact', {
+      ...PAGE_WIZARD_INITIAL,
+      categoryId: 'brand',
+      name: 'Night Ops',
+    })
+
+    const missing = goNext(steps, atContact)
+    assert.equal(missing.state.currentIndex, 2)
+    assert.equal(missing.state.statuses.contact, 'invalid')
+    assert.equal(missing.leftStepId, null)
+
+    assert.equal(
+      pageWizardContactSchema.safeParse({
+        email: 'not-an-email',
+        telephone: '',
+        website: '',
+        whatsapp: '',
+        tiktok: '',
+        instagram: '',
+      }).success,
+      false,
+    )
+    assert.equal(
+      pageWizardContactSchema.safeParse({
+        email: 'crew@nightops.test',
+        telephone: 'call me',
+        website: '',
+        whatsapp: '',
+        tiktok: '',
+        instagram: '',
+      }).success,
+      false,
+    )
+    assert.equal(
+      pageWizardContactSchema.safeParse({
+        email: 'crew@nightops.test',
+        telephone: '',
+        website: 'ftp://example.com',
+        whatsapp: '',
+        tiktok: '',
+        instagram: '',
+      }).success,
+      false,
+    )
+    assert.equal(
+      pageWizardContactSchema.safeParse({
+        email: 'crew@nightops.test',
+        telephone: '',
+        website: '',
+        whatsapp: '',
+        tiktok: 'nightops',
+        instagram: '',
+      }).success,
+      false,
+    )
+
+    const filled = setWizardValues(steps, atContact, {
+      email: 'crew@nightops.test',
+      telephone: '+36 1 234 5678',
+      website: 'https://nightops.test',
+      whatsapp: 'https://wa.me/3612345678',
+      tiktok: '@nightops',
+      instagram: 'https://instagram.com/nightops',
+    })
+    const advanced = goNext(steps, filled.state)
+    assert.equal(advanced.state.currentIndex, 3)
+    assert.equal(advanced.leftStepId, 'contact')
+    assert.equal(steps[advanced.state.currentIndex]?.id, 'photos')
+  })
+
   it('a later frame patch keeps the photo id from the previous patch', () => {
     const steps = pageSteps()
     const atPhotos = hydrateWizardFromStepId(steps, 'photos', {
       ...PAGE_WIZARD_INITIAL,
       categoryId: 'brand',
       name: 'Night Ops',
+      email: 'crew@nightops.test',
     })
     const picked = setWizardValues(steps, atPhotos, {
       avatarMediaId: 'avatar-1',
@@ -204,6 +279,13 @@ describe('page wizard steps (slice 5)', () => {
     const tooLong = 'x'.repeat(PAGE_WIZARD_DESCRIPTION_MAX + 1)
     assert.equal(
       pageWizardDescriptionSchema.safeParse({ description: tooLong }).success,
+      false,
+    )
+    assert.equal(
+      pageWizardNameStepSchema.safeParse({
+        name: 'Night Ops',
+        description: tooLong,
+      }).success,
       false,
     )
     assert.equal(
@@ -238,12 +320,12 @@ describe('page wizard steps (slice 5)', () => {
     })
     assert.equal(hydrated.currentIndex, 3)
     assert.equal(steps[hydrated.currentIndex]?.id, 'photos')
-    assert.deepEqual(hydrated.statuses, [
-      'skipped',
-      'skipped',
-      'skipped',
-      'untouched',
-      'untouched',
-    ])
+    assert.deepEqual(hydrated.statuses, {
+      category: 'skipped',
+      name: 'skipped',
+      contact: 'skipped',
+      photos: 'untouched',
+      review: 'untouched',
+    })
   })
 })

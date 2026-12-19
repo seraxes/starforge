@@ -216,9 +216,11 @@ export {
   inviteToGroup,
   inviteToGroupNotifying,
   isUserActiveGroupMember,
+  isUserGroupModerator,
   joinGroup,
   listActiveGroupMembers,
   listActiveMemberGroupIds,
+  listModeratorGroupIds,
   listGroupCategories,
   listGroupDocuments,
   listGroupRanks,
@@ -230,6 +232,7 @@ export {
   removeGroupMember,
   setGroupFormDefinition,
   setGroupMemberRole,
+  setGroupModeration,
   setGroupVerified,
   transferGroup,
 } from './groups-store'
@@ -738,8 +741,10 @@ export {
 } from './media-serve-store'
 export type { SocialMediaServeDecision } from './media-serve-store'
 export {
+  approveGroupHold,
   approvePendingPost,
   canViewerSeePost,
+  filterWallPostsForViewer,
   createPost,
   deletePost,
   editPost,
@@ -748,7 +753,9 @@ export {
   hydratePostsMedia,
   listPendingReviewPosts,
   listStaffHiddenPosts,
+  rejectGroupHold,
   rejectPendingPost,
+  restoreGroupModeratorHide,
   setPostStaffHidden,
 } from './posts-store'
 export { canInteract, isSocialBanned } from './interact'

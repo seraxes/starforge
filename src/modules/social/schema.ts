@@ -20,6 +20,12 @@
  * Slice 15: pages, page admins, page likes (unique userId+pageId); page posts.
  * Page wizard slice 1: page status/avatar/category/discoveryExempt, handles,
  *   publish ledger (rolling 7-day cap).
+ * Page wizard P1: contact columns on sf_social_pages (email, telephone, website,
+ *   whatsapp, tiktok, instagram). Names stay unique by application check.
+ * Group wizard G1: additive status draft|active on sf_social_groups.
+ * Group wizard G2: wall policy moderation on sf_social_groups; groupHold and
+ *   groupModeratorHidden on sf_social_posts (separate from pendingReview / staffHidden).
+ * Group wizard G3: rank ACL flags, seed ids, ranksSeededAt, sticky pin.
  * Slice 16: stories (24h) + story views (unique userId+storyId); social.sweep expiry.
  * Slice 17: albums (member/group/page) + album items (mediaId; files stay in Media).
  * Slice 18: share (sharedPostId) + link preview columns on sf_social_posts.
@@ -134,8 +140,20 @@ export const sfSocialPosts = pgTable(
      * until approve; reject clears this and sets staffHidden. Distinct from hide.
      */
     pendingReview: boolean('pending_review').notNull().default(false),
+    /**
+     * Group-scoped hold. Distinct from pendingReview. Author, group moderators
+     * for that group, and Social staff may read until approve or reject.
+     */
+    groupHold: boolean('group_hold').notNull().default(false),
+    /**
+     * Group-moderator hide after a rejected group hold. Distinct from staffHidden.
+     * Group moderators may restore.
+     */
+    groupModeratorHidden: boolean('group_moderator_hidden').notNull().default(false),
     /** Group announcement pin (team/association tools). */
     isAnnouncement: boolean('is_announcement').notNull().default(false),
+    /** Sticky pin without announcement mail. A post may be both. */
+    isSticky: boolean('is_sticky').notNull().default(false),
     editedAt: timestamp('edited_at', { withTimezone: true }),
     /** Hero / vertical extras — not new sf_social_* columns. */
     extensions: jsonb('extensions').$type<Record<string, unknown>>().notNull().default({}),
@@ -153,6 +171,7 @@ export const sfSocialPosts = pgTable(
     index('sf_social_posts_shared_post_idx').on(table.sharedPostId),
     index('sf_social_posts_created_idx').on(table.createdAt),
     index('sf_social_posts_announcement_idx').on(table.groupId, table.isAnnouncement),
+    index('sf_social_posts_sticky_idx').on(table.groupId, table.isSticky),
   ],
 )
 
@@ -232,6 +251,10 @@ export const sfSocialComments = pgTable(
     parentCommentId: text('parent_comment_id'),
     /** Staff moderation hide. Author and social.posts manage still see it. */
     staffHidden: boolean('staff_hidden').notNull().default(false),
+    /**
+     * Group-moderator hide. Distinct from staffHidden. Group moderators may restore.
+     */
+    groupModeratorHidden: boolean('group_moderator_hidden').notNull().default(false),
     editedAt: timestamp('edited_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -552,6 +575,18 @@ export const sfSocialGroups = pgTable(
     ownerUserId: text('owner_user_id').notNull(),
     /** Optional Forms definition for closed-group join. */
     formDefinitionId: text('form_definition_id'),
+    /** draft | active. Existing rows migrate as active. */
+    status: text('status').notNull().default('active'),
+    /**
+     * Wall-post policy: not_moderated | moderated | admins_only.
+     * Existing groups stay not_moderated.
+     */
+    moderation: text('moderation').notNull().default('not_moderated'),
+    /**
+     * When set, default ranks were offered once (or existing ranks were kept).
+     * A zero-rank team/association may receive the six defaults only while this is null.
+     */
+    ranksSeededAt: timestamp('ranks_seeded_at', { withTimezone: true }),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     /** Hero / vertical extras — not new columns. */
     extensions: jsonb('extensions').$type<Record<string, unknown>>().notNull().default({}),
@@ -566,6 +601,7 @@ export const sfSocialGroups = pgTable(
     index('sf_social_groups_category_idx').on(table.categoryId),
     index('sf_social_groups_owner_idx').on(table.ownerUserId),
     index('sf_social_groups_visibility_idx').on(table.visibility),
+    index('sf_social_groups_status_idx').on(table.status),
   ],
 )
 
@@ -617,7 +653,18 @@ export const sfSocialGroupRanks = pgTable(
     canAnnounce: boolean('can_announce').notNull().default(false),
     canManageDocuments: boolean('can_manage_documents').notNull().default(false),
     canManageCalendar: boolean('can_manage_calendar').notNull().default(false),
+    /** Legacy manage-members flag. Existing true rows migrate to Recruit + Remove member. */
     canManageMembers: boolean('can_manage_members').notNull().default(false),
+    canSetRank: boolean('can_set_rank').notNull().default(false),
+    /** Rank ids this rank may assign. Empty until seed or an owner adds ids. */
+    assignableRankIds: jsonb('assignable_rank_ids').$type<string[]>().notNull().default([]),
+    canRecruit: boolean('can_recruit').notNull().default(false),
+    canRemoveMember: boolean('can_remove_member').notNull().default(false),
+    canSetSticky: boolean('can_set_sticky').notNull().default(false),
+    canModerateGroup: boolean('can_moderate_group').notNull().default(false),
+    canCreateAlbums: boolean('can_create_albums').notNull().default(false),
+    /** Stable seed key (`recruit`, …). Null on ranks created after seed. */
+    seedId: text('seed_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .defaultNow()
@@ -667,6 +714,13 @@ export const sfSocialPages = pgTable(
     name: text('name').notNull(),
     slug: text('slug').notNull(),
     description: text('description').notNull().default(''),
+    /** Page contact email. Empty on rows that existed before P1. */
+    email: text('email').notNull().default(''),
+    telephone: text('telephone').notNull().default(''),
+    website: text('website').notNull().default(''),
+    whatsapp: text('whatsapp').notNull().default(''),
+    tiktok: text('tiktok').notNull().default(''),
+    instagram: text('instagram').notNull().default(''),
     coverMediaId: text('cover_media_id'),
     /** Page avatar media id — not the owner profile photo. Plain text, no FK. */
     avatarMediaId: text('avatar_media_id'),

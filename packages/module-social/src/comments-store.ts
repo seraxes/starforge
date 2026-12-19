@@ -17,6 +17,7 @@ import {
   decideCreateComment,
   decideDeleteComment,
   decideEditComment,
+  decideHideGroupComment,
   decideStaffHideComment,
   type CommentDeleteResult,
   type CommentMutationResult,
@@ -36,6 +37,7 @@ function mapRow(row: typeof sfSocialComments.$inferSelect): CommentRecord {
     body: row.body,
     parentCommentId: row.parentCommentId,
     staffHidden: row.staffHidden,
+    groupModeratorHidden: Boolean(row.groupModeratorHidden),
     editedAt: row.editedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -142,6 +144,7 @@ export async function createComment(
 
   const post = await findPost(postId)
   if (!post) return { ok: false, reason: 'cannot_view' }
+  if (post.groupHold) return { ok: false, reason: 'held' }
 
   const parentId = input.parentCommentId?.trim() || null
   const parent = parentId ? await findComment(parentId) : null
@@ -177,6 +180,7 @@ export async function createComment(
       body: next.body,
       parentCommentId: next.parentCommentId,
       staffHidden: next.staffHidden,
+      groupModeratorHidden: next.groupModeratorHidden,
       editedAt: next.editedAt,
       createdAt: next.createdAt,
       updatedAt: next.updatedAt,
@@ -261,13 +265,41 @@ export async function setCommentStaffHidden(
   return stored ? { ok: true, comment: stored } : { ok: true, comment: next }
 }
 
+/** Hide a group-wall comment. Group moderator or Social staff. */
+export async function hideGroupComment(
+  input: { actorUserId: string; commentId: string },
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+): Promise<CommentMutationResult> {
+  const current = await findComment(input.commentId)
+  const result = decideHideGroupComment(current, input, gates)
+  if (!result.ok) return result
+  const next = result.comment
+  try {
+    await db
+      .update(sfSocialComments)
+      .set({
+        groupModeratorHidden: next.groupModeratorHidden,
+        updatedAt: next.updatedAt,
+      })
+      .where(eq(sfSocialComments.id, next.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_comments|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  const stored = await findComment(next.id)
+  return stored ? { ok: true, comment: stored } : { ok: true, comment: next }
+}
+
 /**
  * Delete a comment (author or Social staff). Removes replies under it and
  * comment reactions on those rows.
  */
 export async function deleteComment(
   input: DeleteCommentInput,
-  gates?: { canManagePosts?: boolean },
+  gates?: { canManagePosts?: boolean; isGroupModerator?: boolean },
 ): Promise<CommentDeleteResult> {
   const current = await findComment(input.commentId)
   const nestedIds = current ? await listDescendantIds(current.id) : []
@@ -275,6 +307,7 @@ export async function deleteComment(
   const result = decideDeleteComment(current, input, nestedIds, {
     canManagePosts: gates?.canManagePosts,
     postAuthorUserId: post?.authorUserId,
+    isGroupModerator: gates?.isGroupModerator,
   })
   if (!result.ok) return result
 

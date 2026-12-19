@@ -481,4 +481,58 @@ describe('feed query pagination', () => {
       false,
     )
   })
+
+  it('matches canViewPost for a group-held post (success path)', () => {
+    const held = textPost({
+      authorUserId: 'bob',
+      audience: 'group',
+      groupId: 'g1',
+      groupHold: true,
+    })
+    assertParity(
+      held,
+      'bob',
+      facts({ memberGroupIds: new Set(['g1']) }),
+    )
+    assertParity(
+      held,
+      'alice',
+      facts({
+        memberGroupIds: new Set(['g1']),
+        moderatorGroupIds: new Set(['g1']),
+      }),
+    )
+    assert.equal(
+      canViewPost(
+        held,
+        canViewPostContextFromFeedFacts(
+          held,
+          'alice',
+          facts({
+            memberGroupIds: new Set(['g1']),
+            moderatorGroupIds: new Set(['g1']),
+          }),
+        ),
+      ),
+      true,
+    )
+  })
+
+  it('hides a group-held post from another member in the feed predicate (failure path)', () => {
+    const held = textPost({
+      authorUserId: 'bob',
+      audience: 'group',
+      groupId: 'g1',
+      groupHold: true,
+    })
+    const memberFacts = facts({ memberGroupIds: new Set(['g1']) })
+    assertParity(held, 'carol', memberFacts)
+    assert.equal(
+      canViewPost(
+        held,
+        canViewPostContextFromFeedFacts(held, 'carol', memberFacts),
+      ),
+      false,
+    )
+  })
 })

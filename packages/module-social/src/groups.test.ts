@@ -542,3 +542,70 @@ describe('group page shell', () => {
     assert.equal(refused.reason, 'not_admin')
   })
 })
+
+describe('group wall policy defaults', () => {
+  it('creates a group as not_moderated so a member post is visible at once (success path)', () => {
+    const mem = createGroupMemory({
+      now: () => new Date('2026-12-19T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) return
+    const created = mem.createGroup({
+      name: 'Open Wall',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(created.group.moderation, 'not_moderated')
+    assert.equal(mem.join(created.group.id, 'bob').ok, true)
+    const wall = mem.wallPost({
+      authorUserId: 'bob',
+      groupId: created.group.id,
+      body: 'Hello wall',
+    })
+    assert.equal(wall.ok, true)
+    if (!wall.ok) return
+    assert.equal(wall.post.groupHold, false)
+  })
+
+  it('refuses a member wall post after the stored policy is admins_only (failure path)', () => {
+    const mem = createGroupMemory({
+      now: () => new Date('2026-12-19T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) return
+    const created = mem.createGroup({
+      name: 'Admins Wall',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(mem.join(created.group.id, 'bob').ok, true)
+    const switched = mem.setModeration({
+      groupId: created.group.id,
+      actorUserId: 'alice',
+      moderation: 'admins_only',
+    })
+    assert.equal(switched.ok, true)
+    const wall = mem.wallPost({
+      authorUserId: 'bob',
+      groupId: created.group.id,
+      body: 'Nope',
+    })
+    assert.deepEqual(wall, { ok: false, reason: 'admins_only' })
+  })
+})

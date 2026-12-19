@@ -68,7 +68,10 @@ async function insertPostRow(post: PostRecord): Promise<void> {
     placeLng: post.placeLng,
     staffHidden: post.staffHidden,
     pendingReview: post.pendingReview,
+    groupHold: post.groupHold,
+    groupModeratorHidden: post.groupModeratorHidden,
     isAnnouncement: post.isAnnouncement,
+    isSticky: post.isSticky,
     editedAt: post.editedAt,
     extensions: post.extensions,
     createdAt: post.createdAt,
@@ -191,8 +194,11 @@ export async function createPollPost(
     },
   )
   if (!decided.ok) return decided
+  const { applyGroupWallPolicyForPost } = await import('./groups-store')
+  const policy = await applyGroupWallPolicyForPost(decided.post)
+  if (!policy.ok) return { ok: false, reason: 'invalid' }
   try {
-    await insertPostRow(decided.post)
+    await insertPostRow(policy.post)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) {
@@ -200,8 +206,8 @@ export async function createPollPost(
     }
     throw error
   }
-  const stored = await findPost(decided.post.id)
-  return stored ? { ok: true, post: stored } : decided
+  const stored = await findPost(policy.post.id)
+  return stored ? { ok: true, post: stored } : policy
 }
 
 export async function editPollPost(
@@ -359,8 +365,12 @@ export async function createCheckinPost(
   )
   if (!decided.ok) return decided
 
+  const { applyGroupWallPolicyForPost } = await import('./groups-store')
+  const policy = await applyGroupWallPolicyForPost(decided.post)
+  if (!policy.ok) return { ok: false, reason: 'invalid' }
+
   try {
-    await insertPostRow(decided.post)
+    await insertPostRow(policy.post)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) {
@@ -368,8 +378,8 @@ export async function createCheckinPost(
     }
     throw error
   }
-  const stored = await findPost(decided.post.id)
-  return stored ? { ok: true, post: stored } : decided
+  const stored = await findPost(policy.post.id)
+  return stored ? { ok: true, post: stored } : policy
 }
 
 /** Count votes per option for a poll post (feed display). */

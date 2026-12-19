@@ -31,6 +31,7 @@ import {
   resolvePublicPageBySegment,
 } from '../pages-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
+import { filterWallPostsForViewer } from '../posts-store'
 import { pageWallShowsHeader } from '../group-page-layout'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
@@ -43,6 +44,7 @@ import { HostedEventsPanel } from './HostedEventsPanel'
 import { readPageAvatarFrame, SocialPageHeader } from './SocialPageHeader'
 import { PageHandleClaimForm } from './PageHandleClaimForm'
 import { DeleteSocialPageButton } from './DeleteSocialPageButton'
+import { PageAboutContact } from './PageAboutContact'
 import { PageOwnerSettings } from './PageOwnerSettings'
 import { PageSetupChecklist } from './PageSetupChecklist'
 import {
@@ -159,8 +161,13 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
   const showHeader = pageWallShowsHeader(pack.settings)
   const tabFlags = socialPublicNavFlags(pack.settings)
 
-  const posts =
+  const wallPosts =
     canSeeWall && activeTab === 'wall' ? await listPageWallPosts(page.id) : []
+  const posts = await filterWallPostsForViewer(userId || null, wallPosts, {
+    isPageLiker: isLiker,
+    isPageAdmin: isAdmin,
+    canManagePosts: staffCanManage,
+  })
   const albums =
     canSeeWall && activeTab === 'wall' ? await listAlbumsForOwner('page', page.id) : []
   const personas = await getPersonas(
@@ -258,6 +265,16 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
             ) : (
               <p className="layout-muted">No description yet.</p>
             )}
+            <PageAboutContact
+              contact={{
+                email: page.email,
+                telephone: page.telephone,
+                website: page.website,
+                whatsapp: page.whatsapp,
+                tiktok: page.tiktok,
+                instagram: page.instagram,
+              }}
+            />
             {likeBlock}
             {!canSeeWall && userId ? (
               <p className="layout-muted">Like this page to see its wall.</p>
@@ -266,7 +283,16 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
               <>
                 <PageOwnerSettings
                   pageId={page.id}
+                  name={page.name}
                   description={page.description}
+                  contact={{
+                    email: page.email,
+                    telephone: page.telephone,
+                    website: page.website,
+                    whatsapp: page.whatsapp,
+                    tiktok: page.tiktok,
+                    instagram: page.instagram,
+                  }}
                   avatarMediaId={page.avatarMediaId}
                   avatarFrame={avatarFrame}
                 />

@@ -16,6 +16,8 @@ import {
 import { GROUP_CATEGORY_KINDS } from '../groups'
 import {
   SOCIAL_CREATOR_ROLES,
+  SOCIAL_GROUP_DRAFTS_PER_USER_MAX,
+  SOCIAL_GROUP_DRAFTS_PER_USER_MIN,
   SOCIAL_GROUP_JOIN_RULES,
   SOCIAL_MAX_GROUP_MEMBERS_MAX,
   SOCIAL_MAX_GROUP_MEMBERS_MIN,
@@ -167,6 +169,13 @@ export function SocialGroupsSettingsForm({ settings, categories, groups }: Props
     setShowGroupHeaderOnPage(settings.showGroupHeaderOnPage)
   }, [settings.showGroupHeaderOnPage])
 
+  const [groupDraftsPerUser, setGroupDraftsPerUser] = useState(
+    String(settings.groupDraftsPerUser),
+  )
+  useEffect(() => {
+    setGroupDraftsPerUser(String(settings.groupDraftsPerUser))
+  }, [settings.groupDraftsPerUser])
+
   return (
     <>
       <form action={formAction}>
@@ -241,6 +250,19 @@ export function SocialGroupsSettingsForm({ settings, categories, groups }: Props
                   disabled={pending}
                 />
                 <span>New groups need approval</span>
+              </label>
+              <label className="settings-field">
+                <span>Stored drafts per user</span>
+                <input
+                  type="number"
+                  name="groupDraftsPerUser"
+                  min={SOCIAL_GROUP_DRAFTS_PER_USER_MIN}
+                  max={SOCIAL_GROUP_DRAFTS_PER_USER_MAX}
+                  step={1}
+                  value={groupDraftsPerUser}
+                  disabled={pending}
+                  onChange={(event) => setGroupDraftsPerUser(event.target.value)}
+                />
               </label>
               <label className="settings-field">
                 <span>Default join rule</span>

@@ -10,13 +10,19 @@ import {
   goNext,
   goTo,
   hydrateWizardFromStepId,
+  reconcileWizardSteps,
   setWizardValues,
   settleWizardLeave,
   skipOptionalStep,
   wizardLeaveErrorMessage,
+  wizardStepStatus,
 } from './state'
 import type { WizardLeaveSettlement } from './state'
-import { pageWizardDraftHref, pageWizardNewHref } from './paths'
+import {
+  wizardDraftHref,
+  wizardNewHref,
+  type WizardKind,
+} from './paths'
 import {
   browserWizardStorage,
   overlayFilledWizardValues,
@@ -33,6 +39,8 @@ const DESKTOP_MQ = '(min-width: 768px)'
 
 export type WizardShellProps<TValues extends Record<string, unknown>> = {
   steps: WizardStepDefinition<TValues>[]
+  /** Rebuild the step list from current values (category). */
+  buildSteps?: (values: TValues) => WizardStepDefinition<TValues>[]
   /** Step id from the URL (refresh restore). */
   stepId: string | null
   /** Dummy id gate for this slice — real owner/staff check lands later. */
@@ -40,6 +48,8 @@ export type WizardShellProps<TValues extends Record<string, unknown>> = {
   locale: string
   initialValues?: Partial<TValues>
   Preview?: React.ComponentType<WizardPreviewProps<TValues>>
+  /** Page or group — path helpers and session key follow this. */
+  kind?: WizardKind
   /** Optional labels (slice 8 will move these into message packs). */
   labels?: {
     back?: string
@@ -62,12 +72,14 @@ function useIsDesktop(): boolean {
 }
 
 export function WizardShell<TValues extends Record<string, unknown>>({
-  steps,
+  steps: stepsProp,
+  buildSteps,
   stepId,
   draftId = null,
   locale,
   initialValues,
   Preview,
+  kind = 'page',
   labels,
 }: WizardShellProps<TValues>) {
   const desktop = useIsDesktop()
@@ -81,14 +93,19 @@ export function WizardShell<TValues extends Record<string, unknown>>({
   const [previewExpanded, setPreviewExpanded] = useState(false)
 
   const [state, setState] = useState<WizardState<TValues>>(() => {
-    const stored = readWizardSession<TValues>(browserWizardStorage(), draftId)
+    const stored = readWizardSession<TValues>(browserWizardStorage(), draftId, kind)
     const seeded = overlayFilledWizardValues(
       { ...(initialValues ?? {}) } as TValues,
       stored,
+      kind,
     )
-    return hydrateWizardFromStepId(steps, stepId, seeded)
+    const initialSteps = buildSteps
+      ? buildSteps(seeded as TValues)
+      : stepsProp
+    return hydrateWizardFromStepId(initialSteps, stepId, seeded)
   })
   const stateRef = useRef(state)
+  const steps = buildSteps ? buildSteps(state.values) : stepsProp
 
   const current = steps[state.currentIndex]
   const backLabel = labels?.back ?? 'Back'
@@ -98,8 +115,8 @@ export function WizardShell<TValues extends Record<string, unknown>>({
 
   const hrefForStep = (id: string, idForDraft: string | null) => {
     const path = idForDraft
-      ? pageWizardDraftHref(idForDraft, id)
-      : pageWizardNewHref(id)
+      ? wizardDraftHref(kind, idForDraft, id)
+      : wizardNewHref(kind, id)
     return withLocalePrefix(path, locale)
   }
 
@@ -139,13 +156,44 @@ export function WizardShell<TValues extends Record<string, unknown>>({
     if (settled.replaceError) setLeaveError(settled.error)
     setState(settled.state)
     stateRef.current = settled.state
-    writeWizardSession(browserWizardStorage(), draftIdRef.current, settled.state.values)
+    writeWizardSession(
+      browserWizardStorage(),
+      draftIdRef.current,
+      settled.state.values,
+      kind,
+    )
     if (settled.syncUrl) syncUrl(settled.state, draftIdRef.current)
   }
 
   useEffect(() => {
-    writeWizardSession(browserWizardStorage(), activeDraftId, stateRef.current.values)
-  }, [activeDraftId, state])
+    writeWizardSession(
+      browserWizardStorage(),
+      activeDraftId,
+      stateRef.current.values,
+      kind,
+    )
+  }, [activeDraftId, kind, state])
+
+  useEffect(() => {
+    if (!buildSteps) return
+    const nextSteps = buildSteps(stateRef.current.values)
+    const previousSteps = stepsProp
+    const same =
+      previousSteps.length === nextSteps.length &&
+      previousSteps.every((step, index) => step.id === nextSteps[index]?.id)
+    const currentIds = Object.keys(stateRef.current.statuses)
+    const statusSame =
+      currentIds.length === nextSteps.length &&
+      nextSteps.every((step) => currentIds.includes(step.id))
+    if (same && statusSame) return
+    const reconciled = reconcileWizardSteps(
+      previousSteps,
+      nextSteps,
+      stateRef.current,
+    )
+    setState(reconciled)
+    stateRef.current = reconciled
+  }, [buildSteps, state.values, stepsProp])
 
   if (desktop && previewExpanded) {
     setPreviewExpanded(false)
@@ -186,6 +234,7 @@ export function WizardShell<TValues extends Record<string, unknown>>({
           previous,
           { state: next, leftStepId },
           { ok: true, draftId: null },
+          steps,
         ),
       )
       return
@@ -202,14 +251,14 @@ export function WizardShell<TValues extends Record<string, unknown>>({
           settleWizardLeave(previous, { state: next, leftStepId }, {
             ok: true,
             draftId: id,
-          }),
+          }, steps),
         )
       } catch (error) {
         commitLeave(
           settleWizardLeave(previous, { state: next, leftStepId }, {
             ok: false,
             error: wizardLeaveErrorMessage(error),
-          }),
+          }, steps),
         )
       } finally {
         leaveLock.current = false
@@ -322,7 +371,7 @@ export function WizardShell<TValues extends Record<string, unknown>>({
             <h1 className="sf-social-wizard-title">{current.title}</h1>
             <StepBody
               values={state.values}
-              status={state.statuses[state.currentIndex] ?? 'untouched'}
+              status={wizardStepStatus(state.statuses, current.id)}
               draftId={activeDraftId}
               setValues={handleSetValues}
             />
@@ -392,7 +441,7 @@ export function WizardShell<TValues extends Record<string, unknown>>({
                   {active ? (
                     <Body
                       values={state.values}
-                      status={state.statuses[index] ?? 'untouched'}
+                      status={wizardStepStatus(state.statuses, step.id)}
                       draftId={activeDraftId}
                       setValues={handleSetValues}
                     />

@@ -29,8 +29,9 @@ export function selectFeedSearchHits(input: {
       matchesHomeFeedVisibilityPredicate(post, input.viewerUserId, input.facts) &&
       post.body.toLowerCase().includes(needle),
   )
-  const groups = input.groups.filter((group) =>
-    group.name.toLowerCase().includes(needle),
+  const groups = input.groups.filter(
+    (group) =>
+      group.status === 'active' && group.name.toLowerCase().includes(needle),
   )
   return { posts, groups }
 }

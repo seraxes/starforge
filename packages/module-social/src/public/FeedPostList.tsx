@@ -13,6 +13,7 @@ import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listCommentsForPosts } from '../comments-store'
 import { listMutedAuthorIdsForViewer } from '../quiet-store'
+import { listModeratorGroupIds } from '../groups-store'
 import {
   memberFeedHref,
   permalinkHref,
@@ -38,6 +39,7 @@ import {
   type ConversationReaction,
   type ConversationSharer,
 } from './PostConversation'
+import { GroupHoldActions } from './GroupActions'
 import { SavePostActions } from './SavePostActions'
 import { SocialAvatar } from './SocialAvatar'
 import { SocialEmojiInsertProvider } from './SocialEmojiInsert'
@@ -135,7 +137,9 @@ export async function FeedPostList({
   const viewerId = viewerUserId?.trim() || sessionUserId || null
   const storedComments = await listCommentsForPosts(items.map((item) => item.post.id))
   const visibleComments = storedComments.filter(
-    (comment) => !comment.staffHidden || comment.authorUserId === viewerId,
+    (comment) =>
+      (!comment.staffHidden && !comment.groupModeratorHidden) ||
+      comment.authorUserId === viewerId,
   )
   const reactionRows = await listFeedReactions(
     items.map((item) => item.post.id),
@@ -149,6 +153,9 @@ export async function FeedPostList({
   )
   const mutedAuthorIds = viewerId
     ? await listMutedAuthorIdsForViewer(viewerId)
+    : new Set<string>()
+  const moderatorGroupIds = viewerId
+    ? new Set(await listModeratorGroupIds(viewerId))
     : new Set<string>()
   const engagementShareTargetIds = [
     ...new Set(
@@ -254,6 +261,12 @@ export async function FeedPostList({
         const profileHref = authorHref(author, locale)
         const postHref = withLocalePrefix(permalinkHref(post.id), locale)
         const isAuthor = viewerId === post.authorUserId
+        const isGroupModerator = Boolean(
+          canModerateContent ||
+            (post.groupId && moderatorGroupIds.has(post.groupId)),
+        )
+        const commentsAllowed =
+          pack.settings.allowComments && !post.groupHold
         const avatarSrc = personaMediaSrc(author?.avatarMediaId) || null
         const showOptions = Boolean(viewerId)
         const shareTargetId =
@@ -318,7 +331,7 @@ export async function FeedPostList({
                     saved={Boolean(savedPostIds?.has(post.id))}
                   />
                 ) : null}
-                {isAuthor || canModerateContent ? (
+                {(isAuthor || canModerateContent) && !post.groupHold ? (
                   <PostAudienceControl
                     postId={post.id}
                     audience={post.audience}
@@ -340,6 +353,25 @@ export async function FeedPostList({
                     ? 'Waiting for staff review. Only you and moderators can see this post until it is approved.'
                     : 'Pending staff review — withheld from the audience until approved.'}
                 </p>
+              ) : null}
+              {post.groupHold && (isAuthor || isGroupModerator) ? (
+                <p className="layout-muted sf-social-group-hold-notice">
+                  {isAuthor
+                    ? t('groupHoldAuthorNotice')
+                    : t('groupHoldModeratorNotice')}
+                </p>
+              ) : null}
+              {post.groupModeratorHidden && (isAuthor || isGroupModerator) ? (
+                <p className="layout-muted sf-social-group-hold-notice">
+                  {t('groupModeratorHiddenNotice')}
+                </p>
+              ) : null}
+              {isGroupModerator && (post.groupHold || post.groupModeratorHidden) ? (
+                <GroupHoldActions
+                  postId={post.id}
+                  held={post.groupHold}
+                  hidden={post.groupModeratorHidden}
+                />
               ) : null}
               {showOptions ? (
                 <PostManageBody>
@@ -410,7 +442,7 @@ export async function FeedPostList({
                       reactionIconSizePx={pack.settings.reactionIconSizePx}
                       reactionTrayHoverSizePx={pack.settings.reactionTrayHoverSizePx}
                       reactionTrayHoverEasing={pack.settings.reactionTrayHoverEasing}
-                      allowComments={pack.settings.allowComments}
+                      allowComments={commentsAllowed}
                       allowCommentReactions={pack.settings.allowReactionsOnComments}
                       commentLengthLimit={pack.settings.commentLengthLimit}
                       showShare={showShare}
@@ -506,7 +538,7 @@ export async function FeedPostList({
                   reactionIconSizePx={pack.settings.reactionIconSizePx}
                   reactionTrayHoverSizePx={pack.settings.reactionTrayHoverSizePx}
                   reactionTrayHoverEasing={pack.settings.reactionTrayHoverEasing}
-                  allowComments={pack.settings.allowComments}
+                  allowComments={commentsAllowed}
                   allowCommentReactions={pack.settings.allowReactionsOnComments}
                   commentLengthLimit={pack.settings.commentLengthLimit}
                   showShare={showShare}
@@ -540,7 +572,7 @@ export async function FeedPostList({
                 reactionIconSizePx={pack.settings.reactionIconSizePx}
                 reactionTrayHoverSizePx={pack.settings.reactionTrayHoverSizePx}
                 reactionTrayHoverEasing={pack.settings.reactionTrayHoverEasing}
-                allowComments={pack.settings.allowComments}
+                allowComments={commentsAllowed}
                 allowCommentReactions={pack.settings.allowReactionsOnComments}
                 commentLengthLimit={pack.settings.commentLengthLimit}
                 showShare={showShare}

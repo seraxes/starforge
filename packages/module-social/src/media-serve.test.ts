@@ -120,4 +120,44 @@ describe('canViewBoundMedia (serve)', () => {
       true,
     )
   })
+
+  it('allows the author and a group moderator to read a group-held bind (success path)', () => {
+    const owning: BoundMediaOwner = {
+      authorUserId: 'alice',
+      audience: 'group',
+      groupId: 'g1',
+      groupHold: true,
+    }
+    assert.equal(
+      canViewBoundMedia(owning, baseCtx({ viewerUserId: 'alice', isGroupMember: true })),
+      true,
+    )
+    assert.equal(
+      canViewBoundMedia(
+        owning,
+        baseCtx({
+          viewerUserId: 'bob',
+          isGroupMember: true,
+          isGroupModerator: true,
+        }),
+      ),
+      true,
+    )
+  })
+
+  it('denies another member a group-held bind (failure path)', () => {
+    const owning: BoundMediaOwner = {
+      authorUserId: 'alice',
+      audience: 'group',
+      groupId: 'g1',
+      groupHold: true,
+    }
+    assert.equal(
+      canViewBoundMedia(
+        owning,
+        baseCtx({ viewerUserId: 'bob', isGroupMember: true }),
+      ),
+      false,
+    )
+  })
 })

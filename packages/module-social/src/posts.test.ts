@@ -70,6 +70,51 @@ describe('posts canViewPost', () => {
     )
   })
 
+  it('group hold: the author and a group moderator can see the held post (success path)', () => {
+    const post = textPost({
+      audience: 'group',
+      groupId: 'g1',
+      groupHold: true,
+    })
+    assert.equal(
+      canViewPost(post, baseCtx({ viewerUserId: 'alice', isGroupMember: true })),
+      true,
+    )
+    assert.equal(
+      canViewPost(
+        post,
+        baseCtx({
+          viewerUserId: 'bob',
+          isGroupMember: true,
+          isGroupModerator: true,
+        }),
+      ),
+      true,
+    )
+  })
+
+  it('group hold: another member cannot see the held post (failure path)', () => {
+    const post = textPost({
+      audience: 'group',
+      groupId: 'g1',
+      groupHold: true,
+    })
+    assert.equal(
+      canViewPost(
+        post,
+        baseCtx({ viewerUserId: 'bob', isGroupMember: true }),
+      ),
+      false,
+    )
+    assert.deepEqual(
+      resolvePostPermalink(
+        post,
+        baseCtx({ viewerUserId: 'bob', isGroupMember: true }),
+      ),
+      { ok: false, reason: 'not_found' },
+    )
+  })
+
   it('group and non-member: a non-member cannot see the post (failure path)', () => {
     const post = textPost({ audience: 'group', groupId: 'g1' })
     assert.equal(

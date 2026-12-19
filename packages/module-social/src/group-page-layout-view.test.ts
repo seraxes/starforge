@@ -68,6 +68,10 @@ describe('Social group and page layout views', () => {
     assert.equal(page?.href, SOCIAL_PAGE_LAYOUT_HREF)
     assert.equal(wizard?.label, 'Page wizard')
     assert.equal(wizard?.href, SOCIAL_PAGE_WIZARD_LAYOUT_HREF)
+    assert.equal(
+      manifest.navViews?.some((row) => row.key === 'group-wizard'),
+      false,
+    )
     assert.equal(socialGroupLayoutPageKey(), GROUP_KEY)
     assert.equal(socialPageLayoutPageKey(), PAGE_KEY)
     assert.equal(socialPageWizardLayoutPageKey(), WIZARD_KEY)
@@ -120,6 +124,9 @@ describe('Social group and page layout views', () => {
     for (const path of [
       '/feed',
       '/feed/groups',
+      '/feed/groups/new',
+      '/feed/groups/new/category',
+      '/feed/groups/d/draft/name',
       '/feed/pages',
       '/feed/people',
       '/feed/post/abc',

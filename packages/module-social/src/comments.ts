@@ -24,6 +24,8 @@ export type CommentRecord = {
   body: string
   parentCommentId: string | null
   staffHidden: boolean
+  /** Group-moderator hide. Distinct from staffHidden. */
+  groupModeratorHidden: boolean
   editedAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -44,6 +46,8 @@ export type CommentRefuseReason =
   | 'too_long'
   /** Pack blocked-words list matched the body (slice 15c). */
   | 'blocked_word'
+  /** Group hold is set — no comments until approval. */
+  | 'held'
 
 export type StaffHideCommentInput = {
   actorUserId: string
@@ -157,6 +161,7 @@ export function decideCreateComment(
       body,
       parentCommentId,
       staffHidden: false,
+      groupModeratorHidden: false,
       editedAt: null,
       createdAt: now,
       updatedAt: now,
@@ -181,6 +186,7 @@ export function createCommentWithGates(
   if (!opts.post || opts.post.id.trim() !== input.postId.trim()) {
     return { ok: false, reason: 'cannot_view' }
   }
+  if (opts.post.groupHold) return { ok: false, reason: 'held' }
   const canView = canViewPost(opts.post, opts.viewCtx)
   const interactOk = canInteract(
     input.authorUserId,
@@ -234,14 +240,25 @@ export function decideDeleteComment(
   current: CommentRecord | null,
   input: DeleteCommentInput,
   replyIds: string[],
-  opts?: { canManagePosts?: boolean; postAuthorUserId?: string | null },
+  opts?: {
+    canManagePosts?: boolean
+    postAuthorUserId?: string | null
+    isGroupModerator?: boolean
+  },
 ): CommentDeleteResult {
   if (!current) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
   if (!actor) return { ok: false, reason: 'invalid' }
   const isAuthor = current.authorUserId === actor
   const isPostAuthor = Boolean(opts?.postAuthorUserId?.trim()) && opts?.postAuthorUserId?.trim() === actor
-  if (!isAuthor && !isPostAuthor && !opts?.canManagePosts) return { ok: false, reason: 'not_author' }
+  if (
+    !isAuthor &&
+    !isPostAuthor &&
+    !opts?.canManagePosts &&
+    !opts?.isGroupModerator
+  ) {
+    return { ok: false, reason: 'not_author' }
+  }
 
   const deletedIds = [current.id, ...replyIds.filter((id) => id.trim() && id !== current.id)]
   return { ok: true, deletedIds }
@@ -281,12 +298,52 @@ export function decideStaffHideComment(
  */
 export function canViewComment(
   comment: CommentRecord,
-  ctx: { viewerUserId: string | null; canManagePosts: boolean },
+  ctx: {
+    viewerUserId: string | null
+    canManagePosts: boolean
+    isGroupModerator?: boolean
+  },
 ): boolean {
   const viewer = ctx.viewerUserId?.trim() || null
   if (viewer && viewer === comment.authorUserId) return true
   if (comment.staffHidden && !ctx.canManagePosts) return false
+  if (
+    comment.groupModeratorHidden &&
+    !ctx.canManagePosts &&
+    !ctx.isGroupModerator
+  ) {
+    return false
+  }
   return true
+}
+
+/**
+ * Hide another member’s comment on a group wall post.
+ * Group moderator or Social staff. Uses groupModeratorHidden.
+ */
+export function decideHideGroupComment(
+  current: CommentRecord | null,
+  input: { actorUserId: string; commentId: string },
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+  opts?: { now?: Date },
+): CommentMutationResult {
+  if (!current) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || current.id.trim() !== input.commentId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!gates.isGroupModerator && !gates.canManagePosts) {
+    return { ok: false, reason: 'cannot_manage' }
+  }
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    comment: {
+      ...current,
+      groupModeratorHidden: true,
+      updatedAt: now,
+    },
+  }
 }
 
 /** In-memory comments with the same parent rules as the DB path. */
@@ -311,7 +368,11 @@ export function createCommentMemory(opts?: {
   ) => CommentMutationResult
   delete: (
     input: DeleteCommentInput,
-    gates?: { canManagePosts?: boolean; postAuthorUserId?: string | null },
+    gates?: {
+      canManagePosts?: boolean
+      postAuthorUserId?: string | null
+      isGroupModerator?: boolean
+    },
   ) => CommentDeleteResult
   setStaffHidden: (
     input: StaffHideCommentInput,
@@ -380,6 +441,7 @@ export function createCommentMemory(opts?: {
       const result = decideDeleteComment(current, input, nested, {
         canManagePosts: gates?.canManagePosts,
         postAuthorUserId: gates?.postAuthorUserId,
+        isGroupModerator: gates?.isGroupModerator,
       })
       if (!result.ok) return result
       for (const id of result.deletedIds) rows.delete(id)

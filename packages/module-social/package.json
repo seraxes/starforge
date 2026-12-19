@@ -29,6 +29,8 @@
     "./public/SocialPagePage": "./src/public/SocialPagePage.tsx",
     "./public/SocialPageWizardNewPage": "./src/public/SocialPageWizardNewPage.tsx",
     "./public/SocialPageWizardDraftPage": "./src/public/SocialPageWizardDraftPage.tsx",
+    "./public/SocialGroupWizardNewPage": "./src/public/SocialGroupWizardNewPage.tsx",
+    "./public/SocialGroupWizardDraftPage": "./src/public/SocialGroupWizardDraftPage.tsx",
     "./public/SocialCategoryIcon": "./src/public/SocialCategoryIcon.tsx",
     "./public/PageAvatar": "./src/public/PageAvatar.tsx",
     "./public/SocialStoriesPage": "./src/public/SocialStoriesPage.tsx",

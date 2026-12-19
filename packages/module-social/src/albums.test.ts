@@ -4,8 +4,10 @@ import { describe, it } from 'node:test'
 import {
   canViewAlbum,
   createAlbumMemory,
+  decideCreateAlbum,
   type AlbumOwnerType,
 } from './albums'
+import { actorMayCreateGroupAlbum } from './group-tools'
 import { canInteract, type CanInteractContext } from './interact'
 import type { MediaResolveResult } from './posts'
 
@@ -139,6 +141,76 @@ describe('albums member / group / page', () => {
       coverMediaId: 'missing-cover',
     })
     assert.deepEqual(coverRefused, { ok: false, reason: 'unknown_media' })
+  })
+
+  it('lets any active member create a general-group album, and uses Create albums on a ranked team', () => {
+    assert.equal(
+      actorMayCreateGroupAlbum({
+        categoryKind: 'general',
+        rankCount: 0,
+        membership: {
+          id: 'm1',
+          groupId: 'g1',
+          userId: 'bob',
+          role: 'member',
+          status: 'active',
+          invitedByUserId: null,
+          rankId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        rank: null,
+      }),
+      true,
+    )
+    const recruitRank = {
+      id: 'r-recruit',
+      groupId: 'g1',
+      name: 'Recruit',
+      sortOrder: 4,
+      canAnnounce: false,
+      canManageDocuments: false,
+      canManageCalendar: false,
+      canManageMembers: false,
+      canSetRank: false,
+      assignableRankIds: [],
+      canRecruit: false,
+      canRemoveMember: false,
+      canSetSticky: false,
+      canModerateGroup: false,
+      canCreateAlbums: false,
+      seedId: 'recruit',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }
+    assert.equal(
+      actorMayCreateGroupAlbum({
+        categoryKind: 'team',
+        rankCount: 6,
+        membership: {
+          id: 'm2',
+          groupId: 'g1',
+          userId: 'bob',
+          role: 'member',
+          status: 'active',
+          invitedByUserId: null,
+          rankId: recruitRank.id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        rank: recruitRank,
+      }),
+      false,
+    )
+    const refused = decideCreateAlbum({
+      title: 'Squad gallery',
+      ownerType: 'group',
+      ownerId: 'g1',
+      createdByUserId: 'bob',
+      isGroupMember: true,
+      canCreateGroupAlbum: false,
+    })
+    assert.deepEqual(refused, { ok: false, reason: 'not_allowed' })
   })
 
   it('hides a member album from a blocked viewer (blocked-user case)', () => {

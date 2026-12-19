@@ -287,6 +287,7 @@ describe('comments', () => {
       body: 'on your post',
       parentCommentId: null,
       staffHidden: false,
+      groupModeratorHidden: false,
       editedAt: null,
       createdAt: new Date('2026-11-19T20:00:00.000Z'),
       updatedAt: new Date('2026-11-19T20:00:00.000Z'),

@@ -50,7 +50,10 @@ async function insertPostRow(post: PostRecord): Promise<void> {
     placeLng: post.placeLng,
     staffHidden: post.staffHidden,
     pendingReview: post.pendingReview,
+    groupHold: post.groupHold,
+    groupModeratorHidden: post.groupModeratorHidden,
     isAnnouncement: post.isAnnouncement,
+    isSticky: post.isSticky,
     editedAt: post.editedAt,
     extensions: post.extensions,
     createdAt: post.createdAt,
@@ -225,8 +228,12 @@ export async function createLinkPost(input: {
   )
   if (!decided.ok) return decided
 
+  const { applyGroupWallPolicyForPost } = await import('./groups-store')
+  const policy = await applyGroupWallPolicyForPost(decided.post)
+  if (!policy.ok) return { ok: false, reason: 'invalid' }
+
   try {
-    await insertPostRow(decided.post)
+    await insertPostRow(policy.post)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) {
@@ -234,7 +241,7 @@ export async function createLinkPost(input: {
     }
     throw error
   }
-  return decided
+  return { ok: true, post: policy.post }
 }
 
 export async function createSharePost(input: {
@@ -304,8 +311,12 @@ export async function createSharePost(input: {
   )
   if (!decided.ok) return decided
 
+  const { applyGroupWallPolicyForPost } = await import('./groups-store')
+  const policy = await applyGroupWallPolicyForPost(decided.post)
+  if (!policy.ok) return { ok: false, reason: 'invalid' }
+
   try {
-    await insertPostRow(decided.post)
+    await insertPostRow(policy.post)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) {
@@ -313,7 +324,7 @@ export async function createSharePost(input: {
     }
     throw error
   }
-  return decided
+  return { ok: true, post: policy.post }
 }
 
 export type ShareEngagementRow = {
@@ -348,6 +359,8 @@ export async function listShareEngagementByTargetIds(
           inArray(sfSocialPosts.sharedPostId, ids),
           eq(sfSocialPosts.staffHidden, false),
           eq(sfSocialPosts.pendingReview, false),
+          eq(sfSocialPosts.groupHold, false),
+          eq(sfSocialPosts.groupModeratorHidden, false),
         ),
       )
       .orderBy(desc(sfSocialPosts.createdAt))

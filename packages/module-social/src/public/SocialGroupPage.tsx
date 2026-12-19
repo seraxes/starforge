@@ -17,12 +17,15 @@ import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
 import {
   buildGroupPageShell,
   canManageGroupMembers,
+  groupVisibleToViewer,
   isActiveGroupMember,
   type GroupMemberRecord,
 } from '../groups'
 import {
+  actorMayCreateGroupAlbum,
   categorySupportsTeamTools,
   resolveGroupPermissions,
+  type GroupRankRecord,
 } from '../group-tools'
 import {
   countActiveGroupMembers,
@@ -39,6 +42,7 @@ import {
 import { groupWallShowsHeader } from '../group-page-layout'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { memberFeedHref } from '../posts'
+import { filterWallPostsForViewer } from '../posts-store'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
@@ -51,17 +55,21 @@ import {
   AcceptGroupInviteButton,
   AddGroupDocumentForm,
   AnnounceGroupPostButton,
+  StickyGroupPostButton,
   AssignGroupRankForm,
   CreateGroupRankForm,
   DeleteGroupButton,
+  EditGroupRankForm,
   GroupDocumentsList,
   GroupWallComposer,
   InviteToGroupForm,
   JoinGroupButton,
   PendingJoinRequestsList,
   RemoveGroupMemberForm,
+  RenameGroupForm,
   SetGroupFormDefinitionForm,
   SetGroupMemberRoleForm,
+  SetGroupModerationForm,
   TransferGroupForm,
 } from './GroupActions'
 import { GroupJoinIntake } from './GroupJoinIntake'
@@ -87,6 +95,14 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 
   const group = await findGroupBySlug(slug)
   if (!group) return { title: `Not found — ${siteName}` }
+  if (group.status === 'draft') {
+    const session = await getAppSession()
+    const userId = session?.user?.id ? String(session.user.id).trim() : ''
+    const staff = userId ? await viewerMayModerateSocialContent(userId) : false
+    if (!groupVisibleToViewer(group, userId, staff)) {
+      return { title: `Not found — ${siteName}` }
+    }
+  }
 
   return {
     title: group.name,
@@ -109,10 +125,14 @@ function GroupMembersRoster({
   members,
   personas,
   locale,
+  ranks,
+  founderLabel,
 }: {
   members: GroupMemberRecord[]
   personas: Map<string, { displayName?: string | null; handle?: string | null; avatarMediaId?: string | null }>
   locale: string
+  ranks: GroupRankRecord[]
+  founderLabel: string
 }) {
   return (
     <section className="sf-social-group-members" aria-label="Members">
@@ -146,7 +166,11 @@ function GroupMembersRoster({
                   )}
                   <span className="sf-social-group-members-meta">
                     <span className="sf-social-group-members-name">{name}</span>
-                    <span className="sf-social-group-members-role layout-muted">{row.role}</span>
+                    <span className="sf-social-group-members-role layout-muted">
+                      {row.role === 'owner'
+                        ? founderLabel
+                        : ranks.find((rank) => rank.id === row.rankId)?.name || row.role}
+                    </span>
                   </span>
                 </Link>
               </li>
@@ -180,6 +204,10 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
   if (!group) notFound()
 
   const userId = session?.user?.id ? String(session.user.id).trim() : ''
+  const staffCanManageEarly = userId
+    ? await viewerMayModerateSocialContent(userId)
+    : false
+  if (!groupVisibleToViewer(group, userId, staffCanManageEarly)) notFound()
   const groupPath = withLocalePrefix(`/feed/g/${group.slug}`, locale)
   redirectGuestIfSocialLockdown({
     locale,
@@ -203,6 +231,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     getTranslations('product:social'),
   ])
   const isMember = isActiveGroupMember(membership)
+  const liveGroup = group.status === 'active'
   const activeTab = resolveEntityTab(
     query.tab,
     eventsEnabled,
@@ -214,23 +243,37 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     extensions: group.extensions,
   })
   const canInvite = canManageGroupMembers(membership)
-  const canEditCover = canInvite || staffCanManage
   const teamTools = categorySupportsTeamTools(category?.kind)
   const actorRank =
     membership?.rankId && teamTools ? await findGroupRank(membership.rankId) : null
   const perms = resolveGroupPermissions(membership, actorRank)
-  const canReviewJoinRequests = perms.canManageMembers || staffCanManage
-  const needsManageRoster =
+  const isGroupModerator = perms.canModerateGroup || staffCanManage
+  const canPostWall =
     isMember &&
+    liveGroup &&
+    (group.moderation !== 'admins_only' || perms.isOwner || perms.isAdmin || staffCanManage)
+  const canEditCover = canInvite || staffCanManage
+  const canRecruit = perms.canRecruit || staffCanManage
+  const canRemove = perms.canRemoveMember || staffCanManage
+  const canEditGroupSettings = perms.isOwner || perms.isAdmin || staffCanManage
+  const canReviewJoinRequests = canRecruit
+  const showJoinFormEditor =
+    canEditGroupSettings &&
+    group.visibility === 'closed' &&
+    pack.settings.allowGroupJoinForm
+  const needsManageRoster =
+    (isMember || staffCanManage) &&
     activeTab === 'members' &&
-    (perms.isOwner || perms.isAdmin || perms.canManageMembers)
+    (canEditGroupSettings || canRemove || canRecruit || perms.canSetRank)
   const loadRoster = (shell.showMembersList && activeTab === 'members') || needsManageRoster
   const tabFlags = socialPublicNavFlags(pack.settings)
   const showHeader = groupWallShowsHeader(pack.settings)
 
-  const [posts, ranks, documents, members, pendingRequests, albums] = await Promise.all([
+  const [wallPosts, ranks, documents, members, pendingRequests, albums] = await Promise.all([
     shell.showWall && activeTab === 'wall' ? listGroupWallPosts(group.id) : Promise.resolve([]),
-    isMember && teamTools && activeTab === 'members'
+    (isMember || staffCanManage) &&
+    teamTools &&
+    (activeTab === 'members' || activeTab === 'wall')
       ? listGroupRanks(group.id)
       : Promise.resolve([]),
     isMember && teamTools && activeTab === 'members'
@@ -244,6 +287,19 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
       ? listAlbumsForOwner('group', group.id)
       : Promise.resolve([]),
   ])
+  const canCreateAlbum =
+    staffCanManage ||
+    actorMayCreateGroupAlbum({
+      categoryKind: category?.kind ?? null,
+      rankCount: ranks.length,
+      membership,
+      rank: actorRank,
+    })
+  const posts = await filterWallPostsForViewer(userId || null, wallPosts, {
+    isGroupMember: isMember,
+    isGroupModerator,
+    canManagePosts: staffCanManage,
+  })
   const authorPersonas = await getPersonas(
     posts.map((p) => p.authorUserId),
     viewer,
@@ -280,7 +336,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
       ) : null}{' '}
       to join this group.
     </p>
-  ) : !isMember ? (
+  ) : !isMember && liveGroup ? (
     <section className="sf-social-group-join" aria-label="Join group">
       {membership?.status === 'invited' ? (
         <AcceptGroupInviteButton groupId={group.id} />
@@ -353,42 +409,76 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
                 members={members}
                 personas={memberPersonas}
                 locale={locale}
+                ranks={ranks}
+                founderLabel={t('groupFounderLabel')}
               />
             ) : (
               <p className="layout-muted">Members are visible to group members only.</p>
             )}
 
-            {isMember && canInvite ? (
+            {(isMember || staffCanManage) && canRecruit ? (
               <section className="sf-social-group-invite" aria-label="Invite member">
                 <h2 className="sf-social-section-heading">Invite</h2>
                 <InviteToGroupForm groupId={group.id} />
               </section>
             ) : null}
 
-            {isMember && teamTools ? (
-              <section className="sf-social-group-tools" aria-label="Team tools">
-                <h2 className="sf-social-section-heading">Team tools</h2>
+            {(isMember || staffCanManage) &&
+            (canEditGroupSettings || canRemove || perms.canSetRank || teamTools) ? (
+              <section
+                className="sf-social-group-tools"
+                aria-label={t('groupToolsAria')}
+              >
+                <h2 className="sf-social-section-heading">{t('groupToolsTitle')}</h2>
 
-                {perms.isOwner || perms.isAdmin ? (
+                {canEditGroupSettings ? (
                   <>
-                    <h3 className="sf-social-section-heading">Ranks</h3>
-                    <CreateGroupRankForm groupId={group.id} />
+                    <h3 className="sf-social-section-heading">{t('groupToolsSettingsTitle')}</h3>
+                    <RenameGroupForm groupId={group.id} name={group.name} />
+                    <SetGroupModerationForm
+                      groupId={group.id}
+                      moderation={group.moderation}
+                    />
+                    {showJoinFormEditor ? (
+                      <SetGroupFormDefinitionForm
+                        groupId={group.id}
+                        formDefinitionId={group.formDefinitionId}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+
+                {teamTools && (canEditGroupSettings || perms.canSetRank) ? (
+                  <>
+                    <h3 className="sf-social-section-heading">{t('groupToolsRanksTitle')}</h3>
+                    {canEditGroupSettings
+                      ? ranks.map((rank) => (
+                          <EditGroupRankForm
+                            key={rank.id}
+                            groupId={group.id}
+                            rank={rank}
+                            ranks={ranks}
+                          />
+                        ))
+                      : null}
+                    {canEditGroupSettings ? (
+                      <CreateGroupRankForm groupId={group.id} ranks={ranks} />
+                    ) : null}
                     <AssignGroupRankForm
                       groupId={group.id}
                       members={members}
                       ranks={ranks}
+                      actorUserId={userId}
+                      assignableRankIds={actorRank?.assignableRankIds}
+                      structural={canEditGroupSettings}
                     />
-                    {perms.isOwner ? (
+                    {perms.isOwner || staffCanManage ? (
                       <SetGroupMemberRoleForm groupId={group.id} members={members} />
                     ) : null}
-                    <SetGroupFormDefinitionForm
-                      groupId={group.id}
-                      formDefinitionId={group.formDefinitionId}
-                    />
                   </>
                 ) : null}
 
-                {perms.canManageMembers ? (
+                {canRemove ? (
                   <>
                     <h3 className="sf-social-section-heading">Manage members</h3>
                     <RemoveGroupMemberForm
@@ -399,7 +489,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
                   </>
                 ) : null}
 
-                {perms.canManageDocuments ? (
+                {teamTools && (perms.canManageDocuments || staffCanManage) ? (
                   <>
                     <h3 className="sf-social-section-heading">Documents</h3>
                     <AddGroupDocumentForm groupId={group.id} />
@@ -412,7 +502,7 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
                   </>
                 ) : null}
 
-                {perms.isOwner ? (
+                {perms.isOwner || staffCanManage ? (
                   <>
                     <h3 className="sf-social-section-heading">Ownership</h3>
                     <TransferGroupForm
@@ -428,23 +518,25 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
           </div>
         ) : null}
 
-        {activeTab === 'calendar' && eventsEnabled ? (
+        {activeTab === 'calendar' && eventsEnabled && liveGroup ? (
           <HostedEventsPanel
             locale={locale}
             hostKind="group"
             hostId={group.id}
-            canManage={isMember && perms.canManageCalendar}
+            canManage={(isMember && perms.canManageCalendar) || staffCanManage}
           />
         ) : null}
 
         {activeTab === 'wall' ? (
           <section className="sf-social-group-wall" aria-label="Group wall">
-            {isMember ? (
+            {(isMember || staffCanManage) && liveGroup ? (
               <>
-                <GroupWallComposer groupId={group.id} />
+                {canPostWall ? <GroupWallComposer groupId={group.id} /> : null}
                 <section className="sf-social-group-albums" aria-label="Group albums">
                   <h2 className="sf-social-section-heading">Albums</h2>
-                  <CreateAlbumForm ownerType="group" ownerId={group.id} />
+                  {canCreateAlbum ? (
+                    <CreateAlbumForm ownerType="group" ownerId={group.id} />
+                  ) : null}
                   <AlbumList albums={albums} itemsByAlbum={itemsByAlbum} canManage />
                 </section>
               </>
@@ -452,12 +544,27 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
             {shell.showWall ? (
               <>
                 <FeedPostList items={items} locale={locale} />
-                {perms.canAnnounce && items.some((row) => !row.post.isAnnouncement) ? (
+                {(perms.canAnnounce || staffCanManage) &&
+                items.some((row) => !row.post.isAnnouncement) ? (
                   <div className="sf-social-announce-list sf-social-control-row">
                     {items
                       .filter((row) => !row.post.isAnnouncement)
                       .map(({ post }) => (
                         <AnnounceGroupPostButton
+                          key={post.id}
+                          groupId={group.id}
+                          postId={post.id}
+                        />
+                      ))}
+                  </div>
+                ) : null}
+                {(perms.canSetSticky || staffCanManage) &&
+                items.some((row) => !row.post.isSticky) ? (
+                  <div className="sf-social-sticky-list sf-social-control-row">
+                    {items
+                      .filter((row) => !row.post.isSticky)
+                      .map(({ post }) => (
+                        <StickyGroupPostButton
                           key={post.id}
                           groupId={group.id}
                           postId={post.id}

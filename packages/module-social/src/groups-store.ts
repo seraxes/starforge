@@ -13,21 +13,33 @@ import {
   createGroupWallPost,
   decideAcceptGroupInvite,
   decideApproveGroupJoinRequest,
+  decideActivateGroup,
   decideCreateGroup,
   decideCreateGroupCategory,
+  decideCreateGroupDraft,
   decideDeclineGroupJoinRequest,
   decideInviteToGroup,
   decideJoinGroup,
   decideSetGroupCover,
+  decideRenameGroup,
+  decideSetGroupModeration,
   decideSetGroupVerified,
+  decideUpdateGroupDraft,
+  groupNameTaken,
+  groupNamesMatch,
   isActiveGroupMember,
   isGroupCategoryKind,
   isGroupMemberRole,
   isGroupMemberStatus,
+  isGroupModeratorMembership,
+  isGroupStatus,
   isGroupVisibility,
+  normalizeGroupModeration,
   slugifyGroupLabel,
   type ApproveGroupJoinInput,
+  type ActivateGroupInput,
   type CreateGroupCategoryInput,
+  type CreateGroupDraftInput,
   type CreateGroupInput,
   type CreateGroupWallPostInput,
   type DeclineGroupJoinInput,
@@ -39,6 +51,9 @@ import {
   type GroupRecord,
   type GroupRefuseReason,
   type InviteToGroupInput,
+  type RenameGroupInput,
+  type SetGroupModerationInput,
+  type UpdateGroupDraftInput,
 } from './groups'
 import {
   announceGroupPostWithMail,
@@ -48,9 +63,14 @@ import {
   decideCreateGroupRank,
   decideDeleteGroup,
   decideRemoveGroupMember,
+  decideSeedDefaultGroupRanks,
   decideSetGroupFormDefinition,
   decideSetGroupMemberRole,
+  decideStickyGroupPost,
   decideTransferGroup,
+  decideUpdateGroupRank,
+  normalizeGroupRankRecord,
+  recruitRankIdForNewMember,
   type AddGroupDocumentInput,
   type AnnounceGroupPostInput,
   type AssignGroupRankInput,
@@ -66,9 +86,12 @@ import {
   type GroupToolsRefuseReason,
   type GroupTransferResult,
   type RemoveGroupMemberInput,
+  type SeedDefaultGroupRanksInput,
   type SetGroupFormDefinitionInput,
   type SetGroupMemberRoleInput,
+  type StickyGroupPostInput,
   type TransferGroupInput,
+  type UpdateGroupRankInput,
 } from './group-tools'
 import type { CanInteractContext } from './interact'
 import { getMemberBannedAt } from './members-store'
@@ -107,6 +130,7 @@ function mapCategory(
 
 function mapGroup(row: typeof sfSocialGroups.$inferSelect): GroupRecord | null {
   if (!isGroupVisibility(row.visibility)) return null
+  const status = isGroupStatus(row.status) ? row.status : 'active'
   return {
     id: row.id,
     name: row.name,
@@ -117,10 +141,32 @@ function mapGroup(row: typeof sfSocialGroups.$inferSelect): GroupRecord | null {
     visibility: row.visibility,
     ownerUserId: row.ownerUserId,
     formDefinitionId: row.formDefinitionId,
+    status,
+    moderation: normalizeGroupModeration(row.moderation),
+    ranksSeededAt: row.ranksSeededAt ?? null,
     verifiedAt: row.verifiedAt,
     extensions: (row.extensions ?? {}) as Record<string, unknown>,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  }
+}
+
+type GroupNameExecutor = Pick<typeof db, 'select'>
+
+async function storeGroupNameTaken(
+  name: string,
+  exceptGroupId: string | null,
+  tx: GroupNameExecutor = db,
+): Promise<boolean> {
+  try {
+    const rows = await tx
+      .select({ id: sfSocialGroups.id, name: sfSocialGroups.name })
+      .from(sfSocialGroups)
+    return groupNameTaken(rows, name, exceptGroupId)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_groups|does not exist|relation/i.test(msg)) return false
+    throw error
   }
 }
 
@@ -311,10 +357,15 @@ export async function listActiveMemberGroupIds(userId: string): Promise<string[]
     const rows = await db
       .select({ groupId: sfSocialGroupMembers.groupId })
       .from(sfSocialGroupMembers)
+      .innerJoin(
+        sfSocialGroups,
+        eq(sfSocialGroups.id, sfSocialGroupMembers.groupId),
+      )
       .where(
         and(
           eq(sfSocialGroupMembers.userId, self),
           eq(sfSocialGroupMembers.status, 'active'),
+          eq(sfSocialGroups.status, 'active'),
         ),
       )
     return rows.map((row) => row.groupId).filter(Boolean)
@@ -329,8 +380,151 @@ export async function isUserActiveGroupMember(
   userId: string,
   groupId: string,
 ): Promise<boolean> {
-  const membership = await findGroupMembership(groupId, userId)
+  const [membership, group] = await Promise.all([
+    findGroupMembership(groupId, userId),
+    findGroup(groupId),
+  ])
+  if (!group || group.status !== 'active') return false
   return isActiveGroupMember(membership)
+}
+
+/** Group ids where this member is owner, admin, or a Moderate-group rank. */
+export async function listModeratorGroupIds(userId: string): Promise<string[]> {
+  const self = userId.trim()
+  if (!self) return []
+  try {
+    const rows = await db
+      .select({
+        groupId: sfSocialGroupMembers.groupId,
+        role: sfSocialGroupMembers.role,
+        status: sfSocialGroupMembers.status,
+        rankId: sfSocialGroupMembers.rankId,
+      })
+      .from(sfSocialGroupMembers)
+      .innerJoin(
+        sfSocialGroups,
+        eq(sfSocialGroups.id, sfSocialGroupMembers.groupId),
+      )
+      .where(
+        and(
+          eq(sfSocialGroupMembers.userId, self),
+          eq(sfSocialGroupMembers.status, 'active'),
+          eq(sfSocialGroups.status, 'active'),
+        ),
+      )
+    const rankIds = [
+      ...new Set(rows.map((row) => row.rankId?.trim() || '').filter(Boolean)),
+    ]
+    const ranks =
+      rankIds.length === 0
+        ? []
+        : await db
+            .select()
+            .from(sfSocialGroupRanks)
+            .where(inArray(sfSocialGroupRanks.id, rankIds))
+    const rankById = new Map(ranks.map((row) => [row.id, mapRank(row)]))
+    return rows
+      .filter((row) =>
+        isGroupModeratorMembership(
+          {
+            id: '',
+            groupId: row.groupId,
+            userId: self,
+            role: isGroupMemberRole(row.role) ? row.role : 'member',
+            status: 'active',
+            invitedByUserId: null,
+            rankId: row.rankId ?? null,
+            createdAt: new Date(0),
+            updatedAt: new Date(0),
+          },
+          row.rankId ? (rankById.get(row.rankId) ?? null) : null,
+        ),
+      )
+      .map((row) => row.groupId)
+      .filter(Boolean)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_group_members|sf_social_group_ranks|does not exist|relation/i.test(msg)) {
+      return []
+    }
+    throw error
+  }
+}
+
+export async function isUserGroupModerator(
+  userId: string,
+  groupId: string,
+): Promise<boolean> {
+  const membership = await findGroupMembership(groupId, userId)
+  const rank = membership?.rankId ? await findGroupRank(membership.rankId) : null
+  return isGroupModeratorMembership(membership, rank)
+}
+
+export async function setGroupModeration(
+  input: SetGroupModerationInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupMutationResult> {
+  const [group, actorMembership] = await Promise.all([
+    findGroup(input.groupId),
+    findGroupMembership(input.groupId, input.actorUserId),
+  ])
+  const decision = decideSetGroupModeration(group, actorMembership, input, {
+    staffOverride: extras?.staffOverride,
+  })
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialGroups)
+      .set({
+        moderation: decision.group.moderation,
+        updatedAt: decision.group.updatedAt,
+      })
+      .where(eq(sfSocialGroups.id, decision.group.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_groups|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+export async function renameGroup(
+  input: RenameGroupInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupMutationResult> {
+  const group = await findGroup(input.groupId)
+  const nextName = input.name
+  const keepingOwn =
+    group != null && groupNamesMatch(nextName, group.name)
+  const [actorMembership, nameTaken] = await Promise.all([
+    findGroupMembership(input.groupId, input.actorUserId),
+    group && !keepingOwn
+      ? storeGroupNameTaken(nextName, input.groupId)
+      : Promise.resolve(false),
+  ])
+  const decision = decideRenameGroup(group, actorMembership, input, {
+    staffOverride: extras?.staffOverride,
+    nameTaken,
+  })
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialGroups)
+      .set({
+        name: decision.group.name,
+        updatedAt: decision.group.updatedAt,
+      })
+      .where(eq(sfSocialGroups.id, decision.group.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_groups|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
 }
 
 export async function createGroup(
@@ -342,7 +536,7 @@ export async function createGroup(
 > {
   const slug = (input.slug?.trim() || slugifyGroupLabel(input.name)).trim().toLowerCase()
   const { loadSocialModuleSettings } = await import('./settings')
-  const [category, slugClash, ownerBannedAt, pack] = await Promise.all([
+  const [category, slugClash, ownerBannedAt, pack, nameTaken] = await Promise.all([
     findGroupCategory(input.categoryId),
     (async () => {
       try {
@@ -360,6 +554,7 @@ export async function createGroup(
     })(),
     getMemberBannedAt(input.ownerUserId),
     loadSocialModuleSettings(),
+    storeGroupNameTaken(input.name, null),
   ])
 
   const decision = decideCreateGroup(
@@ -373,6 +568,7 @@ export async function createGroup(
       groupsNeedApproval: pack.settings.groupsNeedApproval,
       defaultJoinRule: pack.settings.defaultGroupJoinRule,
       allowGroupJoinForm: pack.settings.allowGroupJoinForm,
+      nameTaken,
     },
   )
   if (!decision.ok) return decision
@@ -389,6 +585,8 @@ export async function createGroup(
         visibility: decision.group.visibility,
         ownerUserId: decision.group.ownerUserId,
         formDefinitionId: decision.group.formDefinitionId,
+        status: decision.group.status,
+        moderation: decision.group.moderation,
         verifiedAt: decision.group.verifiedAt,
         extensions: decision.group.extensions,
         createdAt: decision.group.createdAt,
@@ -415,6 +613,234 @@ export async function createGroup(
     throw error
   }
   return decision
+}
+
+/**
+ * Create a group draft. Cap check + insert run in one transaction.
+ * Join-form id is not written. Staff do not skip the draft cap.
+ */
+export async function createGroupDraft(
+  input: CreateGroupDraftInput,
+  extras?: {
+    emailVerified?: boolean
+    canCreate?: boolean
+  },
+): Promise<
+  | { ok: true; group: GroupRecord; ownerMembership: GroupMemberRecord }
+  | { ok: false; reason: GroupRefuseReason }
+> {
+  const { loadSocialModuleSettings } = await import('./settings')
+  const [ownerBannedAt, pack, category] = await Promise.all([
+    getMemberBannedAt(input.ownerUserId),
+    loadSocialModuleSettings(),
+    findGroupCategory(input.categoryId),
+  ])
+
+  try {
+    return await db.transaction(async (tx) => {
+      const draftRows = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(sfSocialGroups)
+        .where(
+          and(
+            eq(sfSocialGroups.ownerUserId, input.ownerUserId.trim()),
+            eq(sfSocialGroups.status, 'draft'),
+          ),
+        )
+      const draftCount = Number(draftRows[0]?.count) || 0
+      const nameTaken = await storeGroupNameTaken(input.name ?? '', null, tx)
+      const decision = decideCreateGroupDraft(input, {
+        ownerBannedAt,
+        emailVerified: extras?.emailVerified,
+        allowGroups: pack.settings.allowGroups,
+        canCreate: extras?.canCreate,
+        groupsNeedApproval: pack.settings.groupsNeedApproval,
+        defaultJoinRule: pack.settings.defaultGroupJoinRule,
+        draftCount,
+        groupDraftsPerUser: pack.settings.groupDraftsPerUser,
+        categoryExists: Boolean(category),
+        nameTaken,
+      })
+      if (!decision.ok) return decision
+
+      await tx.insert(sfSocialGroups).values({
+        id: decision.group.id,
+        name: decision.group.name,
+        slug: decision.group.slug,
+        description: decision.group.description,
+        coverMediaId: decision.group.coverMediaId,
+        categoryId: decision.group.categoryId,
+        visibility: decision.group.visibility,
+        ownerUserId: decision.group.ownerUserId,
+        formDefinitionId: null,
+        status: decision.group.status,
+        moderation: decision.group.moderation,
+        verifiedAt: decision.group.verifiedAt,
+        extensions: decision.group.extensions,
+        createdAt: decision.group.createdAt,
+        updatedAt: decision.group.updatedAt,
+      })
+      await tx.insert(sfSocialGroupMembers).values({
+        id: decision.ownerMembership.id,
+        groupId: decision.ownerMembership.groupId,
+        userId: decision.ownerMembership.userId,
+        role: decision.ownerMembership.role,
+        status: decision.ownerMembership.status,
+        invitedByUserId: decision.ownerMembership.invitedByUserId,
+        rankId: decision.ownerMembership.rankId,
+        createdAt: decision.ownerMembership.createdAt,
+        updatedAt: decision.ownerMembership.updatedAt,
+      })
+      return decision
+    })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_group|unique|duplicate|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+}
+
+/** Owner or Social staff update draft fields. */
+export async function updateGroupDraft(
+  input: UpdateGroupDraftInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupMutationResult> {
+  const group = await findGroup(input.groupId)
+  const nextName = input.name !== undefined ? input.name : (group?.name ?? '')
+  const keepingOwn =
+    group != null &&
+    (input.name === undefined || groupNamesMatch(input.name, group.name))
+  const nameTaken =
+    input.name !== undefined && !keepingOwn
+      ? await storeGroupNameTaken(nextName, input.groupId)
+      : false
+  const categoryExists =
+    input.categoryId === undefined
+      ? true
+      : Boolean(await findGroupCategory(input.categoryId))
+  const decision = decideUpdateGroupDraft(group, input, {
+    staffOverride: extras?.staffOverride,
+    nameTaken,
+    categoryExists,
+  })
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialGroups)
+      .set({
+        categoryId: decision.group.categoryId,
+        name: decision.group.name,
+        description: decision.group.description,
+        coverMediaId: decision.group.coverMediaId,
+        visibility: decision.group.visibility,
+        formDefinitionId: null,
+        updatedAt: decision.group.updatedAt,
+      })
+      .where(eq(sfSocialGroups.id, decision.group.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_groups|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+/** Activate a general draft. Team / association stay draft until G3. */
+export async function activateGroup(
+  input: ActivateGroupInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupMutationResult> {
+  const group = await findGroup(input.groupId)
+  const category = group ? await findGroupCategory(group.categoryId) : null
+  const slugified = group ? slugifyGroupLabel(group.name) : ''
+  let slugTaken = false
+  if (slugified && group) {
+    try {
+      const rows = await db
+        .select({ id: sfSocialGroups.id })
+        .from(sfSocialGroups)
+        .where(eq(sfSocialGroups.slug, slugified))
+        .limit(1)
+      slugTaken = Boolean(rows[0] && rows[0].id !== group.id)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      if (!/sf_social_groups|does not exist|relation/i.test(msg)) throw error
+    }
+  }
+  const nameTaken = group
+    ? await storeGroupNameTaken(group.name, group.id)
+    : false
+  const ranks = group ? await listGroupRanks(group.id) : []
+  const decision = decideActivateGroup(group, input, {
+    staffOverride: extras?.staffOverride,
+    categoryKind: category?.kind ?? null,
+    slugTaken,
+    nameTaken,
+    rankCount: ranks.length,
+  })
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialGroups)
+      .set({
+        slug: decision.group.slug,
+        status: decision.group.status,
+        updatedAt: decision.group.updatedAt,
+      })
+      .where(eq(sfSocialGroups.id, decision.group.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/unique|duplicate/i.test(msg)) {
+      // Slug race: keep the group id.
+      try {
+        await db
+          .update(sfSocialGroups)
+          .set({
+            slug: decision.group.id,
+            status: 'active',
+            updatedAt: decision.group.updatedAt,
+          })
+          .where(eq(sfSocialGroups.id, decision.group.id))
+        return {
+          ok: true,
+          group: { ...decision.group, slug: decision.group.id },
+        }
+      } catch {
+        return { ok: false, reason: 'slug_taken' }
+      }
+    }
+    if (/sf_social_groups|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+/** List drafts owned by this member. */
+export async function listOwnGroupDrafts(
+  ownerUserId: string,
+): Promise<GroupRecord[]> {
+  const owner = ownerUserId.trim()
+  if (!owner) return []
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialGroups)
+      .where(
+        and(eq(sfSocialGroups.ownerUserId, owner), eq(sfSocialGroups.status, 'draft')),
+      )
+      .orderBy(desc(sfSocialGroups.updatedAt))
+    return rows.map(mapGroup).filter((row): row is GroupRecord => Boolean(row))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_groups|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
 }
 
 async function upsertMembership(
@@ -457,11 +883,13 @@ export async function joinGroup(
     loadSocialModuleSettings(),
     countActiveGroupMembers(groupId),
   ])
+  const recruitRankId = await recruitRankIdForGroup(group)
   const decision = decideJoinGroup(group, current, actorUserId, {
     actorBannedAt,
     allowGroups: pack.settings.allowGroups,
     maxGroupMembers: pack.settings.maxGroupMembers,
     activeMemberCount,
+    recruitRankId,
   })
   if (!decision.ok) return decision
   try {
@@ -503,6 +931,7 @@ export async function approveGroupJoinRequest(
       activeMemberCount,
       maxGroupMembers: pack.settings.maxGroupMembers,
       staffCanManageMembers: opts?.staffCanManageMembers,
+      recruitRankId: await recruitRankIdForGroup(group),
     },
   )
   if (!decision.ok) return decision
@@ -587,13 +1016,18 @@ export async function setGroupVerified(
 
 export async function inviteToGroup(
   input: InviteToGroupInput,
+  opts?: { staffOverride?: boolean },
 ): Promise<GroupMemberMutationResult> {
   const [group, actorMembership, current] = await Promise.all([
     findGroup(input.groupId),
     findGroupMembership(input.groupId, input.actorUserId),
     findGroupMembership(input.groupId, input.inviteeUserId),
   ])
-  const decision = decideInviteToGroup(group, actorMembership, current, input)
+  const actorRank = await loadActorRank(actorMembership)
+  const decision = decideInviteToGroup(group, actorMembership, current, input, {
+    actorRank,
+    staffOverride: opts?.staffOverride,
+  })
   if (!decision.ok) return decision
   try {
     await upsertMembership(decision.membership)
@@ -638,14 +1072,14 @@ async function loadInteractContext(
  */
 export async function inviteToGroupNotifying(
   input: { groupId: string; actorUserId: string; inviteeUserId: string },
-  opts?: { inviteeEmail?: string },
+  opts?: { inviteeEmail?: string; staffOverride?: boolean },
 ): Promise<GroupMemberMutationResult> {
   const { inviteToGroupWithMail } = await import('./groups')
   const { emitGroupInvitedEmail } = await import('./email')
   const interact = await loadInteractContext(input.actorUserId, input.inviteeUserId)
   const full: InviteToGroupInput = { ...input, interact }
   return inviteToGroupWithMail(
-    () => inviteToGroup(full),
+    () => inviteToGroup(full, { staffOverride: opts?.staffOverride }),
     async (membership) => {
       await emitGroupInvitedEmail({
         groupId: membership.groupId,
@@ -666,7 +1100,9 @@ export async function acceptGroupInvite(
     findGroup(groupId),
     findGroupMembership(groupId, actorUserId),
   ])
-  const decision = decideAcceptGroupInvite(group, current, actorUserId)
+  const decision = decideAcceptGroupInvite(group, current, actorUserId, {
+    recruitRankId: await recruitRankIdForGroup(group),
+  })
   if (!decision.ok) return decision
   try {
     await upsertMembership(decision.membership)
@@ -680,18 +1116,46 @@ export async function acceptGroupInvite(
   return decision
 }
 
+/** Apply stored wall policy to a group-audience post created outside the wall composer. */
+export async function applyGroupWallPolicyForPost(
+  post: PostRecord,
+): Promise<PostMutationResult> {
+  if (post.audience !== 'group' || !post.groupId) return { ok: true, post }
+  const [membership, group, staffCanManage] = await Promise.all([
+    findGroupMembership(post.groupId, post.authorUserId),
+    findGroup(post.groupId),
+    (await import('./staff-grant')).viewerMayModerateSocialContent(
+      post.authorUserId,
+    ),
+  ])
+  const { decideGroupWallWrite } = await import('./groups')
+  const policy = decideGroupWallWrite(membership, group, post.authorUserId, {
+    staffCanManage,
+  })
+  if (!policy.ok) return { ok: false, reason: policy.reason }
+  return { ok: true, post: { ...post, groupHold: policy.hold } }
+}
+
 export async function createGroupWallPostInDb(
   input: CreateGroupWallPostInput,
 ): Promise<PostMutationResult> {
-  const membership = await findGroupMembership(input.groupId, input.authorUserId)
+  const [membership, group] = await Promise.all([
+    findGroupMembership(input.groupId, input.authorUserId),
+    findGroup(input.groupId),
+  ])
   const authorBannedAt = await getMemberBannedAt(input.authorUserId)
   const { loadSocialModuleSettings } = await import('./settings')
   const { isComposerPostKindEnabled } = await import('./pack-settings')
   const pack = await loadSocialModuleSettings()
+  const staffCanManage = await (
+    await import('./staff-grant')
+  ).viewerMayModerateSocialContent(input.authorUserId)
   const decision = createGroupWallPost(membership, input, {
     authorBannedAt,
     isKindEnabled: (kind) => isComposerPostKindEnabled(kind, pack.settings),
     holdForStaffReview: pack.settings.holdNewPostsForReview,
+    group,
+    staffCanManage,
   })
   if (!decision.ok) return decision
 
@@ -706,7 +1170,10 @@ export async function createGroupWallPostInDb(
       pageId: decision.post.pageId,
       staffHidden: decision.post.staffHidden,
       pendingReview: decision.post.pendingReview,
+      groupHold: decision.post.groupHold,
+      groupModeratorHidden: decision.post.groupModeratorHidden,
       isAnnouncement: decision.post.isAnnouncement,
+      isSticky: decision.post.isSticky,
       editedAt: decision.post.editedAt,
       extensions: decision.post.extensions,
       createdAt: decision.post.createdAt,
@@ -737,7 +1204,7 @@ export async function listGroupsDirectory(opts?: {
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
   const categoryId = opts?.categoryId?.trim() || null
   const q = (opts?.q ?? '').trim().slice(0, 100)
-  const conditions = []
+  const conditions = [eq(sfSocialGroups.status, 'active')]
   if (categoryId) conditions.push(eq(sfSocialGroups.categoryId, categoryId))
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`
@@ -867,7 +1334,7 @@ export async function listMyGroups(
     const byId = new Map(
       groups
         .map(mapGroup)
-        .filter((row): row is GroupRecord => Boolean(row))
+        .filter((row): row is GroupRecord => Boolean(row) && row.status === 'active')
         .map((row) => [row.id, row]),
     )
     const countById = await memberCountsForGroups(groupIds)
@@ -902,7 +1369,7 @@ export async function listGroupsByIds(
     const byId = new Map(
       groups
         .map(mapGroup)
-        .filter((row): row is GroupRecord => Boolean(row))
+        .filter((row): row is GroupRecord => Boolean(row) && row.status === 'active')
         .map((row) => [row.id, row]),
     )
     const countById = await memberCountsForGroups(slice)
@@ -938,7 +1405,12 @@ export async function listOwnedGroups(userId: string): Promise<GroupRecord[]> {
     const rows = await db
       .select()
       .from(sfSocialGroups)
-      .where(eq(sfSocialGroups.ownerUserId, self))
+      .where(
+        and(
+          eq(sfSocialGroups.ownerUserId, self),
+          eq(sfSocialGroups.status, 'active'),
+        ),
+      )
       .orderBy(sfSocialGroups.name)
     return rows.map(mapGroup).filter((row): row is GroupRecord => Boolean(row))
   } catch (error) {
@@ -963,7 +1435,11 @@ export async function listGroupWallPosts(
       .where(
         and(eq(sfSocialPosts.groupId, id), eq(sfSocialPosts.audience, 'group')),
       )
-      .orderBy(desc(sfSocialPosts.isAnnouncement), desc(sfSocialPosts.createdAt))
+      .orderBy(
+        desc(sfSocialPosts.isAnnouncement),
+        desc(sfSocialPosts.isSticky),
+        desc(sfSocialPosts.createdAt),
+      )
       .limit(limit)
     const posts = rows.map(mapPostRow).filter((row): row is PostRecord => Boolean(row))
     return hydratePostsMedia(posts)
@@ -996,7 +1472,7 @@ export async function countActiveGroupMembers(groupId: string): Promise<number> 
 }
 
 function mapRank(row: typeof sfSocialGroupRanks.$inferSelect): GroupRankRecord {
-  return {
+  return normalizeGroupRankRecord({
     id: row.id,
     groupId: row.groupId,
     name: row.name,
@@ -1005,8 +1481,39 @@ function mapRank(row: typeof sfSocialGroupRanks.$inferSelect): GroupRankRecord {
     canManageDocuments: row.canManageDocuments,
     canManageCalendar: row.canManageCalendar,
     canManageMembers: row.canManageMembers,
+    canSetRank: row.canSetRank,
+    assignableRankIds: row.assignableRankIds,
+    canRecruit: row.canRecruit,
+    canRemoveMember: row.canRemoveMember,
+    canSetSticky: row.canSetSticky,
+    canModerateGroup: row.canModerateGroup,
+    canCreateAlbums: row.canCreateAlbums,
+    seedId: row.seedId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  })
+}
+
+function rankInsertValues(rank: GroupRankRecord) {
+  return {
+    id: rank.id,
+    groupId: rank.groupId,
+    name: rank.name,
+    sortOrder: rank.sortOrder,
+    canAnnounce: rank.canAnnounce,
+    canManageDocuments: rank.canManageDocuments,
+    canManageCalendar: rank.canManageCalendar,
+    canManageMembers: rank.canManageMembers,
+    canSetRank: rank.canSetRank,
+    assignableRankIds: rank.assignableRankIds,
+    canRecruit: rank.canRecruit,
+    canRemoveMember: rank.canRemoveMember,
+    canSetSticky: rank.canSetSticky,
+    canModerateGroup: rank.canModerateGroup,
+    canCreateAlbums: rank.canCreateAlbums,
+    seedId: rank.seedId,
+    createdAt: rank.createdAt,
+    updatedAt: rank.updatedAt,
   }
 }
 
@@ -1132,29 +1639,137 @@ async function loadActorRank(
   return findGroupRank(membership.rankId)
 }
 
-export async function createGroupRank(
-  input: CreateGroupRankInput,
-): Promise<GroupRankMutationResult> {
+async function recruitRankIdForGroup(
+  group: GroupRecord | null,
+): Promise<string | null> {
+  if (!group) return null
+  const category = await findGroupCategory(group.categoryId)
+  if (category && (category.kind === 'team' || category.kind === 'association')) {
+    await seedDefaultGroupRanks(
+      { groupId: group.id, actorUserId: group.ownerUserId },
+      { staffOverride: true },
+    )
+  }
+  const live = (await findGroup(group.id)) ?? group
+  const ranks = await listGroupRanks(live.id)
+  return recruitRankIdForNewMember(category?.kind ?? null, ranks)
+}
+
+export async function seedDefaultGroupRanks(
+  input: SeedDefaultGroupRanksInput,
+  extras?: { staffOverride?: boolean },
+): Promise<
+  | { ok: true; ranks: GroupRankRecord[]; seeded: boolean; group: GroupRecord }
+  | { ok: false; reason: GroupToolsRefuseReason }
+> {
   const [group, actorMembership] = await Promise.all([
     findGroup(input.groupId),
     findGroupMembership(input.groupId, input.actorUserId),
   ])
   const category = group ? await findGroupCategory(group.categoryId) : null
-  const decision = decideCreateGroupRank(group, category, actorMembership, input)
+  const existing = group ? await listGroupRanks(group.id) : []
+  const decision = decideSeedDefaultGroupRanks(
+    group,
+    category,
+    actorMembership,
+    existing,
+    input,
+    { staffOverride: extras?.staffOverride },
+  )
+  if (!decision.ok) return decision
+  if (!decision.seeded && decision.group.ranksSeededAt && !group?.ranksSeededAt) {
+    try {
+      await db
+        .update(sfSocialGroups)
+        .set({
+          ranksSeededAt: decision.group.ranksSeededAt,
+          updatedAt: decision.group.updatedAt,
+        })
+        .where(eq(sfSocialGroups.id, decision.group.id))
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      if (/sf_social_groups|does not exist|relation/i.test(msg)) {
+        return { ok: false, reason: 'invalid' }
+      }
+      throw error
+    }
+    return decision
+  }
+  if (!decision.seeded) return decision
+  try {
+    await db.transaction(async (tx) => {
+      for (const rank of decision.ranks) {
+        await tx.insert(sfSocialGroupRanks).values(rankInsertValues(rank))
+      }
+      await tx
+        .update(sfSocialGroups)
+        .set({
+          ranksSeededAt: decision.group.ranksSeededAt,
+          updatedAt: decision.group.updatedAt,
+        })
+        .where(eq(sfSocialGroups.id, decision.group.id))
+    })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_group_ranks|sf_social_groups|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+export async function createGroupRank(
+  input: CreateGroupRankInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupRankMutationResult> {
+  const [group, actorMembership, ranks] = await Promise.all([
+    findGroup(input.groupId),
+    findGroupMembership(input.groupId, input.actorUserId),
+    listGroupRanks(input.groupId),
+  ])
+  const category = group ? await findGroupCategory(group.categoryId) : null
+  const decision = decideCreateGroupRank(group, category, actorMembership, input, {
+    rankCount: ranks.length,
+    staffOverride: extras?.staffOverride,
+  })
   if (!decision.ok) return decision
   try {
-    await db.insert(sfSocialGroupRanks).values({
-      id: decision.rank.id,
-      groupId: decision.rank.groupId,
-      name: decision.rank.name,
-      sortOrder: decision.rank.sortOrder,
-      canAnnounce: decision.rank.canAnnounce,
-      canManageDocuments: decision.rank.canManageDocuments,
-      canManageCalendar: decision.rank.canManageCalendar,
-      canManageMembers: decision.rank.canManageMembers,
-      createdAt: decision.rank.createdAt,
-      updatedAt: decision.rank.updatedAt,
-    })
+    await db.insert(sfSocialGroupRanks).values(rankInsertValues(decision.rank))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_group_ranks|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+export async function updateGroupRank(
+  input: UpdateGroupRankInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupRankMutationResult> {
+  const [group, actorMembership, rank] = await Promise.all([
+    findGroup(input.groupId),
+    findGroupMembership(input.groupId, input.actorUserId),
+    findGroupRank(input.rankId),
+  ])
+  const category = group ? await findGroupCategory(group.categoryId) : null
+  const decision = decideUpdateGroupRank(
+    group,
+    category,
+    actorMembership,
+    rank,
+    input,
+    { staffOverride: extras?.staffOverride },
+  )
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialGroupRanks)
+      .set(rankInsertValues(decision.rank))
+      .where(eq(sfSocialGroupRanks.id, decision.rank.id))
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_group_ranks|does not exist|relation/i.test(msg)) {
@@ -1167,6 +1782,7 @@ export async function createGroupRank(
 
 export async function assignGroupRank(
   input: AssignGroupRankInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupMemberToolsResult> {
   const [group, actorMembership, targetMembership] = await Promise.all([
     findGroup(input.groupId),
@@ -1176,6 +1792,8 @@ export async function assignGroupRank(
   const category = group ? await findGroupCategory(group.categoryId) : null
   const rankId = input.rankId?.trim() || null
   const rank = rankId ? await findGroupRank(rankId) : null
+  const actorRank = await loadActorRank(actorMembership)
+  const targetCurrentRank = await loadActorRank(targetMembership)
   const decision = decideAssignGroupRank(
     group,
     category,
@@ -1183,6 +1801,11 @@ export async function assignGroupRank(
     targetMembership,
     rank,
     input,
+    {
+      staffOverride: extras?.staffOverride,
+      actorRank,
+      targetCurrentRank,
+    },
   )
   if (!decision.ok) return decision
   try {
@@ -1199,6 +1822,7 @@ export async function assignGroupRank(
 
 export async function setGroupMemberRole(
   input: SetGroupMemberRoleInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupMemberToolsResult> {
   const [group, actorMembership, targetMembership] = await Promise.all([
     findGroup(input.groupId),
@@ -1210,6 +1834,7 @@ export async function setGroupMemberRole(
     actorMembership,
     targetMembership,
     input,
+    { staffOverride: extras?.staffOverride },
   )
   if (!decision.ok) return decision
   try {
@@ -1226,6 +1851,7 @@ export async function setGroupMemberRole(
 
 export async function removeGroupMember(
   input: RemoveGroupMemberInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<
   | { ok: true; removed: GroupMemberRecord }
   | { ok: false; reason: GroupToolsRefuseReason }
@@ -1244,6 +1870,7 @@ export async function removeGroupMember(
     actorRank,
     targetMembership,
     input,
+    { staffOverride: extras?.staffOverride },
   )
   if (!decision.ok) return decision
   try {
@@ -1262,6 +1889,7 @@ export async function removeGroupMember(
 
 export async function addGroupDocument(
   input: AddGroupDocumentInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupDocumentMutationResult> {
   const { loadSocialModuleSettings } = await import('./settings')
   const [group, actorMembership, pack] = await Promise.all([
@@ -1286,6 +1914,7 @@ export async function addGroupDocument(
     {
       mediaExists,
       allowGroupDocuments: pack.settings.allowGroupDocuments,
+      staffOverride: extras?.staffOverride,
     },
   )
   if (!decision.ok) return decision
@@ -1311,6 +1940,7 @@ export async function addGroupDocument(
 
 export async function announceGroupPost(
   input: AnnounceGroupPostInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupAnnounceResult> {
   const { loadSocialModuleSettings } = await import('./settings')
   const [group, actorMembership, post, pack] = await Promise.all([
@@ -1328,7 +1958,10 @@ export async function announceGroupPost(
     actorRank,
     post,
     input,
-    { allowGroupAnnouncements: pack.settings.allowGroupAnnouncements },
+    {
+      allowGroupAnnouncements: pack.settings.allowGroupAnnouncements,
+      staffOverride: extras?.staffOverride,
+    },
   )
   if (!decision.ok) return decision
   try {
@@ -1355,10 +1988,11 @@ export async function announceGroupPost(
  */
 export async function announceGroupPostNotifying(
   input: AnnounceGroupPostInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupAnnounceResult> {
   const { emitGroupAnnouncedEmail } = await import('./email')
   return announceGroupPostWithMail(
-    () => announceGroupPost(input),
+    () => announceGroupPost(input, extras),
     async (post) => {
       await emitGroupAnnouncedEmail({
         groupId: post.groupId ?? input.groupId,
@@ -1367,6 +2001,46 @@ export async function announceGroupPostNotifying(
       })
     },
   )
+}
+
+/** Pin a wall post without announcement mail. */
+export async function stickyGroupPost(
+  input: StickyGroupPostInput,
+  extras?: { staffOverride?: boolean },
+): Promise<GroupAnnounceResult> {
+  const [group, actorMembership, post] = await Promise.all([
+    findGroup(input.groupId),
+    findGroupMembership(input.groupId, input.actorUserId),
+    findPost(input.postId),
+  ])
+  const category = group ? await findGroupCategory(group.categoryId) : null
+  const actorRank = await loadActorRank(actorMembership)
+  const decision = decideStickyGroupPost(
+    group,
+    category,
+    actorMembership,
+    actorRank,
+    post,
+    input,
+    { staffOverride: extras?.staffOverride },
+  )
+  if (!decision.ok) return decision
+  try {
+    await db
+      .update(sfSocialPosts)
+      .set({
+        isSticky: true,
+        updatedAt: decision.post.updatedAt,
+      })
+      .where(eq(sfSocialPosts.id, decision.post.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_posts|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
 }
 
 export async function setGroupCover(input: {
@@ -1411,6 +2085,7 @@ export async function setGroupCover(input: {
 
 export async function setGroupFormDefinition(
   input: SetGroupFormDefinitionInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<
   | { ok: true; group: GroupRecord }
   | { ok: false; reason: GroupToolsRefuseReason }
@@ -1423,6 +2098,7 @@ export async function setGroupFormDefinition(
   ])
   const decision = decideSetGroupFormDefinition(group, actorMembership, input, {
     allowGroupJoinForm: pack.settings.allowGroupJoinForm,
+    staffOverride: extras?.staffOverride,
   })
   if (!decision.ok) return decision
   try {
@@ -1445,6 +2121,7 @@ export async function setGroupFormDefinition(
 
 export async function transferGroup(
   input: Omit<TransferGroupInput, 'interact'> & { interact?: CanInteractContext },
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupTransferResult> {
   const interact =
     input.interact ??
@@ -1455,11 +2132,18 @@ export async function transferGroup(
     findGroupMembership(full.groupId, full.actorUserId),
     findGroupMembership(full.groupId, full.newOwnerUserId),
   ])
+  const currentOwnerMembership = group
+    ? await findGroupMembership(group.id, group.ownerUserId)
+    : null
   const decision = decideTransferGroup(
     group,
     actorMembership,
     newOwnerMembership,
     full,
+    {
+      staffOverride: extras?.staffOverride,
+      currentOwnerMembership,
+    },
   )
   if (!decision.ok) return decision
   try {
@@ -1500,12 +2184,15 @@ export async function transferGroup(
 
 export async function deleteGroup(
   input: DeleteGroupInput,
+  extras?: { staffOverride?: boolean },
 ): Promise<GroupDeleteResult> {
   const [group, actorMembership] = await Promise.all([
     findGroup(input.groupId),
     findGroupMembership(input.groupId, input.actorUserId),
   ])
-  const decision = decideDeleteGroup(group, actorMembership, input)
+  const decision = decideDeleteGroup(group, actorMembership, input, {
+    staffOverride: extras?.staffOverride,
+  })
   if (!decision.ok) return decision
   const gid = decision.groupId
   try {

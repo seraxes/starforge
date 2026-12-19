@@ -4,15 +4,34 @@ import type {
   WizardStepStatus,
 } from './types'
 
-function cloneStatuses(statuses: WizardStepStatus[]): WizardStepStatus[] {
-  return statuses.slice()
+export function wizardStepStatus(
+  statuses: Record<string, WizardStepStatus>,
+  stepId: string | undefined,
+): WizardStepStatus {
+  if (!stepId) return 'untouched'
+  return statuses[stepId] ?? 'untouched'
+}
+
+function statusesForSteps(
+  steps: readonly { id: string }[],
+  fill: (index: number, id: string) => WizardStepStatus,
+  previous?: Record<string, WizardStepStatus>,
+): Record<string, WizardStepStatus> {
+  const next: Record<string, WizardStepStatus> = {}
+  steps.forEach((step, index) => {
+    next[step.id] = previous?.[step.id] ?? fill(index, step.id)
+  })
+  return next
 }
 
 /** Highest consecutive completed index (`valid` | `skipped`) from the start; `-1` when none. */
-export function furthestValidIndex(statuses: readonly WizardStepStatus[]): number {
+export function furthestValidIndex(
+  steps: readonly { id: string }[],
+  statuses: Record<string, WizardStepStatus>,
+): number {
   let furthest = -1
-  for (let i = 0; i < statuses.length; i += 1) {
-    const status = statuses[i]
+  for (let i = 0; i < steps.length; i += 1) {
+    const status = wizardStepStatus(statuses, steps[i]?.id)
     if (status === 'valid' || status === 'skipped') {
       furthest = i
       continue
@@ -24,11 +43,11 @@ export function furthestValidIndex(statuses: readonly WizardStepStatus[]): numbe
 
 /** Forward may reach this index (furthest completed + 1), clamped to the last step. */
 export function maxReachableIndex(
-  statuses: readonly WizardStepStatus[],
-  stepCount: number,
+  statuses: Record<string, WizardStepStatus>,
+  steps: readonly { id: string }[],
 ): number {
-  if (stepCount <= 0) return 0
-  return Math.min(furthestValidIndex(statuses) + 1, stepCount - 1)
+  if (steps.length <= 0) return 0
+  return Math.min(furthestValidIndex(steps, statuses) + 1, steps.length - 1)
 }
 
 export function createWizardState<TValues extends Record<string, unknown>>(
@@ -38,7 +57,7 @@ export function createWizardState<TValues extends Record<string, unknown>>(
   return {
     values: { ...(initialValues ?? {}) } as TValues,
     currentIndex: 0,
-    statuses: steps.map(() => 'untouched' as WizardStepStatus),
+    statuses: statusesForSteps(steps, () => 'untouched'),
   }
 }
 
@@ -58,10 +77,32 @@ export function hydrateWizardFromStepId<TValues extends Record<string, unknown>>
   return {
     values: { ...(initialValues ?? {}) } as TValues,
     currentIndex,
-    statuses: steps.map((_, i) =>
-      i < currentIndex ? ('skipped' as const) : ('untouched' as const),
+    statuses: statusesForSteps(steps, (i) =>
+      i < currentIndex ? 'skipped' : 'untouched',
     ),
   }
+}
+
+/**
+ * Rebuild the step list after a category change. Statuses stay keyed by id.
+ * A dropped step loses its status. A new step starts untouched.
+ */
+export function reconcileWizardSteps<TValues extends Record<string, unknown>>(
+  previousSteps: readonly WizardStepDefinition<TValues>[],
+  nextSteps: readonly WizardStepDefinition<TValues>[],
+  state: WizardState<TValues>,
+): WizardState<TValues> {
+  const statuses = statusesForSteps(nextSteps, () => 'untouched', state.statuses)
+  const currentId = previousSteps[state.currentIndex]?.id
+  let currentIndex = currentId
+    ? nextSteps.findIndex((step) => step.id === currentId)
+    : state.currentIndex
+  if (currentIndex < 0) {
+    currentIndex = Math.min(state.currentIndex, Math.max(0, nextSteps.length - 1))
+  }
+  const maxForward = maxReachableIndex(statuses, nextSteps)
+  if (currentIndex > maxForward) currentIndex = maxForward
+  return { ...state, statuses, currentIndex }
 }
 
 export function validateStepAt<TValues extends Record<string, unknown>>(
@@ -86,7 +127,7 @@ export function goTo<TValues extends Record<string, unknown>>(
   targetIndex: number,
 ): WizardState<TValues> {
   if (steps.length === 0) return state
-  const maxForward = maxReachableIndex(state.statuses, steps.length)
+  const maxForward = maxReachableIndex(state.statuses, steps)
   let nextIndex = Math.trunc(targetIndex)
   if (!Number.isFinite(nextIndex)) nextIndex = state.currentIndex
   if (nextIndex < 0) nextIndex = 0
@@ -117,14 +158,19 @@ export function goNext<TValues extends Record<string, unknown>>(
 
   const parsed = step.schema.safeParse(state.values)
   if (!parsed.success) {
-    const statuses = cloneStatuses(state.statuses)
-    statuses[state.currentIndex] = 'invalid'
-    return { state: { ...state, statuses }, leftStepId: null }
+    return {
+      state: {
+        ...state,
+        statuses: { ...state.statuses, [step.id]: 'invalid' },
+      },
+      leftStepId: null,
+    }
   }
 
-  const statuses = cloneStatuses(state.statuses)
-  statuses[state.currentIndex] = 'valid'
-  const marked: WizardState<TValues> = { ...state, statuses }
+  const marked: WizardState<TValues> = {
+    ...state,
+    statuses: { ...state.statuses, [step.id]: 'valid' },
+  }
   const advanced = goTo(steps, marked, state.currentIndex + 1)
   const left =
     advanced.currentIndex !== state.currentIndex ? step.id : null
@@ -139,9 +185,10 @@ export function skipOptionalStep<TValues extends Record<string, unknown>>(
   const step = steps[state.currentIndex]
   if (!step?.optional) return { state, leftStepId: null }
 
-  const statuses = cloneStatuses(state.statuses)
-  statuses[state.currentIndex] = 'skipped'
-  const marked: WizardState<TValues> = { ...state, statuses }
+  const marked: WizardState<TValues> = {
+    ...state,
+    statuses: { ...state.statuses, [step.id]: 'skipped' },
+  }
   const advanced = goTo(steps, marked, state.currentIndex + 1)
   const left =
     advanced.currentIndex !== state.currentIndex ? step.id : null
@@ -163,20 +210,21 @@ export function setWizardValues<TValues extends Record<string, unknown>>(
   const values = { ...state.values, ...patch } as TValues
   const withValues: WizardState<TValues> = { ...state, values }
   const parsed = step.schema.safeParse(values)
-  const statuses = cloneStatuses(state.statuses)
-  const wasComplete =
-    state.statuses[state.currentIndex] === 'valid' ||
-    state.statuses[state.currentIndex] === 'skipped'
+  const currentStatus = wizardStepStatus(state.statuses, step.id)
+  const wasComplete = currentStatus === 'valid' || currentStatus === 'skipped'
 
   if (!parsed.success) {
-    if (state.statuses[state.currentIndex] !== 'untouched') {
-      statuses[state.currentIndex] = 'invalid'
+    const statuses = { ...state.statuses }
+    if (currentStatus !== 'untouched') {
+      statuses[step.id] = 'invalid'
     }
     return { state: { ...withValues, statuses }, leftStepId: null }
   }
 
-  statuses[state.currentIndex] = 'valid'
-  const marked: WizardState<TValues> = { ...withValues, statuses }
+  const marked: WizardState<TValues> = {
+    ...withValues,
+    statuses: { ...state.statuses, [step.id]: 'valid' },
+  }
 
   if (step.autoAdvance && !wasComplete) {
     const advanced = goTo(steps, marked, state.currentIndex + 1)
@@ -239,11 +287,15 @@ export function settleWizardLeave<TValues extends Record<string, unknown>>(
   before: WizardState<TValues>,
   attempted: { state: WizardState<TValues>; leftStepId: string | null },
   outcome: WizardLeaveOutcome,
+  steps?: readonly { id: string }[],
 ): WizardLeaveSettlement<TValues> {
   if (!attempted.leftStepId) {
     const moved = attempted.state.currentIndex !== before.currentIndex
-    const invalidHere =
-      attempted.state.statuses[attempted.state.currentIndex] === 'invalid'
+    const currentId = steps?.[attempted.state.currentIndex]?.id
+    const invalidHere = currentId
+      ? wizardStepStatus(attempted.state.statuses, currentId) === 'invalid'
+      : Object.values(attempted.state.statuses).includes('invalid') &&
+        attempted.state.currentIndex === before.currentIndex
     return {
       state: attempted.state,
       error: null,

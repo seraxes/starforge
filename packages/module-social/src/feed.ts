@@ -31,6 +31,8 @@ export type HomeFeedVisibilityFacts = {
   likedPageIds?: ReadonlySet<string>
   /** Page ids the viewer admins (slice 15). */
   adminPageIds?: ReadonlySet<string>
+  /** Group ids where the viewer is owner or admin (G2 group moderators). */
+  moderatorGroupIds?: ReadonlySet<string>
   /** Posts this viewer hid (viewer-only; not canViewPost). */
   hiddenPostIds?: ReadonlySet<string>
   /** Authors this viewer muted (viewer-only; friendship/follow/block unchanged). */
@@ -85,6 +87,9 @@ export function canViewPostContextFromFeedFacts(
     isPageLiker: Boolean(post.pageId && facts.likedPageIds?.has(post.pageId)),
     isPageAdmin: Boolean(post.pageId && facts.adminPageIds?.has(post.pageId)),
     canManagePosts: facts.canManagePosts ?? false,
+    isGroupModerator: Boolean(
+      post.groupId && facts.moderatorGroupIds?.has(post.groupId),
+    ),
   }
 }
 
@@ -103,16 +108,21 @@ export function matchesCanViewPostPredicate(
 
   if (viewer && facts.blockedPeerIds.has(post.authorUserId)) return false
   if (facts.hiddenAuthorIds.has(post.authorUserId)) return false
-  if (post.pendingReview && !(facts.canManagePosts ?? false)) return false
-  if (post.staffHidden && !(facts.canManagePosts ?? false)) return false
+  const staff = facts.canManagePosts ?? false
+  const groupMod = Boolean(
+    post.groupId && facts.moderatorGroupIds?.has(post.groupId),
+  )
+  const groupHeld =
+    post.groupHold === true || post.groupModeratorHidden === true
+  if (post.pendingReview && !staff && !(groupMod && groupHeld)) return false
+  if (post.staffHidden && !staff) return false
+  if (groupHeld && !staff && !groupMod) return false
 
   if (post.pageId) {
     return Boolean(
       facts.likedPageIds?.has(post.pageId) || facts.adminPageIds?.has(post.pageId),
     )
   }
-
-  const staff = facts.canManagePosts ?? false
 
   switch (post.audience) {
     case 'only_me':

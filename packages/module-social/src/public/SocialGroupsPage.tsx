@@ -17,13 +17,14 @@ import {
   ensureDefaultGroupCategories,
   listGroupCategories,
   listGroupsDirectory,
+  listOwnGroupDrafts,
 } from '../groups-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { actorMayCreateSocialEntity, socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
-import { CreateGroupForm } from './GroupActions'
+import { groupWizardDraftHref, groupWizardNewHref } from '../wizard/paths'
 
 type Args = {
   params: Promise<{ locale: string }>
@@ -87,9 +88,10 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
   })
 
   await ensureDefaultGroupCategories()
-  const [categories, directory, staff, t] = await Promise.all([
+  const [categories, directory, drafts, staff, t] = await Promise.all([
     listGroupCategories(),
     listGroupsDirectory({ categoryId }),
+    userId ? listOwnGroupDrafts(userId) : Promise.resolve([]),
     userId ? requireAdminArea('admin.social', 'manage') : Promise.resolve(null),
     getTranslations('product:social'),
   ])
@@ -139,10 +141,14 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
 
         <div className="sf-social-directory-toolbar">
           {userId && canCreate ? (
-            <CreateGroupForm
-              categories={categories}
-              defaultVisibility={pack.settings.defaultGroupJoinRule}
-            />
+            <div className="sf-social-directory-create">
+              <Link
+                className="sf-social-directory-create-toggle"
+                href={withLocalePrefix(groupWizardNewHref('category'), locale)}
+              >
+                {t('createGroup')}
+              </Link>
+            </div>
           ) : userId ? null : (
             <p className="sf-social-directory-signin">
               <Link className="sf-social-cta" href={loginHref}>
@@ -160,6 +166,50 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
             </p>
           )}
         </div>
+
+        {drafts.length > 0 ? (
+          <section className="sf-social-directory" aria-label={t('groupDraftsAriaLabel')}>
+            <h2 className="sf-social-section-heading">{t('groupDraftsTitle')}</h2>
+            <ul className="sf-social-directory-grid">
+              {drafts.map((group) => {
+                const coverSrc = groupCoverMediaSrc(group.coverMediaId)
+                return (
+                  <li key={group.id} className="sf-social-directory-card">
+                    <Link
+                      href={withLocalePrefix(
+                        groupWizardDraftHref(group.id, 'category'),
+                        locale,
+                      )}
+                      className="sf-social-directory-card-link"
+                    >
+                      {coverSrc ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={coverSrc}
+                          alt=""
+                          className="sf-social-directory-card-cover"
+                        />
+                      ) : (
+                        <span
+                          className="sf-social-directory-card-cover sf-social-directory-card-cover-empty"
+                          aria-hidden
+                        />
+                      )}
+                      <span className="sf-social-directory-card-body">
+                        <span className="sf-social-directory-card-title">
+                          {group.name.trim() || t('groupCreatorUntitled')}
+                        </span>
+                        <span className="sf-social-directory-card-meta">
+                          {t('groupDraftResume')}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="sf-social-directory" aria-label={t('groupDirectoryAriaLabel')}>
           {directory.length === 0 ? (

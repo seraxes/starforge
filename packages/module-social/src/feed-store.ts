@@ -13,7 +13,12 @@ import { db } from '@/core/db'
 import { listProfileDirectory } from '@/modules/profiles/api.server'
 
 import { areBlocked, areFriends } from './friends-store'
-import { isUserActiveGroupMember, listActiveMemberGroupIds } from './groups-store'
+import {
+  isUserActiveGroupMember,
+  isUserGroupModerator,
+  listActiveMemberGroupIds,
+  listModeratorGroupIds,
+} from './groups-store'
 import { isMemberAccountHidden, listSocialHiddenUserIds } from './members-store'
 import {
   isUserPageAdmin,
@@ -56,6 +61,7 @@ async function viewCtxForPost(
     blocked,
     authorHidden,
     isGroupMember,
+    isGroupModerator,
     isPageLiker,
     isPageAdmin,
     canManagePosts,
@@ -66,6 +72,9 @@ async function viewCtxForPost(
     viewer === author ? Promise.resolve(false) : isMemberAccountHidden(author),
     viewer && post.groupId
       ? isUserActiveGroupMember(viewer, post.groupId)
+      : Promise.resolve(false),
+    viewer && post.groupId
+      ? isUserGroupModerator(viewer, post.groupId)
       : Promise.resolve(false),
     viewer && post.pageId
       ? isUserPageLiker(viewer, post.pageId)
@@ -81,6 +90,7 @@ async function viewCtxForPost(
     isBlocked: blocked,
     authorHidden,
     isGroupMember,
+    isGroupModerator,
     isPageLiker,
     isPageAdmin,
     canManagePosts,
@@ -237,6 +247,7 @@ export async function listHomeFeedPosts(
     blockedPeerIds,
     hiddenAuthorIds,
     memberGroupIds,
+    moderatorGroupIds,
     likedPageIds,
     adminPageIds,
     hiddenPostIds,
@@ -246,6 +257,7 @@ export async function listHomeFeedPosts(
     listBlockedPeerIds(viewer),
     listHiddenAuthorIds(),
     listActiveMemberGroupIds(viewer),
+    listModeratorGroupIds(viewer),
     listLikedPageIds(viewer),
     listAdminPageIds(viewer),
     listHiddenPostIdsForViewer(viewer),
@@ -271,6 +283,26 @@ export async function listHomeFeedPosts(
         eq(sfSocialPosts.staffHidden, false),
         eq(sfSocialPosts.pendingReview, false),
       )
+
+  const groupHoldClear = and(
+    eq(sfSocialPosts.groupHold, false),
+    eq(sfSocialPosts.groupModeratorHidden, false),
+  )
+  const groupHoldOk = canManagePosts
+    ? sql`true`
+    : moderatorGroupIds.length > 0
+      ? or(
+          and(staffOk, groupHoldClear),
+          and(
+            inArray(sfSocialPosts.groupId, moderatorGroupIds),
+            eq(sfSocialPosts.staffHidden, false),
+            or(
+              eq(sfSocialPosts.groupHold, true),
+              eq(sfSocialPosts.groupModeratorHidden, true),
+            ),
+          ),
+        )
+      : and(staffOk, groupHoldClear)
 
   const postNotHidden =
     hiddenPostList.length > 0
@@ -309,7 +341,7 @@ export async function listHomeFeedPosts(
           authorNotBlocked,
           authorNotHidden,
           authorNotMuted,
-          staffOk,
+          groupHoldOk,
           postNotHidden,
         )
       : sql`false`

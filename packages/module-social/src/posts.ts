@@ -2,7 +2,8 @@
  * product:social posts — audiences, canViewPost, reserved handles, permalink, media.
  *
  * canViewPost is the only read check for a post. Feeds, permalinks, shares,
- * hashtags, discover, and group walls call it; they do not repeat the rules.
+ * hashtags, discover, group walls, and page walls call it; they do not repeat
+ * the rules.
  * Create refuses when the author has a Social bannedAt.
  * DB persistence lives in posts-store.ts.
  */
@@ -77,8 +78,14 @@ export type PostRecord = {
   staffHidden: boolean
   /** Hold-for-review queue. Distinct from staffHidden. */
   pendingReview: boolean
+  /** Group-scoped hold. Distinct from pendingReview. */
+  groupHold: boolean
+  /** Group-moderator hide after reject. Distinct from staffHidden. */
+  groupModeratorHidden: boolean
   /** Group announcement pin (slice 14). Stays pinned on the wall. */
   isAnnouncement: boolean
+  /** Sticky pin without announcement mail. A post may be both. */
+  isSticky: boolean
   editedAt: Date | null
   extensions: Record<string, unknown>
   /** Ordered media binds (files stay in product:media). */
@@ -122,6 +129,10 @@ export type PostRefuseReason =
   | 'disabled_kind'
   /** Pack blocked-words list matched the body (slice 15c). */
   | 'blocked_word'
+  /** Group wall is admins_only and the actor is not owner, admin, or Social staff. */
+  | 'admins_only'
+  /** Audience change refused while a group hold is set. */
+  | 'group_hold'
 
 /** Access level for a media file on the Social audience ladder. */
 export type MediaAccessLevel = {
@@ -211,6 +222,11 @@ export type CanViewPostContext = {
    */
   canManagePosts: boolean
   /**
+   * True when the viewer is a group moderator for this post’s group
+   * (owner or admin before G3). Lets them read a group-held post.
+   */
+  isGroupModerator?: boolean
+  /**
    * When false, guests (no viewer) cannot read audience=public posts.
    * Omit / true keeps the historical open-public behaviour.
    */
@@ -256,6 +272,17 @@ export function emptyShareLinkFields(): Pick<
   }
 }
 
+/** Empty group-hold columns for posts that are not group-held. */
+export function emptyGroupHoldFields(): Pick<
+  PostRecord,
+  'groupHold' | 'groupModeratorHidden'
+> {
+  return {
+    groupHold: false,
+    groupModeratorHidden: false,
+  }
+}
+
 /** Empty poll / check-in columns for non-poll / non-checkin rows. */
 export function emptyPollCheckinFields(): Pick<
   PostRecord,
@@ -286,7 +313,10 @@ export function toPostRecord(
     pageId: string | null
     staffHidden: boolean
     pendingReview?: boolean | null
+    groupHold?: boolean | null
+    groupModeratorHidden?: boolean | null
     isAnnouncement?: boolean | null
+    isSticky?: boolean | null
     editedAt: Date | null
     extensions?: Record<string, unknown> | null
     sharedPostId?: string | null
@@ -316,7 +346,10 @@ export function toPostRecord(
     pageId: row.pageId,
     staffHidden: row.staffHidden,
     pendingReview: Boolean(row.pendingReview),
+    groupHold: Boolean(row.groupHold),
+    groupModeratorHidden: Boolean(row.groupModeratorHidden),
     isAnnouncement: Boolean(row.isAnnouncement),
+    isSticky: Boolean(row.isSticky),
     editedAt: row.editedAt,
     extensions:
       row.extensions && typeof row.extensions === 'object' && !Array.isArray(row.extensions)
@@ -612,11 +645,24 @@ export function decidePostAttachments(
 }
 
 /**
+ * Keep wall posts the viewer may read. Group and page walls call this after
+ * loading candidate rows so a held, staff-hidden, blocked-author, or
+ * hidden-author post stays off the wall for anyone `canViewPost` denies.
+ */
+export function filterPostsVisibleToViewer(
+  posts: readonly PostRecord[],
+  ctxForPost: (post: PostRecord) => CanViewPostContext,
+): PostRecord[] {
+  return posts.filter((post) => canViewPost(post, ctxForPost(post)))
+}
+
+/**
  * Decide whether a viewer may read a post.
  * Author always sees their own row. Block (either blocker column) and hidden
  * author deny everyone else. Pending review and staff hide deny without the
- * staff grant. Staff grant (`canManagePosts`) also private-reads only_me /
- * friends / group (and pending-held posts).
+ * staff grant. A group hold or group-moderator hide denies without the staff
+ * grant or group-moderator grant for that group. Staff grant (`canManagePosts`)
+ * also private-reads only_me / friends / group (and pending-held posts).
  */
 export function canViewPost(post: PostRecord, ctx: CanViewPostContext): boolean {
   const viewer = ctx.viewerUserId?.trim() || null
@@ -624,8 +670,13 @@ export function canViewPost(post: PostRecord, ctx: CanViewPostContext): boolean 
 
   if (ctx.isBlocked) return false
   if (ctx.authorHidden) return false
-  if (post.pendingReview && !ctx.canManagePosts) return false
+  const groupMod = ctx.isGroupModerator === true
+  const groupHeld = post.groupHold === true || post.groupModeratorHidden === true
+  if (post.pendingReview && !ctx.canManagePosts && !(groupMod && groupHeld)) {
+    return false
+  }
   if (post.staffHidden && !ctx.canManagePosts) return false
+  if (groupHeld && !ctx.canManagePosts && !groupMod) return false
 
   // Host event / CMS page threads — visibility follows the owner pack, not the
   // audience ladder. Social staff private-read uses canManagePosts.
@@ -665,6 +716,8 @@ export type BoundMediaOwner = {
   pageId?: string | null
   staffHidden?: boolean
   pendingReview?: boolean
+  groupHold?: boolean
+  groupModeratorHidden?: boolean
 }
 
 /** True when the file’s narrowest Social bind is not public on the share ladder. */
@@ -694,7 +747,10 @@ export function canViewBoundMedia(
     pageId: owning.pageId?.trim() || null,
     staffHidden: owning.staffHidden === true,
     pendingReview: owning.pendingReview === true,
+    groupHold: owning.groupHold === true,
+    groupModeratorHidden: owning.groupModeratorHidden === true,
     isAnnouncement: false,
+    isSticky: false,
     editedAt: null,
     extensions: {},
     media: [],
@@ -754,6 +810,9 @@ export function narrowerBoundMediaOwner(
       pageId: null,
       staffHidden: a.staffHidden === true || b.staffHidden === true,
       pendingReview: a.pendingReview === true || b.pendingReview === true,
+      groupHold: a.groupHold === true || b.groupHold === true,
+      groupModeratorHidden:
+        a.groupModeratorHidden === true || b.groupModeratorHidden === true,
     }
   }
   return {
@@ -763,6 +822,9 @@ export function narrowerBoundMediaOwner(
     pageId: a.pageId ?? b.pageId ?? null,
     staffHidden: a.staffHidden === true || b.staffHidden === true,
     pendingReview: a.pendingReview === true || b.pendingReview === true,
+    groupHold: a.groupHold === true || b.groupHold === true,
+    groupModeratorHidden:
+      a.groupModeratorHidden === true || b.groupModeratorHidden === true,
   }
 }
 
@@ -882,7 +944,9 @@ export function createPostRecord(
       pageId,
       staffHidden: false,
       pendingReview: Boolean(opts?.holdForStaffReview),
+      ...emptyGroupHoldFields(),
       isAnnouncement: false,
+      isSticky: false,
       editedAt: null,
       extensions: input.extensions ?? {},
       media: mediaDecision.attachments,
@@ -920,6 +984,7 @@ export function decideSetPostAudience(
   }
   const isAuthor = current.authorUserId === actor
   if (!isAuthor && !opts?.canManagePosts) return { ok: false, reason: 'not_author' }
+  if (current.groupHold) return { ok: false, reason: 'group_hold' }
   const audience = input.audience.trim()
   if (!isPostAudience(audience)) return { ok: false, reason: 'invalid_audience' }
   const groupId = input.groupId?.trim() || null
@@ -1001,11 +1066,12 @@ export function decideEditPost(
 /**
  * Delete gate. Cascade of comments / likes is the caller's job.
  * Author always may. Social staff with canManagePosts (admin / dev) may delete any post.
+ * A group moderator may delete another member’s wall post.
  */
 export function decideDeletePost(
   current: PostRecord | null,
   input: DeletePostInput,
-  opts?: { canManagePosts?: boolean },
+  opts?: { canManagePosts?: boolean; isGroupModerator?: boolean },
 ): PostDeleteResult {
   if (!current) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
@@ -1013,7 +1079,13 @@ export function decideDeletePost(
     return { ok: false, reason: 'invalid' }
   }
   const isAuthor = current.authorUserId === actor
-  if (!isAuthor && !opts?.canManagePosts) return { ok: false, reason: 'not_author' }
+  const groupMod =
+    opts?.isGroupModerator === true &&
+    current.audience === 'group' &&
+    Boolean(current.groupId)
+  if (!isAuthor && !opts?.canManagePosts && !groupMod) {
+    return { ok: false, reason: 'not_author' }
+  }
   return { ok: true, postId: current.id }
 }
 
@@ -1104,6 +1176,141 @@ export function decideRejectPendingPost(
   }
 }
 
+export type ReviewGroupHoldInput = {
+  actorUserId: string
+  postId: string
+}
+
+/**
+ * Approve a group hold: clear groupHold only. A staff pendingReview stays.
+ * Group moderator for that group, or Social staff.
+ */
+export function decideApproveGroupHold(
+  current: PostRecord | null,
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+  opts?: { now?: Date },
+): PostMutationResult {
+  if (!current) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || current.id.trim() !== input.postId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!gates.isGroupModerator && !gates.canManagePosts) {
+    return { ok: false, reason: 'cannot_manage' }
+  }
+  if (!current.groupHold) return { ok: false, reason: 'invalid' }
+
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    post: {
+      ...current,
+      groupHold: false,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
+ * Reject a group hold: clear groupHold and set groupModeratorHidden.
+ * Does not set staffHidden. Group moderator or Social staff.
+ */
+export function decideRejectGroupHold(
+  current: PostRecord | null,
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+  opts?: { now?: Date },
+): PostMutationResult {
+  if (!current) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || current.id.trim() !== input.postId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!gates.isGroupModerator && !gates.canManagePosts) {
+    return { ok: false, reason: 'cannot_manage' }
+  }
+  if (!current.groupHold) return { ok: false, reason: 'invalid' }
+
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    post: {
+      ...current,
+      groupHold: false,
+      groupModeratorHidden: true,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
+ * Hide another member’s wall post. Group moderator or Social staff.
+ * Uses groupModeratorHidden, not staffHidden.
+ */
+export function decideHideGroupWallPost(
+  current: PostRecord | null,
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+  opts?: { now?: Date },
+): PostMutationResult {
+  if (!current) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || current.id.trim() !== input.postId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!gates.isGroupModerator && !gates.canManagePosts) {
+    return { ok: false, reason: 'cannot_manage' }
+  }
+  if (current.audience !== 'group' || !current.groupId) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (current.authorUserId === actor && !gates.canManagePosts) {
+    return { ok: false, reason: 'invalid' }
+  }
+
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    post: {
+      ...current,
+      groupModeratorHidden: true,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
+ * Restore a group-moderator hide. Group moderator or Social staff.
+ * Does not clear staffHidden.
+ */
+export function decideRestoreGroupModeratorHide(
+  current: PostRecord | null,
+  input: ReviewGroupHoldInput,
+  gates: { isGroupModerator: boolean; canManagePosts: boolean },
+  opts?: { now?: Date },
+): PostMutationResult {
+  if (!current) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || current.id.trim() !== input.postId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!gates.isGroupModerator && !gates.canManagePosts) {
+    return { ok: false, reason: 'cannot_manage' }
+  }
+  if (!current.groupModeratorHidden) return { ok: false, reason: 'invalid' }
+
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    post: {
+      ...current,
+      groupModeratorHidden: false,
+      updatedAt: now,
+    },
+  }
+}
+
 /** In-memory posts for unit tests — same canViewPost / create rules as the DB path. */
 export function createPostMemory(opts?: {
   newId?: () => string
@@ -1122,7 +1329,7 @@ export function createPostMemory(opts?: {
   ) => PostMutationResult
   delete: (
     input: DeletePostInput,
-    gates?: { canManagePosts?: boolean },
+    gates?: { canManagePosts?: boolean; isGroupModerator?: boolean },
   ) => PostDeleteResult
   setStaffHidden: (
     input: StaffHidePostInput,
@@ -1169,6 +1376,7 @@ export function createPostMemory(opts?: {
       const current = rows.get(input.postId.trim()) ?? null
       const result = decideDeletePost(current, input, {
         canManagePosts: gates?.canManagePosts,
+        isGroupModerator: gates?.isGroupModerator,
       })
       if (!result.ok) return result
       rows.delete(result.postId)

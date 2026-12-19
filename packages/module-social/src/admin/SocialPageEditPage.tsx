@@ -106,6 +106,12 @@ export default async function SocialPageEditPage({
           coverMediaId: page.coverMediaId,
           sitePageId: page.sitePageId,
           status: page.status,
+          email: page.email,
+          telephone: page.telephone,
+          website: page.website,
+          whatsapp: page.whatsapp,
+          tiktok: page.tiktok,
+          instagram: page.instagram,
           avatarFrame,
           coverFrame,
         }}

@@ -1,199 +1,53 @@
 'use client'
 
-import React, { useActionState, useEffect, useRef } from 'react'
+import React, { useActionState, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { MemberMediaPicker } from '@/modules/media/api'
 import { EmojiInsertButton } from '@/modules/rich-editor/api'
 
-import { CreatorScreen } from './CreatorScreen'
-
 import {
   acceptGroupInviteAction,
   addGroupDocumentAction,
   announceGroupPostAction,
+  approveGroupHoldAction,
   approveGroupJoinAction,
   assignGroupRankAction,
-  createGroupAction,
   createGroupRankAction,
   createGroupWallPostAction,
   declineGroupJoinAction,
   deleteGroupAction,
   inviteToGroupAction,
   joinGroupAction,
+  rejectGroupHoldAction,
   removeGroupMemberAction,
+  renameGroupAction,
+  restoreGroupModeratorHideAction,
   setGroupFormDefinitionAction,
   setGroupMemberRoleAction,
+  setGroupModerationAction,
+  stickyGroupPostAction,
   transferGroupAction,
+  updateGroupRankAction,
   type SocialGroupActionState,
 } from '../actions'
-import type {
-  GroupCategoryRecord,
-  GroupMemberRecord,
-  GroupVisibility,
-} from '../groups'
+import type { GroupMemberRecord, GroupModeration, GroupVisibility } from '../groups'
 import type { GroupDocumentRecord, GroupRankRecord } from '../group-tools'
 
+const RANK_FLAG_FIELDS = [
+  ['canSetRank', 'groupWizardRankFlagSetRank'],
+  ['canRecruit', 'groupWizardRankFlagRecruit'],
+  ['canRemoveMember', 'groupWizardRankFlagRemove'],
+  ['canAnnounce', 'groupWizardRankFlagAnnounce'],
+  ['canSetSticky', 'groupWizardRankFlagSticky'],
+  ['canModerateGroup', 'groupWizardRankFlagModerate'],
+  ['canCreateAlbums', 'groupWizardRankFlagAlbums'],
+  ['canManageDocuments', 'groupWizardRankFlagAssets'],
+  ['canManageCalendar', 'groupWizardRankFlagCalendar'],
+] as const
+
 const initial: SocialGroupActionState = {}
-
-export function CreateGroupForm({
-  categories,
-  defaultVisibility = 'open',
-}: {
-  categories: GroupCategoryRecord[]
-  defaultVisibility?: GroupVisibility
-}) {
-  const t = useTranslations('product:social')
-  const router = useRouter()
-  const [open, setOpen] = React.useState(false)
-  const [name, setName] = React.useState('')
-  const [categoryId, setCategoryId] = React.useState('')
-  const [visibility, setVisibility] = React.useState<GroupVisibility>(defaultVisibility)
-  const [description, setDescription] = React.useState('')
-  const [state, action, pending] = useActionState(createGroupAction, initial)
-  const category = categories.find((row) => row.id === categoryId)
-
-  useEffect(() => {
-    if (state.ok) router.refresh()
-  }, [state, router])
-
-  return (
-    <div className="sf-social-directory-create">
-      <button
-        type="button"
-        className="sf-social-directory-create-toggle"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        {t('createGroup')}
-      </button>
-      <CreatorScreen
-        open={open}
-        title={t('createGroup')}
-        closeLabel={t('close')}
-        onClose={() => setOpen(false)}
-      >
-        <div className="sf-social-creator-split">
-          <form action={action} className="sf-social-create-group">
-            <label className="settings-field">
-              <span>{t('groupFormName')}</span>
-              <input
-                type="text"
-                name="name"
-                maxLength={120}
-                required
-                disabled={pending}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('groupFormCategory')}</span>
-              <select
-                name="categoryId"
-                required
-                disabled={pending}
-                value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
-              >
-                <option value="" disabled>
-                  {t('groupFormChoose')}
-                </option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('groupFormVisibility')}</span>
-              <select
-                name="visibility"
-                value={visibility}
-                disabled={pending}
-                onChange={(event) => setVisibility(event.target.value as GroupVisibility)}
-              >
-                <option value="open">{t('groupVisibilityOpen')}</option>
-                <option value="closed">{t('groupVisibilityClosed')}</option>
-                <option value="invite">{t('groupVisibilityInvite')}</option>
-              </select>
-            </label>
-            <label className="settings-field">
-              <span>{t('groupFormDescription')}</span>
-              <textarea
-                name="description"
-                rows={2}
-                maxLength={2000}
-                disabled={pending}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </label>
-            <label className="settings-field">
-              <span>{t('groupFormJoinFormId')}</span>
-              <input
-                type="text"
-                name="formDefinitionId"
-                maxLength={120}
-                disabled={pending}
-                placeholder={t('groupFormJoinFormPlaceholder')}
-              />
-            </label>
-            <div className="sf-social-directory-create-actions">
-              <button
-                type="submit"
-                className="sf-social-directory-create-submit"
-                disabled={pending}
-              >
-                {pending ? t('creatingGroup') : t('createGroupSubmit')}
-              </button>
-            </div>
-            {state.error ? (
-              <p className="sf-social-inline-error" role="alert">
-                {state.error}
-              </p>
-            ) : null}
-            {state.ok && state.slug ? (
-              <p className="sf-social-inline-ok">{t('groupCreated')}</p>
-            ) : null}
-          </form>
-          <aside className="sf-social-wizard-preview" aria-label={t('pageWizardPreviewAria')}>
-            <p className="sf-social-wizard-preview-title">{t('pageWizardPreviewTitle')}</p>
-            <h3
-              className={
-                name.trim()
-                  ? 'sf-social-entity-title'
-                  : 'sf-social-entity-title sf-social-wizard-preview-muted'
-              }
-            >
-              {name.trim() || t('groupCreatorUntitled')}
-            </h3>
-            <p className="sf-social-entity-meta sf-social-wizard-preview-muted">
-              {category?.name ?? t('groupFormChoose')}
-              <span aria-hidden="true"> · </span>
-              {visibility === 'closed'
-                ? t('groupVisibilityClosed')
-                : visibility === 'invite'
-                  ? t('groupVisibilityInvite')
-                  : t('groupVisibilityOpen')}
-            </p>
-            <p
-              className={
-                description.trim()
-                  ? 'sf-social-wizard-preview-description'
-                  : 'sf-social-wizard-preview-description sf-social-wizard-preview-muted'
-              }
-            >
-              {description.trim() || t('pageWizardNoDescription')}
-            </p>
-          </aside>
-        </div>
-      </CreatorScreen>
-    </div>
-  )
-}
 
 export function JoinGroupButton({
   groupId,
@@ -374,33 +228,276 @@ export function GroupWallComposer({ groupId }: { groupId: string }) {
   )
 }
 
-export function CreateGroupRankForm({ groupId }: { groupId: string }) {
+export function GroupHoldActions({
+  postId,
+  held,
+  hidden,
+}: {
+  postId: string
+  held: boolean
+  hidden: boolean
+}) {
+  const t = useTranslations('product:social')
+  const [approveState, approveAction, approvePending] = useActionState(
+    approveGroupHoldAction,
+    initial,
+  )
+  const [rejectState, rejectAction, rejectPending] = useActionState(
+    rejectGroupHoldAction,
+    initial,
+  )
+  const [restoreState, restoreAction, restorePending] = useActionState(
+    restoreGroupModeratorHideAction,
+    initial,
+  )
+  if (!held && !hidden) return null
+  const error = approveState.error || rejectState.error || restoreState.error
+  return (
+    <div className="sf-social-control-row sf-social-group-hold-actions">
+      {held ? (
+        <>
+          <form action={approveAction}>
+            <input type="hidden" name="postId" value={postId} />
+            <button
+              type="submit"
+              className="sf-social-btn sf-social-btn-primary"
+              disabled={approvePending}
+            >
+              {approvePending ? t('approvingGroupHold') : t('approveGroupHold')}
+            </button>
+          </form>
+          <form action={rejectAction}>
+            <input type="hidden" name="postId" value={postId} />
+            <button
+              type="submit"
+              className="sf-social-btn"
+              disabled={rejectPending}
+            >
+              {rejectPending ? t('rejectingGroupHold') : t('rejectGroupHold')}
+            </button>
+          </form>
+        </>
+      ) : null}
+      {hidden ? (
+        <form action={restoreAction}>
+          <input type="hidden" name="postId" value={postId} />
+          <button
+            type="submit"
+            className="sf-social-btn"
+            disabled={restorePending}
+          >
+            {restorePending
+              ? t('restoringGroupModeratorHide')
+              : t('restoreGroupModeratorHide')}
+          </button>
+        </form>
+      ) : null}
+      {error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function RankFlagFields({
+  pending,
+  rank,
+  ranks,
+}: {
+  pending: boolean
+  rank?: GroupRankRecord
+  ranks: GroupRankRecord[]
+}) {
+  const t = useTranslations('product:social')
+  return (
+    <>
+      {RANK_FLAG_FIELDS.map(([key, labelKey]) => (
+        <label key={key} className="settings-field settings-flag">
+          <span>{t(labelKey)}</span>
+          <input
+            type="checkbox"
+            name={key}
+            defaultChecked={rank ? Boolean(rank[key]) : false}
+            disabled={pending}
+          />
+        </label>
+      ))}
+      {ranks.length > 0 ? (
+        <fieldset className="sf-social-group-rank-assignable">
+          <legend>{t('groupToolsAssignableRanks')}</legend>
+          {ranks.map((row) => (
+            <label key={row.id} className="settings-field settings-flag">
+              <span>{row.name}</span>
+              <input
+                type="checkbox"
+                name="assignableRankIds"
+                value={row.id}
+                defaultChecked={rank?.assignableRankIds.includes(row.id) ?? false}
+                disabled={pending}
+              />
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+    </>
+  )
+}
+
+export function RenameGroupForm({
+  groupId,
+  name,
+}: {
+  groupId: string
+  name: string
+}) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
+  const [state, action, pending] = useActionState(renameGroupAction, initial)
+  const [groupName, setGroupName] = useState(name)
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state, router])
+  return (
+    <form
+      key={`${groupId}:${name}`}
+      action={action}
+      className="sf-social-rename-group sf-social-control-row"
+    >
+      <input type="hidden" name="groupId" value={groupId} />
+      <label className="settings-field">
+        <span>{t('groupToolsRenameLabel')}</span>
+        <input
+          type="text"
+          name="name"
+          maxLength={120}
+          required
+          value={groupName}
+          onChange={(event) => setGroupName(event.target.value)}
+          disabled={pending}
+        />
+      </label>
+      <button type="submit" className="sf-social-btn" disabled={pending}>
+        {pending ? t('groupToolsRenameSaving') : t('groupToolsRenameSave')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function SetGroupModerationForm({
+  groupId,
+  moderation,
+}: {
+  groupId: string
+  moderation: GroupModeration
+}) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
+  const [state, action, pending] = useActionState(setGroupModerationAction, initial)
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state, router])
+  return (
+    <form
+      key={`${groupId}:${moderation}`}
+      action={action}
+      className="sf-social-set-moderation sf-social-control-row"
+    >
+      <input type="hidden" name="groupId" value={groupId} />
+      <label className="settings-field">
+        <span>{t('groupToolsModerationTitle')}</span>
+        <select name="moderation" defaultValue={moderation} disabled={pending}>
+          <option value="not_moderated">{t('groupToolsModerationNotModerated')}</option>
+          <option value="moderated">{t('groupToolsModerationModerated')}</option>
+          <option value="admins_only">{t('groupToolsModerationAdminsOnly')}</option>
+        </select>
+      </label>
+      <button type="submit" className="sf-social-btn" disabled={pending}>
+        {pending ? t('groupToolsModerationSaving') : t('groupToolsModerationSave')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function CreateGroupRankForm({
+  groupId,
+  ranks,
+}: {
+  groupId: string
+  ranks: GroupRankRecord[]
+}) {
+  const t = useTranslations('product:social')
   const [state, action, pending] = useActionState(createGroupRankAction, initial)
   return (
     <form action={action} className="sf-social-create-rank">
       <input type="hidden" name="groupId" value={groupId} />
       <label className="settings-field">
-        <span>Rank name</span>
+        <span>{t('groupWizardRankNameLabel')}</span>
         <input type="text" name="name" maxLength={80} required disabled={pending} />
       </label>
-      <label className="settings-field settings-flag">
-        <span>Can announce</span>
-        <input type="checkbox" name="canAnnounce" disabled={pending} />
-      </label>
-      <label className="settings-field settings-flag">
-        <span>Can manage documents</span>
-        <input type="checkbox" name="canManageDocuments" disabled={pending} />
-      </label>
-      <label className="settings-field settings-flag">
-        <span>Can manage calendar</span>
-        <input type="checkbox" name="canManageCalendar" disabled={pending} />
-      </label>
-      <label className="settings-field settings-flag">
-        <span>Can manage members</span>
-        <input type="checkbox" name="canManageMembers" disabled={pending} />
-      </label>
+      <RankFlagFields pending={pending} ranks={ranks} />
       <button type="submit" className="sf-social-btn" disabled={pending}>
-        {pending ? 'Saving…' : 'Add rank'}
+        {pending ? t('groupToolsRankSaving') : t('groupToolsRankAdd')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function EditGroupRankForm({
+  groupId,
+  rank,
+  ranks,
+}: {
+  groupId: string
+  rank: GroupRankRecord
+  ranks: GroupRankRecord[]
+}) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
+  const [state, action, pending] = useActionState(updateGroupRankAction, initial)
+  const [rankName, setRankName] = useState(rank.name)
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state, router])
+  return (
+    <form
+      key={`${rank.id}:${rank.name}:${String(rank.updatedAt)}`}
+      action={action}
+      className="sf-social-edit-rank sf-social-group-rank-card"
+    >
+      <input type="hidden" name="groupId" value={groupId} />
+      <input type="hidden" name="rankId" value={rank.id} />
+      <label className="settings-field">
+        <span>{t('groupWizardRankNameLabel')}</span>
+        <input
+          type="text"
+          name="name"
+          maxLength={80}
+          required
+          value={rankName}
+          onChange={(event) => setRankName(event.target.value)}
+          disabled={pending}
+        />
+      </label>
+      <RankFlagFields pending={pending} rank={rank} ranks={ranks} />
+      <button type="submit" className="sf-social-btn" disabled={pending}>
+        {pending ? t('groupToolsRankSaving') : t('groupToolsRankSave')}
       </button>
       {state.error ? (
         <p className="sf-social-inline-error" role="alert">
@@ -415,24 +512,40 @@ export function AssignGroupRankForm({
   groupId,
   members,
   ranks,
+  actorUserId,
+  assignableRankIds,
+  structural,
 }: {
   groupId: string
   members: GroupMemberRecord[]
   ranks: GroupRankRecord[]
+  actorUserId: string
+  assignableRankIds?: readonly string[]
+  structural?: boolean
 }) {
+  const t = useTranslations('product:social')
   const [state, action, pending] = useActionState(assignGroupRankAction, initial)
-  const assignable = members.filter((row) => row.role === 'member')
-  if (assignable.length === 0 || ranks.length === 0) return null
+  const allowed = new Set((assignableRankIds ?? []).map((id) => id.trim()).filter(Boolean))
+  const assignableMembers = members.filter((row) => {
+    if (row.role !== 'member' || row.userId === actorUserId) return false
+    if (structural) return true
+    const current = row.rankId?.trim() || ''
+    return Boolean(current && allowed.has(current))
+  })
+  const assignableRanks = structural
+    ? ranks
+    : ranks.filter((row) => allowed.has(row.id))
+  if (assignableMembers.length === 0 || assignableRanks.length === 0) return null
   return (
     <form action={action} className="sf-social-assign-rank sf-social-control-row">
       <input type="hidden" name="groupId" value={groupId} />
       <label className="settings-field">
-        <span>Member</span>
+        <span>{t('groupToolsAssignMember')}</span>
         <select name="targetUserId" required disabled={pending} defaultValue="">
           <option value="" disabled>
-            Choose…
+            {t('groupFormChoose')}
           </option>
-          {assignable.map((row) => (
+          {assignableMembers.map((row) => (
             <option key={row.id} value={row.userId}>
               {row.userId}
             </option>
@@ -440,12 +553,12 @@ export function AssignGroupRankForm({
         </select>
       </label>
       <label className="settings-field">
-        <span>Rank</span>
+        <span>{t('groupToolsAssignRank')}</span>
         <select name="rankId" required disabled={pending} defaultValue="">
           <option value="" disabled>
-            Choose…
+            {t('groupFormChoose')}
           </option>
-          {ranks.map((row) => (
+          {assignableRanks.map((row) => (
             <option key={row.id} value={row.id}>
               {row.name}
             </option>
@@ -453,7 +566,7 @@ export function AssignGroupRankForm({
         </select>
       </label>
       <button type="submit" className="sf-social-btn" disabled={pending}>
-        {pending ? 'Saving…' : 'Assign'}
+        {pending ? t('groupToolsRankSaving') : t('groupToolsAssignSave')}
       </button>
       {state.error ? (
         <p className="sf-social-inline-error" role="alert">
@@ -626,6 +739,30 @@ export function AnnounceGroupPostButton({
   )
 }
 
+export function StickyGroupPostButton({
+  groupId,
+  postId,
+}: {
+  groupId: string
+  postId: string
+}) {
+  const [state, action, pending] = useActionState(stickyGroupPostAction, initial)
+  return (
+    <form action={action} className="sf-social-sticky-post">
+      <input type="hidden" name="groupId" value={groupId} />
+      <input type="hidden" name="postId" value={postId} />
+      <button type="submit" className="sf-social-btn" disabled={pending}>
+        {pending ? 'Pinning…' : 'Sticky'}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
 export function SetGroupFormDefinitionForm({
   groupId,
   formDefinitionId,
@@ -633,23 +770,34 @@ export function SetGroupFormDefinitionForm({
   groupId: string
   formDefinitionId: string | null
 }) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
   const [state, action, pending] = useActionState(setGroupFormDefinitionAction, initial)
+  const [formId, setFormId] = useState(formDefinitionId ?? '')
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state, router])
   return (
-    <form action={action} className="sf-social-set-form sf-social-control-row">
+    <form
+      key={`${groupId}:${formDefinitionId ?? ''}`}
+      action={action}
+      className="sf-social-set-form sf-social-control-row"
+    >
       <input type="hidden" name="groupId" value={groupId} />
       <label className="settings-field">
-        <span>Join form id</span>
+        <span>{t('groupToolsJoinFormId')}</span>
         <input
           type="text"
           name="formDefinitionId"
-          defaultValue={formDefinitionId ?? ''}
+          value={formId}
+          onChange={(event) => setFormId(event.target.value)}
           maxLength={120}
           disabled={pending}
-          placeholder="Forms definition id"
+          placeholder={t('groupToolsJoinFormPlaceholder')}
         />
       </label>
       <button type="submit" className="sf-social-btn" disabled={pending}>
-        {pending ? 'Saving…' : 'Save form'}
+        {pending ? t('groupToolsJoinFormSaving') : t('groupToolsJoinFormSave')}
       </button>
       {state.error ? (
         <p className="sf-social-inline-error" role="alert">

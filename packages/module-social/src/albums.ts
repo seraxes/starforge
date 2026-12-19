@@ -63,6 +63,13 @@ export type CreateAlbumInput = {
   actorBannedAt?: Date | null
   /** Active membership when ownerType is group. */
   isGroupMember?: boolean
+  /**
+   * When false, a ranked team/association member lacks Create albums.
+   * Omit / true keeps the any-active-member rule.
+   */
+  canCreateGroupAlbum?: boolean
+  /** Social staff — additive. */
+  staffOverride?: boolean
   /** Page admin when ownerType is page. */
   isPageAdmin?: boolean
   extensions?: Record<string, unknown>
@@ -76,6 +83,8 @@ export type AddAlbumItemInput = {
   actorBannedAt?: Date | null
   isGroupMember?: boolean
   isPageAdmin?: boolean
+  canCreateGroupAlbum?: boolean
+  staffOverride?: boolean
 }
 
 export type CanViewAlbumContext = {
@@ -102,13 +111,19 @@ export function canManageAlbumOwner(
   ctx: {
     isGroupMember?: boolean
     isPageAdmin?: boolean
+    canCreateGroupAlbum?: boolean
+    staffOverride?: boolean
   },
 ): boolean {
   const actor = actorUserId.trim()
   const owner = ownerId.trim()
   if (!actor || !owner) return false
   if (ownerType === 'user') return actor === owner
-  if (ownerType === 'group') return ctx.isGroupMember === true
+  if (ownerType === 'group') {
+    if (ctx.staffOverride) return true
+    if (ctx.isGroupMember !== true) return false
+    return ctx.canCreateGroupAlbum !== false
+  }
   if (ownerType === 'page') return ctx.isPageAdmin === true
   return false
 }
@@ -160,6 +175,8 @@ export function decideCreateAlbum(
     !canManageAlbumOwner(input.ownerType, ownerId, createdByUserId, {
       isGroupMember: input.isGroupMember,
       isPageAdmin: input.isPageAdmin,
+      canCreateGroupAlbum: input.canCreateGroupAlbum,
+      staffOverride: input.staffOverride,
     })
   ) {
     return { ok: false, reason: 'not_allowed' }
@@ -227,6 +244,8 @@ export function decideAddAlbumItem(
     !canManageAlbumOwner(album.ownerType, album.ownerId, actorUserId, {
       isGroupMember: input.isGroupMember,
       isPageAdmin: input.isPageAdmin,
+      canCreateGroupAlbum: input.canCreateGroupAlbum,
+      staffOverride: input.staffOverride,
     })
   ) {
     return { ok: false, reason: 'not_allowed' }

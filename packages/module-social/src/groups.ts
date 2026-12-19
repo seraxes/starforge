@@ -17,9 +17,13 @@ import {
   decideCreateGroupRank,
   decideDeleteGroup,
   decideRemoveGroupMember,
+  decideSeedDefaultGroupRanks,
   decideSetGroupFormDefinition,
   decideSetGroupMemberRole,
+  decideStickyGroupPost,
   decideTransferGroup,
+  decideUpdateGroupRank,
+  recruitRankIdForNewMember,
   resolveGroupPermissions,
   type AddGroupDocumentInput,
   type AnnounceGroupPostInput,
@@ -35,9 +39,12 @@ import {
   type GroupRankRecord,
   type GroupTransferResult,
   type RemoveGroupMemberInput,
+  type SeedDefaultGroupRanksInput,
   type SetGroupFormDefinitionInput,
   type SetGroupMemberRoleInput,
+  type StickyGroupPostInput,
   type TransferGroupInput,
+  type UpdateGroupRankInput,
 } from './group-tools'
 import {
   createPostRecord,
@@ -51,6 +58,16 @@ export type GroupCategoryKind = (typeof GROUP_CATEGORY_KINDS)[number]
 
 export const GROUP_VISIBILITIES = ['open', 'closed', 'invite'] as const
 export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number]
+
+export const GROUP_STATUSES = ['draft', 'active'] as const
+export type GroupStatus = (typeof GROUP_STATUSES)[number]
+
+export const GROUP_MODERATIONS = [
+  'not_moderated',
+  'moderated',
+  'admins_only',
+] as const
+export type GroupModeration = (typeof GROUP_MODERATIONS)[number]
 
 export const GROUP_MEMBER_ROLES = ['owner', 'admin', 'member'] as const
 export type GroupMemberRole = (typeof GROUP_MEMBER_ROLES)[number]
@@ -77,6 +94,11 @@ export type GroupRecord = {
   visibility: GroupVisibility
   ownerUserId: string
   formDefinitionId: string | null
+  status: GroupStatus
+  /** Wall-post policy. Existing groups stay not_moderated. */
+  moderation: GroupModeration
+  /** Set when default ranks were offered once, or existing ranks were kept. */
+  ranksSeededAt: Date | null
   verifiedAt: Date | null
   extensions: Record<string, unknown>
   createdAt: Date
@@ -126,6 +148,14 @@ export type GroupRefuseReason =
   | 'disabled'
   /** Pack maxGroupMembers reached. */
   | 'member_cap'
+  | 'email_unverified'
+  | 'draft_cap'
+  | 'name_taken'
+  | 'not_draft'
+  | 'unknown_category'
+  | 'invalid_moderation'
+  | 'admins_only'
+  | 'rank_cap'
 
 export type GroupMutationResult =
   | { ok: true; group: GroupRecord }
@@ -186,6 +216,152 @@ export function isGroupCategoryKind(value: string): value is GroupCategoryKind {
 
 export function isGroupVisibility(value: string): value is GroupVisibility {
   return (GROUP_VISIBILITIES as readonly string[]).includes(value)
+}
+
+export function isGroupStatus(value: string): value is GroupStatus {
+  return (GROUP_STATUSES as readonly string[]).includes(value)
+}
+
+export function isGroupDraft(
+  group: Pick<GroupRecord, 'status'> | null | undefined,
+): boolean {
+  return group?.status === 'draft'
+}
+
+export function isGroupActive(
+  group: Pick<GroupRecord, 'status'> | null | undefined,
+): boolean {
+  return group?.status === 'active'
+}
+
+/** Trimmed name key for the application uniqueness check (case-insensitive). */
+export function groupNameKey(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+export function groupNamesMatch(a: string, b: string): boolean {
+  return groupNameKey(a) === groupNameKey(b)
+}
+
+/**
+ * True when another draft or live group already uses this name.
+ * Empty names do not collide. `exceptGroupId` skips the row being saved.
+ */
+export function groupNameTaken(
+  rows: ReadonlyArray<{ id: string; name: string }>,
+  name: string,
+  exceptGroupId?: string | null,
+): boolean {
+  const key = groupNameKey(name)
+  if (!key) return false
+  const except = (exceptGroupId ?? '').trim()
+  return rows.some(
+    (row) => row.id.trim() !== except && groupNameKey(row.name) === key,
+  )
+}
+
+/** Owner or Social staff may resume a draft. Strangers may not. */
+export function viewerMayResumeGroupDraft(
+  group: Pick<GroupRecord, 'status' | 'ownerUserId'> | null | undefined,
+  viewerUserId: string | null | undefined,
+  staffOverride = false,
+): boolean {
+  if (!group || group.status !== 'draft') return false
+  if (staffOverride) return true
+  const viewer = (viewerUserId ?? '').trim()
+  return Boolean(viewer) && group.ownerUserId === viewer
+}
+
+/**
+ * Wall / header / live tools. Active groups are open to the usual membership
+ * rules. A draft is visible only to the owner or Social staff.
+ */
+export function groupVisibleToViewer(
+  group: Pick<GroupRecord, 'status' | 'ownerUserId'> | null | undefined,
+  viewerUserId: string | null | undefined,
+  staffOverride = false,
+): boolean {
+  if (!group) return false
+  if (group.status === 'active') return true
+  return viewerMayResumeGroupDraft(group, viewerUserId, staffOverride)
+}
+
+/** Live join / invite / post / album / tools. Drafts refuse. */
+export function groupAllowsLiveWrite(
+  group: Pick<GroupRecord, 'status'> | null | undefined,
+): boolean {
+  return group?.status === 'active'
+}
+
+/** General, team, and association may activate. Team/association need the rank step first. */
+export function groupCategoryMayActivate(
+  kind: GroupCategoryKind | string | null | undefined,
+): boolean {
+  return kind === 'general' || kind === 'team' || kind === 'association'
+}
+
+export function groupTeamRankStepDone(
+  group: Pick<GroupRecord, 'ranksSeededAt'> | null | undefined,
+  rankCount = 0,
+): boolean {
+  if (!group) return false
+  return Boolean(group.ranksSeededAt) || rankCount > 0
+}
+
+export function isGroupModeration(value: string): value is GroupModeration {
+  return (GROUP_MODERATIONS as readonly string[]).includes(value)
+}
+
+export function normalizeGroupModeration(
+  value: string | null | undefined,
+): GroupModeration {
+  const raw = (value ?? '').trim()
+  return isGroupModeration(raw) ? raw : 'not_moderated'
+}
+
+/**
+ * Group moderators are owner, admin, and a member rank with Moderate group.
+ * Social staff is a separate grant (`canManagePosts`) and stays additive.
+ */
+export function isGroupModeratorMembership(
+  row: GroupMemberRecord | null | undefined,
+  rank?: { groupId: string; canModerateGroup?: boolean } | null,
+): boolean {
+  if (canManageGroupMembers(row)) return true
+  if (!isActiveGroupMember(row) || row!.role !== 'member') return false
+  if (!rank || rank.groupId !== row!.groupId) return false
+  return rank.canModerateGroup === true
+}
+
+/**
+ * Who may write a wall post under the stored moderation value.
+ * Non-members cannot post. Staff bypass is additive for a member on admins_only.
+ */
+export function decideGroupWallWrite(
+  membership: GroupMemberRecord | null,
+  group: Pick<GroupRecord, 'status' | 'moderation'> | null | undefined,
+  authorUserId: string,
+  opts?: { staffCanManage?: boolean },
+):
+  | { ok: true; hold: boolean }
+  | { ok: false; reason: 'invalid' | 'admins_only' } {
+  const author = authorUserId.trim()
+  if (!author) return { ok: false, reason: 'invalid' }
+  if (group && !groupAllowsLiveWrite(group)) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!isActiveGroupMember(membership) || membership!.userId !== author) {
+    return { ok: false, reason: 'invalid' }
+  }
+  const moderation = normalizeGroupModeration(group?.moderation)
+  if (moderation === 'admins_only') {
+    const allowed =
+      membership!.role === 'owner' ||
+      membership!.role === 'admin' ||
+      opts?.staffCanManage === true
+    if (!allowed) return { ok: false, reason: 'admins_only' }
+  }
+  return { ok: true, hold: moderation === 'moderated' }
 }
 
 export function isGroupMemberRole(value: string): value is GroupMemberRole {
@@ -310,6 +486,8 @@ export function decideCreateGroup(
     defaultJoinRule?: GroupVisibility | string
     /** Pack allowGroupJoinForm. Blank form id when false. */
     allowGroupJoinForm?: boolean
+    /** Application uniqueness — another draft or live group already has this name. */
+    nameTaken?: boolean
   },
 ):
   | { ok: true; group: GroupRecord; ownerMembership: GroupMemberRecord }
@@ -324,6 +502,7 @@ export function decideCreateGroup(
     return { ok: false, reason: 'banned' }
   }
   if (opts?.categoryExists === false) return { ok: false, reason: 'not_found' }
+  if (opts?.nameTaken) return { ok: false, reason: 'name_taken' }
 
   const slug = (input.slug?.trim() || slugifyGroupLabel(name)).trim()
   if (!slug) return { ok: false, reason: 'invalid' }
@@ -355,6 +534,9 @@ export function decideCreateGroup(
     visibility: visibilityRaw,
     ownerUserId,
     formDefinitionId: joinFormAllowed ? input.formDefinitionId?.trim() || null : null,
+    status: 'active',
+    moderation: 'not_moderated',
+    ranksSeededAt: null,
     // Stamp verified when pack says approval is not required; otherwise leave null.
     verifiedAt: opts?.groupsNeedApproval === false ? now : null,
     extensions: input.extensions ?? {},
@@ -373,6 +555,257 @@ export function decideCreateGroup(
     updatedAt: now,
   }
   return { ok: true, group, ownerMembership }
+}
+
+export type CreateGroupDraftInput = {
+  name: string
+  description?: string
+  coverMediaId?: string | null
+  categoryId: string
+  visibility?: GroupVisibility | string
+  ownerUserId: string
+  extensions?: Record<string, unknown>
+}
+
+export type UpdateGroupDraftInput = {
+  groupId: string
+  actorUserId: string
+  categoryId?: string
+  name?: string
+  description?: string
+  coverMediaId?: string | null
+  visibility?: GroupVisibility | string
+}
+
+export type ActivateGroupInput = {
+  groupId: string
+  actorUserId: string
+}
+
+/**
+ * Member draft create (wizard). Caps apply even for staff. groupsNeedApproval only
+ * stamps verifiedAt — it does not block create. Join-form id is not set on create.
+ * Draft slug is the group id.
+ */
+export function decideCreateGroupDraft(
+  input: CreateGroupDraftInput,
+  opts?: {
+    now?: Date
+    newId?: () => string
+    emailVerified?: boolean
+    ownerBannedAt?: Date | null
+    allowGroups?: boolean
+    canCreate?: boolean
+    groupsNeedApproval?: boolean
+    defaultJoinRule?: GroupVisibility | string
+    draftCount?: number
+    groupDraftsPerUser?: number
+    categoryExists?: boolean
+    nameTaken?: boolean
+  },
+):
+  | { ok: true; group: GroupRecord; ownerMembership: GroupMemberRecord }
+  | { ok: false; reason: GroupRefuseReason } {
+  const ownerUserId = input.ownerUserId.trim()
+  if (!ownerUserId) return { ok: false, reason: 'invalid' }
+  if (opts?.emailVerified !== true) return { ok: false, reason: 'email_unverified' }
+  if (opts?.allowGroups === false) return { ok: false, reason: 'disabled' }
+  if (opts?.canCreate === false) return { ok: false, reason: 'not_allowed' }
+  if (isSocialBanned(opts?.ownerBannedAt ?? null)) {
+    return { ok: false, reason: 'banned' }
+  }
+
+  const draftCap = opts?.groupDraftsPerUser
+  const draftCount = opts?.draftCount ?? 0
+  if (
+    typeof draftCap === 'number' &&
+    Number.isInteger(draftCap) &&
+    draftCap >= 0 &&
+    draftCount >= draftCap
+  ) {
+    return { ok: false, reason: 'draft_cap' }
+  }
+
+  const categoryId = input.categoryId.trim()
+  if (!categoryId) return { ok: false, reason: 'invalid' }
+  if (opts?.categoryExists === false) return { ok: false, reason: 'unknown_category' }
+
+  const name = (input.name ?? '').trim()
+  if (!name) return { ok: false, reason: 'invalid' }
+  if (opts?.nameTaken) return { ok: false, reason: 'name_taken' }
+
+  const defaultRule =
+    typeof opts?.defaultJoinRule === 'string' && opts.defaultJoinRule.trim()
+      ? opts.defaultJoinRule.trim()
+      : 'open'
+  const visibilityRaw =
+    typeof input.visibility === 'string' && input.visibility.trim()
+      ? input.visibility.trim()
+      : defaultRule
+  if (!isGroupVisibility(visibilityRaw)) {
+    return { ok: false, reason: 'invalid_visibility' }
+  }
+
+  const now = opts?.now ?? new Date()
+  const newId = opts?.newId ?? (() => crypto.randomUUID())
+  const groupId = newId()
+  const group: GroupRecord = {
+    id: groupId,
+    name,
+    slug: groupId,
+    description: (input.description ?? '').trim(),
+    coverMediaId: input.coverMediaId?.trim() || null,
+    categoryId,
+    visibility: visibilityRaw,
+    ownerUserId,
+    formDefinitionId: null,
+    status: 'draft',
+    moderation: 'not_moderated',
+    ranksSeededAt: null,
+    verifiedAt: opts?.groupsNeedApproval === false ? now : null,
+    extensions: input.extensions ?? {},
+    createdAt: now,
+    updatedAt: now,
+  }
+  const ownerMembership: GroupMemberRecord = {
+    id: newId(),
+    groupId,
+    userId: ownerUserId,
+    role: 'owner',
+    status: 'active',
+    invitedByUserId: null,
+    rankId: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  return { ok: true, group, ownerMembership }
+}
+
+/**
+ * Owner or Social staff update a draft. A save that keeps this row’s current
+ * name is allowed even when that name is duplicated. A rename to a taken name
+ * is refused. Join-form id stays off the draft.
+ */
+export function decideUpdateGroupDraft(
+  group: GroupRecord | null,
+  input: UpdateGroupDraftInput,
+  opts?: {
+    now?: Date
+    staffOverride?: boolean
+    nameTaken?: boolean
+    categoryExists?: boolean
+  },
+): GroupMutationResult {
+  if (!group) return { ok: false, reason: 'not_found' }
+  if (group.status !== 'draft') return { ok: false, reason: 'not_draft' }
+  const actor = input.actorUserId.trim()
+  if (!actor || group.id.trim() !== input.groupId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (group.ownerUserId !== actor && !opts?.staffOverride) {
+    return { ok: false, reason: 'not_owner' }
+  }
+
+  let categoryId = group.categoryId
+  if (input.categoryId !== undefined) {
+    const nextCategory = input.categoryId.trim()
+    if (!nextCategory) return { ok: false, reason: 'invalid' }
+    if (opts?.categoryExists === false) {
+      return { ok: false, reason: 'unknown_category' }
+    }
+    categoryId = nextCategory
+  }
+
+  let name = group.name
+  if (input.name !== undefined) {
+    name = input.name.trim()
+    if (!name) return { ok: false, reason: 'invalid' }
+    if (!groupNamesMatch(name, group.name) && opts?.nameTaken) {
+      return { ok: false, reason: 'name_taken' }
+    }
+  }
+
+  let visibility = group.visibility
+  if (input.visibility !== undefined) {
+    const raw =
+      typeof input.visibility === 'string' ? input.visibility.trim() : ''
+    if (!isGroupVisibility(raw)) return { ok: false, reason: 'invalid_visibility' }
+    visibility = raw
+  }
+
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    group: {
+      ...group,
+      categoryId,
+      name,
+      description:
+        input.description !== undefined
+          ? input.description.trim()
+          : group.description,
+      coverMediaId:
+        input.coverMediaId !== undefined
+          ? input.coverMediaId?.trim() || null
+          : group.coverMediaId,
+      visibility,
+      formDefinitionId: null,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
+ * Activate a draft. Team and association stay draft until the rank step.
+ * Slugifies the current name; empty or taken slug keeps the group id.
+ */
+export function decideActivateGroup(
+  group: GroupRecord | null,
+  input: ActivateGroupInput,
+  opts?: {
+    now?: Date
+    staffOverride?: boolean
+    categoryKind?: GroupCategoryKind | string | null
+    slugTaken?: boolean
+    nameTaken?: boolean
+    rankCount?: number
+  },
+): GroupMutationResult {
+  if (!group) return { ok: false, reason: 'not_found' }
+  if (group.status !== 'draft') return { ok: false, reason: 'not_draft' }
+  const actor = input.actorUserId.trim()
+  if (!actor || group.id.trim() !== input.groupId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (group.ownerUserId !== actor && !opts?.staffOverride) {
+    return { ok: false, reason: 'not_owner' }
+  }
+  if (!group.name.trim()) return { ok: false, reason: 'invalid' }
+  if (!group.categoryId.trim()) return { ok: false, reason: 'invalid' }
+  if (opts?.nameTaken) return { ok: false, reason: 'name_taken' }
+  if (!groupCategoryMayActivate(opts?.categoryKind)) {
+    return { ok: false, reason: 'not_allowed' }
+  }
+  if (
+    (opts?.categoryKind === 'team' || opts?.categoryKind === 'association') &&
+    !groupTeamRankStepDone(group, opts?.rankCount ?? 0)
+  ) {
+    return { ok: false, reason: 'not_allowed' }
+  }
+
+  const slugified = slugifyGroupLabel(group.name)
+  const slug =
+    !slugified || opts?.slugTaken ? group.id : slugified
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    group: {
+      ...group,
+      slug,
+      status: 'active',
+      updatedAt: now,
+    },
+  }
 }
 
 /** Staff verify / clear verifiedAt on a group (admin list). */
@@ -407,6 +840,9 @@ export function decideSetGroupCover(
   opts?: { now?: Date; staffOverride?: boolean },
 ): GroupMutationResult {
   if (!group) return { ok: false, reason: 'not_found' }
+  if (isGroupDraft(group) && !opts?.staffOverride && group.ownerUserId !== actorMembership?.userId) {
+    return { ok: false, reason: 'not_found' }
+  }
   const canEdit =
     Boolean(opts?.staffOverride) ||
     (isActiveGroupMember(actorMembership) &&
@@ -469,9 +905,12 @@ export function decideJoinGroup(
     maxGroupMembers?: number
     /** Pack allowGroups. Default true. */
     allowGroups?: boolean
+    /** Recruit rank id when that seed rank exists. */
+    recruitRankId?: string | null
   },
 ): GroupMemberMutationResult {
   if (!group) return { ok: false, reason: 'not_found' }
+  if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
   const actor = actorUserId.trim()
   if (!actor) return { ok: false, reason: 'invalid' }
   if (opts?.allowGroups === false) return { ok: false, reason: 'disabled' }
@@ -493,7 +932,10 @@ export function decideJoinGroup(
           ...current,
           status: 'active',
           role: current.role === 'owner' ? 'owner' : 'member',
-          rankId: current.role === 'owner' ? current.rankId : null,
+          rankId:
+            current.role === 'owner'
+              ? current.rankId
+              : opts?.recruitRankId?.trim() || null,
           updatedAt: now,
         },
       }
@@ -524,7 +966,7 @@ export function decideJoinGroup(
         role: 'member',
         status: 'active',
         invitedByUserId: null,
-        rankId: null,
+        rankId: opts?.recruitRankId?.trim() || null,
         createdAt: current?.createdAt ?? now,
         updatedAt: now,
       },
@@ -555,15 +997,27 @@ export function decideInviteToGroup(
   actorMembership: GroupMemberRecord | null,
   current: GroupMemberRecord | null,
   input: InviteToGroupInput,
-  opts?: { now?: Date; newId?: () => string },
+  opts?: {
+    now?: Date
+    newId?: () => string
+    actorRank?: import('./group-tools').GroupRankRecord | null
+    staffOverride?: boolean
+  },
 ): GroupMemberMutationResult {
   if (!group) return { ok: false, reason: 'not_found' }
+  if (!groupAllowsLiveWrite(group) && !opts?.staffOverride) {
+    return { ok: false, reason: 'not_found' }
+  }
   const actor = input.actorUserId.trim()
   const invitee = input.inviteeUserId.trim()
   if (!actor || !invitee) return { ok: false, reason: 'invalid' }
   if (actor === invitee) return { ok: false, reason: 'self' }
   if (group.id.trim() !== input.groupId.trim()) return { ok: false, reason: 'invalid' }
-  if (!canManageGroupMembers(actorMembership)) {
+  const canRecruit =
+    Boolean(opts?.staffOverride) ||
+    canManageGroupMembers(actorMembership) ||
+    resolveGroupPermissions(actorMembership, opts?.actorRank ?? null).canRecruit
+  if (!canRecruit) {
     return { ok: false, reason: 'not_admin' }
   }
 
@@ -617,9 +1071,10 @@ export function decideAcceptGroupInvite(
   group: GroupRecord | null,
   current: GroupMemberRecord | null,
   actorUserId: string,
-  opts?: { now?: Date },
+  opts?: { now?: Date; recruitRankId?: string | null },
 ): GroupMemberMutationResult {
   if (!group) return { ok: false, reason: 'not_found' }
+  if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
   const actor = actorUserId.trim()
   if (!actor || !current || current.userId !== actor || current.groupId !== group.id) {
     return { ok: false, reason: 'not_found' }
@@ -633,7 +1088,7 @@ export function decideAcceptGroupInvite(
       ...current,
       status: 'active',
       role: 'member',
-      rankId: null,
+      rankId: opts?.recruitRankId?.trim() || null,
       updatedAt: now,
     },
   }
@@ -645,7 +1100,7 @@ function actorMayReviewGroupJoinRequests(
   staffCanManageMembers: boolean,
 ): boolean {
   if (staffCanManageMembers) return true
-  return resolveGroupPermissions(actorMembership, actorRank).canManageMembers
+  return resolveGroupPermissions(actorMembership, actorRank).canRecruit
 }
 
 /**
@@ -665,11 +1120,13 @@ export function decideApproveGroupJoinRequest(
     maxGroupMembers?: number
     /** App admin / admin.social edit — additive with group ACL. */
     staffCanManageMembers?: boolean
+    recruitRankId?: string | null
   },
 ): GroupMemberMutationResult {
   if (!group || group.id.trim() !== input.groupId.trim()) {
     return { ok: false, reason: 'not_found' }
   }
+  if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
   const target = input.targetUserId.trim()
   if (!actor || !target) return { ok: false, reason: 'invalid' }
@@ -713,7 +1170,7 @@ export function decideApproveGroupJoinRequest(
       ...targetMembership,
       status: 'active',
       role: 'member',
-      rankId: null,
+      rankId: opts?.recruitRankId?.trim() || null,
       updatedAt: now,
     },
   }
@@ -739,6 +1196,7 @@ export function decideDeclineGroupJoinRequest(
   if (!group || group.id.trim() !== input.groupId.trim()) {
     return { ok: false, reason: 'not_found' }
   }
+  if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
   const target = input.targetUserId.trim()
   if (!actor || !target) return { ok: false, reason: 'invalid' }
@@ -774,21 +1232,28 @@ export function decideDeclineGroupJoinRequest(
 /**
  * Wall post for a group. Author must be an active member (owner or not).
  * Audience is always `group` with this groupId.
+ * Reads the stored moderation value: moderated holds; admins_only refuses members.
  */
 export function createGroupWallPost(
   membership: GroupMemberRecord | null,
   input: CreateGroupWallPostInput,
-  opts?: Parameters<typeof createPostRecord>[1],
+  opts?: Parameters<typeof createPostRecord>[1] & {
+    group?: Pick<GroupRecord, 'status' | 'moderation'> | null
+    staffCanManage?: boolean
+  },
 ): PostMutationResult {
   const groupId = input.groupId.trim()
   const author = input.authorUserId.trim()
   if (!groupId || !author) return { ok: false, reason: 'invalid' }
-  if (!isActiveGroupMember(membership) || membership!.userId !== author) {
+  if (membership && membership.groupId !== groupId) {
     return { ok: false, reason: 'invalid' }
   }
-  if (membership!.groupId !== groupId) return { ok: false, reason: 'invalid' }
+  const policy = decideGroupWallWrite(membership, opts?.group, author, {
+    staffCanManage: opts?.staffCanManage,
+  })
+  if (!policy.ok) return { ok: false, reason: policy.reason }
 
-  return createPostRecord(
+  const created = createPostRecord(
     {
       ...input,
       authorUserId: author,
@@ -798,6 +1263,113 @@ export function createGroupWallPost(
     },
     opts,
   )
+  if (!created.ok) return created
+  return {
+    ok: true,
+    post: {
+      ...created.post,
+      groupHold: policy.hold,
+    },
+  }
+}
+
+export type SetGroupModerationInput = {
+  groupId: string
+  actorUserId: string
+  moderation: GroupModeration | string
+}
+
+export type RenameGroupInput = {
+  groupId: string
+  actorUserId: string
+  name: string
+}
+
+/**
+ * Change wall policy. Owner, group admin, or Social staff.
+ * moderated → not_moderated leaves already-held posts held.
+ * any → admins_only leaves existing member posts on the wall.
+ * admins_only → not_moderated or moderated lets members post again.
+ */
+export function decideSetGroupModeration(
+  group: GroupRecord | null,
+  actorMembership: GroupMemberRecord | null,
+  input: SetGroupModerationInput,
+  opts?: { now?: Date; staffOverride?: boolean },
+): GroupMutationResult {
+  if (!group) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || group.id.trim() !== input.groupId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!groupAllowsLiveWrite(group) && !opts?.staffOverride) {
+    return { ok: false, reason: 'invalid' }
+  }
+  const allowed =
+    opts?.staffOverride === true ||
+    group.ownerUserId === actor ||
+    canManageGroupMembers(actorMembership)
+  if (!allowed) return { ok: false, reason: 'not_allowed' }
+  const raw =
+    typeof input.moderation === 'string' ? input.moderation.trim() : ''
+  if (!isGroupModeration(raw)) return { ok: false, reason: 'invalid_moderation' }
+
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    group: {
+      ...group,
+      moderation: raw,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
+ * After-create rename. Owner, group admin, or Social staff.
+ * A save that keeps this row’s current name is allowed even when that name is
+ * duplicated. A rename to a taken name is refused. The slug stays.
+ */
+export function decideRenameGroup(
+  group: GroupRecord | null,
+  actorMembership: GroupMemberRecord | null,
+  input: RenameGroupInput,
+  opts?: { now?: Date; staffOverride?: boolean; nameTaken?: boolean },
+): GroupMutationResult {
+  if (!group) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || group.id.trim() !== input.groupId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (!groupAllowsLiveWrite(group) && !opts?.staffOverride) {
+    return { ok: false, reason: 'not_found' }
+  }
+  if (!opts?.staffOverride) {
+    if (
+      !actorMembership ||
+      actorMembership.userId !== actor ||
+      actorMembership.status !== 'active'
+    ) {
+      return { ok: false, reason: 'not_member' }
+    }
+    if (actorMembership.role !== 'owner' && actorMembership.role !== 'admin') {
+      return { ok: false, reason: 'not_admin' }
+    }
+  }
+  const name = input.name.trim()
+  if (!name) return { ok: false, reason: 'invalid' }
+  if (!groupNamesMatch(name, group.name) && opts?.nameTaken) {
+    return { ok: false, reason: 'name_taken' }
+  }
+  const now = opts?.now ?? new Date()
+  return {
+    ok: true,
+    group: {
+      ...group,
+      name,
+      updatedAt: now,
+    },
+  }
 }
 
 /**
@@ -856,6 +1428,25 @@ export function createGroupMemory(opts?: {
   ) =>
     | { ok: true; group: GroupRecord; ownerMembership: GroupMemberRecord }
     | { ok: false; reason: GroupRefuseReason }
+  createDraft: (
+    input: CreateGroupDraftInput,
+    extras?: {
+      emailVerified?: boolean
+      canCreate?: boolean
+      groupDraftsPerUser?: number
+    },
+  ) =>
+    | { ok: true; group: GroupRecord; ownerMembership: GroupMemberRecord }
+    | { ok: false; reason: GroupRefuseReason }
+  updateDraft: (
+    input: UpdateGroupDraftInput,
+    extras?: { staffOverride?: boolean },
+  ) => GroupMutationResult
+  activate: (
+    input: ActivateGroupInput,
+    extras?: { staffOverride?: boolean },
+  ) => GroupMutationResult
+  listOwnDrafts: (ownerUserId: string) => GroupRecord[]
   join: (groupId: string, actorUserId: string) => GroupMemberMutationResult
   invite: (
     input: InviteToGroupInput,
@@ -883,7 +1474,18 @@ export function createGroupMemory(opts?: {
   getGroup: (groupId: string) => GroupRecord | null
   getCategory: (categoryId: string) => GroupCategoryRecord | null
   getRank: (rankId: string) => GroupRankRecord | null
-  wallPost: (input: CreateGroupWallPostInput) => PostMutationResult
+  wallPost: (
+    input: CreateGroupWallPostInput,
+    extras?: { staffCanManage?: boolean },
+  ) => PostMutationResult
+  setModeration: (
+    input: SetGroupModerationInput,
+    extras?: { staffOverride?: boolean },
+  ) => GroupMutationResult
+  rename: (
+    input: RenameGroupInput,
+    extras?: { staffOverride?: boolean },
+  ) => GroupMutationResult
   activeMemberGroupIds: (userId: string) => Set<string>
   createRank: (input: CreateGroupRankInput) => GroupRankMutationResult
   assignRank: (input: AssignGroupRankInput) => GroupMemberToolsResult
@@ -899,6 +1501,18 @@ export function createGroupMemory(opts?: {
     input: AnnounceGroupPostInput,
     emitMail: (post: PostRecord) => Promise<void>,
   ) => Promise<GroupAnnounceResult>
+  stickyPost: (input: StickyGroupPostInput) => GroupAnnounceResult
+  seedDefaultRanks: (
+    input: SeedDefaultGroupRanksInput,
+    extras?: { staffOverride?: boolean },
+  ) =>
+    | { ok: true; ranks: GroupRankRecord[]; seeded: boolean; group: GroupRecord }
+    | { ok: false; reason: GroupRefuseReason }
+  updateRank: (
+    input: UpdateGroupRankInput,
+    extras?: { staffOverride?: boolean },
+  ) => GroupRankMutationResult
+  listRanks: (groupId: string) => GroupRankRecord[]
   setFormDefinition: (
     input: SetGroupFormDefinitionInput,
   ) =>
@@ -933,6 +1547,43 @@ export function createGroupMemory(opts?: {
     return bag.ranks.get(membership.rankId) ?? null
   }
 
+  function ranksForGroup(groupId: string): GroupRankRecord[] {
+    const id = groupId.trim()
+    return [...bag.ranks.values()]
+      .filter((row) => row.groupId === id)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+  }
+
+  function maybeSeedAndRecruitRankId(group: GroupRecord | null): string | null {
+    if (!group) return null
+    const category = getCategoryForGroup(group)
+    const existing = ranksForGroup(group.id)
+    if (
+      category &&
+      (category.kind === 'team' || category.kind === 'association') &&
+      existing.length === 0 &&
+      !group.ranksSeededAt
+    ) {
+      const seeded = decideSeedDefaultGroupRanks(
+        group,
+        category,
+        getMembership(group.id, group.ownerUserId),
+        existing,
+        { groupId: group.id, actorUserId: group.ownerUserId },
+        { now: now(), newId },
+      )
+      if (seeded.ok) {
+        bag.groups.set(seeded.group.id, seeded.group)
+        for (const rank of seeded.ranks) bag.ranks.set(rank.id, rank)
+      }
+    }
+    const live = bag.groups.get(group.id) ?? group
+    return recruitRankIdForNewMember(
+      getCategoryForGroup(live)?.kind ?? null,
+      ranksForGroup(live.id),
+    )
+  }
+
   return {
     bag,
     createCategory: (input) => {
@@ -951,11 +1602,13 @@ export function createGroupMemory(opts?: {
       const slug = (input.slug?.trim() || slugifyGroupLabel(input.name)).trim()
       const slugTaken = [...bag.groups.values()].some((row) => row.slug === slug)
       const categoryExists = bag.categories.has(input.categoryId.trim())
+      const nameTaken = groupNameTaken([...bag.groups.values()], input.name)
       const decision = decideCreateGroup(input, {
         now: now(),
         newId,
         categoryExists,
         slugTaken,
+        nameTaken,
       })
       if (!decision.ok) return decision
       bag.groups.set(decision.group.id, decision.group)
@@ -965,12 +1618,92 @@ export function createGroupMemory(opts?: {
       )
       return decision
     },
+    createDraft: (input, extras) => {
+      const categoryExists = bag.categories.has(input.categoryId.trim())
+      const draftCount = [...bag.groups.values()].filter(
+        (row) => row.ownerUserId === input.ownerUserId.trim() && row.status === 'draft',
+      ).length
+      const nameTaken = groupNameTaken([...bag.groups.values()], input.name)
+      const decision = decideCreateGroupDraft(input, {
+        now: now(),
+        newId,
+        emailVerified: extras?.emailVerified ?? true,
+        canCreate: extras?.canCreate,
+        groupDraftsPerUser: extras?.groupDraftsPerUser ?? 5,
+        draftCount,
+        categoryExists,
+        nameTaken,
+      })
+      if (!decision.ok) return decision
+      bag.groups.set(decision.group.id, decision.group)
+      bag.members.set(
+        memberKey(decision.ownerMembership.groupId, decision.ownerMembership.userId),
+        decision.ownerMembership,
+      )
+      return decision
+    },
+    updateDraft: (input, extras) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const nextName = input.name !== undefined ? input.name : (group?.name ?? '')
+      const keepingOwn =
+        group != null &&
+        (input.name === undefined || groupNamesMatch(input.name, group.name))
+      const nameTaken =
+        input.name !== undefined && !keepingOwn
+          ? groupNameTaken([...bag.groups.values()], nextName, input.groupId)
+          : false
+      const categoryExists =
+        input.categoryId === undefined
+          ? true
+          : bag.categories.has(input.categoryId.trim())
+      const decision = decideUpdateGroupDraft(group, input, {
+        now: now(),
+        staffOverride: extras?.staffOverride,
+        nameTaken,
+        categoryExists,
+      })
+      if (!decision.ok) return decision
+      bag.groups.set(decision.group.id, decision.group)
+      return decision
+    },
+    activate: (input, extras) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const category = group ? bag.categories.get(group.categoryId) ?? null : null
+      const slugified = group ? slugifyGroupLabel(group.name) : ''
+      const slugTaken = Boolean(
+        slugified &&
+          [...bag.groups.values()].some(
+            (row) => row.id !== group?.id && row.slug === slugified,
+          ),
+      )
+      const nameTaken = group
+        ? groupNameTaken([...bag.groups.values()], group.name, group.id)
+        : false
+      const decision = decideActivateGroup(group, input, {
+        now: now(),
+        staffOverride: extras?.staffOverride,
+        categoryKind: category?.kind ?? null,
+        slugTaken,
+        nameTaken,
+        rankCount: group ? ranksForGroup(group.id).length : 0,
+      })
+      if (!decision.ok) return decision
+      bag.groups.set(decision.group.id, decision.group)
+      return decision
+    },
+    listOwnDrafts: (ownerUserId) => {
+      const owner = ownerUserId.trim()
+      return [...bag.groups.values()].filter(
+        (row) => row.ownerUserId === owner && row.status === 'draft',
+      )
+    },
     join: (groupId, actorUserId) => {
       const group = bag.groups.get(groupId.trim()) ?? null
       const current = getMembership(groupId, actorUserId)
       const decision = decideJoinGroup(group, current, actorUserId, {
         now: now(),
         newId,
+        recruitRankId: maybeSeedAndRecruitRankId(group),
       })
       if (!decision.ok) return decision
       bag.members.set(
@@ -988,7 +1721,7 @@ export function createGroupMemory(opts?: {
         actorMembership,
         current,
         input,
-        { now: now(), newId },
+        { now: now(), newId, actorRank: actorRank(actorMembership) },
       )
       if (!decision.ok) return decision
       bag.members.set(
@@ -1002,6 +1735,7 @@ export function createGroupMemory(opts?: {
       const current = getMembership(groupId, actorUserId)
       const decision = decideAcceptGroupInvite(group, current, actorUserId, {
         now: now(),
+        recruitRankId: maybeSeedAndRecruitRankId(group),
       })
       if (!decision.ok) return decision
       bag.members.set(
@@ -1029,6 +1763,7 @@ export function createGroupMemory(opts?: {
             ).length,
           maxGroupMembers: opts?.maxGroupMembers,
           staffCanManageMembers: opts?.staffCanManageMembers,
+          recruitRankId: maybeSeedAndRecruitRankId(group),
         },
       )
       if (!decision.ok) return decision
@@ -1060,21 +1795,56 @@ export function createGroupMemory(opts?: {
     getGroup: (groupId) => bag.groups.get(groupId.trim()) ?? null,
     getCategory: (categoryId) => bag.categories.get(categoryId.trim()) ?? null,
     getRank: (rankId) => bag.ranks.get(rankId.trim()) ?? null,
-    wallPost: (input) => {
+    wallPost: (input, extras) => {
       const membership = getMembership(input.groupId, input.authorUserId)
+      const group = bag.groups.get(input.groupId.trim()) ?? null
       const decision = createGroupWallPost(membership, input, {
         now: now(),
         newId,
+        group,
+        staffCanManage: extras?.staffCanManage,
       })
       if (!decision.ok) return decision
       bag.posts.set(decision.post.id, decision.post)
+      return decision
+    },
+    setModeration: (input, extras) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const decision = decideSetGroupModeration(
+        group,
+        getMembership(input.groupId, input.actorUserId),
+        input,
+        { now: now(), staffOverride: extras?.staffOverride },
+      )
+      if (!decision.ok) return decision
+      bag.groups.set(decision.group.id, decision.group)
+      return decision
+    },
+    rename: (input, extras) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const nextName = input.name
+      const keepingOwn = group != null && groupNamesMatch(nextName, group.name)
+      const nameTaken =
+        group && !keepingOwn
+          ? groupNameTaken([...bag.groups.values()], nextName, input.groupId)
+          : false
+      const decision = decideRenameGroup(
+        group,
+        getMembership(input.groupId, input.actorUserId),
+        input,
+        { now: now(), staffOverride: extras?.staffOverride, nameTaken },
+      )
+      if (!decision.ok) return decision
+      bag.groups.set(decision.group.id, decision.group)
       return decision
     },
     activeMemberGroupIds: (userId) => {
       const id = userId.trim()
       const out = new Set<string>()
       for (const row of bag.members.values()) {
-        if (row.userId === id && row.status === 'active') out.add(row.groupId)
+        if (row.userId !== id || row.status !== 'active') continue
+        const group = bag.groups.get(row.groupId)
+        if (group && group.status === 'active') out.add(row.groupId)
       }
       return out
     },
@@ -1085,7 +1855,11 @@ export function createGroupMemory(opts?: {
         getCategoryForGroup(group),
         getMembership(input.groupId, input.actorUserId),
         input,
-        { now: now(), newId },
+        {
+          now: now(),
+          newId,
+          rankCount: ranksForGroup(input.groupId).length,
+        },
       )
       if (!decision.ok) return decision
       bag.ranks.set(decision.rank.id, decision.rank)
@@ -1094,14 +1868,20 @@ export function createGroupMemory(opts?: {
     assignRank: (input) => {
       const group = bag.groups.get(input.groupId.trim()) ?? null
       const rankId = input.rankId?.trim() || null
+      const actorMembership = getMembership(input.groupId, input.actorUserId)
+      const targetMembership = getMembership(input.groupId, input.targetUserId)
       const decision = decideAssignGroupRank(
         group,
         getCategoryForGroup(group),
-        getMembership(input.groupId, input.actorUserId),
-        getMembership(input.groupId, input.targetUserId),
+        actorMembership,
+        targetMembership,
         rankId ? (bag.ranks.get(rankId) ?? null) : null,
         input,
-        { now: now() },
+        {
+          now: now(),
+          actorRank: actorRank(actorMembership),
+          targetCurrentRank: actorRank(targetMembership),
+        },
       )
       if (!decision.ok) return decision
       bag.members.set(
@@ -1196,6 +1976,53 @@ export function createGroupMemory(opts?: {
         bag.posts.set(decision.post.id, decision.post)
         return decision
       }, emitMail),
+    stickyPost: (input) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const actorMembership = getMembership(input.groupId, input.actorUserId)
+      const post = bag.posts.get(input.postId.trim()) ?? null
+      const decision = decideStickyGroupPost(
+        group,
+        getCategoryForGroup(group),
+        actorMembership,
+        actorRank(actorMembership),
+        post,
+        input,
+        { now: now() },
+      )
+      if (!decision.ok) return decision
+      bag.posts.set(decision.post.id, decision.post)
+      return decision
+    },
+    seedDefaultRanks: (input, extras) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const decision = decideSeedDefaultGroupRanks(
+        group,
+        getCategoryForGroup(group),
+        getMembership(input.groupId, input.actorUserId),
+        ranksForGroup(input.groupId),
+        input,
+        { now: now(), newId, staffOverride: extras?.staffOverride },
+      )
+      if (!decision.ok) return decision
+      bag.groups.set(decision.group.id, decision.group)
+      for (const rank of decision.ranks) bag.ranks.set(rank.id, rank)
+      return decision
+    },
+    updateRank: (input, extras) => {
+      const group = bag.groups.get(input.groupId.trim()) ?? null
+      const decision = decideUpdateGroupRank(
+        group,
+        getCategoryForGroup(group),
+        getMembership(input.groupId, input.actorUserId),
+        bag.ranks.get(input.rankId.trim()) ?? null,
+        input,
+        { now: now(), staffOverride: extras?.staffOverride },
+      )
+      if (!decision.ok) return decision
+      bag.ranks.set(decision.rank.id, decision.rank)
+      return decision
+    },
+    listRanks: (groupId) => ranksForGroup(groupId),
     setFormDefinition: (input) => {
       const group = bag.groups.get(input.groupId.trim()) ?? null
       const decision = decideSetGroupFormDefinition(

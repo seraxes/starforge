@@ -291,7 +291,10 @@ export function decideCreateChallenge(
     pageId: null,
     staffHidden: false,
     pendingReview: Boolean(opts?.holdForStaffReview),
+    groupHold: false,
+    groupModeratorHidden: false,
     isAnnouncement: false,
+    isSticky: false,
     editedAt: null,
     extensions: {},
     media: mediaId

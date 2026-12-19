@@ -834,6 +834,34 @@
       "when": 1795897000000,
       "tag": "0119_event_membership_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1795898000000,
+      "tag": "0120_social_page_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1795899000000,
+      "tag": "0121_social_group_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1795900000000,
+      "tag": "0122_social_group_wall_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1795901000000,
+      "tag": "0123_social_group_ranks_acl",
+      "breakpoints": true
     }
   ]
 }

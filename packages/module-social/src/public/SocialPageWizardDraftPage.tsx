@@ -50,6 +50,12 @@ function draftInitialValues(page: {
   categoryId: string | null
   name: string
   description: string
+  email: string
+  telephone: string
+  website: string
+  whatsapp: string
+  tiktok: string
+  instagram: string
   avatarMediaId: string | null
   coverMediaId: string | null
   extensions: Record<string, unknown>
@@ -61,6 +67,12 @@ function draftInitialValues(page: {
     categoryId: page.categoryId ?? '',
     name: page.name,
     description: page.description,
+    email: page.email ?? '',
+    telephone: page.telephone ?? '',
+    website: page.website ?? '',
+    whatsapp: page.whatsapp ?? '',
+    tiktok: page.tiktok ?? '',
+    instagram: page.instagram ?? '',
     avatarMediaId: page.avatarMediaId ?? '',
     coverMediaId: page.coverMediaId ?? '',
     avatarFrame: normalizeImageFrame(avatarRaw),

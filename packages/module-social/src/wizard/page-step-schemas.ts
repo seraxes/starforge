@@ -4,12 +4,20 @@
 
 import { z } from 'zod'
 
+import {
+  isPageContactEmail,
+  isPageInstagram,
+  isPageTelephone,
+  isPageTiktok,
+  isPageWebsite,
+  isPageWhatsapp,
+} from '../page-contact'
 import { isPageCategoryId } from '../page-categories'
 
 export const PAGE_WIZARD_STEP_IDS = [
   'category',
   'name',
-  'description',
+  'contact',
   'photos',
   'review',
 ] as const
@@ -23,6 +31,12 @@ export type PageWizardValues = {
   categoryId: string
   name: string
   description: string
+  email: string
+  telephone: string
+  website: string
+  whatsapp: string
+  tiktok: string
+  instagram: string
   avatarMediaId: string
   coverMediaId: string
   avatarFrame: { x: number; y: number; zoom: number }
@@ -33,6 +47,12 @@ export const PAGE_WIZARD_INITIAL: PageWizardValues = {
   categoryId: '',
   name: '',
   description: '',
+  email: '',
+  telephone: '',
+  website: '',
+  whatsapp: '',
+  tiktok: '',
+  instagram: '',
   avatarMediaId: '',
   coverMediaId: '',
   avatarFrame: { x: 50, y: 50, zoom: 1 },
@@ -53,6 +73,60 @@ export const pageWizardNameSchema = z.object({
 
 export const pageWizardDescriptionSchema = z.object({
   description: z.string().max(PAGE_WIZARD_DESCRIPTION_MAX),
+})
+
+/** Name is required; description stays optional and capped at 160. */
+export const pageWizardNameStepSchema = pageWizardNameSchema.merge(
+  pageWizardDescriptionSchema,
+)
+
+const optionalTelephone = z
+  .string()
+  .trim()
+  .refine((value) => !value || isPageTelephone(value), {
+    message: 'invalid_telephone',
+  })
+
+const optionalWebsite = z
+  .string()
+  .trim()
+  .refine((value) => !value || isPageWebsite(value), {
+    message: 'invalid_website',
+  })
+
+const optionalWhatsapp = z
+  .string()
+  .trim()
+  .refine((value) => !value || isPageWhatsapp(value), {
+    message: 'invalid_whatsapp',
+  })
+
+const optionalTiktok = z
+  .string()
+  .trim()
+  .refine((value) => !value || isPageTiktok(value), {
+    message: 'invalid_tiktok',
+  })
+
+const optionalInstagram = z
+  .string()
+  .trim()
+  .refine((value) => !value || isPageInstagram(value), {
+    message: 'invalid_instagram',
+  })
+
+/** Email is required to leave the contact step. Optional fields may be empty. */
+export const pageWizardContactSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, { message: 'email_required' })
+    .refine((value) => isPageContactEmail(value), { message: 'invalid_email' }),
+  telephone: optionalTelephone,
+  website: optionalWebsite,
+  whatsapp: optionalWhatsapp,
+  tiktok: optionalTiktok,
+  instagram: optionalInstagram,
 })
 
 /** Photos are optional — a failed / skipped upload must not block publish. */

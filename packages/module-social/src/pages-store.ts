@@ -46,6 +46,7 @@ import {
   type UpdatePageDraftInput,
   type UpdatePageSettingsInput,
 } from './pages'
+import { pageNameTaken, pageNamesMatch } from './page-contact'
 import {
   PAGE_PUBLISH_WINDOW_MS,
   decideApprovePageHandle,
@@ -85,6 +86,12 @@ function mapPage(row: typeof sfSocialPages.$inferSelect): PageRecord {
     name: row.name,
     slug: row.slug,
     description: row.description,
+    email: row.email ?? '',
+    telephone: row.telephone ?? '',
+    website: row.website ?? '',
+    whatsapp: row.whatsapp ?? '',
+    tiktok: row.tiktok ?? '',
+    instagram: row.instagram ?? '',
     coverMediaId: row.coverMediaId,
     avatarMediaId: row.avatarMediaId ?? null,
     ownerUserId: row.ownerUserId,
@@ -99,6 +106,31 @@ function mapPage(row: typeof sfSocialPages.$inferSelect): PageRecord {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
+}
+
+type PageNameExecutor = Pick<typeof db, 'select'>
+
+async function loadPageNameRows(
+  executor: PageNameExecutor = db,
+): Promise<Array<{ id: string; name: string }>> {
+  try {
+    return await executor
+      .select({ id: sfSocialPages.id, name: sfSocialPages.name })
+      .from(sfSocialPages)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_pages|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
+}
+
+async function storePageNameTaken(
+  name: string,
+  exceptPageId?: string | null,
+  executor: PageNameExecutor = db,
+): Promise<boolean> {
+  const rows = await loadPageNameRows(executor)
+  return pageNameTaken(rows, name, exceptPageId)
 }
 
 function mapAdmin(row: typeof sfSocialPageAdmins.$inferSelect): PageAdminRecord {
@@ -305,6 +337,12 @@ export async function createPage(
         name: decision.page.name,
         slug: decision.page.slug,
         description: decision.page.description,
+        email: decision.page.email,
+        telephone: decision.page.telephone,
+        website: decision.page.website,
+        whatsapp: decision.page.whatsapp,
+        tiktok: decision.page.tiktok,
+        instagram: decision.page.instagram,
         coverMediaId: decision.page.coverMediaId,
         avatarMediaId: decision.page.avatarMediaId,
         ownerUserId: decision.page.ownerUserId,
@@ -598,7 +636,10 @@ export async function createPageWallPostInDb(
       pageId: decision.post.pageId,
       staffHidden: decision.post.staffHidden,
       pendingReview: decision.post.pendingReview,
+      groupHold: decision.post.groupHold,
+      groupModeratorHidden: decision.post.groupModeratorHidden,
       isAnnouncement: decision.post.isAnnouncement,
+      isSticky: decision.post.isSticky,
       editedAt: decision.post.editedAt,
       extensions: decision.post.extensions,
       createdAt: decision.post.createdAt,
@@ -963,6 +1004,7 @@ export async function createPageDraft(
           ),
         )
       const draftCount = Number(draftRows[0]?.count) || 0
+      const nameTaken = await storePageNameTaken(input.name ?? '', null, tx)
       const decision = decideCreatePageDraft(input, {
         ownerBannedAt,
         emailVerified: extras?.emailVerified,
@@ -971,6 +1013,7 @@ export async function createPageDraft(
         pagesNeedApproval: pack.settings.pagesNeedApproval,
         draftCount,
         pageDraftsPerUser: pack.settings.pageDraftsPerUser,
+        nameTaken,
       })
       if (!decision.ok) return decision
 
@@ -979,6 +1022,12 @@ export async function createPageDraft(
         name: decision.page.name,
         slug: decision.page.slug,
         description: decision.page.description,
+        email: decision.page.email,
+        telephone: decision.page.telephone,
+        website: decision.page.website,
+        whatsapp: decision.page.whatsapp,
+        tiktok: decision.page.tiktok,
+        instagram: decision.page.instagram,
         coverMediaId: decision.page.coverMediaId,
         avatarMediaId: decision.page.avatarMediaId,
         ownerUserId: decision.page.ownerUserId,
@@ -1018,8 +1067,17 @@ export async function updatePageDraft(
   extras?: { staffOverride?: boolean },
 ): Promise<PageMutationResult> {
   const page = await findPage(input.pageId)
+  const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
+  const keepingOwn =
+    page != null &&
+    (input.name === undefined || pageNamesMatch(input.name, page.name))
+  const nameTaken =
+    input.name !== undefined && !keepingOwn
+      ? await storePageNameTaken(nextName, input.pageId)
+      : false
   const decision = decideUpdatePageDraft(page, input, {
     staffOverride: extras?.staffOverride,
+    nameTaken,
   })
   if (!decision.ok) return decision
   try {
@@ -1029,6 +1087,12 @@ export async function updatePageDraft(
         categoryId: decision.page.categoryId,
         name: decision.page.name,
         description: decision.page.description,
+        email: decision.page.email,
+        telephone: decision.page.telephone,
+        website: decision.page.website,
+        whatsapp: decision.page.whatsapp,
+        tiktok: decision.page.tiktok,
+        instagram: decision.page.instagram,
         avatarMediaId: decision.page.avatarMediaId,
         coverMediaId: decision.page.coverMediaId,
         updatedAt: decision.page.updatedAt,
@@ -1212,11 +1276,15 @@ export async function publishPage(
         }
       })()
 
+      const nameTaken = page
+        ? await storePageNameTaken(page.name, page.id, tx)
+        : false
       const decision = decidePublishPage(page, input, {
         now,
         staffOverride: extras?.staffOverride,
         recentPublishCount,
         pagePublishesPer7Days: pack.settings.pagePublishesPer7Days,
+        nameTaken,
       })
       if (!decision.ok) return decision
       if (decision.alreadyPublished) return decision
@@ -1602,7 +1670,7 @@ export async function cancelPageHandlePending(
   return { ok: true, page, pending: decision.pending }
 }
 
-/** Owner / admin / staff update name, description, or avatar on a page. */
+/** Owner / admin / staff update name, description, contact, or avatar on a page. */
 export async function updatePageSettings(
   input: UpdatePageSettingsInput,
   extras?: { staffOverride?: boolean },
@@ -1611,8 +1679,17 @@ export async function updatePageSettings(
     findPage(input.pageId),
     isUserPageAdmin(input.actorUserId, input.pageId),
   ])
+  const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
+  const keepingOwn =
+    page != null &&
+    (input.name === undefined || pageNamesMatch(input.name, page.name))
+  const nameTaken =
+    input.name !== undefined && !keepingOwn
+      ? await storePageNameTaken(nextName, input.pageId)
+      : false
   const decision = decideUpdatePageSettings(page, actorIsAdmin, input, {
     staffOverride: extras?.staffOverride,
+    nameTaken,
   })
   if (!decision.ok) return decision
   try {
@@ -1621,6 +1698,12 @@ export async function updatePageSettings(
       .set({
         name: decision.page.name,
         description: decision.page.description,
+        email: decision.page.email,
+        telephone: decision.page.telephone,
+        website: decision.page.website,
+        whatsapp: decision.page.whatsapp,
+        tiktok: decision.page.tiktok,
+        instagram: decision.page.instagram,
         avatarMediaId: decision.page.avatarMediaId,
         extensions: decision.page.extensions,
         updatedAt: decision.page.updatedAt,
@@ -1645,8 +1728,17 @@ export async function adminUpdatePage(
   extras?: { staffOverride?: boolean },
 ): Promise<PageMutationResult> {
   const page = await findPage(input.pageId)
+  const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
+  const keepingOwn =
+    page != null &&
+    (input.name === undefined || pageNamesMatch(input.name, page.name))
+  const nameTaken =
+    input.name !== undefined && !keepingOwn
+      ? await storePageNameTaken(nextName, input.pageId)
+      : false
   const decision = decideAdminUpdatePage(page, input, {
     staffOverride: extras?.staffOverride,
+    nameTaken,
   })
   if (!decision.ok) return decision
   try {
@@ -1655,6 +1747,12 @@ export async function adminUpdatePage(
       .set({
         name: decision.page.name,
         description: decision.page.description,
+        email: decision.page.email,
+        telephone: decision.page.telephone,
+        website: decision.page.website,
+        whatsapp: decision.page.whatsapp,
+        tiktok: decision.page.tiktok,
+        instagram: decision.page.instagram,
         categoryId: decision.page.categoryId,
         avatarMediaId: decision.page.avatarMediaId,
         coverMediaId: decision.page.coverMediaId,

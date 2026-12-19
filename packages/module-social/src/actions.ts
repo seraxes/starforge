@@ -42,22 +42,31 @@ import {
   announceGroupPostNotifying,
   approveGroupJoinRequest,
   assignGroupRank,
+  activateGroup,
   createGroup,
   createGroupCategory,
+  createGroupDraft,
   createGroupRank,
   createGroupWallPostInDb,
+  seedDefaultGroupRanks,
+  stickyGroupPost,
+  updateGroupRank,
   declineGroupJoinRequest,
   deleteGroup,
   inviteToGroupNotifying,
   isUserActiveGroupMember,
+  isUserGroupModerator,
   joinGroup,
   listOwnedGroups,
   removeGroupMember,
+  renameGroup,
   setGroupCover,
   setGroupFormDefinition,
   setGroupMemberRole,
+  setGroupModeration,
   setGroupVerified,
   transferGroup,
+  updateGroupDraft,
 } from './groups-store'
 import {
   banMember,
@@ -367,13 +376,18 @@ export async function deletePostAction(
   if (!postId) return { error: 'Choose a post.' }
 
   const canManagePosts = await viewerMayModerateSocialContent(gate.userId)
+  const { findPost } = await import('./posts-store')
+  const post = await findPost(postId)
+  const isGroupModerator = Boolean(
+    post?.groupId && (await isUserGroupModerator(gate.userId, post.groupId)),
+  )
   const { deletePost } = await import('./posts-store')
   const result = await deletePost(
     {
       actorUserId: gate.userId,
       postId,
     },
-    { canManagePosts },
+    { canManagePosts, isGroupModerator },
   )
   if (!result.ok) {
     if (result.reason === 'not_author') return { error: 'You can only delete your own posts.' }
@@ -437,6 +451,9 @@ export async function setPostAudienceAction(
     }
     if (result.reason === 'audience_too_wide') {
       return { error: 'That file cannot be attached to a wider audience.' }
+    }
+    if (result.reason === 'group_hold') {
+      return { error: 'This post is waiting for group approval. Audience cannot change yet.' }
     }
     return { error: 'Could not update who can see this.' }
   }
@@ -562,6 +579,174 @@ export async function createGroupAction(
 
   revalidatePath('/feed/groups')
   return { ok: true, groupId: result.group.id, slug: result.group.slug }
+}
+
+function groupWizardActionError(reason: string): string {
+  switch (reason) {
+    case 'email_unverified':
+      return 'Verify your email before creating a group.'
+    case 'draft_cap':
+      return 'You already have the maximum number of group drafts.'
+    case 'unknown_category':
+    case 'not_found':
+      return 'Choose a valid category.'
+    case 'name_taken':
+      return 'That group name is taken.'
+    case 'invalid_visibility':
+      return 'Choose a join visibility.'
+    case 'not_draft':
+      return 'That group is not a draft.'
+    case 'not_owner':
+      return 'Only the group owner can do that.'
+    case 'banned':
+      return 'You cannot create a group while banned.'
+    case 'disabled':
+      return 'Groups are turned off.'
+    case 'not_allowed':
+      return 'Only staff can create groups.'
+    default:
+      return 'Could not update the group.'
+  }
+}
+
+async function groupDraftWriteGate(): Promise<
+  | { ok: true; userId: string }
+  | { ok: false; error: string }
+> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { ok: false, error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { ok: false, error: rateLimited }
+  return { ok: true, userId: gate.userId }
+}
+
+/** Create a group draft (wizard). Verified email + pack caps required. */
+export async function createGroupDraftAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await groupDraftWriteGate()
+  if (!gate.ok) return { error: gate.error }
+
+  const session = await getAppSession()
+  const sessionVerified = Boolean(
+    (session?.user as { emailVerified?: boolean } | undefined)?.emailVerified,
+  )
+  const emailVerified = sessionVerified || (await userEmailIsVerified(gate.userId))
+
+  const name = String(formData.get('name') ?? '').trim()
+  const description = String(formData.get('description') ?? '').trim()
+  const categoryId = String(formData.get('categoryId') ?? '').trim()
+  const coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+  const visibility = String(formData.get('visibility') ?? '').trim() || undefined
+  if (!name) return { error: 'Name your group.' }
+  if (!categoryId) return { error: 'Choose a category.' }
+
+  const { loadSocialModuleSettings } = await import('./settings')
+  const { actorMayCreateSocialEntity } = await import('./pack-settings')
+  const pack = await loadSocialModuleSettings()
+  const staff = await requireAdminArea('admin.social', 'manage')
+  const canCreate = actorMayCreateSocialEntity(
+    pack.settings.groupWhoCanCreate,
+    Boolean(staff?.user?.id),
+  )
+
+  const result = await createGroupDraft(
+    {
+      ownerUserId: gate.userId,
+      name,
+      description,
+      categoryId,
+      coverMediaId,
+      visibility,
+    },
+    { emailVerified, canCreate },
+  )
+  if (!result.ok) return { error: groupWizardActionError(result.reason) }
+
+  revalidatePath('/feed/groups')
+  return { ok: true, groupId: result.group.id, slug: result.group.slug }
+}
+
+/** Update a group draft (owner or Social staff). */
+export async function updateGroupDraftAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await groupDraftWriteGate()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const patch: {
+    groupId: string
+    actorUserId: string
+    categoryId?: string
+    name?: string
+    description?: string
+    coverMediaId?: string | null
+    visibility?: string
+  } = { groupId, actorUserId: gate.userId }
+
+  if (formData.has('categoryId')) {
+    patch.categoryId = String(formData.get('categoryId') ?? '')
+  }
+  if (formData.has('name')) {
+    patch.name = String(formData.get('name') ?? '')
+  }
+  if (formData.has('description')) {
+    patch.description = String(formData.get('description') ?? '')
+  }
+  if (formData.has('coverMediaId')) {
+    patch.coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+  }
+  if (formData.has('visibility')) {
+    patch.visibility = String(formData.get('visibility') ?? '')
+  }
+
+  const result = await updateGroupDraft(patch, { staffOverride })
+  if (!result.ok) return { error: groupWizardActionError(result.reason) }
+
+  revalidatePath('/feed/groups')
+  return { ok: true, groupId: result.group.id, slug: result.group.slug }
+}
+
+/** Activate a group draft. Team / association need the rank step first. */
+export async function activateGroupAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await groupDraftWriteGate()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await activateGroup(
+    { groupId, actorUserId: gate.userId },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_allowed') {
+      return { error: 'Finish the rank step before creating this team or association.' }
+    }
+    return { error: groupWizardActionError(result.reason) }
+  }
+
+  revalidatePath('/feed/groups')
+  revalidatePath(`/feed/g/${result.group.slug}`)
+  return { ok: true, groupId: result.group.id, slug: result.group.slug }
+}
+
+/** Team / association last action: keep the group as a draft. */
+export async function saveGroupDraftAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  return updateGroupDraftAction(_prev, formData)
 }
 
 /** Owner / admin / Social staff set or clear the group cover (+ pan/zoom frame). */
@@ -741,11 +926,15 @@ export async function inviteToGroupAction(
   const inviteeUserId = String(formData.get('inviteeUserId') ?? '').trim()
   if (!groupId || !inviteeUserId) return { error: 'Choose a member to invite.' }
 
-  const result = await inviteToGroupNotifying({
-    groupId,
-    actorUserId: gate.userId,
-    inviteeUserId,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await inviteToGroupNotifying(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      inviteeUserId,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'blocked') return { error: 'You cannot invite this member.' }
     if (result.reason === 'cannot_interact' || result.reason === 'banned') {
@@ -791,12 +980,332 @@ export async function createGroupWallPostAction(
     if (result.reason === 'disabled_kind') {
       return { error: 'That post type is turned off in Social settings.' }
     }
+    if (result.reason === 'admins_only') {
+      return { error: 'Only owners and admins can post on this wall.' }
+    }
     return { error: 'Could not create the post.' }
   }
 
   revalidateComposerPath('/feed')
   revalidateComposerPath('/feed/g')
   return { ok: true, groupId, postId: result.post.id }
+}
+
+async function groupHoldGates(userId: string, postId: string) {
+  const { findPost } = await import('./posts-store')
+  const post = await findPost(postId)
+  const canManagePosts = await viewerMayModerateSocialContent(userId)
+  const isGroupModerator = Boolean(
+    post?.groupId && (await isUserGroupModerator(userId, post.groupId)),
+  )
+  return { post, gates: { isGroupModerator, canManagePosts } }
+}
+
+/** Group moderator or Social staff: approve a group-held wall post. */
+export async function approveGroupHoldAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+  const postId = String(formData.get('postId') ?? '').trim()
+  if (!postId) return { error: 'Choose a post.' }
+  const { gates } = await groupHoldGates(gate.userId, postId)
+  const { approveGroupHold } = await import('./posts-store')
+  const result = await approveGroupHold(
+    { actorUserId: gate.userId, postId },
+    gates,
+  )
+  if (!result.ok) {
+    if (result.reason === 'cannot_manage') {
+      return { error: 'Only group moderators can approve this post.' }
+    }
+    return { error: 'Could not approve the post.' }
+  }
+  revalidateComposerPath('/feed')
+  revalidateComposerPath('/feed/g')
+  return { ok: true, postId }
+}
+
+/** Group moderator or Social staff: reject a group-held wall post. */
+export async function rejectGroupHoldAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+  const postId = String(formData.get('postId') ?? '').trim()
+  if (!postId) return { error: 'Choose a post.' }
+  const { gates } = await groupHoldGates(gate.userId, postId)
+  const { rejectGroupHold } = await import('./posts-store')
+  const result = await rejectGroupHold(
+    { actorUserId: gate.userId, postId },
+    gates,
+  )
+  if (!result.ok) {
+    if (result.reason === 'cannot_manage') {
+      return { error: 'Only group moderators can reject this post.' }
+    }
+    return { error: 'Could not reject the post.' }
+  }
+  revalidateComposerPath('/feed')
+  revalidateComposerPath('/feed/g')
+  return { ok: true, postId }
+}
+
+/** Group moderator or Social staff: hide another member’s wall post. */
+export async function hideGroupWallPostAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+  const postId = String(formData.get('postId') ?? '').trim()
+  if (!postId) return { error: 'Choose a post.' }
+  const { gates } = await groupHoldGates(gate.userId, postId)
+  const { hideGroupWallPost } = await import('./posts-store')
+  const result = await hideGroupWallPost(
+    { actorUserId: gate.userId, postId },
+    gates,
+  )
+  if (!result.ok) {
+    if (result.reason === 'cannot_manage') {
+      return { error: 'Only group moderators can hide this post.' }
+    }
+    return { error: 'Could not hide the post.' }
+  }
+  revalidateComposerPath('/feed')
+  revalidateComposerPath('/feed/g')
+  return { ok: true, postId }
+}
+
+/** Group moderator or Social staff: restore a group-moderator hide. */
+export async function restoreGroupModeratorHideAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+  const postId = String(formData.get('postId') ?? '').trim()
+  if (!postId) return { error: 'Choose a post.' }
+  const { gates } = await groupHoldGates(gate.userId, postId)
+  const { restoreGroupModeratorHide } = await import('./posts-store')
+  const result = await restoreGroupModeratorHide(
+    { actorUserId: gate.userId, postId },
+    gates,
+  )
+  if (!result.ok) {
+    if (result.reason === 'cannot_manage') {
+      return { error: 'Only group moderators can restore this post.' }
+    }
+    return { error: 'Could not restore the post.' }
+  }
+  revalidateComposerPath('/feed')
+  revalidateComposerPath('/feed/g')
+  return { ok: true, postId }
+}
+
+function rankFlagsFromForm(formData: FormData) {
+  return {
+    canSetRank: formData.get('canSetRank') === 'on',
+    assignableRankIds: formData
+      .getAll('assignableRankIds')
+      .map((value) => String(value).trim())
+      .filter(Boolean),
+    canRecruit: formData.get('canRecruit') === 'on',
+    canRemoveMember: formData.get('canRemoveMember') === 'on',
+    canAnnounce: formData.get('canAnnounce') === 'on',
+    canSetSticky: formData.get('canSetSticky') === 'on',
+    canModerateGroup: formData.get('canModerateGroup') === 'on',
+    canCreateAlbums: formData.get('canCreateAlbums') === 'on',
+    canManageDocuments: formData.get('canManageDocuments') === 'on',
+    canManageCalendar: formData.get('canManageCalendar') === 'on',
+    canManageMembers:
+      formData.get('canRecruit') === 'on' ||
+      formData.get('canRemoveMember') === 'on' ||
+      formData.get('canManageMembers') === 'on',
+  }
+}
+
+/** Seed the six default ranks when a team or association draft reaches the rank step. */
+export async function seedGroupRanksAction(
+  groupId: string,
+): Promise<SocialGroupActionState & { ranks?: unknown }> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const id = groupId.trim()
+  if (!id) return { error: 'Missing group.' }
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await seedDefaultGroupRanks(
+    { groupId: id, actorUserId: gate.userId },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_team_tools') {
+      return { error: 'Ranks are for team and association groups.' }
+    }
+    return { error: 'Could not seed ranks.' }
+  }
+  return { ok: true, groupId: id, ranks: result.ranks }
+}
+
+/** Save rank names and flags from the wizard rank step. */
+export async function saveGroupWizardRanksAction(
+  groupId: string,
+  ranks: Array<{
+    id: string
+    name: string
+    canSetRank?: boolean
+    assignableRankIds?: string[]
+    canRecruit?: boolean
+    canRemoveMember?: boolean
+    canAnnounce?: boolean
+    canSetSticky?: boolean
+    canModerateGroup?: boolean
+    canCreateAlbums?: boolean
+    canManageDocuments?: boolean
+    canManageCalendar?: boolean
+  }>,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const id = groupId.trim()
+  if (!id) return { error: 'Missing group.' }
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  for (const rank of ranks) {
+    const result = await updateGroupRank(
+      {
+        groupId: id,
+        actorUserId: gate.userId,
+        rankId: rank.id,
+        name: rank.name,
+        canSetRank: rank.canSetRank,
+        assignableRankIds: rank.assignableRankIds,
+        canRecruit: rank.canRecruit,
+        canRemoveMember: rank.canRemoveMember,
+        canAnnounce: rank.canAnnounce,
+        canSetSticky: rank.canSetSticky,
+        canModerateGroup: rank.canModerateGroup,
+        canCreateAlbums: rank.canCreateAlbums,
+        canManageDocuments: rank.canManageDocuments,
+        canManageCalendar: rank.canManageCalendar,
+      },
+      { staffOverride },
+    )
+    if (!result.ok) return { error: 'Could not save ranks.' }
+  }
+  revalidatePath('/feed/groups')
+  return { ok: true, groupId: id }
+}
+
+/** Owner/admin/staff: rename a live group. Slug stays. */
+export async function renameGroupAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  const name = String(formData.get('name') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+  if (!name) return { error: 'Name the group.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await renameGroup(
+    { groupId, actorUserId: gate.userId, name },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'name_taken') return { error: 'That group name is taken.' }
+    if (result.reason === 'not_admin') return { error: 'Only owners and admins can rename the group.' }
+    return { error: 'Could not rename the group.' }
+  }
+  revalidatePath('/feed/groups')
+  revalidatePath(`/feed/g/${result.group.slug}`)
+  return { ok: true, groupId, slug: result.group.slug }
+}
+
+/** Owner/admin/staff: set wall policy after create. */
+export async function setGroupModerationAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  const moderation = String(formData.get('moderation') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await setGroupModeration(
+    { groupId, actorUserId: gate.userId, moderation },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'invalid_moderation') {
+      return { error: 'Choose a wall policy.' }
+    }
+    if (result.reason === 'not_allowed') {
+      return { error: 'Only owners and admins can change moderation.' }
+    }
+    return { error: 'Could not update moderation.' }
+  }
+  revalidatePath('/feed/g')
+  return { ok: true, groupId }
+}
+
+/** Owner/admin/staff: edit a rank name and ACL flags after create. */
+export async function updateGroupRankAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  const rankId = String(formData.get('rankId') ?? '').trim()
+  const name = String(formData.get('name') ?? '').trim()
+  if (!groupId || !rankId) return { error: 'Missing rank.' }
+  if (!name) return { error: 'Name the rank.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await updateGroupRank(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      rankId,
+      name,
+      ...rankFlagsFromForm(formData),
+    },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_team_tools') {
+      return { error: 'Ranks are for team and association groups.' }
+    }
+    if (result.reason === 'not_admin') {
+      return { error: 'Only owners and admins can edit ranks.' }
+    }
+    return { error: 'Could not save the rank.' }
+  }
+  revalidatePath('/feed/g')
+  return { ok: true, groupId }
 }
 
 /** Owner/admin: create a team/association rank. */
@@ -811,19 +1320,21 @@ export async function createGroupRankAction(
   const name = String(formData.get('name') ?? '').trim()
   if (!groupId || !name) return { error: 'Name the rank.' }
 
-  const result = await createGroupRank({
-    groupId,
-    actorUserId: gate.userId,
-    name,
-    canAnnounce: formData.get('canAnnounce') === 'on',
-    canManageDocuments: formData.get('canManageDocuments') === 'on',
-    canManageCalendar: formData.get('canManageCalendar') === 'on',
-    canManageMembers: formData.get('canManageMembers') === 'on',
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await createGroupRank(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      name,
+      ...rankFlagsFromForm(formData),
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'not_team_tools') {
       return { error: 'Ranks are for team and association groups.' }
     }
+    if (result.reason === 'rank_cap') return { error: 'This group already has 10 ranks.' }
     if (result.reason === 'not_admin') return { error: 'Only owners and admins can add ranks.' }
     return { error: 'Could not create the rank.' }
   }
@@ -844,15 +1355,21 @@ export async function assignGroupRankAction(
   const rankId = String(formData.get('rankId') ?? '').trim() || null
   if (!groupId || !targetUserId) return { error: 'Choose a member and rank.' }
 
-  const result = await assignGroupRank({
-    groupId,
-    actorUserId: gate.userId,
-    targetUserId,
-    rankId,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await assignGroupRank(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      targetUserId,
+      rankId,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'protected_member') return { error: 'Cannot assign a rank to the owner.' }
-    if (result.reason === 'not_admin') return { error: 'Only owners and admins can assign ranks.' }
+    if (result.reason === 'self') return { error: 'You cannot assign a rank to yourself.' }
+    if (result.reason === 'not_allowed') return { error: 'That rank is outside your set-rank list.' }
+    if (result.reason === 'not_admin') return { error: 'Not allowed to assign ranks.' }
     return { error: 'Could not assign the rank.' }
   }
   revalidatePath('/feed/g')
@@ -901,11 +1418,15 @@ export async function removeGroupMemberAction(
   const targetUserId = String(formData.get('targetUserId') ?? '').trim()
   if (!groupId || !targetUserId) return { error: 'Choose a member.' }
 
-  const result = await removeGroupMember({
-    groupId,
-    actorUserId: gate.userId,
-    targetUserId,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await removeGroupMember(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      targetUserId,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'protected_member') {
       return { error: 'A rank cannot remove the owner or an admin.' }
@@ -931,12 +1452,16 @@ export async function addGroupDocumentAction(
   const title = String(formData.get('title') ?? '').trim()
   if (!groupId || !mediaId) return { error: 'Choose a file.' }
 
-  const result = await addGroupDocument({
-    groupId,
-    actorUserId: gate.userId,
-    mediaId,
-    title,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await addGroupDocument(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      mediaId,
+      title,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'unknown_media') return { error: 'Choose a file you own in Media.' }
     if (result.reason === 'not_allowed') return { error: 'Not allowed to manage documents.' }
@@ -947,6 +1472,31 @@ export async function addGroupDocumentAction(
   }
   revalidatePath('/feed/g')
   return { ok: true, groupId }
+}
+
+/** Pin a wall post as sticky. Does not send announcement mail. */
+export async function stickyGroupPostAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  const postId = String(formData.get('postId') ?? '').trim()
+  if (!groupId || !postId) return { error: 'Choose a post.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await stickyGroupPost(
+    { groupId, actorUserId: gate.userId, postId },
+    { staffOverride },
+  )
+  if (!result.ok) {
+    if (result.reason === 'not_allowed') return { error: 'Not allowed to sticky this post.' }
+    return { error: 'Could not sticky the post.' }
+  }
+  revalidatePath('/feed/g')
+  return { ok: true, groupId, postId }
 }
 
 /** Pin a wall post as an announcement; mail soft-fails. */
@@ -961,11 +1511,15 @@ export async function announceGroupPostAction(
   const postId = String(formData.get('postId') ?? '').trim()
   if (!groupId || !postId) return { error: 'Choose a post.' }
 
-  const result = await announceGroupPostNotifying({
-    groupId,
-    actorUserId: gate.userId,
-    postId,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await announceGroupPostNotifying(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      postId,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'not_allowed') return { error: 'Not allowed to announce.' }
     if (result.reason === 'not_team_tools') {
@@ -984,18 +1538,26 @@ export async function setGroupFormDefinitionAction(
 ): Promise<SocialGroupActionState> {
   const gate = await requireSocialMember()
   if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   const formDefinitionId = String(formData.get('formDefinitionId') ?? '').trim() || null
   if (!groupId) return { error: 'Missing group.' }
 
-  const result = await setGroupFormDefinition({
-    groupId,
-    actorUserId: gate.userId,
-    formDefinitionId,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await setGroupFormDefinition(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      formDefinitionId,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'not_admin') return { error: 'Only owners and admins can set the join form.' }
+    if (result.reason === 'not_closed') return { error: 'Join forms are for closed groups.' }
+    if (result.reason === 'disabled') return { error: 'Join forms are turned off.' }
     return { error: 'Could not update the join form.' }
   }
   revalidatePath('/feed/g')
@@ -1014,11 +1576,15 @@ export async function transferGroupAction(
   const newOwnerUserId = String(formData.get('newOwnerUserId') ?? '').trim()
   if (!groupId || !newOwnerUserId) return { error: 'Choose the new owner.' }
 
-  const result = await transferGroup({
-    groupId,
-    actorUserId: gate.userId,
-    newOwnerUserId,
-  })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await transferGroup(
+    {
+      groupId,
+      actorUserId: gate.userId,
+      newOwnerUserId,
+    },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'not_owner') return { error: 'Only the owner can transfer the group.' }
     if (result.reason === 'blocked' || result.reason === 'cannot_interact') {
@@ -1043,7 +1609,11 @@ export async function deleteGroupAction(
   const groupId = String(formData.get('groupId') ?? '').trim()
   if (!groupId) return { error: 'Missing group.' }
 
-  const result = await deleteGroup({ groupId, actorUserId: gate.userId })
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await deleteGroup(
+    { groupId, actorUserId: gate.userId },
+    { staffOverride },
+  )
   if (!result.ok) {
     if (result.reason === 'not_owner') return { error: 'Only the owner can delete the group.' }
     return { error: 'Could not delete the group.' }
@@ -1131,6 +1701,24 @@ function pageWizardActionError(reason: string): string {
       return 'You have reached the page publish limit for the last 7 days.'
     case 'unknown_category':
       return 'Choose a page category.'
+    case 'name_required':
+      return 'Enter a page name to continue.'
+    case 'name_taken':
+      return 'That page name is taken.'
+    case 'email_required':
+      return 'Enter a contact email to continue.'
+    case 'invalid_email':
+      return 'Enter a valid contact email.'
+    case 'invalid_telephone':
+      return 'Enter a valid telephone number.'
+    case 'invalid_website':
+      return 'Enter a valid website URL.'
+    case 'invalid_whatsapp':
+      return 'Enter a valid WhatsApp number or wa.me link.'
+    case 'invalid_tiktok':
+      return 'Enter a valid TikTok handle or URL.'
+    case 'invalid_instagram':
+      return 'Enter a valid Instagram handle or URL.'
     case 'not_draft':
       return 'That page is not a draft.'
     case 'not_owner':
@@ -1170,6 +1758,12 @@ export async function createPageDraftAction(
   const categoryId = String(formData.get('categoryId') ?? '').trim() || null
   const avatarMediaId = String(formData.get('avatarMediaId') ?? '').trim() || null
   const coverMediaId = String(formData.get('coverMediaId') ?? '').trim() || null
+  const email = String(formData.get('email') ?? '')
+  const telephone = String(formData.get('telephone') ?? '')
+  const website = String(formData.get('website') ?? '')
+  const whatsapp = String(formData.get('whatsapp') ?? '')
+  const tiktok = String(formData.get('tiktok') ?? '')
+  const instagram = String(formData.get('instagram') ?? '')
 
   const { loadSocialModuleSettings } = await import('./settings')
   const { actorMayCreateSocialEntity } = await import('./pack-settings')
@@ -1188,6 +1782,12 @@ export async function createPageDraftAction(
       categoryId,
       avatarMediaId,
       coverMediaId,
+      email,
+      telephone,
+      website,
+      whatsapp,
+      tiktok,
+      instagram,
     },
     { emailVerified, canCreate },
   )
@@ -1205,6 +1805,8 @@ export async function updatePageDraftAction(
 ): Promise<SocialPageActionState> {
   const gate = await requireSocialMember()
   if (!gate.ok) return { error: gate.error }
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   if (!pageId) return { error: 'Missing page.' }
@@ -1214,6 +1816,12 @@ export async function updatePageDraftAction(
   const descriptionRaw = formData.get('description')
   const avatarRaw = formData.get('avatarMediaId')
   const coverRaw = formData.get('coverMediaId')
+  const emailRaw = formData.get('email')
+  const telephoneRaw = formData.get('telephone')
+  const websiteRaw = formData.get('website')
+  const whatsappRaw = formData.get('whatsapp')
+  const tiktokRaw = formData.get('tiktok')
+  const instagramRaw = formData.get('instagram')
 
   const staffOverride = await viewerMayModerateSocialContent(gate.userId)
   const result = await updatePageDraft(
@@ -1229,6 +1837,12 @@ export async function updatePageDraftAction(
         ? { avatarMediaId: String(avatarRaw).trim() || null }
         : {}),
       ...(coverRaw != null ? { coverMediaId: String(coverRaw).trim() || null } : {}),
+      ...(emailRaw != null ? { email: String(emailRaw) } : {}),
+      ...(telephoneRaw != null ? { telephone: String(telephoneRaw) } : {}),
+      ...(websiteRaw != null ? { website: String(websiteRaw) } : {}),
+      ...(whatsappRaw != null ? { whatsapp: String(whatsappRaw) } : {}),
+      ...(tiktokRaw != null ? { tiktok: String(tiktokRaw) } : {}),
+      ...(instagramRaw != null ? { instagram: String(instagramRaw) } : {}),
     },
     { staffOverride },
   )
@@ -1457,7 +2071,7 @@ export async function cancelPageHandlePendingAction(
   }
 }
 
-/** Owner / admin update name, description, or avatar (setup checklist / settings). */
+/** Owner / admin update name, description, contact, or avatar (setup checklist / settings). */
 export async function updatePageSettingsAction(
   _prev: SocialPageActionState,
   formData: FormData,
@@ -1474,6 +2088,12 @@ export async function updatePageSettingsAction(
   const descriptionRaw = formData.get('description')
   const avatarRaw = formData.get('avatarMediaId')
   const avatarFrameRaw = formData.get('avatarFrameJson')
+  const emailRaw = formData.get('email')
+  const telephoneRaw = formData.get('telephone')
+  const websiteRaw = formData.get('website')
+  const whatsappRaw = formData.get('whatsapp')
+  const tiktokRaw = formData.get('tiktok')
+  const instagramRaw = formData.get('instagram')
 
   let avatarFrame: { x: number; y: number; zoom: number } | null | undefined
   if (avatarFrameRaw != null && String(avatarFrameRaw).trim()) {
@@ -1503,6 +2123,12 @@ export async function updatePageSettingsAction(
         ? { avatarMediaId: String(avatarRaw).trim() || null }
         : {}),
       ...(avatarFrame !== undefined ? { avatarFrame } : {}),
+      ...(emailRaw != null ? { email: String(emailRaw) } : {}),
+      ...(telephoneRaw != null ? { telephone: String(telephoneRaw) } : {}),
+      ...(websiteRaw != null ? { website: String(websiteRaw) } : {}),
+      ...(whatsappRaw != null ? { whatsapp: String(whatsappRaw) } : {}),
+      ...(tiktokRaw != null ? { tiktok: String(tiktokRaw) } : {}),
+      ...(instagramRaw != null ? { instagram: String(instagramRaw) } : {}),
     },
     { staffOverride },
   )
@@ -1948,9 +2574,10 @@ export async function createAlbumAction(
 
   let isGroupMember = false
   let isPageAdmin = false
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
   if (ownerTypeRaw === 'group') {
     isGroupMember = await isUserActiveGroupMember(ownerId, gate.userId)
-    if (!isGroupMember) return { error: 'Join the group to create an album.' }
+    if (!isGroupMember && !staffOverride) return { error: 'Join the group to create an album.' }
   } else if (ownerTypeRaw === 'page') {
     isPageAdmin = await isUserPageAdmin(ownerId, gate.userId)
     if (!isPageAdmin) return { error: 'Only page admins can create albums.' }
@@ -1970,6 +2597,7 @@ export async function createAlbumAction(
     coverMediaId,
     isGroupMember,
     isPageAdmin,
+    staffOverride,
   })
   if (!result.ok) {
     if (result.reason === 'banned') return { error: 'You cannot create albums while banned.' }
@@ -2078,6 +2706,19 @@ async function viewerMayModerateComment(
   return resolveHostConversationCanModerate(conversation, userId)
 }
 
+async function viewerIsGroupModeratorForComment(
+  userId: string,
+  commentId: string,
+): Promise<boolean> {
+  const { findComment } = await import('./comments-store')
+  const comment = await findComment(commentId)
+  if (!comment) return false
+  const { findPost } = await import('./posts-store')
+  const post = await findPost(comment.postId)
+  if (!post?.groupId) return false
+  return isUserGroupModerator(userId, post.groupId)
+}
+
 async function revalidateHostConversationPath(postId: string): Promise<void> {
   try {
     const { findConversationByPostId } = await import('./host-conversation-store')
@@ -2120,6 +2761,7 @@ export async function createCommentAction(
     if (result.reason === 'disabled') return { error: 'Comments are turned off.' }
     if (result.reason === 'too_long') return { error: 'That comment is too long.' }
     if (result.reason === 'blocked_word') return { error: 'That comment is not allowed.' }
+    if (result.reason === 'held') return { error: 'Comments wait until this post is approved.' }
     return { error: 'Could not post the comment.' }
   }
 
@@ -2175,11 +2817,15 @@ export async function deleteCommentAction(
   if (!commentId) return { error: 'Choose a comment.' }
 
   const canManagePosts = await viewerMayModerateComment(gate.userId, commentId)
+  const isGroupModerator = await viewerIsGroupModeratorForComment(
+    gate.userId,
+    commentId,
+  )
   const { deleteComment, findComment } = await import('./comments-store')
   const existing = await findComment(commentId)
   const result = await deleteComment(
     { actorUserId: gate.userId, commentId },
-    { canManagePosts },
+    { canManagePosts, isGroupModerator },
   )
   if (!result.ok) {
     if (result.reason === 'not_author') return { error: 'You cannot delete that comment.' }
@@ -2190,6 +2836,38 @@ export async function deleteCommentAction(
   revalidatePath('/feed')
   revalidatePath('/feed/post')
   if (existing) await revalidateHostConversationPath(existing.postId)
+  return { ok: true, commentId }
+}
+
+/** Group moderator or Social staff: hide another member’s comment. */
+export async function hideGroupCommentAction(
+  _prev: SocialCommentActionState,
+  formData: FormData,
+): Promise<SocialCommentActionState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { error: gate.error }
+  const commentId = String(formData.get('commentId') ?? '').trim()
+  if (!commentId) return { error: 'Choose a comment.' }
+  const canManagePosts = await viewerMayModerateSocialContent(gate.userId)
+  const isGroupModerator = await viewerIsGroupModeratorForComment(
+    gate.userId,
+    commentId,
+  )
+  const { hideGroupComment, findComment } = await import('./comments-store')
+  const result = await hideGroupComment(
+    { actorUserId: gate.userId, commentId },
+    { isGroupModerator, canManagePosts },
+  )
+  if (!result.ok) {
+    if (result.reason === 'cannot_manage') {
+      return { error: 'Only group moderators can hide this comment.' }
+    }
+    return { error: 'Could not hide the comment.' }
+  }
+  revalidatePath('/feed')
+  revalidatePath('/feed/g')
+  const hidden = await findComment(commentId)
+  if (hidden) await revalidateHostConversationPath(hidden.postId)
   return { ok: true, commentId }
 }
 
@@ -3420,6 +4098,12 @@ export async function adminUpdateSocialPageAction(
       coverMediaId,
       ...(coverFrame !== undefined ? { coverFrame } : {}),
       sitePageId: String(formData.get('sitePageId') ?? '').trim() || null,
+      email: String(formData.get('email') ?? ''),
+      telephone: String(formData.get('telephone') ?? ''),
+      website: String(formData.get('website') ?? ''),
+      whatsapp: String(formData.get('whatsapp') ?? ''),
+      tiktok: String(formData.get('tiktok') ?? ''),
+      instagram: String(formData.get('instagram') ?? ''),
     },
     { staffOverride: true },
   )
@@ -3427,6 +4111,26 @@ export async function adminUpdateSocialPageAction(
     if (result.reason === 'not_found') return { error: 'Page not found.' }
     if (result.reason === 'unknown_category') return { error: 'Unknown category.' }
     if (result.reason === 'not_admin') return { error: 'Not allowed.' }
+    if (result.reason === 'name_required') return { error: 'Enter a page name.' }
+    if (result.reason === 'name_taken') return { error: 'That page name is taken.' }
+    if (result.reason === 'invalid_email') {
+      return { error: 'Enter a valid contact email.' }
+    }
+    if (result.reason === 'invalid_telephone') {
+      return { error: 'Enter a valid telephone number.' }
+    }
+    if (result.reason === 'invalid_website') {
+      return { error: 'Enter a valid website URL.' }
+    }
+    if (result.reason === 'invalid_whatsapp') {
+      return { error: 'Enter a valid WhatsApp number or wa.me link.' }
+    }
+    if (result.reason === 'invalid_tiktok') {
+      return { error: 'Enter a valid TikTok handle or URL.' }
+    }
+    if (result.reason === 'invalid_instagram') {
+      return { error: 'Enter a valid Instagram handle or URL.' }
+    }
     return { error: 'Could not save the page.' }
   }
 

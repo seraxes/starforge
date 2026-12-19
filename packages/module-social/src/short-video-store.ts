@@ -82,6 +82,8 @@ export async function listShortVideoLayoutPosts(
     : and(
         eq(sfSocialPosts.staffHidden, false),
         eq(sfSocialPosts.pendingReview, false),
+        eq(sfSocialPosts.groupHold, false),
+        eq(sfSocialPosts.groupModeratorHidden, false),
       )
 
   const friendVisible =

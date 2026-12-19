@@ -65,7 +65,12 @@ describe('page drafts / publish (wizard slice 3)', () => {
     })
 
     const made = mem.createDraft(
-      { ownerUserId: 'alice', name: 'Brand', categoryId: 'brand' },
+      {
+        ownerUserId: 'alice',
+        name: 'Brand',
+        categoryId: 'brand',
+        email: 'brand@example.test',
+      },
       { pageDraftsPerUser: 5 },
     )
     assert.equal(made.ok, true)
@@ -123,6 +128,12 @@ describe('page drafts / publish (wizard slice 3)', () => {
       name: 'Brand',
       slug: DRAFT_ID,
       description: '',
+      email: '',
+      telephone: '',
+      website: '',
+      whatsapp: '',
+      tiktok: '',
+      instagram: '',
       coverMediaId: null,
       avatarMediaId: null,
       ownerUserId: 'alice',
@@ -144,6 +155,221 @@ describe('page drafts / publish (wizard slice 3)', () => {
         { recentPublishCount: 3, pagePublishesPer7Days: 3 },
       ),
       { ok: false, reason: 'publish_cap' },
+    )
+  })
+
+  it('success: a draft with a unique name and a valid email publishes', () => {
+    let n = 0
+    const mem = createPageMemory({
+      now: () => new Date('2026-12-19T12:00:00.000Z'),
+      newId: () => {
+        n += 1
+        if (n === 1) return DRAFT_ID
+        return `id-${n}`
+      },
+    })
+    const made = mem.createDraft(
+      {
+        ownerUserId: 'alice',
+        name: 'Night Ops',
+        categoryId: 'brand',
+        email: 'crew@nightops.test',
+        telephone: '+36 1 234 5678',
+        website: 'https://nightops.test',
+        instagram: '@nightops',
+      },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.equal(made.ok, true)
+    if (!made.ok) return
+    assert.equal(made.page.email, 'crew@nightops.test')
+
+    const published = mem.publish(
+      { pageId: made.page.id, actorUserId: 'alice' },
+      { pagePublishesPer7Days: 3 },
+    )
+    assert.equal(published.ok, true)
+    if (!published.ok) return
+    assert.equal(published.page.status, 'active')
+    assert.equal(published.page.email, 'crew@nightops.test')
+    assert.equal(published.page.instagram, '@nightops')
+  })
+
+  it('failure: missing name, taken name, email, category, and contact refuse', () => {
+    let n = 0
+    const mem = createPageMemory({
+      now: () => new Date('2026-12-19T12:00:00.000Z'),
+      newId: () => {
+        n += 1
+        return `draft-${n}`
+      },
+    })
+
+    const first = mem.createDraft(
+      {
+        ownerUserId: 'alice',
+        name: 'Night Ops',
+        categoryId: 'brand',
+        email: 'crew@nightops.test',
+      },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.equal(first.ok, true)
+    if (!first.ok) return
+
+    const taken = mem.createDraft(
+      { ownerUserId: 'bob', name: '  night ops  ', categoryId: 'team' },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.deepEqual(taken, { ok: false, reason: 'name_taken' })
+
+    const unknown = mem.createDraft(
+      { ownerUserId: 'alice', name: 'Arena', categoryId: 'arena' },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.deepEqual(unknown, { ok: false, reason: 'unknown_category' })
+
+    const badPhone = mem.createDraft(
+      {
+        ownerUserId: 'alice',
+        name: 'Phone Page',
+        categoryId: 'brand',
+        telephone: 'call me',
+      },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.deepEqual(badPhone, { ok: false, reason: 'invalid_telephone' })
+
+    const kept = mem.updateDraft({
+      pageId: first.page.id,
+      actorUserId: 'alice',
+      name: 'NIGHT OPS',
+    })
+    assert.equal(kept.ok, true)
+
+    const other = mem.createDraft(
+      {
+        ownerUserId: 'bob',
+        name: 'West Ops',
+        categoryId: 'team',
+        email: 'west@example.test',
+      },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.equal(other.ok, true)
+    if (!other.ok) return
+    assert.deepEqual(
+      mem.updateDraft({
+        pageId: first.page.id,
+        actorUserId: 'alice',
+        name: 'west ops',
+      }),
+      { ok: false, reason: 'name_taken' },
+    )
+
+    const noEmailDraft = mem.createDraft(
+      { ownerUserId: 'carol', name: 'No Mail', categoryId: 'brand' },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.equal(noEmailDraft.ok, true)
+    if (!noEmailDraft.ok) return
+    assert.deepEqual(
+      mem.publish(
+        { pageId: noEmailDraft.page.id, actorUserId: 'carol' },
+        { pagePublishesPer7Days: 3 },
+      ),
+      { ok: false, reason: 'email_required' },
+    )
+
+    const invalidEmail = mem.updateDraft({
+      pageId: noEmailDraft.page.id,
+      actorUserId: 'carol',
+      email: 'bad-email',
+    })
+    assert.deepEqual(invalidEmail, { ok: false, reason: 'invalid_email' })
+
+    const unnamed = mem.createDraft(
+      {
+        ownerUserId: 'dana',
+        name: '',
+        categoryId: 'brand',
+        email: 'dana@example.test',
+      },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.equal(unnamed.ok, true)
+    if (!unnamed.ok) return
+    assert.deepEqual(
+      mem.publish(
+        { pageId: unnamed.page.id, actorUserId: 'dana' },
+        { pagePublishesPer7Days: 3 },
+      ),
+      { ok: false, reason: 'name_required' },
+    )
+
+    const noCategory = mem.createDraft(
+      {
+        ownerUserId: 'erin',
+        name: 'No Category',
+        email: 'erin@example.test',
+      },
+      { pageDraftsPerUser: 5 },
+    )
+    assert.equal(noCategory.ok, true)
+    if (!noCategory.ok) return
+    assert.deepEqual(
+      mem.publish(
+        { pageId: noCategory.page.id, actorUserId: 'erin' },
+        { pagePublishesPer7Days: 3 },
+      ),
+      { ok: false, reason: 'unknown_category' },
+    )
+
+    assert.deepEqual(
+      mem.updateDraft({
+        pageId: noEmailDraft.page.id,
+        actorUserId: 'carol',
+        email: 'carol@example.test',
+        website: 'javascript:alert(1)',
+      }),
+      { ok: false, reason: 'invalid_website' },
+    )
+    assert.deepEqual(
+      mem.updateDraft({
+        pageId: noEmailDraft.page.id,
+        actorUserId: 'carol',
+        tiktok: 'nightops',
+      }),
+      { ok: false, reason: 'invalid_tiktok' },
+    )
+    assert.deepEqual(
+      mem.updateDraft({
+        pageId: noEmailDraft.page.id,
+        actorUserId: 'carol',
+        instagram: 'night ops',
+      }),
+      { ok: false, reason: 'invalid_instagram' },
+    )
+    assert.deepEqual(
+      mem.updateDraft({
+        pageId: noEmailDraft.page.id,
+        actorUserId: 'carol',
+        whatsapp: 'not-a-phone',
+      }),
+      { ok: false, reason: 'invalid_whatsapp' },
+    )
+
+    assert.deepEqual(
+      decidePublishPage(
+        {
+          ...noEmailDraft.page,
+          name: 'Taken Live',
+          email: 'carol@example.test',
+        },
+        { pageId: noEmailDraft.page.id, actorUserId: 'carol' },
+        { nameTaken: true, recentPublishCount: 0, pagePublishesPer7Days: 3 },
+      ),
+      { ok: false, reason: 'name_taken' },
     )
   })
 })

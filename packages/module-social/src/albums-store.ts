@@ -25,11 +25,16 @@ import {
   type CreateAlbumInput,
 } from './albums'
 import { areBlocked } from './friends-store'
+import { actorMayCreateGroupAlbum } from './group-tools'
 import { groupHref } from './groups'
 import {
   findGroup,
+  findGroupCategory,
+  findGroupMembership,
+  findGroupRank,
   isUserActiveGroupMember,
   listActiveMemberGroupIds,
+  listGroupRanks,
 } from './groups-store'
 import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
 import { pageHref } from './pages'
@@ -118,6 +123,39 @@ export async function findAlbumItem(
   }
 }
 
+async function groupAlbumWriteFlags(
+  ownerId: string,
+  actorUserId: string,
+  staffOverride?: boolean,
+): Promise<{
+  isGroupMember: boolean
+  canCreateGroupAlbum: boolean
+  staffOverride: boolean
+}> {
+  const staff = Boolean(staffOverride)
+  const isGroupMember = await isUserActiveGroupMember(ownerId, actorUserId)
+  if (staff) {
+    return { isGroupMember: true, canCreateGroupAlbum: true, staffOverride: true }
+  }
+  const [group, membership] = await Promise.all([
+    findGroup(ownerId),
+    findGroupMembership(ownerId, actorUserId),
+  ])
+  const category = group ? await findGroupCategory(group.categoryId) : null
+  const ranks = group ? await listGroupRanks(group.id) : []
+  const rank = membership?.rankId ? await findGroupRank(membership.rankId) : null
+  return {
+    isGroupMember,
+    canCreateGroupAlbum: actorMayCreateGroupAlbum({
+      categoryKind: category?.kind ?? null,
+      rankCount: ranks.length,
+      membership,
+      rank,
+    }),
+    staffOverride: false,
+  }
+}
+
 export async function createAlbum(
   input: Omit<CreateAlbumInput, 'actorBannedAt'> & {
     coverMediaId?: string | null
@@ -142,8 +180,23 @@ export async function createAlbum(
     albumsEnabled = true
   }
 
+  const groupFlags =
+    input.ownerType === 'group'
+      ? await groupAlbumWriteFlags(
+          input.ownerId,
+          createdByUserId,
+          input.staffOverride,
+        )
+      : null
   const decision = decideCreateAlbum(
-    { ...input, createdByUserId, actorBannedAt },
+    {
+      ...input,
+      createdByUserId,
+      actorBannedAt,
+      isGroupMember: groupFlags?.isGroupMember ?? input.isGroupMember,
+      canCreateGroupAlbum: groupFlags?.canCreateGroupAlbum ?? input.canCreateGroupAlbum,
+      staffOverride: groupFlags?.staffOverride ?? input.staffOverride,
+    },
     {
       resolveMedia: coverRaw
         ? (id) => (coverResolved && coverResolved.mediaId === id.trim() ? coverResolved : null)
@@ -207,10 +260,23 @@ export async function addAlbumItem(
     albumsEnabled = true
   }
 
+  const groupFlags =
+    album?.ownerType === 'group'
+      ? await groupAlbumWriteFlags(album.ownerId, actorUserId, input.staffOverride)
+      : null
   const decision = decideAddAlbumItem(
     album,
     current,
-    { ...input, albumId, mediaId, actorUserId, actorBannedAt },
+    {
+      ...input,
+      albumId,
+      mediaId,
+      actorUserId,
+      actorBannedAt,
+      isGroupMember: groupFlags?.isGroupMember ?? input.isGroupMember,
+      canCreateGroupAlbum: groupFlags?.canCreateGroupAlbum ?? input.canCreateGroupAlbum,
+      staffOverride: groupFlags?.staffOverride ?? input.staffOverride,
+    },
     {
       resolveMedia: () => media,
       albumsEnabled,
@@ -317,7 +383,7 @@ async function resolveAlbumParticleHref(
   }
   if (album.ownerType === 'group') {
     const group = await findGroup(album.ownerId)
-    return group ? groupHref(group.slug) : null
+    return group && group.status === 'active' ? groupHref(group.slug) : null
   }
   if (album.ownerType === 'page') {
     const page = await findPage(album.ownerId)

@@ -24,6 +24,7 @@ import {
   listPageCategories,
   type PageCategoryConfig,
 } from '../page-categories'
+import { pageHasContactValues } from '../page-contact'
 import { pageHref } from '../pages'
 import { browserWizardStorage, clearWizardSession } from './persist'
 import { PageAvatar } from '../public/PageAvatar'
@@ -33,9 +34,9 @@ import {
   PAGE_WIZARD_INITIAL,
   PAGE_WIZARD_NAME_MAX,
   pageWizardCategorySchema,
-  pageWizardDescriptionSchema,
+  pageWizardContactSchema,
   pageWizardDraftWriteMode,
-  pageWizardNameSchema,
+  pageWizardNameStepSchema,
   pageWizardPhotosSchema,
   pageWizardReviewSchema,
   type PageWizardValues,
@@ -53,9 +54,11 @@ export {
   PAGE_WIZARD_NAME_MAX,
   PAGE_WIZARD_STEP_IDS,
   pageWizardCategorySchema,
+  pageWizardContactSchema,
   pageWizardDescriptionSchema,
   pageWizardDraftWriteMode,
   pageWizardNameSchema,
+  pageWizardNameStepSchema,
   pageWizardPhotosSchema,
   pageWizardReviewSchema,
   isPageWizardStepId,
@@ -114,6 +117,7 @@ function NameStep({
   status,
 }: WizardStepComponentProps<PageWizardValues>) {
   const t = useTranslations('product:social')
+  const remaining = PAGE_WIZARD_DESCRIPTION_MAX - values.description.length
   return (
     <div className="sf-social-wizard-step-body">
       <p className="sf-social-wizard-lede">{t('pageWizardNameLede')}</p>
@@ -127,24 +131,6 @@ function NameStep({
           onChange={(event) => setValues({ name: event.target.value })}
         />
       </label>
-      {status === 'invalid' ? (
-        <p className="sf-social-inline-error" role="alert">
-          {t('pageWizardNameRequired')}
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-function DescriptionStep({
-  values,
-  setValues,
-}: WizardStepComponentProps<PageWizardValues>) {
-  const t = useTranslations('product:social')
-  const remaining = PAGE_WIZARD_DESCRIPTION_MAX - values.description.length
-  return (
-    <div className="sf-social-wizard-step-body">
-      <p className="sf-social-wizard-lede">{t('pageWizardDescriptionLede')}</p>
       <label className="settings-field">
         <span>{t('pageWizardDescriptionLabel')}</span>
         <textarea
@@ -157,7 +143,123 @@ function DescriptionStep({
       <p className="sf-social-wizard-char-count">
         {t('pageWizardDescriptionCount', { count: remaining })}
       </p>
+      {status === 'invalid' ? (
+        <p className="sf-social-inline-error" role="alert">
+          {t('pageWizardNameRequired')}
+        </p>
+      ) : null}
     </div>
+  )
+}
+
+function ContactStep({
+  values,
+  setValues,
+  status,
+}: WizardStepComponentProps<PageWizardValues>) {
+  const t = useTranslations('product:social')
+  return (
+    <div className="sf-social-wizard-step-body">
+      <p className="sf-social-wizard-lede">{t('pageWizardContactLede')}</p>
+      <label className="settings-field">
+        <span>{t('pageWizardEmailLabel')}</span>
+        <input
+          type="email"
+          value={values.email}
+          autoComplete="email"
+          onChange={(event) => setValues({ email: event.target.value })}
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t('pageWizardTelephoneLabel')}</span>
+        <input
+          type="tel"
+          value={values.telephone}
+          autoComplete="tel"
+          onChange={(event) => setValues({ telephone: event.target.value })}
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t('pageWizardWebsiteLabel')}</span>
+        <input
+          type="url"
+          value={values.website}
+          autoComplete="url"
+          onChange={(event) => setValues({ website: event.target.value })}
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t('pageWizardWhatsappLabel')}</span>
+        <input
+          type="text"
+          value={values.whatsapp}
+          autoComplete="off"
+          onChange={(event) => setValues({ whatsapp: event.target.value })}
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t('pageWizardTiktokLabel')}</span>
+        <input
+          type="text"
+          value={values.tiktok}
+          autoComplete="off"
+          onChange={(event) => setValues({ tiktok: event.target.value })}
+        />
+      </label>
+      <label className="settings-field">
+        <span>{t('pageWizardInstagramLabel')}</span>
+        <input
+          type="text"
+          value={values.instagram}
+          autoComplete="off"
+          onChange={(event) => setValues({ instagram: event.target.value })}
+        />
+      </label>
+      {status === 'invalid' ? (
+        <p className="sf-social-inline-error" role="alert">
+          {t('pageWizardContactInvalid')}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function WizardContactList({ values }: { values: PageWizardValues }) {
+  const t = useTranslations('product:social')
+  if (!pageHasContactValues(values)) return null
+  const rows: Array<{ key: string; label: string; value: string }> = [
+    { key: 'email', label: t('pageWizardEmailLabel'), value: values.email.trim() },
+    {
+      key: 'telephone',
+      label: t('pageWizardTelephoneLabel'),
+      value: values.telephone.trim(),
+    },
+    {
+      key: 'website',
+      label: t('pageWizardWebsiteLabel'),
+      value: values.website.trim(),
+    },
+    {
+      key: 'whatsapp',
+      label: t('pageWizardWhatsappLabel'),
+      value: values.whatsapp.trim(),
+    },
+    { key: 'tiktok', label: t('pageWizardTiktokLabel'), value: values.tiktok.trim() },
+    {
+      key: 'instagram',
+      label: t('pageWizardInstagramLabel'),
+      value: values.instagram.trim(),
+    },
+  ].filter((row) => row.value)
+  return (
+    <ul className="sf-social-wizard-contact-list">
+      {rows.map((row) => (
+        <li key={row.key}>
+          <span className="sf-social-wizard-contact-label">{row.label}</span>
+          <span>{row.value}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -296,6 +398,12 @@ function ReviewStep({
         'categoryId',
         'name',
         'description',
+        'email',
+        'telephone',
+        'website',
+        'whatsapp',
+        'tiktok',
+        'instagram',
         'avatarMediaId',
         'coverMediaId',
       ])
@@ -342,6 +450,7 @@ function ReviewStep({
               {t('pageWizardNoDescription')}
             </p>
           )}
+          <WizardContactList values={values} />
         </div>
       </div>
       <div className="sf-social-wizard-actions">
@@ -507,6 +616,7 @@ export function PageWizardPreview({
           >
             {descriptionText}
           </p>
+          <WizardContactList values={values} />
         </>
       )}
     </aside>
@@ -516,7 +626,19 @@ export function PageWizardPreview({
 async function persistDraftFields(
   draftId: string,
   values: PageWizardValues,
-  fields: Array<'categoryId' | 'name' | 'description' | 'avatarMediaId' | 'coverMediaId'>,
+  fields: Array<
+    | 'categoryId'
+    | 'name'
+    | 'description'
+    | 'email'
+    | 'telephone'
+    | 'website'
+    | 'whatsapp'
+    | 'tiktok'
+    | 'instagram'
+    | 'avatarMediaId'
+    | 'coverMediaId'
+  >,
 ): Promise<SocialPageActionState> {
   const formData = new FormData()
   formData.set('pageId', draftId)
@@ -528,6 +650,24 @@ async function persistDraftFields(
   }
   if (fields.includes('description')) {
     formData.set('description', values.description)
+  }
+  if (fields.includes('email')) {
+    formData.set('email', values.email)
+  }
+  if (fields.includes('telephone')) {
+    formData.set('telephone', values.telephone)
+  }
+  if (fields.includes('website')) {
+    formData.set('website', values.website)
+  }
+  if (fields.includes('whatsapp')) {
+    formData.set('whatsapp', values.whatsapp)
+  }
+  if (fields.includes('tiktok')) {
+    formData.set('tiktok', values.tiktok)
+  }
+  if (fields.includes('instagram')) {
+    formData.set('instagram', values.instagram)
   }
   if (fields.includes('avatarMediaId')) {
     formData.set('avatarMediaId', values.avatarMediaId)
@@ -592,13 +732,17 @@ export function createPageWizardSteps(
     {
       id: 'name',
       title: t('pageWizardStepName'),
-      schema: pageWizardNameSchema,
+      schema: pageWizardNameStepSchema,
       component: NameStep,
       onLeave: async ({ values, draftId }): Promise<WizardLeaveResult | void> => {
         const mode = pageWizardDraftWriteMode(draftId)
         if (mode === 'update') {
           const id = (draftId ?? '').trim()
-          const updated = await persistDraftFields(id, values, ['categoryId', 'name'])
+          const updated = await persistDraftFields(id, values, [
+            'categoryId',
+            'name',
+            'description',
+          ])
           if (!updated.ok) {
             throw new Error(updated.error || 'Could not update the draft.')
           }
@@ -622,15 +766,24 @@ export function createPageWizardSteps(
       },
     },
     {
-      id: 'description',
-      title: t('pageWizardStepDescription'),
-      schema: pageWizardDescriptionSchema,
-      optional: true,
-      component: DescriptionStep,
+      id: 'contact',
+      title: t('pageWizardStepContact'),
+      schema: pageWizardContactSchema,
+      component: ContactStep,
       onLeave: async ({ values, draftId }) => {
         const id = (draftId ?? '').trim()
         if (!id) return
-        await persistDraftFields(id, values, ['description'])
+        const saved = await persistDraftFields(id, values, [
+          'email',
+          'telephone',
+          'website',
+          'whatsapp',
+          'tiktok',
+          'instagram',
+        ])
+        if (!saved.ok) {
+          throw new Error(saved.error || t('pageWizardContactSaveFailed'))
+        }
       },
     },
     {

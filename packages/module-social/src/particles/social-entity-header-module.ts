@@ -11,6 +11,7 @@ import { MODULE_IDS, isCatalogModuleEnabled } from '@/core/settings'
 import {
   buildGroupPageShell,
   canManageGroupMembers,
+  groupVisibleToViewer,
   isActiveGroupMember,
 } from '../groups'
 import {
@@ -189,6 +190,11 @@ async function renderGroupHeader({
 
   const group = await findGroupBySlug(slug)
   if (!group) return null
+
+  const staffCanManageHeader = sessionUserId
+    ? await viewerMayModerateSocialContent(sessionUserId)
+    : false
+  if (!groupVisibleToViewer(group, sessionUserId, staffCanManageHeader)) return null
 
   const [membership, category, memberCount, staffCanManage] = await Promise.all([
     sessionUserId ? findGroupMembership(group.id, sessionUserId) : Promise.resolve(null),
