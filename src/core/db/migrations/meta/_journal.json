@@ -820,6 +820,20 @@
       "when": 1795895000000,
       "tag": "0117_media_category_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1795896000000,
+      "tag": "0118_event_membership_books",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795897000000,
+      "tag": "0119_event_membership_levels",
+      "breakpoints": true
     }
   ]
 }

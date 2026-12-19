@@ -35,6 +35,8 @@
     "./public/AccountEventsVenuesPage": "./src/public/AccountEventsVenuesPage.tsx",
     "./public/AccountEventsVenuesNewPage": "./src/public/AccountEventsVenuesNewPage.tsx",
     "./public/AccountEventsVenuesEditPage": "./src/public/AccountEventsVenuesEditPage.tsx",
+    "./public/AccountEventsBooksPage": "./src/public/AccountEventsBooksPage.tsx",
+    "./public/AccountEventsBooksEditPage": "./src/public/AccountEventsBooksEditPage.tsx",
     "./routes/ics-route": "./src/routes/ics-route.ts",
     "./routes/registrants-export-route": "./src/routes/registrants-export-route.ts",
     "./dashboard/EventsUpcomingWidget": "./src/dashboard/EventsUpcomingWidget.tsx",

@@ -215,6 +215,25 @@ describe('quoteTierMajor', () => {
     )
   })
 
+  it('applies a membership-book percent of the price in effect and floors at 0', () => {
+    assert.equal(
+      quoteTierMajor({
+        price: 10000,
+        priceModifier: 0,
+        bookDiscount: { mode: 'percent', value: 10 },
+      }),
+      9000,
+    )
+    assert.equal(
+      quoteTierMajor({
+        price: 1000,
+        priceModifier: 0,
+        bookDiscount: { mode: 'amount', value: 1500 },
+      }),
+      0,
+    )
+  })
+
   it('applies a percent ticket-type modifier of the price in effect', () => {
     assert.equal(
       quoteTierMajor({

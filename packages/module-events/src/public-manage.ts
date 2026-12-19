@@ -16,6 +16,7 @@ export const PUBLIC_EVENTS_NEW_PATH = '/account/events/new'
 export const PUBLIC_EVENTS_TEAM_PATH = '/account/events/manage/team'
 export const PUBLIC_EVENTS_VENUES_PATH = '/account/events/venues'
 export const PUBLIC_EVENTS_VENUES_NEW_PATH = '/account/events/venues/new'
+export const PUBLIC_EVENTS_BOOKS_PATH = '/account/events/books'
 
 export function publicEventsManageEditPath(eventId: string): string {
   const id = eventId.trim()
@@ -25,6 +26,11 @@ export function publicEventsManageEditPath(eventId: string): string {
 export function publicEventsVenueEditPath(venueId: string): string {
   const id = venueId.trim()
   return `${PUBLIC_EVENTS_VENUES_PATH}/${encodeURIComponent(id)}`
+}
+
+export function publicEventsBookEditPath(bookId: string): string {
+  const id = bookId.trim()
+  return `${PUBLIC_EVENTS_BOOKS_PATH}/${encodeURIComponent(id)}`
 }
 
 /** Staff venue Edit stays on the admin venues list. */

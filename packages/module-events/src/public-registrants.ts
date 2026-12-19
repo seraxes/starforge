@@ -125,6 +125,14 @@ export type PublicRegistrantDeskRow = {
   ticketTierTitle: string
   notes: string
   checkedInAt: string | null
+  /** Counted games on this organizer’s events. */
+  games: number
+  /** Counted visits to this organizer’s fields and avenues. */
+  visits: number
+  /** Highest awarded membership level title, or empty. */
+  levelTitle: string
+  /** Media id for that level’s badge. Empty = no image. */
+  badgeMediaId: string
 }
 
 export type PublicRegistrantDeskTier = {

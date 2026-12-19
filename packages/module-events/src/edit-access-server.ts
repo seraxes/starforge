@@ -22,6 +22,10 @@ import {
   decideViewerMayCreateOrganizerPlace,
   decideViewerMayManageVenue,
 } from './venue-access'
+import {
+  decideViewerMayCreateMembershipBook,
+  decideViewerMayEditMembershipBook,
+} from './membership-books'
 
 /** App admin / developer, or group ACL `admin.events` at edit. Subscription is not staff. */
 export async function viewerIsEventsStaff(viewer: AccessViewer): Promise<boolean> {
@@ -177,6 +181,35 @@ export async function viewerMayCreateOrganizerPlace(
   const hasEventsManage = await viewerHasEventsManage(viewer)
   return decideViewerMayCreateOrganizerPlace({
     isStaff: false,
+    hasEventsManage,
+  })
+}
+
+/** Create a membership book: staff, or `events.manage`. Managers do not. */
+export async function viewerMayCreateMembershipBook(
+  viewer: AccessViewer,
+): Promise<boolean> {
+  const isStaff = await viewerIsEventsStaff(viewer)
+  if (isStaff) return true
+  const hasEventsManage = await viewerHasEventsManage(viewer)
+  return decideViewerMayCreateMembershipBook({
+    isStaff: false,
+    hasEventsManage,
+  })
+}
+
+/** Edit book rules: staff, or the organizer with `events.manage`. */
+export async function viewerMayEditMembershipBook(
+  book: { organizerUserId: string },
+  viewer: AccessViewer,
+): Promise<boolean> {
+  const isStaff = await viewerIsEventsStaff(viewer)
+  if (isStaff) return true
+  const hasEventsManage = await viewerHasEventsManage(viewer)
+  return decideViewerMayEditMembershipBook({
+    isStaff: false,
+    viewerUserId: viewer.userId,
+    organizerUserId: book.organizerUserId,
     hasEventsManage,
   })
 }

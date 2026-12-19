@@ -732,6 +732,21 @@ export async function deleteEventRegistration(
   }
 }
 
+/** Isolated: a failed award must not undo a successful check-in. */
+async function awardAfterCheckIn(
+  userId: string | null | undefined,
+  eventId: string,
+): Promise<void> {
+  try {
+    const { awardMembershipLevelsAfterCheckIn } = await import(
+      './membership-books-store'
+    )
+    await awardMembershipLevelsAfterCheckIn({ userId, eventId })
+  } catch (error) {
+    console.error('[events] membership award after check-in failed', error)
+  }
+}
+
 /**
  * Manual door check-in: set checkedInAt now.
  * Only `registered` rows may check in (not waitlist / pending / cancelled).
@@ -754,6 +769,7 @@ export async function checkInRegistration(
       }
     }
     if (current.checkedInAt) {
+      await awardAfterCheckIn(current.userId, current.eventId)
       return { registration: mapRow(current) }
     }
     const now = new Date()
@@ -767,6 +783,7 @@ export async function checkInRegistration(
       .where(eq(sfEventRegistrations.id, trimmed))
       .limit(1)
     if (!row) return { error: 'Check-in saved but could not be reloaded.' }
+    await awardAfterCheckIn(row.userId, row.eventId)
     return { registration: mapRow(row) }
   } catch (error) {
     return {

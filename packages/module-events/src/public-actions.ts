@@ -19,10 +19,25 @@ import {
   viewerIsEventsStaff,
   viewerMayAssignStandingManagers,
   viewerMayCreateEvent,
+  viewerMayCreateMembershipBook,
   viewerMayCreateOrganizerPlace,
   viewerMayEditEvent,
+  viewerMayEditMembershipBook,
   viewerMayManageVenue,
 } from './edit-access-server'
+import { membershipLevelFromForm, membershipRuleFromForm } from './membership-books'
+import {
+  createMembershipBook,
+  createMembershipLevel,
+  createMembershipRule,
+  deleteMembershipBook,
+  deleteMembershipLevel,
+  deleteMembershipRule,
+  findMembershipBookById,
+  findMembershipLevelById,
+  findMembershipRuleById,
+  updateMembershipBook,
+} from './membership-books-store'
 import {
   decidePublicCoverBind,
   decidePublicGalleryBind,
@@ -102,6 +117,7 @@ function revalidatePublicEvents(eventId?: string) {
   revalidatePath('/account/events/manage/team')
   revalidatePath('/account/events/venues')
   revalidatePath('/account/events/venues/new')
+  revalidatePath('/account/events/books')
   revalidatePath('/events')
   if (eventId) {
     revalidatePath(`/account/events/manage/${eventId}`)
@@ -1022,4 +1038,175 @@ export async function checkInPublicEventRegistrationAction(
     message: `Checked in “${result.registration.name}”.`,
     id: result.registration.id,
   }
+}
+
+function revalidatePublicBooks(bookId?: string) {
+  revalidatePublicEvents()
+  if (bookId) revalidatePath(`/account/events/books/${bookId}`)
+}
+
+export async function createPublicMembershipBookAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  if (!(await viewerMayCreateMembershipBook(viewer))) {
+    return { error: 'You cannot create membership books.' }
+  }
+  const title = String(formData.get('title') ?? '').trim()
+  if (!title) return { error: 'Title is required.' }
+  const organizerUserId = (viewer.userId || '').trim()
+  const result = await createMembershipBook({ organizerUserId, title })
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(result.book.id)
+  return {
+    ok: true,
+    message: `“${result.book.title}” saved.`,
+    id: result.book.id,
+  }
+}
+
+export async function updatePublicMembershipBookAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  const id = String(formData.get('id') ?? '').trim()
+  if (!id) return { error: 'Missing book id.' }
+  const current = await findMembershipBookById(id)
+  if (!current) return { error: 'Book not found.' }
+  if (!(await viewerMayEditMembershipBook(current, viewer))) {
+    return { error: 'You cannot edit this book.' }
+  }
+  const title = String(formData.get('title') ?? '').trim()
+  if (!title) return { error: 'Title is required.' }
+  const published = formData.get('published') === '1'
+  const result = await updateMembershipBook({ id, title, published })
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(id)
+  return {
+    ok: true,
+    message: published ? `“${result.book.title}” published.` : `“${result.book.title}” saved.`,
+    id,
+  }
+}
+
+export async function deletePublicMembershipBookAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  const id = String(formData.get('id') ?? '').trim()
+  if (!id) return { error: 'Missing book id.' }
+  const current = await findMembershipBookById(id)
+  if (!current) return { error: 'Book not found.' }
+  if (!(await viewerMayEditMembershipBook(current, viewer))) {
+    return { error: 'You cannot delete this book.' }
+  }
+  const result = await deleteMembershipBook(id)
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(id)
+  return { ok: true, message: 'Book deleted.', id }
+}
+
+export async function createPublicMembershipRuleAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  const bookId = String(formData.get('bookId') ?? '').trim()
+  if (!bookId) return { error: 'Missing book id.' }
+  const book = await findMembershipBookById(bookId)
+  if (!book) return { error: 'Book not found.' }
+  if (!(await viewerMayEditMembershipBook(book, viewer))) {
+    return { error: 'You cannot edit this book.' }
+  }
+  const parsed = membershipRuleFromForm(formData)
+  if ('error' in parsed) return { error: parsed.error }
+  const result = await createMembershipRule({ bookId, ...parsed })
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(bookId)
+  return { ok: true, message: 'Rule saved.', id: result.rule.id }
+}
+
+export async function deletePublicMembershipRuleAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  const id = String(formData.get('id') ?? '').trim()
+  if (!id) return { error: 'Missing rule id.' }
+  const rule = await findMembershipRuleById(id)
+  if (!rule) return { error: 'Rule not found.' }
+  const book = await findMembershipBookById(rule.bookId)
+  if (!book) return { error: 'Book not found.' }
+  if (!(await viewerMayEditMembershipBook(book, viewer))) {
+    return { error: 'You cannot edit this book.' }
+  }
+  const result = await deleteMembershipRule(id)
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(book.id)
+  return { ok: true, message: 'Rule deleted.', id }
+}
+
+export async function createPublicMembershipLevelAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  const bookId = String(formData.get('bookId') ?? '').trim()
+  if (!bookId) return { error: 'Missing book id.' }
+  const book = await findMembershipBookById(bookId)
+  if (!book) return { error: 'Book not found.' }
+  if (!(await viewerMayEditMembershipBook(book, viewer))) {
+    return { error: 'You cannot edit levels on this book.' }
+  }
+  const parsed = membershipLevelFromForm(formData)
+  if ('error' in parsed) return { error: parsed.error }
+  const badgeBind = await assertCoverBind({
+    nextCoverMediaId: parsed.badgeMediaId,
+    currentCoverMediaId: '',
+    libraryOwnerUserId: book.organizerUserId,
+  })
+  if (badgeBind) {
+    return { error: 'Choose a badge image from the organizer library.' }
+  }
+  const result = await createMembershipLevel({ bookId, ...parsed })
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(bookId)
+  return { ok: true, message: 'Level saved.', id: result.level.id }
+}
+
+export async function deletePublicMembershipLevelAction(
+  _prev: EventsPublicActionState,
+  formData: FormData,
+): Promise<EventsPublicActionState> {
+  const gate = await requirePublicWriter()
+  if (!gate.ok) return gate.state
+  const { viewer } = gate
+  const id = String(formData.get('id') ?? '').trim()
+  if (!id) return { error: 'Missing level id.' }
+  const level = await findMembershipLevelById(id)
+  if (!level) return { error: 'Level not found.' }
+  const book = await findMembershipBookById(level.bookId)
+  if (!book) return { error: 'Book not found.' }
+  if (!(await viewerMayEditMembershipBook(book, viewer))) {
+    return { error: 'You cannot edit levels on this book.' }
+  }
+  const result = await deleteMembershipLevel(id)
+  if ('error' in result) return { error: result.error }
+  revalidatePublicBooks(book.id)
+  return { ok: true, message: 'Level deleted.', id }
 }

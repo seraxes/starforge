@@ -236,6 +236,18 @@ export default defineStarforgeModule({
       reexport: ['metadata'],
       dynamic: 'force-dynamic',
     },
+    {
+      path: 'account/events/books',
+      pageImportPath: '@/modules/events/public/AccountEventsBooksPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/books/[bookId]',
+      pageImportPath: '@/modules/events/public/AccountEventsBooksEditPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
   ],
   apiRoutes: [
     {

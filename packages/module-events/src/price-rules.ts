@@ -5,6 +5,8 @@
  * One time-left band applies: the shortest window that still contains the time left.
  * Sold-count stays a single rule.
  * Checkout must call quoteTierMajor server-side — never trust a client total.
+ * Membership-book discounts apply after group / member / public base and
+ * event time / sold rules. Coupons stay in Payments at checkout.
  */
 
 export type PriceAdjustMode = 'amount' | 'percent'
@@ -103,6 +105,13 @@ export type QuoteTierPriceInput = {
   capacity?: number | null
   /** Extra major units from the registration form (options / checkbox). */
   formAddonMajor?: number
+  /**
+   * Best matching membership-book discount for this buyer and event.
+   * Resolved server-side. Percent is of the price in effect after group /
+   * member / public base and event time / sold rules. Amount subtracts
+   * major units. Quote floor is 0. Payments coupons apply later at checkout.
+   */
+  bookDiscount?: { mode: PriceAdjustMode; value: number } | null
 }
 
 /**
@@ -215,7 +224,16 @@ export function quoteTierMajor(input: QuoteTierPriceInput): number {
     if (hit) soldAdj = adjust(base, rules.sold.mode, rules.sold.value)
   }
 
-  return base + fixed + timeAdj + soldAdj + form
+  const quoted = base + fixed + timeAdj + soldAdj + form
+  const discount = input.bookDiscount
+  if (!discount || !Number.isFinite(discount.value) || discount.value <= 0) {
+    return quoted
+  }
+  const mode = discount.mode === 'percent' ? 'percent' : 'amount'
+  const value = Math.max(0, asInt(discount.value))
+  const next =
+    mode === 'percent' ? quoted - asInt((quoted * value) / 100) : quoted - value
+  return Math.max(0, next)
 }
 
 function parseMode(raw: unknown): PriceAdjustMode | null {

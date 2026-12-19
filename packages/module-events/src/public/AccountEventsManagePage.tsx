@@ -9,6 +9,7 @@ import { findVenueById } from '../store'
 import { publicAccountMediaHref } from '@/modules/media/api'
 
 import {
+  PUBLIC_EVENTS_BOOKS_PATH,
   PUBLIC_EVENTS_MANAGE_PATH,
   PUBLIC_EVENTS_NEW_PATH,
   PUBLIC_EVENTS_TEAM_PATH,
@@ -87,6 +88,11 @@ export default async function AccountEventsManagePage({ params }: Args) {
         {ctx.canManagePlaces ? (
           <Link href={publicManageHref(ctx.locale, PUBLIC_EVENTS_VENUES_PATH)}>
             Fields and avenues
+          </Link>
+        ) : null}
+        {ctx.canCreate ? (
+          <Link href={publicManageHref(ctx.locale, PUBLIC_EVENTS_BOOKS_PATH)}>
+            Membership books
           </Link>
         ) : null}
         <Link

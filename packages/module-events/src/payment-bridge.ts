@@ -259,7 +259,7 @@ export async function quotedTierMajor(
     }
   }
 
-  const major = quoteTierMajor({
+  const quoteInput = {
     eventPrice: event?.price ?? null,
     price: tier.price,
     memberPrice: tier.memberPrice,
@@ -273,6 +273,31 @@ export async function quotedTierMajor(
     sold,
     capacity: event?.capacity ?? null,
     formAddonMajor,
+  }
+  const priceInEffect = quoteTierMajor(quoteInput)
+  let bookDiscount: { mode: 'amount' | 'percent'; value: number } | null = null
+  if (userId && event) {
+    try {
+      const { quoteEventContext, resolveBuyerBookDiscount } = await import(
+        './membership-books-store'
+      )
+      const quoteEvent = await quoteEventContext({
+        organizerUserId: event.organizerUserId,
+        categoryId: event.categoryId,
+        venueId: event.venueId,
+      })
+      bookDiscount = await resolveBuyerBookDiscount({
+        userId,
+        event: quoteEvent,
+        priceInEffect,
+      })
+    } catch {
+      bookDiscount = null
+    }
+  }
+  const major = quoteTierMajor({
+    ...quoteInput,
+    bookDiscount,
   })
   return {
     major,

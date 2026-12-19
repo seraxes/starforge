@@ -215,6 +215,10 @@ export function EventRegistrantDesk({ eventId, rows, tiers }: Props) {
                 <th scope="col">Guests</th>
                 <th scope="col">Status</th>
                 <th scope="col">Check-in</th>
+                <th scope="col">Games</th>
+                <th scope="col">Visits</th>
+                <th scope="col">Level</th>
+                <th scope="col">Badge</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -227,6 +231,25 @@ export function EventRegistrantDesk({ eventId, rows, tiers }: Props) {
                   <td>{row.guests}</td>
                   <td>{row.status}</td>
                   <td>{formatCheckIn(row.checkedInAt)}</td>
+                  <td>{row.userId ? row.games : '—'}</td>
+                  <td>{row.userId ? row.visits : '—'}</td>
+                  <td>{row.userId ? row.levelTitle || '—' : '—'}</td>
+                  <td>
+                    {row.userId && row.badgeMediaId ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+                      <img
+                        className="sf-events-membership-badge-img"
+                        src={`/api/media/${encodeURIComponent(row.badgeMediaId)}`}
+                        alt={row.levelTitle || 'Badge'}
+                        width={32}
+                        height={32}
+                      />
+                    ) : row.userId && row.levelTitle ? (
+                      row.levelTitle
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>
                     <div className="sf-events-registrant-desk-actions">
                       {row.status === 'pending' ? (

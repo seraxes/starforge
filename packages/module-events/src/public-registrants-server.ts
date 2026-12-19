@@ -30,6 +30,17 @@ import {
 } from './registrations'
 import { findEventById } from './store'
 import { listTicketTiersForEvent } from './tiers'
+import {
+  countBuyerProgressForOrganizer,
+  highestAwardedMembershipLevel,
+} from './membership-books'
+import {
+  awardMembershipLevelsForUser,
+  listAttendanceRowsForUser,
+  listMembershipAwardsForUsers,
+  listMembershipBooksForOrganizer,
+  listMembershipLevelsForBooks,
+} from './membership-books-store'
 
 export type {
   PublicRegistrantDeskData,
@@ -70,6 +81,12 @@ function deskRowFromRegistration(
   registration: EventRegistrationRecord,
   handle: string,
   tierTitle: string,
+  progress: {
+    games: number
+    visits: number
+    levelTitle: string
+    badgeMediaId: string
+  },
 ): PublicRegistrantDeskRow {
   return {
     id: registration.id,
@@ -86,6 +103,10 @@ function deskRowFromRegistration(
     checkedInAt: registration.checkedInAt
       ? registration.checkedInAt.toISOString()
       : null,
+    games: progress.games,
+    visits: progress.visits,
+    levelTitle: progress.levelTitle,
+    badgeMediaId: progress.badgeMediaId,
   }
 }
 
@@ -107,6 +128,55 @@ export async function loadPublicRegistrantDesk(
     viewer,
   )
   const tierTitle = new Map(tiers.map((tier) => [tier.id, tier.title]))
+  const organizerUserId = (event.organizerUserId || '').trim()
+  const progressByUser = new Map<
+    string,
+    { games: number; visits: number; levelTitle: string; badgeMediaId: string }
+  >()
+  const userIds = [
+    ...new Set(registrations.map((row) => row.userId.trim()).filter(Boolean)),
+  ]
+  const publishedBooks = organizerUserId
+    ? (await listMembershipBooksForOrganizer(organizerUserId)).filter(
+        (book) => book.published,
+      )
+    : []
+  const levels = await listMembershipLevelsForBooks(
+    publishedBooks.map((book) => book.id),
+  )
+  await Promise.all(
+    userIds.map(async (userId) => {
+      try {
+        await awardMembershipLevelsForUser(userId, organizerUserId)
+      } catch (error) {
+        console.error('[events] membership award catch-up failed', error)
+      }
+      const rows = await listAttendanceRowsForUser(userId)
+      const progress = countBuyerProgressForOrganizer(rows, {
+        userId,
+        organizerUserId,
+      })
+      const visits = Object.entries(progress.visitsByVenueId).reduce(
+        (sum, [, n]) => sum + n,
+        0,
+      )
+      progressByUser.set(userId, {
+        games: progress.games,
+        visits,
+        levelTitle: '',
+        badgeMediaId: '',
+      })
+    }),
+  )
+  const awards = await listMembershipAwardsForUsers(userIds)
+  for (const userId of userIds) {
+    const current = progressByUser.get(userId)
+    if (!current) continue
+    const userAwards = awards.filter((award) => award.userId === userId)
+    const level = highestAwardedMembershipLevel(levels, userAwards)
+    current.levelTitle = level?.badgeTitle || ''
+    current.badgeMediaId = level?.badgeMediaId || ''
+  }
 
   return {
     eventId,
@@ -118,6 +188,12 @@ export async function loadPublicRegistrantDesk(
         registration.ticketTierId
           ? tierTitle.get(registration.ticketTierId) || ''
           : '',
+        progressByUser.get(registration.userId.trim()) || {
+          games: 0,
+          visits: 0,
+          levelTitle: '',
+          badgeMediaId: '',
+        },
       ),
     ),
   }

@@ -13,6 +13,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
 import type { TierPriceRules } from '@seraxes/module-events/price-rules'
@@ -441,5 +442,125 @@ export const sfEventRegistrations = pgTable(
     index('sf_event_registrations_status_idx').on(table.status),
     index('sf_event_registrations_payment_order_id_idx').on(table.paymentOrderId),
     index('sf_event_registrations_checked_in_at_idx').on(table.checkedInAt),
+  ],
+)
+
+/**
+ * Organizer loyalty book. One organizer may have several books.
+ * Progress is counted from registrations and check-in — not a second attendance store.
+ */
+export const sfEventMembershipBooks = pgTable(
+  'sf_event_membership_books',
+  {
+    id: text('id').primaryKey(),
+    /** Member who owns this book. Empty is unused; create sets the organizer. */
+    organizerUserId: text('organizer_user_id').notNull().default(''),
+    title: text('title').notNull().default('Untitled book'),
+    published: pgBoolean('published').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('sf_event_membership_books_organizer_user_id_idx').on(table.organizerUserId),
+    index('sf_event_membership_books_published_idx').on(table.published),
+  ],
+)
+
+/**
+ * Discount rule on a membership book.
+ * Kind: all | categories | fields | avenues | game_count | avenue_visits.
+ * Amount or percent. Count kinds store incremental bands; highest matching band wins.
+ */
+export const sfEventMembershipRules = pgTable(
+  'sf_event_membership_rules',
+  {
+    id: text('id').primaryKey(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => sfEventMembershipBooks.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull().default('all'),
+    /** Category ids, field ids, or avenue ids. Empty for `all` and organizer-wide game count. */
+    scopeIds: jsonb('scope_ids').$type<string[]>().notNull().default([]),
+    /** `amount` | `percent` — used when the kind is not a count band. */
+    mode: text('mode').notNull().default('amount'),
+    /** Major units off, or percent points off. Stored as a positive discount. */
+    value: integer('value').notNull().default(0),
+    /**
+     * Incremental count bands: `{ threshold, mode, value }[]`.
+     * Highest matching threshold wins. Empty for non-count kinds.
+     */
+    bands: jsonb('bands')
+      .$type<Array<{ threshold: number; mode: string; value: number }>>()
+      .notNull()
+      .default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('sf_event_membership_rules_book_id_idx').on(table.bookId),
+    index('sf_event_membership_rules_kind_idx').on(table.kind),
+  ],
+)
+
+/**
+ * Level on a membership book. Threshold is counted games (checked-in
+ * registrations on this organizer’s events). Optional badge is a Media id.
+ */
+export const sfEventMembershipLevels = pgTable(
+  'sf_event_membership_levels',
+  {
+    id: text('id').primaryKey(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => sfEventMembershipBooks.id, { onDelete: 'cascade' }),
+    /** Counted games required to earn this level. */
+    threshold: integer('threshold').notNull().default(1),
+    badgeTitle: text('badge_title').notNull().default(''),
+    /** Optional Media id from the organizer library. Empty = no image. */
+    badgeMediaId: text('badge_media_id').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('sf_event_membership_levels_book_id_idx').on(table.bookId),
+    index('sf_event_membership_levels_threshold_idx').on(table.bookId, table.threshold),
+  ],
+)
+
+/**
+ * Award written when a member’s progress crosses a level threshold.
+ * One row per user + book + level. Profiles does not store the award.
+ */
+export const sfEventMembershipAwards = pgTable(
+  'sf_event_membership_awards',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    bookId: text('book_id')
+      .notNull()
+      .references(() => sfEventMembershipBooks.id, { onDelete: 'cascade' }),
+    levelId: text('level_id')
+      .notNull()
+      .references(() => sfEventMembershipLevels.id, { onDelete: 'cascade' }),
+    awardedAt: timestamp('awarded_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('sf_event_membership_awards_user_book_level_uidx').on(
+      table.userId,
+      table.bookId,
+      table.levelId,
+    ),
+    index('sf_event_membership_awards_user_id_idx').on(table.userId),
+    index('sf_event_membership_awards_book_id_idx').on(table.bookId),
+    index('sf_event_membership_awards_level_id_idx').on(table.levelId),
   ],
 )

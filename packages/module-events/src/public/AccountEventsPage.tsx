@@ -112,6 +112,10 @@ export default async function AccountEventsPage({ params }: Args) {
       )}
       <p className="settings-hint">
         <Link href={withLocalePrefix('/events', locale)}>Browse events</Link>
+        {' · '}
+        <Link href={withLocalePrefix('/account/events/books', locale)}>
+          Membership books
+        </Link>
       </p>
     </article>
   )
