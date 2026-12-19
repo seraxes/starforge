@@ -1334,7 +1334,7 @@ export async function listMyGroups(
     const byId = new Map(
       groups
         .map(mapGroup)
-        .filter((row): row is GroupRecord => Boolean(row) && row.status === 'active')
+        .filter((row): row is GroupRecord => row !== null && row.status === 'active')
         .map((row) => [row.id, row]),
     )
     const countById = await memberCountsForGroups(groupIds)
@@ -1369,7 +1369,7 @@ export async function listGroupsByIds(
     const byId = new Map(
       groups
         .map(mapGroup)
-        .filter((row): row is GroupRecord => Boolean(row) && row.status === 'active')
+        .filter((row): row is GroupRecord => row !== null && row.status === 'active')
         .map((row) => [row.id, row]),
     )
     const countById = await memberCountsForGroups(slice)

@@ -25,6 +25,7 @@ import {
   writeWizardSession,
   type WizardSessionStorage,
 } from './persist'
+import type { PageWizardValues } from './page-step-schemas'
 import type { WizardStepDefinition } from './types'
 
 type DummyValues = {
@@ -195,10 +196,14 @@ describe('social wizard engine (slice 4)', () => {
   })
 
   it('restores a category that a step change would otherwise drop', () => {
-    const base = {
+    const base: Pick<
+      PageWizardValues,
+      'categoryId' | 'name' | 'description' | 'email' | 'avatarMediaId' | 'coverMediaId'
+    > = {
       categoryId: '',
       name: '',
       description: '',
+      email: '',
       avatarMediaId: '',
       coverMediaId: '',
     }
