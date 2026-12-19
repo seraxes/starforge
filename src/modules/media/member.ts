@@ -12,6 +12,7 @@ import 'server-only'
 import { and, desc, eq } from 'drizzle-orm'
 
 import { db } from '@/core/db'
+import { getMediaAsset } from '@/core/media/document-store'
 import { resolveMediaById, type ResolvedMedia } from '@/core/media/resolve'
 
 import { sfMediaOwners } from './schema'
@@ -102,4 +103,37 @@ export async function listMemberMedia(
     ),
   )
   return resolved.filter((m): m is ResolvedMedia => m != null)
+}
+
+/**
+ * Organizer library files: `sf_media_owners` for that owner, newest first.
+ * Optional folder filter uses the asset category id.
+ */
+export async function listOrganizerLibraryMedia(
+  ownerUserId: string,
+  options?: { categoryId?: string; limit?: number },
+): Promise<ResolvedMedia[]> {
+  const uid = ownerUserId.trim()
+  if (!uid) return []
+  const limit = Math.min(Math.max(options?.limit ?? 60, 1), 200)
+  const categoryId = String(options?.categoryId ?? '').trim()
+  const filterFolder = Boolean(categoryId && categoryId !== 'all')
+
+  const rows = await db
+    .select({ mediaId: sfMediaOwners.mediaId })
+    .from(sfMediaOwners)
+    .where(eq(sfMediaOwners.userId, uid))
+    .orderBy(desc(sfMediaOwners.createdAt))
+    .limit(filterFolder ? 200 : limit)
+
+  const resolved = await Promise.all(
+    rows.map(async (row) => {
+      if (filterFolder) {
+        const asset = await getMediaAsset(row.mediaId)
+        if (!asset || (asset.categoryId || '') !== categoryId) return null
+      }
+      return resolveMediaById(row.mediaId, { size: 'thumbnail', preferWebp: true })
+    }),
+  )
+  return resolved.filter((m): m is ResolvedMedia => m != null).slice(0, limit)
 }

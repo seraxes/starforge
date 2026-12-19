@@ -11,6 +11,33 @@ export const MEDIA_DERIVATIVES_DIR = '_derivatives'
 /** No category, or an unknown id, lands in this prefix. */
 export const MEDIA_GENERAL_PREFIX = 'general'
 
+/** Organizer library folders live under this prefix so slugs can repeat per owner. */
+export const MEDIA_ORGANIZER_PREFIX = 'organizers'
+
+/** Storage-safe owner segment. Empty when the id cannot be a path part. */
+export function organizerStorageOwnerSegment(ownerUserId: string): string {
+  const raw = String(ownerUserId ?? '').trim()
+  if (!raw || raw.includes('/') || raw.includes('\\') || raw === '.' || raw === '..') {
+    return ''
+  }
+  return raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)
+}
+
+/**
+ * Site folders keep the slug chain. Organizer folders sit under
+ * `organizers/{owner}/…` so two owners may share a slug.
+ */
+export function storagePrefixForOwnerChain(
+  ownerUserId: string | null | undefined,
+  slugs: string[],
+): string {
+  const chain = storagePrefixFromChain(slugs)
+  const owner = organizerStorageOwnerSegment(String(ownerUserId ?? ''))
+  if (!owner) return chain
+  if (!slugs.length) return `${MEDIA_ORGANIZER_PREFIX}/${owner}/${MEDIA_GENERAL_PREFIX}`
+  return `${MEDIA_ORGANIZER_PREFIX}/${owner}/${chain}`
+}
+
 /**
  * Relative object key. Slashes are category segments.
  * Rejects empty segments, `.`, `..`, backslashes, and absolute paths.

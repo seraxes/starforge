@@ -53,6 +53,7 @@ type Props = {
   relatedEventOptions: IdOpt[]
   defaultTimezone: string
   richEditorEnabled: boolean
+  aiDraftEnabled?: boolean
   tiers: TierRow[]
 }
 
@@ -87,6 +88,7 @@ export function EventEditor({
   relatedEventOptions,
   defaultTimezone,
   richEditorEnabled,
+  aiDraftEnabled = false,
   tiers,
 }: Props) {
   const router = useRouter()
@@ -154,6 +156,8 @@ export function EventEditor({
           defaultTimezone={defaultTimezone}
           busy={busy}
           richEditorEnabled={richEditorEnabled}
+          aiDraftEnabled={aiDraftEnabled}
+          eventId={event.id}
         />
       </form>
 

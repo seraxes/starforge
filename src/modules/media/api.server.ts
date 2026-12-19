@@ -24,8 +24,10 @@ export type { MediaSizeName, MediaTagOption, ResolvedMedia } from '@/core/media/
 export {
   MEMBER_UPLOAD_MAX_BYTES,
   listMemberMedia,
+  listOrganizerLibraryMedia,
   memberOwnsMedia,
 } from './member'
+export { registerOrganizerMediaLibraryGate } from './organizer-access-server'
 
 /** Pure frame helpers. Client UI keeps using `@/modules/media/api`. */
 export {

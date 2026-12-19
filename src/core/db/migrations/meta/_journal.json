@@ -799,6 +799,27 @@
       "when": 1795892000000,
       "tag": "0114_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1795893000000,
+      "tag": "0115_event_organizer_managers",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1795894000000,
+      "tag": "0116_venue_kind_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1795895000000,
+      "tag": "0117_media_category_owner",
+      "breakpoints": true
     }
   ]
 }

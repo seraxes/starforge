@@ -24,10 +24,16 @@ import {
   type ImageFrame,
   type ImageFrameShape,
 } from '../image-frame'
+import type { MediaCategoryNode } from '@/core/media/categories'
+
 import {
   listMemberMediaAction,
   uploadMemberMediaAction,
 } from '../member-actions'
+import {
+  listOrganizerMediaLibraryAction,
+  uploadOrganizerMediaAction,
+} from '../organizer-actions'
 import { FramedImage } from './FramedImage'
 import { ImageFrameEditor } from './ImageFrameEditor'
 import {
@@ -69,6 +75,26 @@ export type MemberMediaPickerProps = {
   frameReplaceLabel?: string
   frameRemoveLabel?: string
   onFrameRemove?: () => void
+  /**
+   * Organizer library owner. When set, the picker lists and uploads into that
+   * library (folders included). Decode / Resize stay automated.
+   */
+  libraryOwnerUserId?: string
+}
+
+function flattenFolderButtons(
+  nodes: MediaCategoryNode[],
+  depth = 0,
+): Array<{ id: string; label: string }> {
+  const out: Array<{ id: string; label: string }> = []
+  for (const node of nodes) {
+    out.push({
+      id: node.id,
+      label: `${'\u00A0'.repeat(depth * 2)}${node.title}`,
+    })
+    if (node.children.length) out.push(...flattenFolderButtons(node.children, depth + 1))
+  }
+  return out
 }
 
 function btnClass(chrome: 'public' | 'admin', variant: 'primary' | 'ghost'): string {
@@ -108,6 +134,7 @@ export function MemberMediaPicker({
   frameReplaceLabel,
   frameRemoveLabel,
   onFrameRemove,
+  libraryOwnerUserId,
 }: MemberMediaPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const frameId = useId()
@@ -117,7 +144,10 @@ export function MemberMediaPicker({
   const [uploading, setUploading] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [own, setOwn] = useState<ResolvedMedia[]>([])
+  const [folderTree, setFolderTree] = useState<MediaCategoryNode[]>([])
+  const [folderId, setFolderId] = useState('all')
   const [loading, startLoading] = useTransition()
+  const organizerLibrary = Boolean(libraryOwnerUserId?.trim())
   const [editorOpen, setEditorOpen] = useState(false)
   const [portal, setPortal] = useState<HTMLElement | null>(null)
   const [dropTarget, setDropTarget] = useState<'actions' | 'library' | null>(null)
@@ -129,6 +159,19 @@ export function MemberMediaPicker({
 
   const loadOwn = useCallback(() => {
     startLoading(async () => {
+      if (organizerLibrary) {
+        const res = await listOrganizerMediaLibraryAction({
+          ownerUserId: libraryOwnerUserId,
+          categoryId: folderId,
+        })
+        if (res.error) {
+          setError(res.error)
+          return
+        }
+        setOwn(res.docs ?? [])
+        setFolderTree(res.tree ?? [])
+        return
+      }
       // All of this member's uploads — context only tags new uploads.
       const res = await listMemberMediaAction()
       if (res.error) {
@@ -137,7 +180,7 @@ export function MemberMediaPicker({
       }
       setOwn(res.docs ?? [])
     })
-  }, [])
+  }, [folderId, libraryOwnerUserId, organizerLibrary])
 
   useEffect(() => {
     if (!libraryOpen) return
@@ -150,6 +193,11 @@ export function MemberMediaPicker({
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [libraryOpen])
+
+  useEffect(() => {
+    if (!libraryOpen || !organizerLibrary) return
+    loadOwn()
+  }, [folderId, libraryOpen, loadOwn, organizerLibrary])
 
   useEffect(() => {
     return subscribeFrameEditorClaim((openerId, phase) => {
@@ -228,7 +276,13 @@ export function MemberMediaPicker({
       formData.set('file', file)
       formData.set('context', context)
       formData.set('alt', label)
-      const res = await uploadMemberMediaAction({}, formData)
+      if (organizerLibrary && libraryOwnerUserId) {
+        formData.set('libraryOwnerUserId', libraryOwnerUserId)
+        if (folderId && folderId !== 'all') formData.set('category', folderId)
+      }
+      const res = organizerLibrary
+        ? await uploadOrganizerMediaAction({}, formData)
+        : await uploadMemberMediaAction({}, formData)
       if (res.error || !res.media) {
         setError(res.error || 'Upload failed.')
         return
@@ -305,8 +359,33 @@ export function MemberMediaPicker({
                 </div>
               </header>
               <p className="settings-hint sf-member-media-library-hint">
-                Your uploads from this site. Pick one to attach, or drop / upload a new image.
+                {organizerLibrary
+                  ? 'This organizer library. Pick a folder, then attach or upload an image.'
+                  : 'Your uploads from this site. Pick one to attach, or drop / upload a new image.'}
               </p>
+              {organizerLibrary ? (
+                <div className="sf-member-media-folders" role="list" aria-label="Library folders">
+                  <button
+                    type="button"
+                    className={`sf-public-btn sf-public-btn-ghost${folderId === 'all' ? ' is-selected' : ''}`}
+                    disabled={busy}
+                    onClick={() => setFolderId('all')}
+                  >
+                    All media
+                  </button>
+                  {flattenFolderButtons(folderTree).map((folder) => (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      className={`sf-public-btn sf-public-btn-ghost${folderId === folder.id ? ' is-selected' : ''}`}
+                      disabled={busy}
+                      onClick={() => setFolderId(folder.id)}
+                    >
+                      {folder.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {error ? (
                 <p className="admin-inline-error" role="alert">
                   {error}

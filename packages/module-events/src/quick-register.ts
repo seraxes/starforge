@@ -26,6 +26,7 @@ import {
   viewerPassesEventPassword,
 } from './public-access'
 import { loadEventRegistrationFields } from './registration-form'
+import { eventRegistrationFormHasExtraFields } from './registration-form-silent'
 import {
   createEventRegistration,
   findActiveRegistrationForUserOnEvent,
@@ -81,7 +82,7 @@ export async function quickRegisterForTier(
   const eventId = eventIdRaw.trim()
   const tierId = tierIdRaw.trim()
   const couponCode = (couponCodeRaw || '').trim()
-  if (!eventId || !tierId) return { error: 'Missing event or ticket type.' }
+  if (!eventId) return { error: 'Missing event or ticket type.' }
 
   const settings = await getSiteSettings()
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.events)) {
@@ -113,11 +114,16 @@ export async function quickRegisterForTier(
     return { error: 'Unlock this event with the access password first.' }
   }
 
-  const tier = await findTicketTierById(tierId)
-  if (!tier || tier.eventId !== eventId) {
+  const { listPublicTicketTiersForEvent } = await import('./public-tiers')
+  const publicTiers = await listPublicTicketTiersForEvent(eventId)
+  if (!tierId && publicTiers.length > 0) {
+    return { error: 'Choose a ticket type.' }
+  }
+  const tier = tierId ? await findTicketTierById(tierId) : null
+  if (tierId && (!tier || tier.eventId !== eventId)) {
     return { error: 'Ticket type was not found for this event.' }
   }
-  if (typeof tier.capacity === 'number') {
+  if (tier && typeof tier.capacity === 'number') {
     const { countRegisteredGuestsForTier } = await import('./tiers')
     const occupied = await countRegisteredGuestsForTier(eventId, tierId)
     if (occupied >= tier.capacity && !event.waitlistEnabled) {
@@ -150,6 +156,9 @@ export async function quickRegisterForTier(
   const { document } = await loadEventRegistrationFields(eventId, {
     termsUrl: event.termsUrl,
   })
+  if (eventRegistrationFormHasExtraFields(document.fields)) {
+    return { needsForm: true, reason: 'This event form has extra fields.' }
+  }
   if (formHasCaptchaField(document.fields)) {
     return { needsForm: true, reason: 'Captcha is required.' }
   }
@@ -223,6 +232,7 @@ export async function quickRegisterForTier(
   ensureEventsPaymentHook()
 
   if (
+    tierId &&
     (result.registration.status === 'registered' ||
       result.registration.status === 'pending') &&
     (await isPaymentsModuleOn())
@@ -262,18 +272,19 @@ export async function quickRegisterForTier(
     await emitEventsSignupEmails({
       event,
       registration: result.registration,
-      ticketTierTitle: tier.title,
+      ticketTierTitle: tier?.title || '',
     })
   }
 
+  const tierTitle = tier?.title || event.title
   return {
     ok: true,
     status,
     message:
       status === 'waitlisted'
-        ? `You are waitlisted for ${tier.title}.`
+        ? `You are waitlisted for ${tierTitle}.`
         : status === 'pending'
-          ? `Your signup for ${tier.title} is awaiting approval.`
-          : `Registered for ${tier.title}.`,
+          ? `Your signup for ${tierTitle} is awaiting approval.`
+          : `Registered for ${tierTitle}.`,
   }
 }

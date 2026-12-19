@@ -7,6 +7,7 @@ import {
   joinStorageKey,
   mediaPublicFileUrl,
   originalKeyMatchesPrefix,
+  storagePrefixForOwnerChain,
   storagePrefixFromChain,
 } from './storage-key'
 
@@ -15,6 +16,11 @@ describe('media storage keys', () => {
     assert.equal(storagePrefixFromChain(['logos', 'events']), 'logos/events')
     assert.equal(storagePrefixFromChain([]), 'general')
     assert.equal(storagePrefixFromChain(['ok', '../nope']), 'ok')
+    assert.equal(
+      storagePrefixForOwnerChain('org-1', ['covers', 'night']),
+      'organizers/org-1/covers/night',
+    )
+    assert.equal(storagePrefixForOwnerChain('', ['logos']), 'logos')
   })
 
   it('joins originals and hides derivatives under the category', () => {

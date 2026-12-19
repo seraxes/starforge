@@ -204,6 +204,16 @@ export type {
   MailSendResult,
 } from './mail'
 export {
+  getLlmProvider,
+  llmProviderReady,
+} from './llm'
+export type {
+  LlmCompletionInput,
+  LlmCompletionResult,
+  LlmProvider,
+  LlmProviderInfo,
+} from './llm'
+export {
   canSubscribe,
   filterSubscribableChannels,
   filterSubscribableChannelsAsync,

@@ -52,6 +52,32 @@ export async function bootEvents(options?: {
 
     const { ensureEventRegistrationFormSeeded } = await import('./registration-form')
     await ensureEventRegistrationFormSeeded()
+
+    const { registerOrganizerMediaLibraryGate } = await import(
+      '@/modules/media/api.server'
+    )
+    const { viewerHasEventsManage, listStandingManagerIds } = await import(
+      './edit-access-server'
+    )
+    const { viewerOrganizesAnyEvent } = await import('./store')
+    registerOrganizerMediaLibraryGate({
+      async factsFor(viewer, ownerUserId) {
+        const owner = ownerUserId.trim()
+        const viewerUserId = (viewer.userId || '').trim()
+        const standing = owner ? await listStandingManagerIds(owner) : []
+        const isStandingManager = Boolean(
+          viewerUserId && standing.includes(viewerUserId),
+        )
+        let isOwnerOrganizer = false
+        if (viewerUserId && viewerUserId === owner) {
+          isOwnerOrganizer =
+            viewer.isAppAdmin ||
+            (await viewerHasEventsManage(viewer)) ||
+            (await viewerOrganizesAnyEvent(viewer))
+        }
+        return { isOwnerOrganizer, isStandingManager }
+      },
+    })
   } catch (error) {
     console.error('[events] boot failed', error)
     /* pack missing / migrate pending */

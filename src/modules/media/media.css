@@ -1,0 +1,97 @@
+/* Public organizer media library — layout only; color from skin tokens. */
+
+.sf-organizer-media-page {
+  color: var(--sf-ink);
+}
+
+.sf-organizer-media-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.sf-organizer-media-main {
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sf-organizer-media-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.sf-organizer-media-tile {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sf-organizer-media-tile img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+}
+
+.sf-organizer-media-page .sf-media-folder-nav {
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  padding: 0.75rem;
+}
+
+.sf-organizer-media-page .sf-media-folder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sf-organizer-media-page .sf-media-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sf-organizer-media-page .sf-media-folder-item,
+.sf-organizer-media-page .sf-media-tree-action,
+.sf-organizer-media-page .sf-media-tree-toggle {
+  background: transparent;
+  border: 0;
+  color: var(--sf-ink);
+  cursor: pointer;
+}
+
+.sf-organizer-media-page .sf-media-folder-item.is-current {
+  color: var(--sf-primary-strong);
+  font-weight: 600;
+}
+
+.sf-organizer-media-page .gantry-toolbar-btn {
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+  padding: 0.35rem 0.65rem;
+}
+
+.sf-member-media-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+}
+
+.sf-member-media-folders .is-selected {
+  border-color: var(--sf-primary-strong);
+}
+
+@media (max-width: 720px) {
+  .sf-organizer-media-layout {
+    grid-template-columns: 1fr;
+  }
+}

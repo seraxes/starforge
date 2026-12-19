@@ -37,13 +37,16 @@ export const sfMediaCategories = pgTable(
     parentId: text('parent_id'),
     path: text('path'),
     depth: integer('depth').notNull().default(0),
+    /** Empty = site folder. Organizer folders belong to that user. */
+    ownerUserId: text('owner_user_id').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('sf_media_categories_slug_idx').on(table.slug),
+    uniqueIndex('sf_media_categories_owner_slug_idx').on(table.ownerUserId, table.slug),
     uniqueIndex('sf_media_categories_legacy_idx').on(table.payloadLegacyId),
     index('sf_media_categories_parent_idx').on(table.parentId),
+    index('sf_media_categories_owner_user_id_idx').on(table.ownerUserId),
   ],
 )
 

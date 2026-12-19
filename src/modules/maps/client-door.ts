@@ -3,4 +3,4 @@ export {
   type MapViewProps,
   VenueLocationMap,
   type VenueLocationMapProps,
-} from './optional-client-stub'
+} from '@seraxes/module-maps/api'

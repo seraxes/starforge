@@ -34,6 +34,7 @@ export default defineStarforgeModule({
   },
   navViews: [
     { key: 'public', label: 'Events', href: '/events' },
+    { key: 'manage', label: 'Event manager', href: '/account/events/manage' },
     { key: 'admin', label: 'Events admin', href: '/admin/events' },
     { key: 'categories', label: 'Categories', href: '/admin/events/categories' },
     { key: 'venues', label: 'Venues', href: '/admin/events/venues' },
@@ -192,6 +193,48 @@ export default defineStarforgeModule({
       path: 'events/ticket/[registrationId]',
       pageImportPath: '@/modules/events/public/EventTicketPage',
       reexport: ['generateMetadata'],
+    },
+    {
+      path: 'account/events/manage',
+      pageImportPath: '@/modules/events/public/AccountEventsManagePage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/new',
+      pageImportPath: '@/modules/events/public/AccountEventsNewPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/manage/team',
+      pageImportPath: '@/modules/events/public/AccountEventsManageTeamPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/manage/[eventId]',
+      pageImportPath: '@/modules/events/public/AccountEventsManageEditPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/venues',
+      pageImportPath: '@/modules/events/public/AccountEventsVenuesPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/venues/new',
+      pageImportPath: '@/modules/events/public/AccountEventsVenuesNewPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+    {
+      path: 'account/events/venues/[venueId]',
+      pageImportPath: '@/modules/events/public/AccountEventsVenuesEditPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
     },
   ],
   apiRoutes: [

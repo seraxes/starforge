@@ -13,6 +13,8 @@ type Props = {
   tree: MediaCategoryNode[]
   activeId: string
   busy?: boolean
+  /** When false, browse only — managers pick folders and cannot create them. */
+  canManage?: boolean
   onSelect: (id: string) => void
   onCreate: (input: { title: string; parentId: string | null }) => void
   onRename: (input: { id: string; title: string }) => void
@@ -26,6 +28,7 @@ function TreeNode({
   depth,
   expanded,
   toggle,
+  canManage,
   onSelect,
   onCreate,
   onRename,
@@ -37,6 +40,7 @@ function TreeNode({
   depth: number
   expanded: Set<string>
   toggle: (id: string) => void
+  canManage: boolean
   onSelect: (id: string) => void
   onCreate: (input: { title: string; parentId: string | null }) => void
   onRename: (input: { id: string; title: string }) => void
@@ -77,6 +81,7 @@ function TreeNode({
         >
           {node.title}
         </button>
+        {canManage ? (
         <div className="sf-media-tree-actions">
           {canNest ? (
             <button
@@ -121,6 +126,7 @@ function TreeNode({
             </button>
           ) : null}
         </div>
+        ) : null}
       </div>
       {hasChildren && isOpen ? (
         <ul className="sf-media-folder-list sf-media-tree-children">
@@ -133,6 +139,7 @@ function TreeNode({
               depth={depth + 1}
               expanded={expanded}
               toggle={toggle}
+              canManage={canManage}
               onSelect={onSelect}
               onCreate={onCreate}
               onRename={onRename}
@@ -150,6 +157,7 @@ export function MediaCategoryTree({
   tree,
   activeId,
   busy,
+  canManage = true,
   onSelect,
   onCreate,
   onRename,
@@ -216,6 +224,7 @@ export function MediaCategoryTree({
               depth={0}
               expanded={expanded}
               toggle={toggle}
+              canManage={canManage}
               onSelect={onSelect}
               onCreate={onCreate}
               onRename={onRename}
@@ -223,6 +232,7 @@ export function MediaCategoryTree({
             />
           ))}
         </ul>
+        {canManage ? (
         <div className="sf-media-tree-create-root">
           <button
             type="button"
@@ -237,6 +247,7 @@ export function MediaCategoryTree({
             New folder
           </button>
         </div>
+        ) : null}
       </div>
 
       <AdminConfirmDialog

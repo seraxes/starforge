@@ -64,7 +64,7 @@ function BookedMax({ tier }: { tier: PublicTicketTier }) {
 
 function formHref(eventPath: string, tierId: string): string {
   const base = eventPath.split('?')[0] || eventPath
-  return `${base}?tier=${encodeURIComponent(tierId)}#register`
+  return `${base}?tier=${encodeURIComponent(tierId)}&register=1`
 }
 
 function loginHref(loginPath: string, eventPath: string, tierId: string): string {

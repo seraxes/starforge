@@ -69,6 +69,20 @@ export function EventsSettingsForm({ settings }: Props) {
             />
             <span>Prevent duplicate registration (same email per event)</span>
           </label>
+          <label className="settings-field settings-flag">
+            <input
+              type="checkbox"
+              name="aiDraftEnabled"
+              value="1"
+              defaultChecked={settings.aiDraftEnabled === true}
+              disabled={busy}
+            />
+            <span>Enable Draft description</span>
+            <span className="settings-hint">
+              Shows Draft description on the event editor. Off, or a missing LLM key, hides
+              the button. Secrets stay in Environment — never here.
+            </span>
+          </label>
           <label className="settings-field">
             <span>Ticket card capacity display</span>
             <select

@@ -5,10 +5,10 @@ import { revalidatePath } from '@/core/content/defer-revalidate'
 import { recordCurrentAdminActivity } from '@/core/audit'
 import {
   getAccessViewer,
+  getAdminAccessViewer,
   requireAdminArea,
 } from '@/core/acl/access'
 import type { AclGrantLevel } from '@/core/acl/levels'
-import { listAllowedResourcesForGroups } from '@/core/acl/permissions'
 import { normalizeLocaleTextMap, type LocaleTextMap } from '@/core/i18n/locale-text'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
@@ -31,8 +31,21 @@ import {
   findEventById,
   updateEvent,
   updateVenue,
-  viewerCanManageEvent,
 } from './store'
+import {
+  viewerIsEventsStaff,
+  viewerMayCreateEvent,
+  viewerMayEditEvent,
+} from './edit-access-server'
+import { draftEventDescription } from './ai-draft'
+import type {
+  EventDescriptionDraftInput,
+  EventDescriptionDraftResult,
+} from './ai-draft-rules'
+import {
+  checkEventsAiDraftRateLimit,
+  EVENTS_AI_DRAFT_RATE_LIMITED_MESSAGE,
+} from './rate-limit'
 import type { EventsAdminActionState } from './types'
 
 export type { EventsAdminActionState }
@@ -48,9 +61,9 @@ async function requireEventsModuleOn(): Promise<EventsAdminActionState | null> {
 }
 
 /**
- * Events writes — app admin or Users → ACL `admin.events` grant.
- * Manager/helper assignments drive “Managed by me” filtering; ACL opens /admin.
- * Subscription `events.manage` also opens /admin but is scoped per event below.
+ * Admin Events writes — app admin or Users → ACL `admin.events` grant.
+ * Subscription `events.manage` still opens /admin in this slice; writes are
+ * scoped by `viewerMayEditEvent`. Staff Edit stays `/admin/events`.
  */
 async function requireEventsAdmin(
   min: AclGrantLevel = 'edit',
@@ -65,14 +78,10 @@ async function requireEventsAdmin(
   return requireEventsModuleOn()
 }
 
-/** True when the viewer has a group ACL row for Events (staff), not only a paid entitlement. */
+/** True when the viewer is Events staff (app admin or ACL `admin.events` edit). */
 async function viewerHasEventsAclGrant(): Promise<boolean> {
-  const viewer = await getAccessViewer()
-  if (!viewer.isRegistered || !viewer.userId) return false
-  if (viewer.isAppAdmin) return true
-  if (viewer.groupIds.length === 0) return false
-  const allowed = await listAllowedResourcesForGroups(viewer.groupIds)
-  return allowed.has('admin.events')
+  const viewer = await getAdminAccessViewer()
+  return viewerIsEventsStaff(viewer)
 }
 
 /** Global Events settings, venues, categories, and parties. Manage level. */
@@ -86,8 +95,8 @@ async function requireEventsStaffAdmin(): Promise<EventsAdminActionState | null>
 }
 
 /**
- * Per-event write gate: app admin / ACL staff may edit any event;
- * subscription organizers may only edit events they are assigned to (or merchant of).
+ * Per-event admin write gate. Admin actions keep `requireEventsAdmin`.
+ * Decide order after that: staff → organizerUserId → standing team → deny.
  */
 async function requireEventEditor(
   eventId: string,
@@ -98,17 +107,12 @@ async function requireEventEditor(
   const denied = await requireEventsAdmin(min)
   if (denied) return denied
 
-  if (await viewerHasEventsAclGrant()) return null
-
   const event = await findEventById(id)
   if (!event) return { error: 'Event not found.' }
-  const viewer = await getAccessViewer()
-  const merchantOk =
-    Boolean(viewer.userId) &&
-    (event.merchantUserId || '').trim() === viewer.userId
-  if (viewerCanManageEvent(event, viewer) || merchantOk) return null
+  const viewer = await getAdminAccessViewer()
+  if (await viewerMayEditEvent(event, viewer)) return null
   return {
-    error: 'You can only manage events you are assigned to as manager or helper.',
+    error: 'You can only manage events you organize or are assigned to manage.',
   }
 }
 
@@ -227,6 +231,8 @@ export async function createVenueAction(
 
   const result = await createVenue({
     name: String(formData.get('name') ?? ''),
+    kind: String(formData.get('kind') ?? 'venue'),
+    ownerUserId: String(formData.get('ownerUserId') ?? ''),
     address: String(formData.get('address') ?? ''),
     description: String(formData.get('description') ?? ''),
     latitude: String(formData.get('latitude') ?? ''),
@@ -255,6 +261,8 @@ export async function updateVenueAction(
   const result = await updateVenue({
     id,
     name: String(formData.get('name') ?? ''),
+    kind: String(formData.get('kind') ?? 'venue'),
+    ownerUserId: String(formData.get('ownerUserId') ?? ''),
     address: String(formData.get('address') ?? ''),
     description: String(formData.get('description') ?? ''),
     latitude: String(formData.get('latitude') ?? ''),
@@ -351,28 +359,33 @@ export async function createEventAction(
   const denied = await requireEventsAdmin()
   if (denied) return denied
 
+  const viewer = await getAdminAccessViewer()
+  if (!(await viewerMayCreateEvent(viewer))) {
+    return { error: 'You cannot create events.' }
+  }
+
   const after = parseAfterIntent(formData)
   const fields = eventFieldsFromForm(formData)
-  // Subscription organizers (no ACL staff grant) must own what they create.
-  if (!(await viewerHasEventsAclGrant())) {
-    const viewer = await getAccessViewer()
-    const uid = (viewer.userId || '').trim()
-    if (uid) {
-      const managers = (() => {
-        try {
-          const parsed = JSON.parse(String(fields.managerUserIds || '[]'))
-          return Array.isArray(parsed)
-            ? parsed.map((v) => String(v).trim()).filter(Boolean)
-            : []
-        } catch {
-          return [] as string[]
-        }
-      })()
-      if (!managers.includes(uid)) managers.push(uid)
-      fields.managerUserIds = JSON.stringify(managers)
-      if (!(fields.merchantUserId || '').trim()) {
-        fields.merchantUserId = uid
+  const staff = await viewerHasEventsAclGrant()
+  const uid = (viewer.userId || '').trim()
+  // Organizer create owns the row. Staff create may leave organizerUserId empty.
+  const organizerUserId = staff ? '' : uid
+  // Keep managerUserIds for staff lists / notify; owner lives on organizerUserId.
+  if (!staff && uid) {
+    const managers = (() => {
+      try {
+        const parsed = JSON.parse(String(fields.managerUserIds || '[]'))
+        return Array.isArray(parsed)
+          ? parsed.map((v) => String(v).trim()).filter(Boolean)
+          : []
+      } catch {
+        return [] as string[]
       }
+    })()
+    if (!managers.includes(uid)) managers.push(uid)
+    fields.managerUserIds = JSON.stringify(managers)
+    if (!(fields.merchantUserId || '').trim()) {
+      fields.merchantUserId = uid
     }
   }
   const recurringOn = String(formData.get('recurringEnabled') ?? '') === '1'
@@ -386,8 +399,8 @@ export async function createEventAction(
   const publisher = await getAccessViewer()
   const actorUserId = (publisher.userId || '').trim()
   const result = seriesPattern
-    ? await createEventSeries({ ...fields, actorUserId }, seriesPattern)
-    : await createEvent({ ...fields, actorUserId })
+    ? await createEventSeries({ ...fields, actorUserId, organizerUserId }, seriesPattern)
+    : await createEvent({ ...fields, actorUserId, organizerUserId })
   if ('error' in result) return { error: result.error }
   await recordCurrentAdminActivity('event.create', { type: 'event', id: result.event.id })
   revalidateEventsAdmin(result.event.id)
@@ -631,6 +644,7 @@ export async function saveEventsSettingsAction(
       tierCapacityDisplay: String(
         formData.get('tierCapacityDisplay') ?? 'both',
       ) as import('./types').TierCapacityDisplayMode,
+      aiDraftEnabled: formData.get('aiDraftEnabled') === '1',
     })
     revalidateEventsAdmin()
     return {
@@ -1307,4 +1321,32 @@ export async function deleteEventCategoryAction(
   if ('error' in result) return { error: result.error }
   revalidateEventsAdmin()
   return { ok: true, message: 'Category deleted.', id }
+}
+
+/**
+ * Admin Draft description. Lands in the editor only — never writes or publishes.
+ */
+export async function draftAdminEventDescriptionAction(
+  input: EventDescriptionDraftInput,
+): Promise<EventDescriptionDraftResult> {
+  const eventId = (input.eventId || '').trim()
+  if (eventId) {
+    const denied = await requireEventEditor(eventId)
+    if (denied) return { error: denied.error }
+  } else {
+    const denied = await requireEventsAdmin()
+    if (denied) return { error: denied.error }
+    const viewer = await getAdminAccessViewer()
+    if (!(await viewerMayCreateEvent(viewer))) {
+      return { error: 'You cannot create events.' }
+    }
+  }
+
+  const viewer = await getAdminAccessViewer()
+  const userId = (viewer.userId || '').trim()
+  if (!userId) return { error: 'Sign in to draft a description.' }
+  const limited = await checkEventsAiDraftRateLimit(userId)
+  if (!limited.ok) return { error: EVENTS_AI_DRAFT_RATE_LIMITED_MESSAGE }
+
+  return draftEventDescription({ ...input, eventId: eventId || undefined })
 }

@@ -15,6 +15,7 @@ import {
 } from './format'
 import { eventPublicPathKey } from './path'
 import type { TierCapacityDisplayMode } from '../types'
+import { EventRegisterButton } from './EventRegisterButton'
 import { EventTicketTypes } from './EventTicketTypes'
 import type { PublicTicketTier } from './ticket-tier-model'
 
@@ -87,6 +88,10 @@ export type EventDetailProps = {
   manageHref?: string
   /** Active registration id for Switch-to. */
   registrationId?: string
+  /** Signed-in viewer — header Register uses silent signup when the form is basic. */
+  signedIn?: boolean
+  /** Event form only needs basic user data and the profile can fill it. */
+  silentRegister?: boolean
 }
 
 function PartyList({
@@ -169,6 +174,8 @@ export function EventDetail({
   canSwitchTier = false,
   manageHref = '',
   registrationId = '',
+  signedIn = false,
+  silentRegister = false,
 }: EventDetailProps) {
   const classes = ['sf-event-detail', className].filter(Boolean).join(' ')
   const when = formatEventWhen(event.startsAt, event.endsAt, event.timezone)
@@ -273,6 +280,15 @@ export function EventDetail({
           <span className="sf-event-detail-action is-status">
             {registrationStatusSentence(signupStatus)}
           </span>
+        ) : regWindow.open && eventPath && loginPath ? (
+          <EventRegisterButton
+            eventId={event.id}
+            eventPath={eventPath}
+            loginPath={loginPath}
+            signedIn={signedIn}
+            silent={silentRegister}
+            hasTiers={ticketTiers.length > 0}
+          />
         ) : regWindow.open ? (
           <a className="sf-event-detail-action is-primary" href="#register">
             Register

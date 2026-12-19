@@ -8,6 +8,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { isRichEditorEnabled } from '@/modules/rich-editor/api.server'
 
 import { listVenues } from '../store'
+import { listEventsUserOptions } from '../user-options'
 import { EventsAdminNav } from './events-admin-nav'
 import { VenuesManager } from './venues-manager'
 
@@ -25,9 +26,10 @@ export default async function EventsVenuesPage() {
 
   await ensureDefaultUserGroupsSeeded()
   const mapsEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.maps)
-  const [venues, groups, mapClientConfig] = await Promise.all([
+  const [venues, groups, users, mapClientConfig] = await Promise.all([
     listVenues(),
     listUserGroupOptions(),
+    listEventsUserOptions(),
     mapsEnabled
       ? getMapProvider().then((p) => p.clientConfig())
       : Promise.resolve(null),
@@ -46,12 +48,15 @@ export default async function EventsVenuesPage() {
 
       <VenuesManager
         groups={groups}
+        users={users.map((user) => ({ id: user.id, label: user.label }))}
         mapsEnabled={mapsEnabled}
         mapClientConfig={mapClientConfig}
         richEditorEnabled={isRichEditorEnabled(settings)}
         venues={venues.map((v) => ({
           id: v.id,
           name: v.name,
+          kind: v.kind,
+          ownerUserId: v.ownerUserId,
           address: v.address,
           description: v.description,
           latitude: v.latitude,

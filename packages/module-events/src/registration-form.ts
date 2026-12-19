@@ -18,6 +18,10 @@ import {
 import { findEventCategoryById } from './categories'
 import { listPublicTicketTiersForEvent } from './public-tiers'
 import { resolveEventRegistrationFormId } from './registration-form-resolve'
+import {
+  decideEventRegistrationSilent,
+  eventRegistrationFormHasExtraFields,
+} from './registration-form-silent'
 import { findEventById } from './store'
 import { DEFAULT_MAX_TICKETS_PER_BOOKING } from './types'
 
@@ -209,5 +213,48 @@ export async function loadEventRegistrationFields(
     definitionId: loaded.id || DEFAULT_EVENT_REGISTRATION_FORM_ID,
     document: { ...loaded.document, fields },
     tiers,
+  }
+}
+
+export type EventRegistrationSignupMode = {
+  silent: boolean
+  hasExtraFields: boolean
+  hasTiers: boolean
+  definitionId: string
+}
+
+/**
+ * Resolve this event’s registration form (event, then category, then shared)
+ * and decide whether signup can fill basic user data silently.
+ */
+export async function inspectEventRegistrationSignup(input: {
+  eventId: string
+  termsUrl?: string
+  signedIn: boolean
+  name?: string
+  email?: string
+  phone?: string
+}): Promise<EventRegistrationSignupMode> {
+  const loaded = await loadEventRegistrationFields(input.eventId, {
+    termsUrl: input.termsUrl,
+  })
+  const fields = loaded.document.fields
+  const hasExtraFields = eventRegistrationFormHasExtraFields(fields)
+  const phoneRequired = fields.some(
+    (field) => field.name === 'phone' && field.required,
+  )
+  const silent = decideEventRegistrationSilent({
+    signedIn: input.signedIn,
+    hasExtraFields,
+    hasName: Boolean((input.name || '').trim()),
+    hasEmail: Boolean((input.email || '').trim().includes('@')),
+    phoneRequired,
+    hasPhone: Boolean((input.phone || '').trim()),
+  })
+  return {
+    silent,
+    hasExtraFields,
+    hasTiers: loaded.tiers.length > 0,
+    definitionId: loaded.definitionId,
   }
 }

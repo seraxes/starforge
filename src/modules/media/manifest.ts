@@ -22,6 +22,15 @@ export default defineStarforgeModule({
   },
   required: true,
   defaultEnabled: true,
+  styles: ['@/modules/media/media.css'],
+  publicRoutes: [
+    {
+      path: 'account/media',
+      pageImportPath: '@/modules/media/public/AccountMediaPage',
+      reexport: ['metadata'],
+      dynamic: 'force-dynamic',
+    },
+  ],
   admin: {
     navGroup: {
       id: 'media',

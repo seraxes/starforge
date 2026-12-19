@@ -18,6 +18,10 @@ export type { MediaPickerValue } from './admin/MediaPicker'
 /** Members (non-admins): upload / re-use *own* images — never the admin library. */
 export { MemberMediaPicker } from './admin/MemberMediaPicker'
 export type { MemberMediaPickerProps } from './admin/MemberMediaPicker'
+export {
+  PUBLIC_ACCOUNT_MEDIA_PATH,
+  publicAccountMediaHref,
+} from './organizer-library'
 
 /** Social-style pan/zoom crop — editor (client) + display frame. */
 export { ImageFrameEditor } from './admin/ImageFrameEditor'

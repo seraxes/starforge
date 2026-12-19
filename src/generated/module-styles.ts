@@ -10,4 +10,5 @@ import "@/modules/marketplace/marketplace.css"
 import "@/modules/support/support.css"
 import "@/modules/resources/resources.css"
 import "@/modules/onboarding/onboarding.css"
+import "@/modules/media/media.css"
 

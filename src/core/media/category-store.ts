@@ -22,7 +22,7 @@ import {
 } from './document-store'
 import { normalizeMediaFolder, type MediaFolder } from './pipeline'
 import { ensureLocalMediaDir, removeLocalMediaDirIfEmpty } from './storage/local'
-import { storagePrefixFromChain } from './storage-key'
+import { storagePrefixForOwnerChain } from './storage-key'
 
 export { getCategoryBySlug }
 
@@ -34,13 +34,16 @@ function toFound(row: CategoryRow) {
     parentId: row.parentId,
     path: row.path,
     depth: row.depth,
+    ownerUserId: row.ownerUserId,
   }
 }
 
-/** List nested categories as a forest for the Media sidebar / picker. */
-export async function listMediaCategoryTree(): Promise<MediaCategoryNode[]> {
+/** List nested categories as a forest. Empty owner = site tree. */
+export async function listMediaCategoryTree(
+  ownerUserId = '',
+): Promise<MediaCategoryNode[]> {
   try {
-    const rows = await listCategoryRows()
+    const rows = await listCategoryRows(String(ownerUserId ?? '').trim())
     return buildCategoryTree(rows)
   } catch {
     return []
@@ -82,6 +85,7 @@ export async function findCategoryById(id: string | number): Promise<{
   parentId: string | null
   path: string
   depth: number
+  ownerUserId: string
 } | null> {
   const row = await getCategoryRow(String(id ?? '').trim())
   return row ? toFound(row) : null
@@ -99,6 +103,7 @@ export async function storagePrefixForCategory(
   const rows = await listCategoryRows()
   const byId = new Map(rows.map((row) => [row.id, row]))
   const slugs: string[] = []
+  let ownerUserId = ''
   let walk: string | null = id
   const guard = new Set<string>()
   while (walk && !guard.has(walk)) {
@@ -106,10 +111,11 @@ export async function storagePrefixForCategory(
     const row = byId.get(walk)
     if (!row) break
     slugs.push(row.slug)
+    if (!ownerUserId && row.ownerUserId) ownerUserId = row.ownerUserId
     walk = row.parentId
   }
   slugs.reverse()
-  return storagePrefixFromChain(slugs)
+  return storagePrefixForOwnerChain(ownerUserId, slugs)
 }
 
 /** Resolve legacy folder enum for uploads given a category id. */
@@ -143,9 +149,11 @@ export async function resolveFolderForCategory(
 export async function createMediaCategory(input: {
   title: string
   parentId?: string | null
+  ownerUserId?: string
 }): Promise<{ error?: string; category?: Awaited<ReturnType<typeof findCategoryById>> }> {
   const title = String(input.title ?? '').trim()
   if (!title) return { error: 'Folder name is required.' }
+  const ownerUserId = String(input.ownerUserId ?? '').trim()
 
   let parentId: string | null = input.parentId ? String(input.parentId).trim() : null
   if (parentId === '' || parentId === 'all') parentId = null
@@ -156,6 +164,9 @@ export async function createMediaCategory(input: {
     if (parentId) {
       const parent = await findCategoryById(parentId)
       if (!parent) return { error: 'Parent folder not found.' }
+      if ((parent.ownerUserId || '') !== ownerUserId) {
+        return { error: 'Parent folder not found.' }
+      }
       if (parent.depth >= MEDIA_CATEGORY_MAX_DEPTH) {
         return { error: `Cannot nest deeper than ${MEDIA_CATEGORY_MAX_DEPTH} levels.` }
       }
@@ -164,7 +175,7 @@ export async function createMediaCategory(input: {
     }
 
     let slug = slugifyCategoryName(title)
-    const clash = await getCategoryBySlug(slug)
+    const clash = await getCategoryBySlug(slug, ownerUserId)
     if (clash) {
       slug = `${slug}-${Date.now().toString(36).slice(-4)}`
     }
@@ -175,6 +186,7 @@ export async function createMediaCategory(input: {
       parentId,
       path,
       depth,
+      ownerUserId,
     })
     try {
       await ensureLocalMediaDir(await storagePrefixForCategory(row.id))
@@ -205,7 +217,7 @@ export async function renameMediaCategory(input: {
     await updateCategoryPath(id, nextPath, title)
     if (oldPath && oldPath !== nextPath) {
       const prefix = `${oldPath} / `
-      const all = await listCategoryRows()
+      const all = await listCategoryRows(cat.ownerUserId)
       for (const row of all) {
         if (row.id === id) continue
         if (!row.path.startsWith(prefix)) continue

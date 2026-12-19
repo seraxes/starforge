@@ -36,7 +36,7 @@ One site's brand and vertical rules, calling module public entries and extension
 
 ## Port
 
-A thin Core interface for a shared capability: Mailer, gateway/fiscal adapters, MediaStorage, MapProvider, PageReadsPort, Realtime, RateLimiter, Captcha.
+A thin Core interface for a shared capability: Mailer, gateway/fiscal adapters, MediaStorage, MapProvider, LlmProvider, PageReadsPort, Realtime, RateLimiter, Captcha.
 
 **Test:** A shared capability is a Core port or the base module that already owns it; if no base module owns it, it is a port.
 

@@ -37,7 +37,13 @@ export function normalizeEventsModuleSettings(
     tierCapacityDisplay: isTierCapacityDisplayMode(capacityRaw)
       ? capacityRaw
       : DEFAULT_EVENTS_MODULE_SETTINGS.tierCapacityDisplay,
+    aiDraftEnabled: parseAiDraftEnabled(obj.aiDraftEnabled),
   }
+}
+
+function parseAiDraftEnabled(raw: unknown): boolean {
+  if (raw === true || raw === 1 || raw === '1' || raw === 'true') return true
+  return DEFAULT_EVENTS_MODULE_SETTINGS.aiDraftEnabled
 }
 
 export async function loadEventsModuleSettings(): Promise<{

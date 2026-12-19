@@ -84,6 +84,8 @@ type Props = {
   organizerOptions?: { id: string; label: string }[]
   /** Site Settings → Modules → Rich editor gate. */
   richEditorEnabled?: boolean
+  /** Events setting + LlmProvider ready. Off hides Draft description. */
+  aiDraftEnabled?: boolean
   /** Open Add+ with host fields (Social deep-link create). */
   initialCreateOpen?: boolean
   hostCreateDefaults?: HostCreateDefaults | null
@@ -143,6 +145,7 @@ export function EventsManager({
   organizerFilter = '',
   organizerOptions = [],
   richEditorEnabled = true,
+  aiDraftEnabled = false,
   initialCreateOpen = false,
   hostCreateDefaults = null,
 }: Props) {
@@ -261,6 +264,7 @@ export function EventsManager({
               defaultTimezone={defaultTimezone}
               busy={busy}
               richEditorEnabled={richEditorEnabled}
+              aiDraftEnabled={aiDraftEnabled}
             />
             <div className="sf-events-form-actions page-settings-actions">
               <button

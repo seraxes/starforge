@@ -154,6 +154,7 @@ export async function createMediaCategoryAction(
   const result = await createMediaCategory({
     title,
     parentId: parentId && parentId !== 'all' ? parentId : null,
+    ownerUserId: '',
   })
   if (result.error) return { error: result.error }
   revalidatePath('/admin/media')
@@ -169,6 +170,10 @@ export async function renameMediaCategoryAction(
 
   const id = String(formData.get('id') ?? '').trim()
   const title = String(formData.get('title') ?? '').trim()
+  const existing = await findCategoryById(id)
+  if (!existing || existing.ownerUserId) {
+    return { error: 'Folder not found.' }
+  }
   const result = await renameMediaCategory({ id, title })
   if (result.error) return { error: result.error }
   revalidatePath('/admin/media')
@@ -183,6 +188,10 @@ export async function deleteMediaCategoryAction(
   if (denied) return denied
 
   const id = String(formData.get('id') ?? '').trim()
+  const existing = await findCategoryById(id)
+  if (!existing || existing.ownerUserId) {
+    return { error: 'Folder not found.' }
+  }
   const result = await deleteMediaCategory({ id })
   if (result.error) return { error: result.error }
   revalidatePath('/admin/media')

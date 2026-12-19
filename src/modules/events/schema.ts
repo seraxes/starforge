@@ -10,6 +10,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core'
@@ -26,6 +27,16 @@ export const sfVenues = pgTable(
   {
     id: text('id').primaryKey(),
     name: text('name').notNull().default('Untitled venue'),
+    /**
+     * Place kind: `venue` (site rows), `field`, or `avenue`.
+     * Existing rows stay `venue`.
+     */
+    kind: text('kind').notNull().default('venue'),
+    /**
+     * Member who owns this field or avenue. Empty = site venue.
+     * Organizer create sets the signed-in organizer.
+     */
+    ownerUserId: text('owner_user_id').notNull().default(''),
     /** Free-form address / place text (Maps geo binder). */
     address: text('address').notNull().default(''),
     /** HTML description (Rich Editor). */
@@ -49,7 +60,11 @@ export const sfVenues = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index('sf_venues_name_idx').on(table.name)],
+  (table) => [
+    index('sf_venues_name_idx').on(table.name),
+    index('sf_venues_kind_idx').on(table.kind),
+    index('sf_venues_owner_user_id_idx').on(table.ownerUserId),
+  ],
 )
 
 /**
@@ -182,7 +197,12 @@ export const sfEvents = pgTable(
      * Null = site MoR checkout via product:payments settings.
      */
     merchantUserId: text('merchant_user_id'),
-    /** User ids who can manage this event (beyond app-admin). */
+    /**
+     * Member who owns this event. Empty = staff-owned.
+     * Distinct from public organizer parties.
+     */
+    organizerUserId: text('organizer_user_id').notNull().default(''),
+    /** User ids who can manage this event (beyond app-admin). Kept for staff and backfill. */
     managerUserIds: jsonb('manager_user_ids').$type<string[]>().notNull().default([]),
     /** User ids who can help edit (same write surface as managers for now). */
     helperUserIds: jsonb('helper_user_ids').$type<string[]>().notNull().default([]),
@@ -260,8 +280,29 @@ export const sfEvents = pgTable(
     index('sf_events_featured_idx').on(table.featured),
     index('sf_events_category_id_idx').on(table.categoryId),
     index('sf_events_merchant_user_id_idx').on(table.merchantUserId),
+    index('sf_events_organizer_user_id_idx').on(table.organizerUserId),
     index('sf_events_series_id_idx').on(table.seriesId),
     index('sf_events_host_idx').on(table.hostModule, table.hostKind, table.hostId),
+  ],
+)
+
+/**
+ * Standing event-manager team for one organizer.
+ * One assignment covers every event of that organizer.
+ * Plain text user ids; no FK.
+ */
+export const sfEventOrganizerManagers = pgTable(
+  'sf_event_organizer_managers',
+  {
+    organizerUserId: text('organizer_user_id').notNull(),
+    managerUserId: text('manager_user_id').notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: 'sf_event_organizer_managers_pk',
+      columns: [table.organizerUserId, table.managerUserId],
+    }),
+    index('sf_event_organizer_managers_manager_idx').on(table.managerUserId),
   ],
 )
 

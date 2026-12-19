@@ -19,6 +19,8 @@ type Props = {
    * Use for Admin nav links that require role:admin and/or a group.
    */
   allowEmpty?: boolean
+  /** Admin surfaces link to Users → Groups. Public editors hide that link. */
+  showManageLink?: boolean
 }
 
 /**
@@ -34,6 +36,7 @@ export function AccessTagsField({
   legend = 'Who can see',
   className,
   allowEmpty = false,
+  showManageLink = true,
 }: Props) {
   const tags = value.length > 0 ? value : allowEmpty ? [] : ['public']
 
@@ -62,8 +65,15 @@ export function AccessTagsField({
           <>Admin links need Admin role and/or at least one group.</>
         ) : (
           <>Empty = public.</>
-        )}{' '}
-        <Link href="/admin/users/groups">Manage groups</Link>.
+        )}
+        {showManageLink ? (
+          <>
+            {' '}
+            <Link href="/admin/users/groups">Manage groups</Link>.
+          </>
+        ) : (
+          '.'
+        )}
       </p>
       <div className="nav-access-tag-list">
         <label className="outlines-check">

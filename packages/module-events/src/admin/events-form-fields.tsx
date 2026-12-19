@@ -6,7 +6,18 @@ import Link from 'next/link'
 import { AccessTagsField } from '@/components/admin/AccessTagsField'
 import type { UserGroupOption } from '@/core/acl/types'
 import { MediaPicker, type MediaPickerValue } from '@/modules/media/api'
-import { RichEditor } from '@/modules/rich-editor/api'
+
+import { draftAdminEventDescriptionAction } from '../actions'
+import {
+  EventCapacityField,
+  EventCategoryField,
+  EventDescriptionField,
+  EventPriceField,
+  EventScheduleFields,
+  EventTitleField,
+  EventVenueField,
+  toDatetimeLocalValue,
+} from '../event-basic-fields'
 
 import { MAX_TIME_PRICE_BANDS, type TierPriceRules } from '../price-rules'
 import {
@@ -234,13 +245,16 @@ function CoverFields({
   )
 }
 
-function VisibilityFields({
+export function VisibilityFields({
   listed: initialListed,
   featured: initialFeatured,
   hasAccessPassword,
   accessTags: initialTags,
   groups,
   disabled,
+  showFeatured = true,
+  showManageLink = true,
+  legend = 'Visibility',
 }: {
   listed: boolean
   featured: boolean
@@ -248,6 +262,9 @@ function VisibilityFields({
   accessTags: string[]
   groups: UserGroupOption[]
   disabled?: boolean
+  showFeatured?: boolean
+  showManageLink?: boolean
+  legend?: string
 }) {
   const [listed, setListed] = useState(initialListed !== false)
   const [featured, setFeatured] = useState(initialFeatured === true)
@@ -257,7 +274,7 @@ function VisibilityFields({
 
   return (
     <fieldset className="settings-fieldset sf-events-form-section">
-      <legend>Visibility</legend>
+      <legend>{legend}</legend>
       <p className="settings-hint">
         Group ACL gates who may open the page. Unlisted hides the event from public lists
         (URL still works). Featured feeds the layout Featured carousel only — it is not a
@@ -273,16 +290,20 @@ function VisibilityFields({
         <span>Listed in public calendars / event lists</span>
       </label>
       <input type="hidden" name="listed" value={listed ? '1' : '0'} />
-      <label className="settings-field settings-field-checkbox">
-        <input
-          type="checkbox"
-          checked={featured}
-          disabled={disabled}
-          onChange={(e) => setFeatured(e.target.checked)}
-        />
-        <span>Featured (carousel particle)</span>
-      </label>
-      <input type="hidden" name="featured" value={featured ? '1' : '0'} />
+      {showFeatured ? (
+        <>
+          <label className="settings-field settings-field-checkbox">
+            <input
+              type="checkbox"
+              checked={featured}
+              disabled={disabled}
+              onChange={(e) => setFeatured(e.target.checked)}
+            />
+            <span>Featured (carousel particle)</span>
+          </label>
+          <input type="hidden" name="featured" value={featured ? '1' : '0'} />
+        </>
+      ) : null}
       <label className="settings-field">
         <span>
           Access password
@@ -307,6 +328,7 @@ function VisibilityFields({
         groups={groups}
         disabled={disabled}
         legend="Who can see"
+        showManageLink={showManageLink}
         onChange={setAccessTags}
       />
       <input type="hidden" name="accessTagsJson" value={JSON.stringify(accessTags)} />
@@ -375,14 +397,7 @@ export function GalleryFields({
   )
 }
 
-/** Format Date → `datetime-local` value (local wall clock). */
-export function toDatetimeLocalValue(isoOrDate: string | Date | null | undefined): string {
-  if (!isoOrDate) return ''
-  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate
-  if (Number.isNaN(d.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+export { toDatetimeLocalValue }
 
 export type EventFormRow = {
   title?: string
@@ -451,17 +466,27 @@ function formatSeriesPatternSummary(pattern: EventSeriesPattern | null | undefin
 }
 
 /** Create + edit: expand a finite list of concrete event copies. */
-function RecurringFields({
+export function RecurringFields({
   busy,
   seriesId,
   seriesPattern,
   seriesDateCount,
+  chrome = 'admin',
 }: {
   busy?: boolean
   seriesId?: string
   seriesPattern?: EventSeriesPattern | null
   seriesDateCount?: number
+  chrome?: 'admin' | 'public'
 }) {
+  const mutedBtn =
+    chrome === 'public'
+      ? 'sf-public-btn sf-public-btn-ghost'
+      : 'gantry-toolbar-btn gantry-toolbar-btn-muted'
+  const quietBtn =
+    chrome === 'public'
+      ? 'sf-public-btn sf-public-btn-ghost'
+      : 'gantry-toolbar-btn gantry-toolbar-btn-quiet'
   const fieldsetRef = useRef<HTMLFieldSetElement>(null)
   const inSeries = Boolean((seriesId || '').trim())
   const [enabled, setEnabled] = useState(false)
@@ -595,11 +620,7 @@ function RecurringFields({
                         <button
                           key={day.value}
                           type="button"
-                          className={`gantry-toolbar-btn ${
-                            on
-                              ? 'gantry-toolbar-btn-muted'
-                              : 'gantry-toolbar-btn-quiet'
-                          }`}
+                          className={on ? mutedBtn : quietBtn}
                           aria-pressed={on}
                           disabled={busy}
                           onClick={() => {
@@ -706,6 +727,8 @@ type EventFormFieldsProps = {
   defaultTimezone: string
   busy: boolean
   richEditorEnabled: boolean
+  aiDraftEnabled?: boolean
+  eventId?: string
 }
 
 function labelForId(options: IdOpt[], id: string): string {
@@ -856,13 +879,19 @@ function draftsFromRules(rules: TierPriceRules | undefined): TimeBandDraft[] {
 }
 
 /** Repeatable time-left bands. Sold-count stays a separate single row. */
-function TimePriceBandsFields({
+export function TimePriceBandsFields({
   rules,
   busy,
+  chrome = 'admin',
 }: {
   rules?: TierPriceRules
   busy: boolean
+  chrome?: 'admin' | 'public'
 }) {
+  const mutedBtn =
+    chrome === 'public'
+      ? 'sf-public-btn sf-public-btn-ghost'
+      : 'gantry-toolbar-btn gantry-toolbar-btn-muted'
   const [bands, setBands] = useState<TimeBandDraft[]>(() => draftsFromRules(rules))
   const atMax = bands.length >= MAX_TIME_PRICE_BANDS
 
@@ -930,7 +959,7 @@ function TimePriceBandsFields({
           </label>
           <button
             type="button"
-            className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+            className={mutedBtn}
             disabled={busy}
             aria-label={
               band.withinHours
@@ -946,7 +975,7 @@ function TimePriceBandsFields({
       <div className="sf-events-price-bands-actions">
         <button
           type="button"
-          className="gantry-toolbar-btn gantry-toolbar-btn-muted"
+          className={mutedBtn}
           disabled={busy || atMax}
           title="Add another window. The shortest one that still contains the time left is used."
           onClick={() =>
@@ -971,6 +1000,74 @@ function TimePriceBandsFields({
   )
 }
 
+export function EventSoldRuleFields({
+  rules,
+  busy,
+}: {
+  rules?: TierPriceRules
+  busy: boolean
+}) {
+  return (
+    <div className="sf-events-price-row">
+      <label className="settings-field settings-flag">
+        <input
+          type="checkbox"
+          name="soldRuleEnabled"
+          value="1"
+          defaultChecked={Boolean(rules?.sold)}
+          disabled={busy}
+        />
+        <span>Tickets sold</span>
+      </label>
+      <label className="settings-field">
+        <span>From</span>
+        <input
+          type="number"
+          name="soldRuleThreshold"
+          min={0}
+          step={1}
+          defaultValue={rules?.sold?.threshold ?? ''}
+          disabled={busy}
+          placeholder="10"
+        />
+      </label>
+      <label className="settings-field">
+        <span>Sold basis</span>
+        <select
+          name="soldRuleBasis"
+          defaultValue={rules?.sold?.basis ?? 'count'}
+          disabled={busy}
+        >
+          <option value="count">Tickets on the event</option>
+          <option value="percent">% of event capacity</option>
+        </select>
+      </label>
+      <label className="settings-field">
+        <span>Sold change</span>
+        <select
+          name="soldRuleMode"
+          defaultValue={rules?.sold?.mode ?? 'amount'}
+          disabled={busy}
+        >
+          <option value="amount">Amount</option>
+          <option value="percent">Percent of price</option>
+        </select>
+      </label>
+      <label className="settings-field">
+        <span>Sold value</span>
+        <input
+          type="number"
+          name="soldRuleValue"
+          step={1}
+          defaultValue={rules?.sold?.value ?? ''}
+          disabled={busy}
+          placeholder="0"
+        />
+      </label>
+    </div>
+  )
+}
+
 /** Shared create/edit fields — mosaic cards (same layout create + edit). */
 export function EventFormFields({
   row,
@@ -984,6 +1081,8 @@ export function EventFormFields({
   defaultTimezone,
   busy,
   richEditorEnabled,
+  aiDraftEnabled = false,
+  eventId,
 }: EventFormFieldsProps) {
   const hostModule = (row?.hostModule || '').trim()
   const hostKind = (row?.hostKind || '').trim()
@@ -1002,18 +1101,7 @@ export function EventFormFields({
       ) : null}
       <fieldset className="settings-fieldset sf-events-form-section sf-events-form-section-wide">
         <legend>Basics</legend>
-        <label className="settings-field">
-          <span>Title</span>
-          <input
-            type="text"
-            name="title"
-            required
-            maxLength={200}
-            defaultValue={row?.title ?? ''}
-            disabled={busy}
-            autoComplete="off"
-          />
-        </label>
+        <EventTitleField defaultValue={row?.title ?? ''} disabled={busy} />
         <label className="settings-field">
           <span>Slug (optional)</span>
           <input
@@ -1046,21 +1134,12 @@ export function EventFormFields({
             ))}
           </select>
         </label>
-        <label className="settings-field">
-          <span>Category</span>
-          <select name="categoryId" defaultValue={row?.categoryId ?? ''} disabled={busy}>
-            <option value="">— none —</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.label}
-              </option>
-            ))}
-          </select>
-          <span className="settings-hint">
-            Editorial label for the public hub filter. Featured stays the carousel flag.{' '}
-            <Link href="/admin/events/categories">Manage categories</Link>.
-          </span>
-        </label>
+        <EventCategoryField
+          categories={categories}
+          defaultValue={row?.categoryId ?? ''}
+          disabled={busy}
+          showAdminLink
+        />
         <label className="settings-field">
           <span>Registration form</span>
           <select
@@ -1080,29 +1159,12 @@ export function EventFormFields({
             schema stays in <Link href="/admin/forms">Forms</Link>.
           </span>
         </label>
-        <label className="settings-field">
-          <span>Venue</span>
-          <select name="venueId" defaultValue={row?.venueId ?? ''} disabled={busy}>
-            <option value="">— none —</option>
-            {venues.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="settings-field">
-          <span>Capacity (optional)</span>
-          <input
-            type="number"
-            name="capacity"
-            min={0}
-            step={1}
-            defaultValue={row?.capacity ?? ''}
-            disabled={busy}
-            placeholder="Unlimited"
-          />
-        </label>
+        <EventVenueField
+          venues={venues}
+          defaultValue={row?.venueId ?? ''}
+          disabled={busy}
+        />
+        <EventCapacityField defaultValue={row?.capacity ?? ''} disabled={busy} />
         <label className="settings-field settings-flag">
           <input
             type="checkbox"
@@ -1131,54 +1193,29 @@ export function EventFormFields({
 
       <fieldset className="settings-fieldset sf-events-form-section">
         <legend>Description</legend>
-        <div className="settings-field settings-field-wide">
-          <RichEditor
-            name="description"
-            label="Description"
-            defaultValue={row?.description ?? ''}
-            disabled={busy}
-            enabled={richEditorEnabled}
-            preset="full"
-            placeholder="Game / event description…"
-            MediaPicker={MediaPicker}
-          />
-        </div>
+        <EventDescriptionField
+          defaultValue={row?.description ?? ''}
+          disabled={busy}
+          richEditorEnabled={richEditorEnabled}
+          MediaPickerComponent={MediaPicker}
+          aiDraftEnabled={aiDraftEnabled}
+          aiDraftChrome="admin"
+          eventId={eventId}
+          draftAction={draftAdminEventDescriptionAction}
+        />
       </fieldset>
 
       <GalleryFields galleryMediaIds={row?.galleryMediaIds ?? []} disabled={busy} />
 
       <fieldset className="settings-fieldset sf-events-form-section">
         <legend>Schedule</legend>
-        <label className="settings-field">
-          <span>Starts</span>
-          <input
-            type="datetime-local"
-            name="startsAt"
-            defaultValue={toDatetimeLocalValue(row?.startsAt)}
-            disabled={busy}
-          />
-        </label>
-        <label className="settings-field">
-          <span>Ends</span>
-          <input
-            type="datetime-local"
-            name="endsAt"
-            defaultValue={toDatetimeLocalValue(row?.endsAt)}
-            disabled={busy}
-          />
-        </label>
-        <label className="settings-field">
-          <span>Timezone</span>
-          <input
-            type="text"
-            name="timezone"
-            maxLength={80}
-            defaultValue={row?.timezone ?? defaultTimezone}
-            disabled={busy}
-            autoComplete="off"
-            placeholder="Europe/Budapest"
-          />
-        </label>
+        <EventScheduleFields
+          startsAt={row?.startsAt}
+          endsAt={row?.endsAt}
+          timezone={row?.timezone}
+          defaultTimezone={defaultTimezone}
+          disabled={busy}
+        />
         <label className="settings-field">
           <span>Registration opens</span>
           <input
@@ -1280,18 +1317,11 @@ export function EventFormFields({
           That band and the sold rule use the price in effect.
         </p>
         <div className="sf-events-price-row">
-          <label className="settings-field">
-            <span>Base price</span>
-            <input
-              type="number"
-              name="price"
-              step={1}
-              defaultValue={row?.price ?? ''}
-              disabled={busy}
-              placeholder="—"
-              title="Individual price in major units. Empty = free unless a ticket type sets a price."
-            />
-          </label>
+          <EventPriceField
+            label="Base price"
+            defaultValue={row?.price ?? ''}
+            disabled={busy}
+          />
           <label className="settings-field">
             <span>Currency</span>
             <input
@@ -1307,63 +1337,7 @@ export function EventFormFields({
           </label>
         </div>
         <TimePriceBandsFields rules={row?.priceRules} busy={busy} />
-        <div className="sf-events-price-row">
-          <label className="settings-field settings-flag">
-            <input
-              type="checkbox"
-              name="soldRuleEnabled"
-              value="1"
-              defaultChecked={Boolean(row?.priceRules?.sold)}
-              disabled={busy}
-            />
-            <span>Tickets sold</span>
-          </label>
-          <label className="settings-field">
-            <span>From</span>
-            <input
-              type="number"
-              name="soldRuleThreshold"
-              min={0}
-              step={1}
-              defaultValue={row?.priceRules?.sold?.threshold ?? ''}
-              disabled={busy}
-              placeholder="10"
-            />
-          </label>
-          <label className="settings-field">
-            <span>Sold basis</span>
-            <select
-              name="soldRuleBasis"
-              defaultValue={row?.priceRules?.sold?.basis ?? 'count'}
-              disabled={busy}
-            >
-              <option value="count">Tickets on the event</option>
-              <option value="percent">% of event capacity</option>
-            </select>
-          </label>
-          <label className="settings-field">
-            <span>Sold change</span>
-            <select
-              name="soldRuleMode"
-              defaultValue={row?.priceRules?.sold?.mode ?? 'amount'}
-              disabled={busy}
-            >
-              <option value="amount">Amount</option>
-              <option value="percent">Percent of price</option>
-            </select>
-          </label>
-          <label className="settings-field">
-            <span>Sold value</span>
-            <input
-              type="number"
-              name="soldRuleValue"
-              step={1}
-              defaultValue={row?.priceRules?.sold?.value ?? ''}
-              disabled={busy}
-              placeholder="0"
-            />
-          </label>
-        </div>
+        <EventSoldRuleFields rules={row?.priceRules} busy={busy} />
       </fieldset>
 
       <fieldset className="settings-fieldset sf-events-form-section">

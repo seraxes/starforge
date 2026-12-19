@@ -8,7 +8,7 @@ The **event-*** particles (list, upcoming, calendar, featured, mini-calendar, de
 
 Events + venues + registration + ticket tiers + parties. Requires: `product:forms`, `product:media`, `product:rich-editor`, `product:payments`, `product:profiles`, `product:maps`. `optionalRequires`: `product:email-manager`, `form`, `product:social`.
 
-Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf_event_ticket_tiers`, `sf_event_registrations`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core.
+Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_organizer_managers`, `sf_event_parties`, `sf_event_ticket_tiers`, `sf_event_registrations`. Schema stays in this host folder for the Drizzle glob; the package imports it and does not declare the tables again. Migrations stay in Core.
 
 ## Owns
 
@@ -21,6 +21,12 @@ Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf
 ### Domain
 
 - Events + venues + registration + ticket tiers + parties (`sf_venues` / `sf_events` / …)
+- **Write gate (`viewerMayEditEvent`):** staff (`isAppAdmin` or ACL `admin.events` edit) may edit any event. Staff Edit stays `/admin/events`. Organizer owns own events via `organizerUserId` (create grant stays subscription `events.manage`). Event managers are a standing team on `sf_event_organizer_managers` — one assignment covers every event of that organizer. Decide order: staff → `organizerUserId` → standing team → deny. A standing-team manager may write those events without `admin.events`. A manager without `events.manage` creates nothing. Managers edit; they do not assign other managers. `managerUserIds` stays in schema for staff and backfill. Empty `organizerUserId` is staff-owned.
+- **Place gate (`viewerMayManageVenue`):** staff, or venue `ownerUserId` equals the viewer. Add / edit / delete own field or avenue: organizer with `events.manage`, or staff. Managers pick; they do not manage places.
+- **AI Draft description (slice 6):** Events setting `aiDraftEnabled` (default off). **Draft description** sits on the Description section of public create/edit and admin edit. The button never auto-runs, never auto-publishes, and never writes the event row. The draft lands in the editor; if the description already has text, the editor confirms replace. Prompt uses title, category, venue name/address, start/end, capacity, and short organizer notes — no database dump. RateLimiter per user. Soft-fail with a short error. Off or missing key hides the button. Events stay usable.
+- **Public registrant desk (slice 7):** `/[locale]/events/[slug]` shows a registrant desk only when `viewerMayEditEvent`. Organizer and standing-team manager both use it. A stranger sees the public event only. The desk lists this event’s registrants (name, username, ticket type, guests, status, check-in). Search is username (Profiles `handle`), plus name and email. Identity is resolved through `@/modules/profiles/api.server` (`searchPublicPersonas` / `getPersonaByHandle` / `getPersonas`); handles are not copied onto registration rows. Search finds the member, then the registration on **this** event; if that member has no row, the desk offers Add. Edit opens status, ticket type, guests, attendance, and notes and writes through the same `updateEventRegistration` store as admin. Approve / cancel use the same status set as admin. Paid-seat refunds stay Payments. Check-in is on the same desk. Edit never opens another event’s registration from this page. RateLimiter on writes. Public session only — the page does not call `requireAdminArea`. Staff may use this desk or `/admin/events/registrants`. Admin registrants stay under `/admin`.
+- **Public manage (slices 2–5):** `/[locale]/account/events/manage` list, `/[locale]/account/events/new` create, `/[locale]/account/events/manage/[eventId]` edit, `/[locale]/account/events/manage/team` standing-team desk, `/[locale]/account/events/venues` own fields and avenues, `/[locale]/account/events/venues/new` add, `/[locale]/account/events/venues/[venueId]` edit. Public session only — these routes do not call `requireAdminArea`. Basic section stays open: title, category, cover (organizer library via `MemberMediaPicker`), starts/ends/timezone, field or avenue, optional registration opens / closes, description, capacity, price. Collapsed sections start closed; opening a section saves those fields; a closed section keeps the stored values. **More listing:** status, listed, access password, who can see; Featured is staff only. **Registration:** waitlist, require approval, registration form override, signup note, terms URL. Event manager is a Navigation module view (`/account/events/manage`); manage pages do not mount Profile account tabs. **Tickets and pricing:** ticket types, time bands, sold rule, member / group prices (same Events price rules and tier writes). **Recurring:** same finite series expand as admin create. **Gallery:** extra images from the organizer library (`/account/media`). **Self-service:** cancel, Switch-to, refund request flag. **People:** public organizer parties; manager assignment stays on `/account/events/manage/team`. **Payments:** merchant collect; hidden when the organizer has no collect capability. New organizer events start as draft; Publish is on the same page. After a public save the editor stays on the public path. Attendee `/[locale]/account/events` stays the registration list. Staff list title and Edit stay `/admin/events/[id]`. Staff venue Edit stays `/admin/events/venues`.
+- **Fields and avenues:** `sf_venues.kind` is `venue` | `field` | `avenue`. Existing rows stay `venue`. `ownerUserId` empty = site venue; organizer create sets the signed-in organizer. Organizer add uses name, kind, address, description, cover, gallery, latitude, longitude, and the Maps `VenueLocationMap` pin. Cover / gallery open the organizer library (upload, pick, folders). Event form picker lists published site venues plus that organizer’s fields and avenues. A manager editing that organizer’s event sees the same picker. Delete is refused while an event still uses the place. Staff `/admin/events/venues` lists every venue and may set kind and owner.
 - Categories, waitlist, door check-in, finite recurring series, layout particles
 - Hosted-event fields (`hostModule` / `hostKind` / `hostId`) for Social groups and pages
 - Event pricing / `quoteTierMajor`; seat hold and fulfillment on paid / fail / expire / refund (`payment-bridge.ts`)
@@ -31,7 +37,7 @@ Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf
 
 - Admin: list (Add+ collapsed → filters → EB-style table) → `/admin/events/[id]` card mosaic (Apply / Save / Cancel)
 - **Recurring (finite series):** Recurring card on **Add +** and **edit** — daily / weekly / monthly with count or until-date. Expands once into concrete `sf_events` rows linked by `seriesId` (own capacity/registrants). Edit expand copies ticket types onto extra dates. Registration windows shift with each start. Pattern stored on the series root. Already-linked dates show series summary (read-only). Not a live RRULE engine; group edit across dates is later. Duplicate on the edit toolbar stays a one-off copy.
-- Venues: same Add+/table pattern; description (Rich Editor), gallery, Leaflet pin picker via product:maps
+- Venues: same Add+/table pattern; kind, owner, description (Rich Editor), gallery, Leaflet pin picker via product:maps. Staff lists every venue.
 - **TacMap catalog:** `bootEvents` calls `ensureEventsMapCatalog` (generated `runModuleBoot`). That registers venue pins, admin event labels, and roster reads on `product:maps`. Seeding a room loads faction tiers and registrations here, then calls Maps `replaceRoomRoster`. Maps does not import Events. The catalog is not registered while Events is toggled off.
 - Parties, ticket tiers, registrants, manual door check-in, module settings
 - Registration window (`registrationOpensAt` / `ClosesAt`), prevent-duplicate setting
@@ -44,7 +50,7 @@ Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf
 - Event flag **Featured** (admin Visibility) feeds the featured particle only. It is not a category.
 - Calendar cells: title, seats `occupied/capacity`, venue; optional thumbnails (`?thumbs=1` on hub, or particle cog)
 - Public **detail** sections: header/badges, quick actions, description, details, ticket / faction **area cards** (Register one-click from profile), location (+ map), parties, gallery. Registration uses the event’s form, else the category’s form, else Forms `event-registration`
-- Area-card Register: session + complete contact → instant signup for that tier; gaps / terms / captcha → form prefilled (`?tier=`); guests → login with return
+- Area-card Register: session + complete contact → instant signup for that tier when the event form only needs basic user data (name, email, phone, default guests / attendance / notes). Extra **required** fields, required terms, or captcha open that event’s registration form. Header Register with no team chosen opens the form when extra required fields exist; silent signup with ticket types asks the member to pick a team. Clicking a team card does not open the form. Guests → login with return, then the form. Forms owns the field schema. Admin / developer (and the public event editor) assign a Forms definition on the event or on the event category (`registrationFormId`); empty event uses the category form, then shared `event-registration`. Waitlist / capacity stay per event.
 - Event **Pricing** card: base price, currency, time-left bands (shortest matching window wins) and one sold-count rule (amount or % of the price in effect). Ticket types: own price (replaces the event base when set) plus one modifier field (`500` amount, `10%` percent). Optional `priceLabel` overrides the card text; checkout uses `quoteTierMajor`. Registration-form option / checkbox `priceAmount` adds on at checkout. Forms is a required dependency. `ensureEventRegistrationFormSeeded` stays in Events: Events settings load and save, the Events list and categories admin, and `bootEvents` (generated `runModuleBoot`). Forms admin does not seed it.
 - Waitlist: per-event toggle; Join waitlist on sold-out cards; FIFO promote when a registered seat frees; Email Manager seed for `product:events/waitlist-promoted` (Events settings → Seed registration emails + form)
 - **Require approval** (per event, off by default): a signup that would be `registered` lands as `pending` and holds the seat until an admin sets it registered (Registrants → Approve, or the status field). Paid tiers still hold as `pending_payment` until paid, then `pending` when the gate is on. Waitlist join and FIFO promote to `registered` stay as they are. `product:events/registered`, the attendee reminder, and the door QR wait until `registered`. Organizers get `organizer-notify` while the row is pending.
@@ -64,6 +70,7 @@ Tables: `sf_venues`, `sf_event_categories`, `sf_events`, `sf_event_parties`, `sf
 - **`product:media`**, **`product:rich-editor`**, **`product:profiles`** — gallery, venue description, one-click Register from profile
 - **`product:subscriptions`** — `resolveAudience` for member / group tier prices; `events.manage` for organizer premium (not a hard require; resolve via Core/door when on)
 - **`product:social`** (`optionalRequires`; via `loadModuleDoor('social-api-server')` / soft-import) — after a successful create/update with `status=published`, Events calls `publishActivity` (`event.published`) with a title / href / cover snapshot. Public event detail soft-mounts Social’s shared comment controls (`HostConversationMount`); Social off → no form and no error. Events exposes `viewerMayAccessEventConversation` / `viewerMayModerateEventConversation` on `events-api` for Social’s host gates. No static import of Social store / schema / actions. Social may also list/link create via the Events door (`hostModule`); it does not own event rows.
+- **Core `LlmProvider`** — `complete({ system, prompt, maxTokens })` from `@/core/llm`. Events is why the port is in the tree. Console adapter in local/dev. A real adapter ships only when its key already exists in env. Secrets stay in env / Environment overlay — never Site Settings. Events does not hard-code a vendor.
 
 ## Public door
 
@@ -107,7 +114,8 @@ Consumer list/create hosting uses `api`; boot, Maps catalog, ICS (`/api/events/:
 - `/admin/events`, `/admin/events/[eventId]`, `/admin/events/categories`, `/admin/events/venues`, `/admin/events/parties`, `/admin/events/tiers`, `/admin/events/registrants`, `/admin/events/check-in`, `/admin/events/settings`
 - ACL area `events` (`admin.events`)
 - Dashboard widget `events.upcoming`
-- Public: `/[locale]/events`, `/[locale]/events/[slug]`, `/[locale]/events/[slug]/registration`, `/[locale]/events/ticket/[registrationId]`; account host page `account-events`
+- Public: `/[locale]/events`, `/[locale]/events/[slug]` (registrant desk when `viewerMayEditEvent`), `/[locale]/events/[slug]/registration`, `/[locale]/events/ticket/[registrationId]`; account host page `account-events`
+- Public manage: `/[locale]/account/events/manage`, `/[locale]/account/events/new`, `/[locale]/account/events/manage/[eventId]`, `/[locale]/account/events/manage/team`, `/[locale]/account/events/venues`, `/[locale]/account/events/venues/new`, `/[locale]/account/events/venues/[venueId]`. Organizer media: `/[locale]/account/media`. Attendee signups stay `/[locale]/account/events`.
 
 ## Boot and jobs
 
@@ -127,7 +135,6 @@ Consumer list/create hosting uses `api`; boot, Maps catalog, ICS (`/api/events/:
 - Check-in: GPS geofence (venue/event pin) and Bluetooth beacon auto check-in (Premium; name + QR shipped)
 - Sports / championship bracket views (later under Events → sport module)
 - Per-event prevent-duplicate override
-- Manager write ACL (assignments filter list today; writes still need `admin.events`)
 - Helper vs manager capability split
 
 ### Boundary
@@ -137,7 +144,6 @@ Slot kinds are choosable: **Ticket type**, **Booking type**, **Faction**, plus n
 ### Deferred by design
 
 - Live RRULE evaluation / infinite background generate; per-date price overrides; group edit scopes (this / following / all) on the edit toolbar
-- AI “Draft description” (`LlmProvider`)
 - Deposit / token pay — **Hero** ASN currency, not an Events price rule. Events keeps real-money ticket prices; Hero may later cover part or all of a selected event.
 
 ### Payments (consume — system-wide)
@@ -162,9 +168,12 @@ Paid tickets consume shared **`product:payments`** via [`payment-bridge.ts`](../
 - `0036` Subscriptions `sf_sub_plans` / `sf_sub_periods` (product:subscriptions)
 - `0037` tier `member_price` + `group_prices` (player-premium audience pricing)
 - `0040` event `series_id` + `series_pattern` (finite recurring create)
+- `0115` event `organizer_user_id` + `sf_event_organizer_managers` (backfill owner from first `managerUserIds` entry; copy those ids onto the standing team)
+- `0116` venue `kind` + `owner_user_id` (existing rows stay `venue`; empty owner = site venue)
+- `0117` media category `owner_user_id` (empty = site folder; organizer slugs unique inside that owner)
 
 History: `0004` venues/events → `0010` listed + access password hash (`0008` reg window, `0009` people/parties); `0011` venue `description` + `gallery_media_ids`. Run: `npm run db:migrate` (or `db:core:push`).
 
 ## Tests
 
-`src/modules/events/registration-form-resolve.test.ts`, `registration-status.test.ts`, `abandoned-checkout-rules.test.ts`, `price-rules.test.ts`, `host.test.ts`, `publish-social-activity.test.ts`, `seed-map-room-rows.test.ts`, `boot.test.ts` (all in `test:unit`)
+`packages/module-events/src/registration-form-resolve.test.ts`, `registration-status.test.ts`, `abandoned-checkout-rules.test.ts`, `price-rules.test.ts`, `host.test.ts`, `edit-access.test.ts`, `public-manage.test.ts`, `venues.test.ts`, `organizer-media.test.ts`, `ai-draft.test.ts`, `public-registrants.test.ts`, `publish-social-activity.test.ts`, `seed-map-room-rows.test.ts`, `boot.test.ts` (all in `test:unit`)

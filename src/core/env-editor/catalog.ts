@@ -27,6 +27,7 @@ export type EnvEditorGroupId =
   | 'infra'
   | 'captcha'
   | 'mail'
+  | 'llm'
   | 'payments'
   | 'signatures'
   | 'editor'
@@ -72,6 +73,11 @@ export const ENV_EDITOR_GROUPS: EnvEditorGroup[] = [
     id: 'mail',
     label: 'Outbound email secrets',
     hint: 'Chrome enable/provider/From; SMTP / Resend credentials here.',
+  },
+  {
+    id: 'llm',
+    label: 'LLM provider',
+    hint: 'Optional complete() for Events Draft description. Console is the local stub. A real adapter ships only when its key is already in env. Secrets stay in this overlay — never Site Settings.',
   },
   {
     id: 'payments',
@@ -460,6 +466,19 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     secret: true,
     kind: 'password',
     group: 'mail',
+  },
+  {
+    key: 'STARFORGE_LLM_PROVIDER',
+    label: 'STARFORGE_LLM_PROVIDER',
+    description:
+      'LlmProvider adapter. Unset = console outside production. Production stays off until a real adapter key is set. Events never hard-codes a vendor.',
+    secret: false,
+    kind: 'enum',
+    options: [
+      { value: '', label: '(unset — console in dev)' },
+      { value: 'console', label: 'console' },
+    ],
+    group: 'llm',
   },
   {
     key: 'SF_PAYMENTS_PROVIDER',

@@ -27,6 +27,7 @@ import {
   basenameOfStorageKey,
   derivativeStorageKey,
   joinStorageKey,
+  storagePrefixForOwnerChain,
   storagePrefixFromChain,
 } from './storage-key'
 
@@ -34,11 +35,12 @@ const SIZE_NAMES: MediaSizeName[] = ['thumbnail', 'card', 'large']
 
 function prefixForCategory(
   categoryId: string | null,
-  byId: Map<string, { slug: string; parentId: string | null }>,
+  byId: Map<string, { slug: string; parentId: string | null; ownerUserId?: string }>,
 ): string {
   const id = (categoryId ?? '').trim()
   if (!id) return storagePrefixFromChain([])
   const slugs: string[] = []
+  let ownerUserId = ''
   let walk: string | null = id
   const guard = new Set<string>()
   while (walk && !guard.has(walk)) {
@@ -46,10 +48,11 @@ function prefixForCategory(
     const row = byId.get(walk)
     if (!row) break
     slugs.push(row.slug)
+    if (!ownerUserId && row.ownerUserId) ownerUserId = row.ownerUserId
     walk = row.parentId
   }
   slugs.reverse()
-  return storagePrefixFromChain(slugs)
+  return storagePrefixForOwnerChain(ownerUserId, slugs)
 }
 
 async function copyStoredKey(
@@ -75,7 +78,7 @@ export type PlaceAssetStatus = 'moved' | 'skipped' | 'missing'
 
 export function storagePrefixForCategoryId(
   categoryId: string | null,
-  byId: Map<string, { slug: string; parentId: string | null }>,
+  byId: Map<string, { slug: string; parentId: string | null; ownerUserId?: string }>,
 ): string {
   return prefixForCategory(categoryId, byId)
 }

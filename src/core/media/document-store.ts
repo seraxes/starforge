@@ -541,6 +541,7 @@ export type CategoryRow = {
   parentId: string | null
   path: string
   depth: number
+  ownerUserId: string
 }
 
 function mapCategory(row: {
@@ -550,6 +551,7 @@ function mapCategory(row: {
   parent_id: string | null
   path: string | null
   depth: number | string | null
+  owner_user_id?: string | null
 }): CategoryRow {
   return {
     id: String(row.id),
@@ -558,10 +560,14 @@ function mapCategory(row: {
     parentId: row.parent_id,
     path: row.path ?? '',
     depth: asInt(row.depth) ?? 0,
+    ownerUserId: (row.owner_user_id || '').trim(),
   }
 }
 
-export async function listCategoryRows(): Promise<CategoryRow[]> {
+const CATEGORY_SELECT = sql`id, title, slug, parent_id, path, depth, owner_user_id`
+
+export async function listCategoryRows(ownerUserId?: string): Promise<CategoryRow[]> {
+  const owner = ownerUserId === undefined ? null : String(ownerUserId ?? '').trim()
   const rows = await q<{
     id: string
     title: string | null
@@ -569,12 +575,23 @@ export async function listCategoryRows(): Promise<CategoryRow[]> {
     parent_id: string | null
     path: string | null
     depth: number | string | null
-  }>(sql`
-    SELECT id, title, slug, parent_id, path, depth
+    owner_user_id: string | null
+  }>(
+    owner === null
+      ? sql`
+    SELECT ${CATEGORY_SELECT}
     FROM sf_media_categories
     ORDER BY title ASC
+    LIMIT 2000
+  `
+      : sql`
+    SELECT ${CATEGORY_SELECT}
+    FROM sf_media_categories
+    WHERE owner_user_id = ${owner}
+    ORDER BY title ASC
     LIMIT 500
-  `)
+  `,
+  )
   return rows.map(mapCategory)
 }
 
@@ -588,8 +605,9 @@ export async function getCategoryRow(id: string): Promise<CategoryRow | null> {
     parent_id: string | null
     path: string | null
     depth: number | string | null
+    owner_user_id: string | null
   }>(sql`
-    SELECT id, title, slug, parent_id, path, depth
+    SELECT ${CATEGORY_SELECT}
     FROM sf_media_categories
     WHERE id = ${raw}
     LIMIT 1
@@ -597,9 +615,14 @@ export async function getCategoryRow(id: string): Promise<CategoryRow | null> {
   return rows[0] ? mapCategory(rows[0]) : null
 }
 
-export async function getCategoryBySlug(slug: string): Promise<CategoryRow | null> {
+/** Site folders by default. Pass `ownerUserId` for that organizer’s folder. */
+export async function getCategoryBySlug(
+  slug: string,
+  ownerUserId = '',
+): Promise<CategoryRow | null> {
   const raw = slug.trim()
   if (!raw) return null
+  const owner = String(ownerUserId ?? '').trim()
   const rows = await q<{
     id: string
     title: string | null
@@ -607,10 +630,11 @@ export async function getCategoryBySlug(slug: string): Promise<CategoryRow | nul
     parent_id: string | null
     path: string | null
     depth: number | string | null
+    owner_user_id: string | null
   }>(sql`
-    SELECT id, title, slug, parent_id, path, depth
+    SELECT ${CATEGORY_SELECT}
     FROM sf_media_categories
-    WHERE slug = ${raw}
+    WHERE slug = ${raw} AND owner_user_id = ${owner}
     LIMIT 1
   `)
   return rows[0] ? mapCategory(rows[0]) : null
@@ -622,11 +646,13 @@ export async function insertCategoryRow(input: {
   parentId: string | null
   path: string
   depth: number
+  ownerUserId?: string
 }): Promise<CategoryRow> {
   const id = textId()
+  const ownerUserId = String(input.ownerUserId ?? '').trim()
   await q(sql`
-    INSERT INTO sf_media_categories (id, title, slug, parent_id, path, depth)
-    VALUES (${id}, ${input.title}, ${input.slug}, ${input.parentId}, ${input.path}, ${input.depth})
+    INSERT INTO sf_media_categories (id, title, slug, parent_id, path, depth, owner_user_id)
+    VALUES (${id}, ${input.title}, ${input.slug}, ${input.parentId}, ${input.path}, ${input.depth}, ${ownerUserId})
   `)
   const row = await getCategoryRow(id)
   if (!row) throw new Error('Created folder but failed to reload.')

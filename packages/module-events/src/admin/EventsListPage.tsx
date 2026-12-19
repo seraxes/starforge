@@ -14,6 +14,7 @@ import {
   listEventRegistrationFormOptions,
 } from '../registration-form'
 import { countRegistrationStatsForEvents } from '../registrations'
+import { eventsAiDraftAvailable } from '../ai-draft'
 import { loadEventsModuleSettings } from '../settings'
 import { parseEventHost } from '../host'
 import { listEvents, listVenues, viewerIsAssignedToEvent } from '../store'
@@ -107,6 +108,7 @@ export default async function EventsListPage({ searchParams }: { searchParams: S
         organizerOptions={parties.map((p) => ({ id: p.id, label: p.name }))}
         defaultTimezone={moduleSettings.settings.defaultTimezone}
         richEditorEnabled={isRichEditorEnabled(settings)}
+        aiDraftEnabled={await eventsAiDraftAvailable()}
         initialCreateOpen={initialCreateOpen}
         hostCreateDefaults={hostCreateDefaults}
         groups={groups}

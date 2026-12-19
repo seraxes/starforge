@@ -8,7 +8,8 @@ import 'server-only'
 import { getAccessViewer } from '@/core/acl/access'
 
 import { viewerCanViewEventContent } from './public-access'
-import { findEventById, viewerCanManageEvent } from './store'
+import { viewerMayEditEvent } from './edit-access-server'
+import { findEventById } from './store'
 
 /**
  * True when the signed-in (or guest) viewer may see comments on this event.
@@ -33,7 +34,7 @@ export async function viewerMayAccessEventConversation(
 
 /**
  * True when the viewer may moderate comments on this event
- * (app admin or assigned manager/helper).
+ * (staff, organizer, or standing-team manager).
  */
 export async function viewerMayModerateEventConversation(
   eventId: string,
@@ -47,5 +48,5 @@ export async function viewerMayModerateEventConversation(
 
   const viewer = await getAccessViewer()
   if (viewer.userId?.trim() !== uid) return false
-  return viewerCanManageEvent(event, viewer)
+  return viewerMayEditEvent(event, viewer)
 }

@@ -10,7 +10,7 @@ Required Media library pack (design-module-boundary **M5**). Catalog row is **re
 
 ## Owns
 
-The media document store: asset meta (mime, alt, purpose, folder, private, urls/paths, sizes JSON), nested categories, and media-tags, in pack Drizzle tables — `sf_media_assets`, `sf_media_categories`, `sf_media_tags`, `sf_media_asset_tags`, `sf_media_owners`. Blobs go through the MediaStorage port (`src/core/media/storage`), local disk or S3. Object keys follow the category slug path on both (`logos/events/photo.webp`). Derivatives are the sharp pipeline (thumbnail / card / large) under `_derivatives` in that prefix. With local storage, files dropped into those folders are imported when an admin opens the library or the picker.
+The media document store: asset meta (mime, alt, purpose, folder, private, urls/paths, sizes JSON), nested categories (`ownerUserId` empty = site folder), and media-tags, in pack Drizzle tables — `sf_media_assets`, `sf_media_categories`, `sf_media_tags`, `sf_media_asset_tags`, `sf_media_owners`. Blobs go through the MediaStorage port (`src/core/media/storage`), local disk or S3. Object keys follow the category slug path on both (`logos/events/photo.webp`). Derivatives are the sharp pipeline (thumbnail / card / large) under `_derivatives` in that prefix. With local storage, files dropped into those folders are imported when an admin opens the library or the picker.
 
 Library + Settings admin UI (`admin/`, App Router shims under `/admin/media`). Shared bind contract: bind **`mediaId`** only — **MediaPicker** / **MemberMediaPicker** (`sf_media_owners`); no forked library UI. Pipeline rules in `sf_media_settings` (Media → Settings).
 
@@ -22,6 +22,8 @@ Library + Settings admin UI (`admin/`, App Router shims under `/admin/media`). S
 
 **Member uploads** (`MemberMediaPicker` + `sf_media_owners`): signed-in members upload through the same Media pipeline without admin rights (decode + resize always on); consumers call `memberOwnsMedia` before storing a member-supplied id. A framed upload opens one Adjust dialog. Opening Adjust closes any other frame editor and the member library modal first; Apply and Cancel update only the picker that opened it. Profile library mode keeps the form’s one `ImageFrameEditor`. Member mode uses the picker editor only.
 
+**Organizer library** (`/[locale]/account/media`): same Media store, not `/admin/media` and not a second library. Scope is files on `sf_media_owners` for that organizer. Decode to WebP and Resize stay on; the organizer UI never shows those toggles. Organizers may add, rename, and delete **own** directories. `sf_media_categories.ownerUserId` is additive (empty = site folder). Organizer folder slugs stay unique inside that owner. Object keys stay on the MediaStorage path (`organizers/{owner}/…` when the folder has an owner). A standing-team manager may pick from that organizer’s library and upload into it; folder create stays with the organizer. Staff may open any organizer library through staff bypass, or stay in `/admin/media`. Organizers do not get Media Settings, S3 tools, or other members’ files.
+
 **Drop to upload:** `MediaPicker` and `MemberMediaPicker` (and `MediaFileField`) accept drag-and-drop on the field chrome and the library dialog — shared helpers in `admin/media-drop.ts`. Dropping an image uploads through the same pipeline as the Upload control.
 
 ## Consumes
@@ -30,15 +32,16 @@ Ports (storage, pipeline, analysis, actions) in `src/core/media` — Core hosts.
 
 ## Public door
 
-- `@/modules/media/api` — `MediaPicker`, `MemberMediaPicker`, `ImageFrameEditor`, `claimFrameEditor`, `FramedImage`, `MediaLightbox`, image-frame helpers (`DEFAULT_IMAGE_FRAME`, `normalizeImageFrame`, `parseImageFrameJson`, `computeImageFrameLayout`, `imageFrameLayoutStyle`, `imageFrameImgStyle`, `mediaFrameSrc`, `mediaLightboxSrc`), category/tag helpers (`flattenCategoryOptions`, `findCategoryInTree`, `normalizeMediaPurposeFilter`, `parseMediaTagFilter`, `serializeMediaTagFilter`), related types
+- `@/modules/media/api` — `MediaPicker`, `MemberMediaPicker`, `ImageFrameEditor`, `claimFrameEditor`, `FramedImage`, `MediaLightbox`, image-frame helpers (`DEFAULT_IMAGE_FRAME`, `normalizeImageFrame`, `parseImageFrameJson`, `computeImageFrameLayout`, `imageFrameLayoutStyle`, `imageFrameImgStyle`, `mediaFrameSrc`, `mediaLightboxSrc`), category/tag helpers (`flattenCategoryOptions`, `findCategoryInTree`, `normalizeMediaPurposeFilter`, `parseMediaTagFilter`, `serializeMediaTagFilter`), `PUBLIC_ACCOUNT_MEDIA_PATH`, `publicAccountMediaHref`, related types
 - `@/generated/module-media-host` — host admin scaffold (`MediaPicker`, `MediaLightbox`, `MediaCategoryTree`); folder tree stays admin-only, not on the Forms/Profiles public door
-- `@/modules/media/api.server` — `findMediaById`, `listMedia`, `listMediaTagOptions`, `preferredMediaUrl`, `resolveMediaBind`, `resolveMediaById`, `toResolvedMedia`, `MEMBER_UPLOAD_MAX_BYTES`, `listMemberMedia`, `memberOwnsMedia`, frame helpers, `ImageFrame` type
+- `@/modules/media/api.server` — `findMediaById`, `listMedia`, `listMediaTagOptions`, `preferredMediaUrl`, `resolveMediaBind`, `resolveMediaById`, `toResolvedMedia`, `MEMBER_UPLOAD_MAX_BYTES`, `listMemberMedia`, `listOrganizerLibraryMedia`, `memberOwnsMedia`, `registerOrganizerMediaLibraryGate`, frame helpers, `ImageFrame` type
 
 Client code must not import `api.server`. Forms, Layout Styles/Logo, Events, Profiles, and Marketplace bind **`mediaId`** only.
 
 ## Admin surfaces
 
 - `/admin/media`, `/admin/media/settings` (Media → Settings)
+- Public organizer library: `/[locale]/account/media`
 - ACL area: `media`
 - Dashboard: `media.counts`
 
@@ -54,4 +57,4 @@ None as module boot. Local storage import on library/picker open; sharp pipeline
 
 ## Tests
 
-`src/modules/media/dashboard/media-kind.test.ts`, `src/modules/media/frame-overlay.test.ts` (plus Core media tests under `src/core/media/*` in `test:unit`)
+`src/modules/media/dashboard/media-kind.test.ts`, `src/modules/media/frame-overlay.test.ts`, `src/modules/media/organizer-library.test.ts` (plus Core media tests under `src/core/media/*` in `test:unit`)

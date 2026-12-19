@@ -1170,6 +1170,262 @@
   gap: 0.5rem;
 }
 
+.sf-events-manage-page {
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.sf-events-manage-nav a {
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.sf-events-manage-basic {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sf-events-manage-basic legend {
+  padding: 0 0.35rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-sections {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.sf-events-manage-section {
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+}
+
+.sf-events-manage-section-toggle {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--sf-ink);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sf-events-manage-section.is-open .sf-events-manage-section-toggle {
+  border-bottom: 1px solid var(--sf-line);
+}
+
+.sf-events-manage-section-body {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem;
+}
+
+.sf-events-manage-section-body .settings-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sf-events-manage-gallery {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.sf-events-manage-gallery-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.sf-events-manage-gallery-item img {
+  width: 7.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+}
+
+.sf-events-manage-tiers {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-tiers h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sf-events-manage-tier-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sf-events-manage-tier,
+.sf-events-manage-tier-form,
+.sf-events-manage-tier-fields {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.sf-events-manage-tier {
+  padding: 0.85rem;
+  border: 1px solid var(--sf-line);
+}
+
+.sf-events-ai-draft {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+}
+
+.sf-events-ai-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.sf-events-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.sf-events-manage-error {
+  margin: 0;
+  color: var(--sf-accent-ink);
+}
+
+.sf-events-manage-ok {
+  margin: 0;
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-table-wrap {
+  overflow-x: auto;
+}
+
+.sf-events-manage-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sf-events-manage-table th,
+.sf-events-manage-table td {
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid var(--sf-line);
+  text-align: left;
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-table a {
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sf-events-manage-team {
+  display: grid;
+  gap: 1rem;
+}
+
+.sf-events-registrant-desk {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1.5rem 0 0;
+  padding: 1rem;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-events-registrant-desk h2,
+.sf-events-registrant-desk h3 {
+  margin: 0;
+  color: var(--sf-ink);
+}
+
+.sf-events-registrant-desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.sf-events-registrant-desk-form {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--sf-line);
+}
+
+.sf-events-registrant-desk .sf-events-manage-hits li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sf-events-manage-page .sf-venues-location-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sf-events-manage-location {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sf-events-manage-location legend {
+  padding: 0;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-events-manage-page .sf-venue-location-map-canvas {
+  border-color: var(--sf-line);
+}
+
 .sf-event-venue-map {
   margin: 1.5rem 0 0;
   width: 100%;
@@ -1207,6 +1463,49 @@
 .sf-event-registration-note {
   margin: 0 0 0.65rem;
   white-space: pre-wrap;
+}
+
+.sf-event-registration-dialog-root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.sf-event-registration-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--sf-ink) 45%, transparent);
+  cursor: pointer;
+}
+
+.sf-event-registration-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(40rem, 100%);
+  max-height: min(90vh, 48rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-event-registration-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+}
+
+.sf-event-registration-dialog .sf-event-registration {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .sf-event-detail-party-list {

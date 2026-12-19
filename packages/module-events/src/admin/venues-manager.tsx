@@ -23,6 +23,8 @@ import { GalleryFields } from './events-form-fields'
 type VenueRow = {
   id: string
   name: string
+  kind: string
+  ownerUserId: string
   address: string
   description: string
   latitude: number | null
@@ -33,9 +35,12 @@ type VenueRow = {
   updatedAt: string
 }
 
+type UserOpt = { id: string; label: string }
+
 type Props = {
   venues: VenueRow[]
   groups: UserGroupOption[]
+  users?: UserOpt[]
   mapsEnabled?: boolean
   mapClientConfig?: MapClientConfig | null
   richEditorEnabled?: boolean
@@ -100,9 +105,16 @@ function VenueCoverField({
   )
 }
 
+function venueKindLabel(kind: string): string {
+  if (kind === 'field') return 'Field'
+  if (kind === 'avenue') return 'Avenue'
+  return 'Venue'
+}
+
 function VenueFormFields({
   row,
   groups,
+  users,
   busy,
   mapsEnabled,
   mapClientConfig,
@@ -110,6 +122,7 @@ function VenueFormFields({
 }: {
   row?: VenueRow
   groups: UserGroupOption[]
+  users: UserOpt[]
   busy: boolean
   mapsEnabled: boolean
   mapClientConfig: MapClientConfig | null
@@ -146,6 +159,36 @@ function VenueFormFields({
             autoComplete="off"
             placeholder="Venue name"
           />
+        </label>
+        <label className="settings-field">
+          <span>Kind</span>
+          <select
+            name="kind"
+            defaultValue={row?.kind || 'venue'}
+            disabled={busy}
+          >
+            <option value="venue">Venue</option>
+            <option value="field">Field</option>
+            <option value="avenue">Avenue</option>
+          </select>
+        </label>
+        <label className="settings-field">
+          <span>Owner</span>
+          <select
+            name="ownerUserId"
+            defaultValue={row?.ownerUserId ?? ''}
+            disabled={busy}
+          >
+            <option value="">Site venue</option>
+            {users.map((user) => (
+              <option key={user.id} value={user.id}>
+                {user.label}
+              </option>
+            ))}
+          </select>
+          <span className="settings-hint">
+            Empty owner is a site venue. Set an owner for an organizer field or avenue.
+          </span>
         </label>
         <label className="settings-field">
           <span>Address</span>
@@ -260,6 +303,7 @@ function VenueFormFields({
 export function VenuesManager({
   venues,
   groups,
+  users = [],
   mapsEnabled = false,
   mapClientConfig = null,
   richEditorEnabled = true,
@@ -350,6 +394,7 @@ export function VenuesManager({
           >
             <VenueFormFields
               groups={groups}
+              users={users}
               busy={busy}
               mapsEnabled={mapsEnabled}
               mapClientConfig={mapClientConfig}
@@ -396,6 +441,8 @@ export function VenuesManager({
               <thead>
                 <tr>
                   <th scope="col">Name</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Owner</th>
                   <th scope="col">Address</th>
                   <th scope="col">Coords</th>
                   <th scope="col">Access</th>
@@ -420,6 +467,8 @@ export function VenuesManager({
                         {row.name}
                       </button>
                     </td>
+                    <td>{venueKindLabel(row.kind)}</td>
+                    <td>{row.ownerUserId || 'Site'}</td>
                     <td className="sf-events-list-wrap">{row.address || '—'}</td>
                     <td className="sf-events-list-num">
                       {formatCoords(row.latitude, row.longitude)}
@@ -477,6 +526,7 @@ export function VenuesManager({
             <VenueFormFields
               row={editing}
               groups={groups}
+              users={users}
               busy={busy}
               mapsEnabled={mapsEnabled}
               mapClientConfig={mapClientConfig}

@@ -476,6 +476,32 @@ export async function findRegistrationById(
   }
 }
 
+/** Latest signup for one user on one event, including cancelled. */
+export async function findLatestRegistrationForUserOnEvent(
+  userId: string,
+  eventId: string,
+): Promise<EventRegistrationRecord | null> {
+  const uid = userId.trim()
+  const eid = eventId.trim()
+  if (!uid || !eid) return null
+  try {
+    const [row] = await db
+      .select()
+      .from(sfEventRegistrations)
+      .where(
+        and(
+          eq(sfEventRegistrations.userId, uid),
+          eq(sfEventRegistrations.eventId, eid),
+        ),
+      )
+      .orderBy(desc(sfEventRegistrations.createdAt))
+      .limit(1)
+    return row ? mapRow(row) : null
+  } catch {
+    return null
+  }
+}
+
 /** Latest active signup for one user on one event (if any). */
 export async function findActiveRegistrationForUserOnEvent(
   userId: string,

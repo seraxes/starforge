@@ -4,13 +4,19 @@ import { notFound } from 'next/navigation'
 import React from 'react'
 
 import { getAccessViewer } from '@/core/acl/access'
+import { getAppSession } from '@/core/auth/session'
+import { eq } from 'drizzle-orm'
+import { db, sfUsers } from '@/core/db'
+import { getOwnProfileContact } from '@/modules/profiles/api.server'
 import { requireContentLocale } from '@/core/content/pages'
 import { isValidLocaleCode } from '@/core/i18n'
 import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
 import { findEventCategoryById, publicCategoryLabel } from '../categories'
+import { viewerMayEditEvent } from '../edit-access-server'
 import { ensureEventsFormHooks } from '../form-hooks'
+import { loadPublicRegistrantDesk } from '../public-registrants-server'
 import { listEventPartiesByIds } from '../parties'
 import {
   filterDiscoverableEvents,
@@ -24,10 +30,13 @@ import {
 import { EventPasswordGate } from './EventPasswordGate'
 import { eventPublicPathKey } from './path'
 import { signupStatusFromRegistrationStatus } from './signup-status'
+import { EventRegistrationDialog } from './EventRegistrationDialog'
 import { EventRegistrationForm } from './EventRegistrationForm'
+import { inspectEventRegistrationSignup } from '../registration-form'
 import { EventVenueMap } from './EventVenueMap'
 import { EventLiveMap } from '@/modules/maps'
 import { EventHostConversation } from './EventHostConversation'
+import { EventRegistrantDesk } from './EventRegistrantDesk'
 import { listPublicTicketTiersForEvent } from '../public-tiers'
 import {
   countRegisteredGuests,
@@ -45,7 +54,7 @@ import {
 
 type Args = {
   params: Promise<{ locale: string; slug: string }>
-  searchParams: Promise<{ tier?: string; cancelled?: string }>
+  searchParams: Promise<{ tier?: string; cancelled?: string; register?: string }>
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
@@ -112,6 +121,7 @@ export default async function PublicEventDetailPage({ params, searchParams }: Ar
 
   const query = await searchParams
   const preferredTierId = String(query.tier ?? '').trim()
+  const openRegister = String(query.register ?? '').trim() === '1'
   const justCancelled = String(query.cancelled ?? '').trim() === '1'
 
   const venue = event.venueId ? await findVenueById(event.venueId) : null
@@ -138,6 +148,7 @@ export default async function PublicEventDetailPage({ params, searchParams }: Ar
     myReg,
     coverSrc,
     moduleSettings,
+    mayEditEvent,
   ] = await Promise.all([
     listEventPartiesByIds(event.organizerPartyIds),
     listEventPartiesByIds(event.speakerPartyIds),
@@ -150,7 +161,11 @@ export default async function PublicEventDetailPage({ params, searchParams }: Ar
       : Promise.resolve(null),
     resolveEventMediaSrc(event.coverMediaId),
     loadEventsModuleSettings(),
+    viewerMayEditEvent(event, viewer),
   ])
+  const registrantDesk = mayEditEvent
+    ? await loadPublicRegistrantDesk(event, viewer)
+    : null
   const relatedVisible = await filterDiscoverableEvents(relatedRows, viewer)
   const relatedById = new Map(relatedVisible.map((r) => [r.id, r] as const))
   const relatedEvents = relatedEventLinksFromRecords(
@@ -159,6 +174,40 @@ export default async function PublicEventDetailPage({ params, searchParams }: Ar
     (rel) =>
       withLocalePrefix(`/events/${encodeURIComponent(eventPublicPathKey(rel))}`, locale),
   )
+
+  const session = viewer.userId ? await getAppSession() : null
+  let signupName = ''
+  let signupEmail = ''
+  let signupPhone = ''
+  if (viewer.userId) {
+    const [userRow] = await db
+      .select({ email: sfUsers.email, name: sfUsers.name })
+      .from(sfUsers)
+      .where(eq(sfUsers.id, viewer.userId))
+      .limit(1)
+    const contact = await getOwnProfileContact(viewer.userId)
+    signupName =
+      (contact?.displayName || '').trim() ||
+      (userRow?.name || '').trim() ||
+      (session?.user?.name || '').trim()
+    signupEmail = (userRow?.email || session?.user?.email || '').trim()
+    signupPhone = (contact?.phone || '').trim()
+  }
+  const signupMode = formsOn
+    ? await inspectEventRegistrationSignup({
+        eventId: event.id,
+        termsUrl: event.termsUrl,
+        signedIn: Boolean(viewer.userId),
+        name: signupName,
+        email: signupEmail,
+        phone: signupPhone,
+      })
+    : {
+        silent: false,
+        hasExtraFields: true,
+        hasTiers: ticketTiers.length > 0,
+        definitionId: '',
+      }
 
   const signupStatus = signupStatusFromRegistrationStatus(myReg?.status)
   const selfCancelOpen = isEventSelfCancelOpen(event).open
@@ -213,10 +262,21 @@ export default async function PublicEventDetailPage({ params, searchParams }: Ar
         canSwitchTier={canSwitchTier}
         manageHref={myReg ? manageHref : ''}
         registrationId={myReg?.id || ''}
+        signedIn={Boolean(viewer.userId)}
+        silentRegister={signupMode.silent}
       />
       <EventLiveMap eventId={event.id} />
-      {formsOn && !myReg ? (
-        <EventRegistrationForm event={event} preferredTierId={preferredTierId} />
+      {registrantDesk ? (
+        <EventRegistrantDesk
+          eventId={registrantDesk.eventId}
+          rows={registrantDesk.rows}
+          tiers={registrantDesk.tiers}
+        />
+      ) : null}
+      {formsOn && !myReg && (openRegister || preferredTierId) && !signupMode.silent ? (
+        <EventRegistrationDialog openInitially>
+          <EventRegistrationForm event={event} preferredTierId={preferredTierId} />
+        </EventRegistrationDialog>
       ) : null}
       <EventHostConversation eventId={event.id} hostPath={eventPath} />
     </div>

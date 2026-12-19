@@ -9,6 +9,7 @@ import { isRichEditorEnabled } from '@/modules/rich-editor/api.server'
 import { listEventCategories, orderEventCategoriesTree } from '../categories'
 import { listEventParties } from '../parties'
 import { listEventRegistrationFormOptions } from '../registration-form'
+import { eventsAiDraftAvailable } from '../ai-draft'
 import { loadEventsModuleSettings } from '../settings'
 import {
   findEventById,
@@ -109,6 +110,7 @@ export default async function EventEditPage({ params }: { params: Params }) {
       <EventEditor
         defaultTimezone={moduleSettings.settings.defaultTimezone}
         richEditorEnabled={isRichEditorEnabled(settings)}
+        aiDraftEnabled={await eventsAiDraftAvailable()}
         groups={groups}
         users={users}
         parties={parties.map((p) => ({

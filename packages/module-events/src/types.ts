@@ -51,9 +51,37 @@ export function isEventCoverDisplayMode(value: unknown): value is EventCoverDisp
   )
 }
 
+/** Place kind on `sf_venues`. Existing rows stay `venue`. */
+export const VENUE_KINDS = ['venue', 'field', 'avenue'] as const
+
+export type VenueKind = (typeof VENUE_KINDS)[number]
+
+export function isVenueKind(value: unknown): value is VenueKind {
+  return (
+    typeof value === 'string' &&
+    (VENUE_KINDS as readonly string[]).includes(value)
+  )
+}
+
+/** Organizer-owned places. Site rows stay `venue`. */
+export const ORGANIZER_PLACE_KINDS = ['field', 'avenue'] as const
+
+export type OrganizerPlaceKind = (typeof ORGANIZER_PLACE_KINDS)[number]
+
+export function isOrganizerPlaceKind(value: unknown): value is OrganizerPlaceKind {
+  return value === 'field' || value === 'avenue'
+}
+
+export function parseVenueKind(raw: unknown, fallback: VenueKind = 'venue'): VenueKind {
+  return isVenueKind(raw) ? raw : fallback
+}
+
 export type VenueRecord = {
   id: string
   name: string
+  kind: VenueKind
+  /** Empty = site venue. */
+  ownerUserId: string
   address: string
   description: string
   /** WGS84 — null until set / geocoded. */
@@ -139,6 +167,8 @@ export type EventRecord = {
   selfCancelRefund: boolean
   /** Premium merchant user collecting ticket payments (null = site MoR). */
   merchantUserId: string
+  /** Member who owns this event. Empty = staff-owned. */
+  organizerUserId: string
   managerUserIds: string[]
   helperUserIds: string[]
   managerGroupIds: string[]
@@ -201,12 +231,15 @@ export type EventsModuleSettings = {
   preventDuplicate: boolean
   /** Public area-card capacity lines: occupied/max, free left, or both. */
   tierCapacityDisplay: TierCapacityDisplayMode
+  /** Draft description button. Off or missing LLM key hides the button. */
+  aiDraftEnabled: boolean
 }
 
 export const DEFAULT_EVENTS_MODULE_SETTINGS: EventsModuleSettings = {
   defaultTimezone: 'UTC',
   preventDuplicate: true,
   tierCapacityDisplay: 'both',
+  aiDraftEnabled: false,
 }
 
 export type EventsAdminActionState = {

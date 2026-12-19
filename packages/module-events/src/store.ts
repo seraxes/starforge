@@ -25,7 +25,14 @@ import { hashEventPassword } from './access-password'
 import { assertRegistrationFormId, findEventCategoryById } from './categories'
 import { parseEventHost } from './host'
 import { notifyEventPublishedActivity } from './publish-social-activity'
-import { sfEvents, sfVenues } from '@/modules/events/schema'
+import { sfEventOrganizerManagers, sfEvents, sfVenues } from '@/modules/events/schema'
+import {
+  listOrganizerIdsManagedBy,
+  listStandingManagerIds,
+  viewerIsEventsStaff,
+  viewerMayCreateEvent,
+  viewerMayEditEvent,
+} from './edit-access-server'
 import {
   expandSeriesStarts,
   occurrenceDateSuffix,
@@ -36,11 +43,18 @@ import {
   EVENT_COVER_MEDIA_MAX,
   isEventCoverDisplayMode,
   isEventStatus,
+  isOrganizerPlaceKind,
+  parseVenueKind,
   type EventCoverDisplayMode,
   type EventRecord,
   type EventStatus,
   type VenueRecord,
 } from './types'
+import {
+  decideDeleteVenue,
+  filterEventPickerVenues,
+  venueIsSitePlace,
+} from './venue-access'
 
 function mapVenue(row: typeof sfVenues.$inferSelect): VenueRecord {
   const gallery = Array.isArray(row.galleryMediaIds)
@@ -51,6 +65,8 @@ function mapVenue(row: typeof sfVenues.$inferSelect): VenueRecord {
   return {
     id: row.id,
     name: row.name?.trim() || 'Untitled venue',
+    kind: parseVenueKind(row.kind, 'venue'),
+    ownerUserId: (row.ownerUserId || '').trim(),
     address: row.address ?? '',
     description: row.description ?? '',
     latitude:
@@ -138,6 +154,7 @@ function mapEvent(row: typeof sfEvents.$inferSelect): EventRecord {
     cancellationClosesAt: row.cancellationClosesAt ?? null,
     selfCancelRefund: row.selfCancelRefund === true,
     merchantUserId: (row.merchantUserId || '').trim(),
+    organizerUserId: (row.organizerUserId || '').trim(),
     managerUserIds: normalizeIdList(row.managerUserIds),
     helperUserIds: normalizeIdList(row.helperUserIds),
     managerGroupIds: normalizeIdList(row.managerGroupIds),
@@ -308,6 +325,80 @@ export async function listVenues(): Promise<VenueRecord[]> {
   }
 }
 
+/** Site venues the viewer may see. Empty owner = site. Empty access tags count as public. */
+export async function listPublishedSiteVenues(
+  viewer: AccessViewer,
+): Promise<VenueRecord[]> {
+  const venues = await listVenues()
+  return venues.filter(
+    (venue) =>
+      venueIsSitePlace(venue.ownerUserId) &&
+      canSeeNavAccessTags(venue.accessTags, viewer),
+  )
+}
+
+/** Fields and avenues owned by one organizer. */
+export async function listOrganizerPlaces(
+  ownerUserId: string,
+): Promise<VenueRecord[]> {
+  const owner = ownerUserId.trim()
+  if (!owner) return []
+  const venues = await listVenues()
+  return venues.filter(
+    (venue) =>
+      venue.ownerUserId === owner && isOrganizerPlaceKind(venue.kind),
+  )
+}
+
+/** Public desk list: staff sees every field and avenue; an organizer sees own rows. */
+export async function listPlacesForVenuesDesk(input: {
+  isStaff: boolean
+  ownerUserId: string
+}): Promise<VenueRecord[]> {
+  const venues = await listVenues()
+  const places = venues.filter((venue) => isOrganizerPlaceKind(venue.kind))
+  if (input.isStaff) return places
+  const owner = input.ownerUserId.trim()
+  if (!owner) return []
+  return places.filter((venue) => venue.ownerUserId === owner)
+}
+
+/**
+ * Event form picker: published site venues plus that organizer’s fields and avenues.
+ * A manager editing that organizer’s event uses the same organizer id.
+ */
+export async function listEventPickerVenues(
+  viewer: AccessViewer,
+  organizerUserId: string,
+): Promise<VenueRecord[]> {
+  const [site, owned] = await Promise.all([
+    listPublishedSiteVenues(viewer),
+    listOrganizerPlaces(organizerUserId),
+  ])
+  const merged = [...site]
+  const seen = new Set(site.map((venue) => venue.id))
+  for (const venue of owned) {
+    if (seen.has(venue.id)) continue
+    seen.add(venue.id)
+    merged.push(venue)
+  }
+  return filterEventPickerVenues(merged, organizerUserId)
+}
+
+export async function countEventsUsingVenue(venueId: string): Promise<number> {
+  const id = venueId.trim()
+  if (!id) return 0
+  try {
+    const [row] = await db
+      .select({ n: count() })
+      .from(sfEvents)
+      .where(eq(sfEvents.venueId, id))
+    return Number(row?.n ?? 0)
+  } catch {
+    return 0
+  }
+}
+
 export async function findVenueById(id: string): Promise<VenueRecord | null> {
   const trimmed = id.trim()
   if (!trimmed) return null
@@ -326,6 +417,8 @@ export async function findVenueById(id: string): Promise<VenueRecord | null> {
 export type UpsertVenueInput = {
   id?: string
   name: string
+  kind?: unknown
+  ownerUserId?: unknown
   address?: string
   description?: string
   latitude?: unknown
@@ -339,6 +432,8 @@ export async function createVenue(
   input: UpsertVenueInput,
 ): Promise<{ venue: VenueRecord } | { error: string }> {
   const name = input.name.trim().slice(0, 200) || 'Untitled venue'
+  const kind = parseVenueKind(input.kind, 'venue')
+  const ownerUserId = String(input.ownerUserId ?? '').trim()
   const address = (input.address || '').trim().slice(0, 2000)
   const description = (input.description || '').trim()
   const latitude = parseOptionalCoord(input.latitude, -90, 90)
@@ -352,6 +447,8 @@ export async function createVenue(
     await db.insert(sfVenues).values({
       id,
       name,
+      kind,
+      ownerUserId,
       address,
       description,
       latitude,
@@ -381,6 +478,12 @@ export async function updateVenue(
   if (!current) return { error: 'Venue not found.' }
 
   const name = input.name.trim().slice(0, 200) || current.name
+  const kind =
+    input.kind !== undefined ? parseVenueKind(input.kind, current.kind) : current.kind
+  const ownerUserId =
+    input.ownerUserId !== undefined
+      ? String(input.ownerUserId ?? '').trim()
+      : current.ownerUserId
   const address = (input.address ?? current.address).trim().slice(0, 2000)
   const description =
     input.description !== undefined
@@ -412,6 +515,8 @@ export async function updateVenue(
       .update(sfVenues)
       .set({
         name,
+        kind,
+        ownerUserId,
         address,
         description,
         latitude,
@@ -436,6 +541,10 @@ export async function deleteVenue(
 ): Promise<{ ok: true } | { error: string }> {
   const trimmed = id.trim()
   if (!trimmed) return { error: 'Missing venue id.' }
+  const inUse = decideDeleteVenue({
+    eventCount: await countEventsUsingVenue(trimmed),
+  })
+  if ('error' in inUse) return inUse
   try {
     await db.delete(sfVenues).where(eq(sfVenues.id, trimmed))
     return { ok: true }
@@ -543,6 +652,8 @@ export type UpsertEventInput = {
   selfCancelRefund?: unknown
   /** Premium merchant user collecting ticket payments (empty = site MoR). */
   merchantUserId?: unknown
+  /** Member who owns this event. Empty = staff-owned. */
+  organizerUserId?: unknown
   managerUserIds?: unknown
   helperUserIds?: unknown
   managerGroupIds?: unknown
@@ -633,6 +744,7 @@ export async function createEvent(
   const cancellationClosesAt = parseOptionalDate(input.cancellationClosesAt)
   const selfCancelRefund = parseListedFlag(input.selfCancelRefund, false)
   const merchantUserId = String(input.merchantUserId ?? '').trim() || null
+  const organizerUserId = String(input.organizerUserId ?? '').trim()
   const managerUserIds = parseOptionalIdList(input.managerUserIds)
   const helperUserIds = parseOptionalIdList(input.helperUserIds)
   const managerGroupIds = parseOptionalIdList(input.managerGroupIds)
@@ -715,6 +827,7 @@ export async function createEvent(
       cancellationClosesAt,
       selfCancelRefund,
       merchantUserId,
+      organizerUserId,
       managerUserIds,
       helperUserIds,
       managerGroupIds,
@@ -1047,6 +1160,7 @@ export async function expandEventIntoSeries(
       switchEnabled: input.switchEnabled ?? (current.switchEnabled ? '1' : '0'),
       selfCancelRefund: input.selfCancelRefund ?? (current.selfCancelRefund ? '1' : '0'),
       merchantUserId: input.merchantUserId ?? current.merchantUserId,
+      organizerUserId: input.organizerUserId ?? current.organizerUserId,
       managerUserIds: input.managerUserIds ?? current.managerUserIds,
       helperUserIds: input.helperUserIds ?? current.helperUserIds,
       managerGroupIds: input.managerGroupIds ?? current.managerGroupIds,
@@ -1176,6 +1290,10 @@ export async function updateEvent(
     input.merchantUserId !== undefined
       ? String(input.merchantUserId ?? '').trim() || null
       : current.merchantUserId || null
+  const organizerUserId =
+    input.organizerUserId !== undefined
+      ? String(input.organizerUserId ?? '').trim()
+      : current.organizerUserId
   const managerUserIds =
     input.managerUserIds !== undefined
       ? parseOptionalIdList(input.managerUserIds)
@@ -1318,6 +1436,7 @@ export async function updateEvent(
         cancellationClosesAt,
         selfCancelRefund,
         merchantUserId,
+        organizerUserId,
         managerUserIds,
         helperUserIds,
         managerGroupIds,
@@ -1378,7 +1497,10 @@ export function viewerIsAssignedToEvent(
   )
 }
 
-/** True when the viewer may edit this event (app admin or assigned manager/helper). */
+/**
+ * Sync assignment helper kept for “Managed by me” list filtering.
+ * Write gates use `viewerMayEditEvent` (staff → organizer → standing team).
+ */
 export function viewerCanManageEvent(
   event: Pick<
     EventRecord,
@@ -1391,6 +1513,171 @@ export function viewerCanManageEvent(
 ): boolean {
   if (viewer.isAppAdmin) return true
   return viewerIsAssignedToEvent(event, viewer)
+}
+
+/**
+ * Store write: create when the viewer is staff or holds `events.manage`.
+ * Does not require `admin.events`. A standing-team manager creates nothing.
+ */
+export async function createEventForViewer(
+  viewer: AccessViewer,
+  input: UpsertEventInput,
+): Promise<{ event: EventRecord } | { error: string }> {
+  if (!(await viewerMayCreateEvent(viewer))) {
+    return { error: 'You cannot create events.' }
+  }
+  const uid = (viewer.userId || '').trim()
+  const requested = String(input.organizerUserId ?? '').trim()
+  const isStaff = await viewerIsEventsStaff(viewer)
+  const organizerUserId = requested || (!isStaff && uid ? uid : '')
+  return createEvent({
+    ...input,
+    organizerUserId,
+    actorUserId: input.actorUserId ?? uid,
+  })
+}
+
+/** Same create gate as `createEventForViewer`, then the admin finite series expand. */
+export async function createEventSeriesForViewer(
+  viewer: AccessViewer,
+  input: UpsertEventInput,
+  pattern: EventSeriesPattern,
+): Promise<
+  | { event: EventRecord; createdCount: number; seriesId: string }
+  | { error: string }
+> {
+  if (!(await viewerMayCreateEvent(viewer))) {
+    return { error: 'You cannot create events.' }
+  }
+  const uid = (viewer.userId || '').trim()
+  const requested = String(input.organizerUserId ?? '').trim()
+  const isStaff = await viewerIsEventsStaff(viewer)
+  const organizerUserId = requested || (!isStaff && uid ? uid : '')
+  return createEventSeries(
+    {
+      ...input,
+      organizerUserId,
+      actorUserId: input.actorUserId ?? uid,
+    },
+    pattern,
+  )
+}
+
+/** Store write: update when `viewerMayEditEvent` allows. No `admin.events` required. */
+export async function updateEventForViewer(
+  viewer: AccessViewer,
+  input: UpsertEventInput & { id: string },
+): Promise<{ event: EventRecord } | { error: string }> {
+  const current = await findEventById(input.id)
+  if (!current) return { error: 'Event not found.' }
+  if (!(await viewerMayEditEvent(current, viewer))) {
+    return { error: 'You cannot edit this event.' }
+  }
+  const isStaff = await viewerIsEventsStaff(viewer)
+  return updateEvent({
+    ...input,
+    organizerUserId: isStaff ? input.organizerUserId : undefined,
+    actorUserId: input.actorUserId ?? viewer.userId ?? '',
+  })
+}
+
+/** Events the viewer may edit on the public manage desk. */
+export async function listEventsViewerMayManage(
+  viewer: AccessViewer,
+): Promise<EventRecord[]> {
+  const events = await listEvents()
+  if (await viewerIsEventsStaff(viewer)) return events
+  const uid = (viewer.userId || '').trim()
+  if (!uid) return []
+  const managedOrganizers = new Set(await listOrganizerIdsManagedBy(uid))
+  return events.filter((event) => {
+    const owner = (event.organizerUserId || '').trim()
+    if (owner && owner === uid) return true
+    if (owner && managedOrganizers.has(owner)) return true
+    return false
+  })
+}
+
+export async function viewerOrganizesAnyEvent(
+  viewer: AccessViewer,
+): Promise<boolean> {
+  const uid = (viewer.userId || '').trim()
+  if (!uid) return false
+  try {
+    const [row] = await db
+      .select({ id: sfEvents.id })
+      .from(sfEvents)
+      .where(eq(sfEvents.organizerUserId, uid))
+      .limit(1)
+    return Boolean(row?.id)
+  } catch {
+    return false
+  }
+}
+
+export async function addStandingManager(input: {
+  organizerUserId: string
+  managerUserId: string
+}): Promise<{ ok: true } | { error: string }> {
+  const organizerUserId = input.organizerUserId.trim()
+  const managerUserId = input.managerUserId.trim()
+  if (!organizerUserId) return { error: 'Missing organizer.' }
+  if (!managerUserId) return { error: 'Choose a manager.' }
+  if (managerUserId === organizerUserId) {
+    return { error: 'The organizer already owns these events.' }
+  }
+  try {
+    await db
+      .insert(sfEventOrganizerManagers)
+      .values({ organizerUserId, managerUserId })
+      .onConflictDoNothing()
+    return { ok: true }
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error ? error.message : 'Could not assign that manager.',
+    }
+  }
+}
+
+export async function removeStandingManager(input: {
+  organizerUserId: string
+  managerUserId: string
+}): Promise<{ ok: true } | { error: string }> {
+  const organizerUserId = input.organizerUserId.trim()
+  const managerUserId = input.managerUserId.trim()
+  if (!organizerUserId || !managerUserId) return { error: 'Missing manager.' }
+  try {
+    await db
+      .delete(sfEventOrganizerManagers)
+      .where(
+        and(
+          eq(sfEventOrganizerManagers.organizerUserId, organizerUserId),
+          eq(sfEventOrganizerManagers.managerUserId, managerUserId),
+        ),
+      )
+    return { ok: true }
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error ? error.message : 'Could not remove that manager.',
+    }
+  }
+}
+
+export { listStandingManagerIds }
+
+/** Store write: delete when `viewerMayEditEvent` allows. No `admin.events` required. */
+export async function deleteEventForViewer(
+  viewer: AccessViewer,
+  id: string,
+): Promise<{ ok: true } | { error: string }> {
+  const current = await findEventById(id)
+  if (!current) return { error: 'Event not found.' }
+  if (!(await viewerMayEditEvent(current, viewer))) {
+    return { error: 'You cannot delete this event.' }
+  }
+  return deleteEvent(id)
 }
 
 /** Duplicate an event as a new draft (optional tier copy). */
@@ -1431,6 +1718,7 @@ export async function duplicateEvent(
     cancellationClosesAt: source.cancellationClosesAt?.toISOString() ?? '',
     selfCancelRefund: source.selfCancelRefund ? '1' : '0',
     merchantUserId: source.merchantUserId,
+    organizerUserId: source.organizerUserId,
     managerUserIds: source.managerUserIds,
     helperUserIds: source.helperUserIds,
     managerGroupIds: source.managerGroupIds,

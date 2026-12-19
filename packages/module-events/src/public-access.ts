@@ -9,7 +9,7 @@ import { canSeeNavAccessTags } from '@/core/acl/nav-access'
 
 import { hasEventPasswordUnlock } from './access-password'
 import { categoryAllowsViewer, findEventCategoryById } from './categories'
-import { viewerCanManageEvent } from './store'
+import { viewerMayEditEvent } from './edit-access-server'
 import type { EventRecord } from './types'
 
 /** ACL only (groups / public / registered). */
@@ -40,11 +40,20 @@ export async function viewerPassesEventVisibility(
  * Managers and app admins bypass the password gate.
  */
 export async function viewerPassesEventPassword(
-  event: Pick<EventRecord, 'id' | 'hasAccessPassword' | 'managerUserIds' | 'helperUserIds' | 'managerGroupIds' | 'helperGroupIds'>,
+  event: Pick<
+    EventRecord,
+    | 'id'
+    | 'hasAccessPassword'
+    | 'organizerUserId'
+    | 'managerUserIds'
+    | 'helperUserIds'
+    | 'managerGroupIds'
+    | 'helperGroupIds'
+  >,
   viewer: AccessViewer,
 ): Promise<boolean> {
   if (!event.hasAccessPassword) return true
-  if (viewerCanManageEvent(event, viewer)) return true
+  if (await viewerMayEditEvent(event, viewer)) return true
   return hasEventPasswordUnlock(event.id)
 }
 

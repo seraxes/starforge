@@ -89,7 +89,6 @@ export async function EventRegistrationForm({ event, preferredTierId }: Props) {
       className="sf-event-registration"
       aria-label="Event registration"
     >
-      <h2 className="sf-event-registration-heading">Register</h2>
       {note ? <p className="sf-event-registration-note">{note}</p> : null}
       {termsUrl ? (
         <p className="sf-event-registration-terms settings-hint">
