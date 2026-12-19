@@ -1,16 +1,16 @@
 ---
 kind: reference
-last_verified: 2026-11-29
+last_verified: 2026-12-16
 ---
 # product:chat — build spec
 
-**Status:** Spec only. In the ASN 1.0 queue after Ads slice 7 ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Do not scaffold `src/modules/chat` before that. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, and a stub `/messages` are in tree. Send, the inbox store, and the thread are not. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
 **Product rules:** [chat-pack-plan](./chat-pack-plan.md). If the two disagree, the pack plan wins on behavior and this file wins on which chat does the work.  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 
 ## How to run a slice
 
-One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. Do not start slice 1 until Ads slice 7 is in tree ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)).
+One slice per chat. Stop when its checks pass. Do not start the next slice in the same chat. The next store slice waits until the live map’s Active lane is Chat ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Slice 1’s door and manifest are already in tree; do not scaffold a second pack.
 
 Every slice, once a build is allowed:
 
@@ -47,9 +47,9 @@ Media fetch joins those checks in slice 6. Room subscribe is not in these slices
 | Chrome | `messages/en.json` and `messages/hu.json` on the first UI slice. Keys match |
 | Account | Add `chat-api-server` methods to `ACCOUNT_HIDE_DOORS` and `ACCOUNT_PURGE_DOORS` in `src/core/auth/account-retention-store.ts` in the slice that adds those methods |
 
-## Tables (future — do not create in this docs slice)
+## Tables
 
-Declared only in this pack’s `schema.ts`.
+Declared in this pack’s `schema.ts` and created by `0114_chat.sql`. A later slice adds a column on these tables. It does not add a second conversation, message, or attachment table.
 
 | Table | Slice | Role |
 | --- | --- | --- |
@@ -62,9 +62,9 @@ Declared only in this pack’s `schema.ts`.
 
 ## Slices (one chat each, when unparked)
 
-### 1. Scaffold
+### 1. Scaffold — in tree
 
-Manifest `product:chat`, `layer: advanced`, `defaultEnabled: false`. Hard `requires`: `product:profiles`. `optionalRequires`: `product:media`, `product:rich-editor`, `product:social`. `runChatDoor`, `api.ts`, `api.server.ts`, README Owns / Consumes. No tables. No routes. No send export yet.
+Manifest `product:chat`, `layer: advanced`, `defaultEnabled: false`. Hard `requires`: `product:profiles`. `optionalRequires`: `product:media`, `product:rich-editor`, `product:social`. `runChatDoor`, `api.ts`, `api.server.ts`, README, `sf_chat_*` in `schema.ts` and `0114_chat.sql`, and a stub `/messages` are in tree. Pure rules live in `@seraxes/module-chat`. There is no send store yet. Do not scaffold a second pack.
 
 **Success test:** the door is enabled, `work` runs, and the result comes back.  
 **Failure test:** the pack is off, the result is `{ ok: false, reason: 'disabled' }`, and `work` is not called.
@@ -73,7 +73,7 @@ Manifest `product:chat`, `layer: advanced`, `defaultEnabled: false`. Hard `requi
 
 ### 2. Direct messages
 
-Tables: conversations, members, messages. Exports: `openOrCreateDm`, `sendMessage`, `listMessages`.
+Use the existing conversation, member, and message tables. Exports: `openOrCreateDm`, `sendMessage`, `listMessages`.
 
 Pure rules: sort the pair, refuse a self pair, require a trimmed body of at most 4,000 characters, return the existing message on a repeated client key, allocate `last_seq + 1` only for a new key, hide seqs below `firstVisibleSeq`, and `needsHistoryFetch(lastSeen, eventSeq)` when `eventSeq > lastSeen + 1`.
 
@@ -88,10 +88,11 @@ Store: unique pair, `UPDATE … RETURNING` for `last_seq`, insert in that same t
 
 `listInbox` ordered by `last_message_at`. `markRead` sets `last_read_seq` and never moves it backwards or past `last_seq`. Unread ignores tombstones and seqs outside the window.
 
-Public routes from the manifest: `/messages` and `/messages/[conversationId]`. Plain textarea. Emoji control only when rich-editor is enabled (`EmojiInsertButton`). Both message files (`en`, `hu`). On SSE reconnect and on tab focus the client refetches the inbox. It does not paint preview text from the event.
+Public routes from the manifest: `/messages` and `/messages/[conversationId]`. Follow the member screen in [chat-pack-plan](./chat-pack-plan.md): inbox list, thread beside it on a wide screen, separate views on a narrow screen, skin tokens, plain textarea, Enter to send. Emoji control only when rich-editor is enabled (`EmojiInsertButton`). New message searches Profiles. When Social is on, a member-header link to `/messages?with=<userId>` uses the same create. Both message files (`en`, `hu`). On SSE reconnect and on tab focus the client refetches the inbox. It does not paint preview text from the event. In a direct message, the latest own message shows Seen when the other member’s `lastReadSeq` covers that seq.
 
-**Success test:** `last_seq` 5, `last_read_seq` 2, one tombstone at seq 3, unread is 2. `markRead` to 5 yields unread 0.  
-**Failure test:** `markRead` to 9 when `last_seq` is 5 stores 5. A non-member cannot mark read and cannot load the thread.
+**Success test:** `last_seq` 5, `last_read_seq` 2, one tombstone at seq 3, unread is 2. `markRead` to 5 yields unread 0. Seen is true when the other member’s `lastReadSeq` is at least the latest own seq, and false when it is behind.
+
+**Failure test:** `markRead` to 9 when `last_seq` is 5 stores 5. A non-member cannot mark read and cannot load the thread. A group thread does not show a per-message Seen line.
 
 **Done when:** those tests are on `test:unit`, lint, `check:atomic`. In the browser, send a message, see it after refresh, leave and come back, and confirm the inbox refetch does not require the event to carry the body.
 
@@ -163,4 +164,4 @@ Do not schedule this slice with the messenger. It waits on its own live-map line
 
 ## What this spec does not start
 
-Slice 1 waits until Ads slice 7 is in tree ([2026-12-16-asn-1-0-release](./decisions/2026-12-16-asn-1-0-release.md)). Shop and calls are not part of slices 1–8. Notifications is its own pack after Chat slices 1–8.
+The next store slice waits until the live map’s Active lane is Chat. Shop, calls, and the later Messenger behaviors (react, reply, typing, search, mute) are not part of slices 1–8. Notifications is its own pack after Chat slices 1–8.

@@ -221,6 +221,7 @@ Member profile particles: [social-member-profile-action-plan](../../../docs/proj
 - Composer **Challenge** and **Watch** chips (stage first pass ships photo, link, vote, place only)
 - Report control on groups / pages (a story can be reported from its menu; groups and pages still cannot)
 - Post media role `challenge_entry` (attachment role reserved)
+- Page wizard contact steps and group wizard: plan only — [social-page-group-wizard-plan](../../../docs/project-context/docs/social-page-group-wizard-plan.md), review packet [social-wizard-full-plan](../../../docs/project-context/docs/social-wizard-full-plan.md)
 
 ## Tests
 

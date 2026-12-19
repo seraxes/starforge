@@ -49,7 +49,7 @@ Rows in the placement guide below that still say **Modules** mean one of: base, 
 | **Posts / Search / taxonomy** | **Modules** | Content + findability; shared tags with Media |
 | **Profiles** | **Modules** | Generic profile/avatar/privacy; Hero adds vertical fields |
 | **Social / feed skins** | **Modules** | Follow/friend/feed; FB-like vs short-video = layout/particle options on **one** Social Module — Hero only brands |
-| **Chat** | **Modules** | DM/group/media; uses **RealtimePort** for live messages; RTC port later on Core when calls ship |
+| **Chat** | **Modules** | Messenger-style direct messages and groups; uses **RealtimePort** for live messages; RTC port later on Core when calls ship |
 | **RealtimePort** (SSE → Redis fanout) | **Core (port)** | Shared push bus; Notifications / Chat / live Maps consume — not per-module WebSocket stacks |
 | **Live video** | **Social** | Part of `product:social`. No `product:stream` |
 | **Marketplace / Shop** | **Modules** | Listings/SKUs; checkout via **`product:payments`** (Core Payments port for gateways) |
