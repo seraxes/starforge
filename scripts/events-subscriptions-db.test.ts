@@ -13,6 +13,7 @@ import { eq, inArray } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 import { createEventRegistration } from '@seraxes/module-events/registrations'
+import { EVENT_FULL_WAITLIST_CLOSED } from '@seraxes/module-events/registration-status'
 import { sfEventRegistrations, sfEvents } from '@/modules/events/schema'
 import { sfSubPeriods, sfSubPlans } from '@/modules/subscriptions/schema'
 
@@ -104,8 +105,84 @@ describe('events db — registration CHECK', () => {
   })
 })
 
-describe('events db — last seat race', () => {
-  it('two overlapping registrations leave one registered and one waitlisted', async () => {
+describe('events db — last seat', () => {
+  it('success: first registration takes the last seat', async () => {
+    const eventId = uid('evt')
+    await db.insert(sfEvents).values({
+      id: eventId,
+      title: 'Last seat',
+      status: 'published',
+      capacity: 1,
+      waitlistEnabled: false,
+      startsAt: new Date('2030-07-01T10:00:00.000Z'),
+      endsAt: new Date('2030-07-01T18:00:00.000Z'),
+    })
+
+    try {
+      const result = await createEventRegistration({
+        eventId,
+        name: 'Alice',
+        email: `alice-${randomUUID()}@example.com`,
+        admin: true,
+      })
+      assert.ok(!('error' in result), 'error' in result ? result.error : 'registration failed')
+      if ('error' in result) return
+      assert.equal(result.registration.status, 'registered')
+
+      const rows = await db
+        .select()
+        .from(sfEventRegistrations)
+        .where(eq(sfEventRegistrations.eventId, eventId))
+      assert.equal(rows.length, 1)
+      assert.equal(rows[0]?.status, 'registered')
+    } finally {
+      await deleteEventGraph(eventId)
+    }
+  })
+
+  it('failure: second registration is refused when the last seat is taken and waitlist is closed', async () => {
+    const eventId = uid('evt')
+    await db.insert(sfEvents).values({
+      id: eventId,
+      title: 'Last seat',
+      status: 'published',
+      capacity: 1,
+      waitlistEnabled: false,
+      startsAt: new Date('2030-07-01T10:00:00.000Z'),
+      endsAt: new Date('2030-07-01T18:00:00.000Z'),
+    })
+
+    try {
+      const first = await createEventRegistration({
+        eventId,
+        name: 'Alice',
+        email: `alice-${randomUUID()}@example.com`,
+        admin: true,
+      })
+      assert.ok(!('error' in first), 'error' in first ? first.error : 'first registration failed')
+
+      const second = await createEventRegistration({
+        eventId,
+        name: 'Bob',
+        email: `bob-${randomUUID()}@example.com`,
+        admin: true,
+      })
+      assert.ok('error' in second)
+      if (!('error' in second)) return
+      assert.equal(second.error, EVENT_FULL_WAITLIST_CLOSED)
+
+      const rows = await db
+        .select()
+        .from(sfEventRegistrations)
+        .where(eq(sfEventRegistrations.eventId, eventId))
+      assert.equal(rows.length, 1)
+      assert.equal(rows[0]?.status, 'registered')
+    } finally {
+      await deleteEventGraph(eventId)
+    }
+  })
+
+  it('two overlapping registrations leave one winner', async () => {
     const eventId = uid('evt')
     await db.insert(sfEvents).values({
       id: eventId,
