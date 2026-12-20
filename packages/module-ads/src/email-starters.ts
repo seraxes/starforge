@@ -24,7 +24,7 @@ const STARTERS = [
     triggerKey: ADS_CAMPAIGN_OFFLINE_TRIGGER,
     subject: 'Your ad is offline: {{title}}',
     bodyText:
-      'Hi,\n\nYour campaign “{{title}}” ({{packageTitle}}) is offline after a refund.\n\n— Starforge Ads',
+      'Hi,\n\nYour campaign “{{title}}” ({{packageTitle}}) is offline.\n\n— Starforge Ads',
   },
 ] as const
 

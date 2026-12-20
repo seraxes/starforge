@@ -9,7 +9,7 @@ import { eq } from 'drizzle-orm'
 
 import { db, sfUsers } from '@/core/db'
 
-import { ADS_CAMPAIGN_LIVE_TRIGGER, ADS_CAMPAIGN_OFFLINE_TRIGGER } from './triggers'
+import { planAdsCampaignMail } from './mail-rules'
 
 async function buyerEmail(userId: string): Promise<string> {
   const id = userId.trim()
@@ -39,10 +39,14 @@ export async function emitAdsCampaignMail(input: {
     const { emitEmailTrigger, isEmailManagerEnabled } = await import(
       '@/modules/email-manager/api.server'
     )
-    if (!(await isEmailManagerEnabled())) return
+    const planned = planAdsCampaignMail({
+      kind: input.kind,
+      emailManagerEnabled: await isEmailManagerEnabled(),
+      campaignStatus: input.kind === 'live' ? 'live' : 'offline',
+    })
+    if (!planned.emit) return
     await emitEmailTrigger({
-      triggerKey:
-        input.kind === 'live' ? ADS_CAMPAIGN_LIVE_TRIGGER : ADS_CAMPAIGN_OFFLINE_TRIGGER,
+      triggerKey: planned.triggerKey,
       payload: {
         buyerEmail: await buyerEmail(input.buyerUserId),
         campaignId: input.campaignId,

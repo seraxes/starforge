@@ -554,7 +554,7 @@ export const BUILTIN_EMAIL_TRIGGERS: readonly EmailTriggerDef[] = [
     moduleCategory: 'other',
     moduleId: 'product:ads',
     description:
-      'Fired after a refund takes an ad campaign offline. Mail failure does not roll back the take-down.',
+      'Fired after a refund or expire takes an ad campaign offline. Mail failure does not roll back the take-down.',
     payloadFields: ['buyerEmail', 'campaignId', 'title', 'packageTitle'],
   },
 ] as const

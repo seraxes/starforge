@@ -1,7 +1,9 @@
 /**
  * Ads ↔ Payments and Social.
  * Quote is server-side. The hook grants credits and publishes only when the
- * buyer has an advertisement period and Social is on. Refund takes the card down.
+ * buyer has an advertisement period and Social is on. Refund or expire takes
+ * a live campaign down. A pending campaign stays put. A second expire or
+ * refund is a no-op.
  */
 
 import 'server-only'
@@ -154,7 +156,12 @@ async function applyOneCampaign(campaignId: string, status: AdsHookStatus): Prom
       mediaId: campaign.creativeMediaId || undefined,
     },
   })
-  if (!published.ok) return
+  let socialPostId = campaign.socialPostId
+  if (published.ok) {
+    socialPostId = published.post.id
+  } else if (!(decision.action === 'take_down' && published.reason === 'disabled')) {
+    return
+  }
 
   const balanceRow = await findCreditBalanceByBuyer(campaign.buyerUserId)
   const balance = nextCreditBalance(balanceRow?.balance ?? 0, decision.creditDelta)
@@ -162,7 +169,7 @@ async function applyOneCampaign(campaignId: string, status: AdsHookStatus): Prom
     campaignId: campaign.id,
     buyerUserId: campaign.buyerUserId,
     status: decision.action === 'go_live' ? 'live' : 'offline',
-    socialPostId: published.post.id,
+    socialPostId,
     balance,
   })
   await emitAdsCampaignMail({

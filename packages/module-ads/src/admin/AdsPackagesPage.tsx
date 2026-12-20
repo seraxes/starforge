@@ -5,6 +5,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 
 import { listPackages } from '../store'
 import { AdsAdminNav } from './ads-admin-nav'
+import { AdsOwnerLinks } from './ads-owner-links'
 import { PackagesManager } from './packages-manager'
 
 export const metadata = {
@@ -32,9 +33,10 @@ export default async function AdsPackagesPage() {
       <AdsAdminNav active="packages" />
       <h2>Packages</h2>
       <p className="lede admin-lede">
-        Sellable ad SKUs and credit bundles. Price lives here for a later Payments snapshot —
-        there is no cart or checkout in this slice.
+        Sellable ad SKUs and credit bundles. Price lives here; Payments snapshots the line at
+        checkout.
       </p>
+      <AdsOwnerLinks />
       <PackagesManager packages={packages} currency={currency} />
     </section>
   )

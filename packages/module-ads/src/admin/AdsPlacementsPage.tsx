@@ -5,6 +5,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 
 import { listPlacements } from '../store'
 import { AdsAdminNav } from './ads-admin-nav'
+import { AdsOwnerLinks } from './ads-owner-links'
 import { PlacementsManager } from './placements-manager'
 
 export const metadata = {
@@ -27,6 +28,7 @@ export default async function AdsPlacementsPage() {
         Where a creative may appear. Placement policy stays in Ads; Social and layout render via
         the public door later.
       </p>
+      <AdsOwnerLinks />
       <PlacementsManager placements={placements} />
     </section>
   )

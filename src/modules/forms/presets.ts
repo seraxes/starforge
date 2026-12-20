@@ -129,6 +129,9 @@ export const DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID = 'subscription-registrat
 /** Stable Onboarding training-points definition id (seeded with Forms / Onboarding). */
 export const DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID = 'onboarding-training-points'
 
+/** Stable Ads advertiser intake definition id (seeded with Forms / Ads). */
+export const DEFAULT_ADS_ADVERTISER_FORM_ID = 'ads-advertiser'
+
 /** Built-in definitions that must not be deleted from Forms admin. */
 export function isProtectedFormDefinitionId(id: string): boolean {
   const trimmed = id.trim()
@@ -137,7 +140,8 @@ export function isProtectedFormDefinitionId(id: string): boolean {
     trimmed === DEFAULT_EVENT_REGISTRATION_FORM_ID ||
     trimmed === DEFAULT_PROFILE_FORM_ID ||
     trimmed === DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID ||
-    trimmed === DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID
+    trimmed === DEFAULT_ONBOARDING_TRAINING_POINTS_FORM_ID ||
+    trimmed === DEFAULT_ADS_ADVERTISER_FORM_ID
   )
 }
 

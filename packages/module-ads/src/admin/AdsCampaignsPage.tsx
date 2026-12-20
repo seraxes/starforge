@@ -5,6 +5,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 
 import { listCampaigns, listPackages, listPlacements } from '../store'
 import { AdsAdminNav } from './ads-admin-nav'
+import { AdsOwnerLinks } from './ads-owner-links'
 import { CampaignsManager } from './campaigns-manager'
 
 export const metadata = {
@@ -29,9 +30,10 @@ export default async function AdsCampaignsPage() {
       <AdsAdminNav active="campaigns" />
       <h2>Campaigns</h2>
       <p className="lede admin-lede">
-        Bind a buyer, package, placement(s), schedule, and creative. Go-live and Social publish
-        are not in this slice — keep campaigns draft, pending, or offline.
+        Bind a buyer, package, placement(s), schedule, and creative. Paid go-live publishes
+        through Social.
       </p>
+      <AdsOwnerLinks />
       <CampaignsManager
         campaigns={campaigns}
         packages={packages}

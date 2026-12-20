@@ -1,5 +1,5 @@
 /**
- * Ads paid / refund decisions. Pure. The payment bridge applies them.
+ * Ads paid / expire / refund decisions. Pure. The payment bridge applies them.
  * Payments owns the charge. This file decides credits, campaign status, and
  * whether the Social card is visible.
  */
@@ -80,7 +80,7 @@ export function decideAdsPayment(input: {
     return { action: 'go_live', creditDelta: grant, visible: true }
   }
 
-  if (input.hookStatus === 'refunded') {
+  if (input.hookStatus === 'refunded' || input.hookStatus === 'expired') {
     if (input.campaignStatus !== 'live') return { action: 'leave' }
     return { action: 'take_down', creditDelta: -grant, visible: false }
   }

@@ -27,7 +27,7 @@ const TABS: {
     id: 'campaigns',
     label: 'Campaigns',
     href: '/admin/ads/campaigns',
-    title: 'Buyer campaigns (no go-live yet)',
+    title: 'Buyer campaigns',
   },
 ]
 

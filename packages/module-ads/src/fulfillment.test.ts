@@ -16,7 +16,7 @@ const organizer = {
 }
 
 describe('ads fulfillment', () => {
-  it('goes live once for an entitled buyer and takes the card down on refund', () => {
+  it('goes live once for an entitled buyer and takes the card down on refund or expire', () => {
     assert.equal(buyerMayAdvertise([organizer], ['per-1']), true)
     const paid = decideAdsPayment({
       hookStatus: 'paid',
@@ -47,6 +47,33 @@ describe('ads fulfillment', () => {
     assert.deepEqual(refund, { action: 'take_down', creditDelta: -10, visible: false })
     assert.equal(nextCreditBalance(10, -10), 0)
     assert.equal(nextCreditBalance(4, -10), 0)
+
+    const expireLive = decideAdsPayment({
+      hookStatus: 'expired',
+      entitled: true,
+      socialEnabled: true,
+      campaignStatus: 'live',
+      creditGrant: 10,
+    })
+    assert.deepEqual(expireLive, { action: 'take_down', creditDelta: -10, visible: false })
+
+    const refundAgain = decideAdsPayment({
+      hookStatus: 'refunded',
+      entitled: true,
+      socialEnabled: true,
+      campaignStatus: 'offline',
+      creditGrant: 10,
+    })
+    assert.deepEqual(refundAgain, { action: 'leave' })
+
+    const expireAgain = decideAdsPayment({
+      hookStatus: 'expired',
+      entitled: true,
+      socialEnabled: true,
+      campaignStatus: 'offline',
+      creditGrant: 10,
+    })
+    assert.deepEqual(expireAgain, { action: 'leave' })
   })
 
   it('refuses a buyer without an advertisement entitlement and does not publish', () => {
@@ -75,6 +102,15 @@ describe('ads fulfillment', () => {
       creditGrant: 10,
     })
     assert.deepEqual(socialOff, { action: 'refuse', reason: 'social_off' })
+
+    const expirePending = decideAdsPayment({
+      hookStatus: 'expired',
+      entitled: true,
+      socialEnabled: true,
+      campaignStatus: 'pending',
+      creditGrant: 10,
+    })
+    assert.deepEqual(expirePending, { action: 'leave' })
 
     assert.deepEqual(quoteAdsPackage(null), { ok: false, reason: 'missing' })
     assert.deepEqual(quoteAdsPackage({ price: 0, active: true }), {

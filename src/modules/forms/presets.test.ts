@@ -64,11 +64,12 @@ describe('form presets (non-stub seeds)', () => {
     assert.equal(isFormPresetCategoryId('unknown'), false)
   })
 
-  it('protects contact, event-registration, profile, and onboarding training-points ids', () => {
+  it('protects contact, event-registration, profile, onboarding training-points, and ads-advertiser ids', () => {
     assert.equal(isProtectedFormDefinitionId('contact'), true)
     assert.equal(isProtectedFormDefinitionId('event-registration'), true)
     assert.equal(isProtectedFormDefinitionId('profile'), true)
     assert.equal(isProtectedFormDefinitionId('onboarding-training-points'), true)
+    assert.equal(isProtectedFormDefinitionId('ads-advertiser'), true)
     assert.equal(isProtectedFormDefinitionId('survey'), false)
   })
 
