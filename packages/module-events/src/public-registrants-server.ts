@@ -22,6 +22,7 @@ import {
   publicRegistrantSearchMatches,
   type PublicRegistrantDeskData,
   type PublicRegistrantDeskRow,
+  type PublicRegistrantDeskTier,
   type PublicRegistrantSearchHit,
 } from './public-registrants'
 import {

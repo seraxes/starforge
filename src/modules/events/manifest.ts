@@ -12,7 +12,7 @@ export default defineStarforgeModule({
   label: 'Events',
   description:
     'Events + venues — admin CRUD, categories, public views (upcoming/calendar/map/list), registration, featured + calendar particles.',
-  version: '0.6.3',
+  version: '0.6.4',
   defaultEnabled: true,
   requires: [
     'product:forms',

@@ -22,7 +22,7 @@ import {
 } from './document-store'
 import { normalizeMediaFolder, type MediaFolder } from './pipeline'
 import { ensureLocalMediaDir, removeLocalMediaDirIfEmpty } from './storage/local'
-import { storagePrefixForOwnerChain } from './storage-key'
+import { storagePrefixForOwnerChain, storagePrefixFromChain } from './storage-key'
 
 export { getCategoryBySlug }
 
