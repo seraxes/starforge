@@ -98,7 +98,7 @@
     "description": "Month calendar view (title, seats, venue; optional thumbnails). Needs product:events.",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -111,7 +111,7 @@
     "description": "Live countdown to a published event start (id or slug in particle config). Needs product:events.",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -124,7 +124,7 @@
     "description": "Single published event (id or slug in particle config). Needs product:events.",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -137,7 +137,7 @@
     "description": "Rotating carousel of Featured events. Place in any layout position. Needs product:events.",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -150,7 +150,7 @@
     "description": "Dense table of published events (list view). Needs product:events. Links to /events/[slug].",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -163,7 +163,7 @@
     "description": "Compact month calendar + upcoming list. Place in any layout position. Needs product:events.",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -176,7 +176,7 @@
     "description": "Upcoming events as cards (title, when, venue, seats, price). Needs product:events.",
     "package": "",
     "parentPackage": "@seraxes/module-events",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:events"
     ],
@@ -407,7 +407,7 @@
     "description": "Events + venues — admin CRUD, categories, public views (upcoming/calendar/map/list), registration, featured + calendar particles.",
     "package": "@seraxes/module-events",
     "parentPackage": "",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:forms",
       "product:media",

@@ -976,6 +976,11 @@ export const moduleDoorLoaders: ModuleDoorLoader[] = [
     load: async () => import("@/modules/events/api"),
   },
   {
+    id: "events-api-server",
+    moduleId: "product:events",
+    load: async () => import("@/modules/events/api.server"),
+  },
+  {
     id: "profiles-api",
     moduleId: "product:profiles",
     load: async () => import("@/modules/profiles/api"),

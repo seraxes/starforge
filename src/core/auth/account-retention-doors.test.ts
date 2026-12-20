@@ -15,6 +15,11 @@ describe('account retention doors', () => {
     assert.match(source, /doorId: 'marketplace-api-server', method: 'purgeOwnMarketplaceRecord'/)
   })
 
+  it('asks Events to hide and purge when Core retention runs', () => {
+    assert.match(source, /doorId: 'events-api-server', method: 'hideOwnedEventsContent'/)
+    assert.match(source, /doorId: 'events-api-server', method: 'purgeOwnEventsRecord'/)
+  })
+
   it('a Social-only list does not cover Marketplace rows', () => {
     const socialOnly = "doorId: 'social-api-server', method: 'hideOwnedSocialContent'"
     assert.equal(socialOnly.includes('hideOwnedMarketplaceContent'), false)

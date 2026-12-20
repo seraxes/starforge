@@ -4,6 +4,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * product:events — Events + venues + registration + ticket tiers.
  * Implementation lives in `@seraxes/module-events`. This host file is the
  * thin manifest for `manifest-index` (schema / CSS / messages stay here).
+ * Account doors: exportOwnEventsRecord / hideOwnedEventsContent / purgeOwnEventsRecord
+ * on `events-api-server`.
  */
 export default defineStarforgeModule({
   id: 'product:events',
@@ -12,7 +14,7 @@ export default defineStarforgeModule({
   label: 'Events',
   description:
     'Events + venues — admin CRUD, categories, public views (upcoming/calendar/map/list), registration, featured + calendar particles.',
-  version: '0.6.4',
+  version: '0.6.5',
   defaultEnabled: true,
   requires: [
     'product:forms',
@@ -268,6 +270,9 @@ export default defineStarforgeModule({
       importPath: '@/modules/events/public/AccountEventsPage',
     },
   ],
-  doors: [{ id: 'events-api', importPath: '@/modules/events/api' }],
+  doors: [
+    { id: 'events-api', importPath: '@/modules/events/api' },
+    { id: 'events-api-server', importPath: '@/modules/events/api.server' },
+  ],
   db: { schema: 'src/modules/events/schema.ts' },
 })

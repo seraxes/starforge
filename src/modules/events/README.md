@@ -94,7 +94,7 @@ import {
 } from '@/modules/events/api'
 ```
 
-`@/modules/events/api.server` — boot / Maps catalog / ICS / form hooks:
+`@/modules/events/api.server` — boot / Maps catalog / ICS / form hooks / account export, hide, and purge (`loadModuleDoor('events-api-server')`):
 
 ```ts
 import {
@@ -102,15 +102,18 @@ import {
   ensureEventRegistrationFormSeeded,
   ensureEventsFormHooks,
   ensureEventsMapCatalog,
+  exportOwnEventsRecord,
   findEventById,
   findPublishedEventByPublicKey,
   findVenueById,
+  hideOwnedEventsContent,
+  purgeOwnEventsRecord,
   viewerPassesEventPassword,
   viewerPassesEventVisibility,
 } from '@/modules/events/api.server'
 ```
 
-Consumer list/create hosting uses `api`; boot, Maps catalog, ICS (`/api/events/:id/ics`), and form hooks use `api.server`. The event editor stays `/admin/events`.
+Consumer list/create hosting uses `api`; boot, Maps catalog, ICS (`/api/events/:id/ics`), form hooks, and account doors use `api.server`. Hide keeps every Events-owned row (public absence uses Core `sf_users.hiddenAt`). Purge runs only when Core retention asks. Staff accounts stay refused on the member hide path. The registry lists every table Events owns (`sf_venues`, `sf_events`, `sf_event_*`). Site catalogs (`sf_event_categories`, `sf_event_parties`) stay. Pack off → export is null and hide / purge return `disabled`. The event editor stays `/admin/events`.
 
 ## Admin surfaces
 
@@ -181,4 +184,4 @@ History: `0004` venues/events → `0010` listed + access password hash (`0008` r
 
 ## Tests
 
-`packages/module-events/src/registration-form-resolve.test.ts`, `registration-status.test.ts`, `abandoned-checkout-rules.test.ts`, `price-rules.test.ts`, `host.test.ts`, `edit-access.test.ts`, `public-manage.test.ts`, `venues.test.ts`, `organizer-media.test.ts`, `ai-draft.test.ts`, `public-registrants.test.ts`, `membership-books.test.ts`, `publish-social-activity.test.ts`, `seed-map-room-rows.test.ts`, `boot.test.ts` (all in `test:unit`)
+`packages/module-events/src/registration-form-resolve.test.ts`, `registration-status.test.ts`, `abandoned-checkout-rules.test.ts`, `price-rules.test.ts`, `host.test.ts`, `edit-access.test.ts`, `public-manage.test.ts`, `venues.test.ts`, `organizer-media.test.ts`, `ai-draft.test.ts`, `public-registrants.test.ts`, `membership-books.test.ts`, `publish-social-activity.test.ts`, `seed-map-room-rows.test.ts`, `boot.test.ts`, `account.test.ts` (all in `test:unit`)

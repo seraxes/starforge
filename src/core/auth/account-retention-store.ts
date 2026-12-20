@@ -31,6 +31,7 @@ export const ACCOUNT_HIDE_DOORS = [
   { doorId: 'payments-api-server', method: 'hideOwnedPaymentsContent' },
   { doorId: 'profiles-api-server', method: 'hideOwnedProfilesContent' },
   { doorId: 'marketplace-api-server', method: 'hideOwnedMarketplaceContent' },
+  { doorId: 'events-api-server', method: 'hideOwnedEventsContent' },
 ] as const
 
 export const ACCOUNT_PURGE_DOORS = [
@@ -38,6 +39,7 @@ export const ACCOUNT_PURGE_DOORS = [
   { doorId: 'payments-api-server', method: 'purgeOwnPaymentsRecord' },
   { doorId: 'profiles-api-server', method: 'purgeOwnProfilesRecord' },
   { doorId: 'marketplace-api-server', method: 'purgeOwnMarketplaceRecord' },
+  { doorId: 'events-api-server', method: 'purgeOwnEventsRecord' },
 ] as const
 
 export const ACCOUNT_RESTORE_DOORS = [
