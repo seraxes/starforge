@@ -1,0 +1,222 @@
+/**
+ * product:chat — public inbox and thread.
+ * Layout lives here. Color comes from the active skin tokens.
+ */
+
+.sf-chat-shell {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: 0;
+  min-height: 32rem;
+  border: 1px solid var(--sf-line);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-chat-inbox,
+.sf-chat-thread {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sf-chat-inbox {
+  border-right: 1px solid var(--sf-line);
+  background: color-mix(in srgb, var(--sf-secondary) 8%, var(--sf-paper));
+}
+
+.sf-chat-inbox-head,
+.sf-chat-thread-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--sf-line);
+}
+
+.sf-chat-inbox-head h1,
+.sf-chat-thread-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--sf-ink);
+}
+
+.sf-chat-new {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--sf-line);
+}
+
+.sf-chat-search {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--sf-muted);
+  font-size: 0.9rem;
+}
+
+.sf-chat-search input,
+.sf-chat-composer textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+}
+
+.sf-chat-people {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sf-chat-people-empty,
+.sf-chat-empty,
+.sf-chat-pick,
+.sf-chat-error {
+  margin: 0.75rem 1rem;
+  color: var(--sf-muted);
+}
+
+.sf-chat-error {
+  color: var(--sf-ink);
+}
+
+.sf-chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+
+.sf-chat-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.7rem 1rem;
+  text-decoration: none;
+  color: var(--sf-ink);
+  border-bottom: 1px solid var(--sf-line);
+}
+
+.sf-chat-row:hover,
+.sf-chat-row.is-active {
+  background: color-mix(in srgb, var(--sf-secondary) 18%, var(--sf-paper));
+}
+
+.sf-chat-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--sf-secondary) 22%, var(--sf-paper));
+}
+
+.sf-chat-row-body {
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.sf-chat-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sf-chat-row-name {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-chat-row-time,
+.sf-chat-row-preview,
+.sf-chat-seen {
+  color: var(--sf-muted);
+  font-size: 0.82rem;
+}
+
+.sf-chat-row-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-chat-unread {
+  min-width: 1.35rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: var(--sf-primary);
+  color: var(--sf-paper);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sf-chat-messages {
+  list-style: none;
+  margin: 0;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow: auto;
+  flex: 1;
+}
+
+.sf-chat-bubble {
+  max-width: min(36rem, 85%);
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: color-mix(in srgb, var(--sf-secondary) 12%, var(--sf-paper));
+}
+
+.sf-chat-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sf-chat-bubble.is-own {
+  margin-left: auto;
+  background: color-mix(in srgb, var(--sf-primary) 16%, var(--sf-paper));
+}
+
+.sf-chat-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
+  align-items: end;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--sf-line);
+}
+
+.sf-chat-back {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .sf-chat-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sf-chat-inbox {
+    border-right: 0;
+  }
+
+  .sf-chat-shell.is-thread .sf-chat-inbox,
+  .sf-chat-shell.is-list .sf-chat-thread {
+    display: none;
+  }
+
+  .sf-chat-back {
+    display: inline-flex;
+  }
+}

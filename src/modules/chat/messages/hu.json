@@ -1,0 +1,18 @@
+{
+  "title": "Üzenetek",
+  "emptyInbox": "A beszélgetéseid itt jelennek meg.",
+  "newMessage": "Új üzenet",
+  "searchPeople": "Emberek keresése",
+  "searchPlaceholder": "Keresés név vagy felhasználónév alapján",
+  "noPeople": "Nincs találat erre a keresésre.",
+  "send": "Küldés",
+  "composerPlaceholder": "Írj üzenetet",
+  "seen": "Látta",
+  "removed": "Ezt az üzenetet eltávolították.",
+  "back": "Vissza",
+  "pickConversation": "Válassz egy beszélgetést.",
+  "genericFailure": "Az üzenetet nem sikerült elküldeni.",
+  "rateLimited": "Várj egy kicsit, mielőtt újabb üzenetet küldesz.",
+  "unread": "Olvasatlan",
+  "signIn": "Bejelentkezés"
+}

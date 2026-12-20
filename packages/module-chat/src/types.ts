@@ -67,7 +67,41 @@ export type ListMessagesInput = {
 }
 
 export type ListMessagesResult =
-  | { ok: true; messages: ChatMessageRecord[] }
+  | {
+      ok: true
+      messages: ChatMessageRecord[]
+      conversation: ChatConversationRecord
+      member: ChatMemberRecord
+      otherLastReadSeq: number | null
+    }
+  | { ok: false; reason: 'not_member' }
+
+export type ChatInboxRow = {
+  conversationId: string
+  kind: ChatConversationKind
+  title: string
+  otherUserId: string | null
+  lastPreview: string
+  lastMessageAt: Date | null
+  lastSeq: number
+  lastReadSeq: number
+  unread: number
+}
+
+export type ListInboxInput = {
+  actorUserId: string
+}
+
+export type ListInboxResult = { ok: true; rows: ChatInboxRow[] }
+
+export type MarkReadInput = {
+  actorUserId: string
+  conversationId: string
+  lastReadSeq?: number
+}
+
+export type MarkReadResult =
+  | { ok: true; lastReadSeq: number; unread: number }
   | { ok: false; reason: 'not_member' }
 
 export type ChatPublishPayload = {
@@ -104,6 +138,17 @@ export type ChatTx = {
     conversationId: string,
     firstVisibleSeq: number,
   ) => Promise<ChatMessageRecord[]>
+  listMembershipsForUser: (userId: string) => Promise<ChatMemberRecord[]>
+  listActiveMembers: (conversationId: string) => Promise<ChatMemberRecord[]>
+  listTombstoneSeqs: (
+    conversationId: string,
+    firstVisibleSeq: number,
+  ) => Promise<number[]>
+  updateLastReadSeq: (
+    conversationId: string,
+    userId: string,
+    lastReadSeq: number,
+  ) => Promise<void>
 }
 
 export type ChatRuntime = {

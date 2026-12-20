@@ -12,6 +12,8 @@ export type RealtimeClientOptions = {
   onEvent: (event: RealtimeEvent) => void
   /** Optional connection / parse errors. */
   onError?: (error: unknown) => void
+  /** Fires on the first open and again after EventSource reconnects. */
+  onOpen?: () => void
   /** Base path; default `/api/realtime`. */
   path?: string
 }
@@ -53,6 +55,10 @@ export function connectRealtime(options: RealtimeClientOptions): RealtimeClientH
   const path = options.path ?? '/api/realtime'
   const url = `${path}?channels=${encodeURIComponent(channels.join(','))}`
   const source = new EventSource(url)
+
+  source.onopen = () => {
+    options.onOpen?.()
+  }
 
   source.onmessage = (message) => {
     try {

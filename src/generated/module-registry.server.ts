@@ -608,6 +608,19 @@ export const moduleMessageLoaders: ModuleMessageLoader[] = [
     },
   },
   {
+    moduleId: "product:chat",
+    namespaces: ["product:chat"] as const,
+    load: async (locale: string): Promise<Record<string, unknown>> => {
+      switch (locale) {
+      case "hu":
+        return (await import("@/modules/chat/messages/hu.json")).default
+      case 'en':
+      default:
+        return (await import("@/modules/chat/messages/en.json")).default
+      }
+    },
+  },
+  {
     moduleId: "product:consent",
     namespaces: ["product:consent"] as const,
     load: async (locale: string): Promise<Record<string, unknown>> => {

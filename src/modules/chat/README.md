@@ -6,6 +6,6 @@ Plan: [chat-pack-plan](../../../docs/project-context/docs/chat-pack-plan.md). Co
 
 Decisions live in `@seraxes/module-chat` `rules.ts`. Tables are `sf_chat_*`. `defaultEnabled: false` until the ASN install turns the pack on.
 
-The public door exports `openOrCreateDm`, `sendMessage`, and `listMessages`. A direct message is the sorted pair of two user ids. Send allocates `last_seq + 1` in the same transaction as the insert, and a repeated client key returns the existing row. A non-member is refused. Staff do not browse inboxes.
+The public door exports `openOrCreateDm`, `sendMessage`, `listMessages`, `listInbox`, and `markRead`. A direct message is the sorted pair of two user ids. Send allocates `last_seq + 1` in the same transaction as the insert, and a repeated client key returns the existing row. `listInbox` is ordered by `last_message_at`. `markRead` sets `last_read_seq` and never moves it backwards or past `last_seq`. Unread ignores tombstones and seqs outside the member window. A non-member is refused. Staff do not browse inboxes.
 
-The member route is `/messages`. The inbox store and thread composer are the next pass.
+Member routes are `/messages` and `/messages/[conversationId]`. The inbox lists Profiles avatar and name, preview, time, and unread count. A wide screen keeps the thread beside the list. A refused start or send shows one generic failure. Rate limit stays its own message.

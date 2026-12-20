@@ -66,9 +66,45 @@ export function unreadCount(input: {
   return count
 }
 
-export function markRead(lastSeq: number, requested: number): number {
-  if (requested > lastSeq) return lastSeq
-  return requested
+export function markRead(
+  lastSeq: number,
+  requested: number,
+  currentLastReadSeq = 0,
+): number {
+  const last = Number.isFinite(lastSeq) ? Math.max(0, Math.trunc(lastSeq)) : 0
+  const current = Number.isFinite(currentLastReadSeq)
+    ? Math.max(0, Math.trunc(currentLastReadSeq))
+    : 0
+  const asked = Number.isFinite(requested) ? Math.trunc(requested) : current
+  const capped = Math.min(Math.max(asked, 0), last)
+  return Math.min(last, Math.max(current, capped))
+}
+
+export function showsPerMessageSeen(kind: 'dm' | 'group'): boolean {
+  return kind === 'dm'
+}
+
+export function dmSeen(input: {
+  kind: 'dm' | 'group'
+  latestOwnSeq: number | null
+  otherLastReadSeq: number
+}): boolean {
+  if (!showsPerMessageSeen(input.kind)) return false
+  if (input.latestOwnSeq == null || input.latestOwnSeq < 1) return false
+  return input.otherLastReadSeq >= input.latestOwnSeq
+}
+
+export function latestOwnSeq(
+  messages: readonly { seq: number; senderId: string; deletedAt: Date | string | null }[],
+  actorUserId: string,
+): number | null {
+  let latest: number | null = null
+  for (const row of messages) {
+    if (row.senderId !== actorUserId) continue
+    if (row.deletedAt != null) continue
+    if (latest == null || row.seq > latest) latest = row.seq
+  }
+  return latest
 }
 
 export function decideDmStart(input: {

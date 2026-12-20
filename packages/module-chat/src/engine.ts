@@ -7,19 +7,26 @@ import {
   decideSend,
   dmPair,
   isActiveMember,
+  markRead as clampLastReadSeq,
   nextSeq,
   previewText,
   seqVisible,
+  unreadCount,
 } from './rules'
 import type {
   ChatConversationRecord,
+  ChatInboxRow,
   ChatMemberRecord,
   ChatMessageRecord,
   ChatPublishPayload,
   ChatRuntime,
   ChatTx,
+  ListInboxInput,
+  ListInboxResult,
   ListMessagesInput,
   ListMessagesResult,
+  MarkReadInput,
+  MarkReadResult,
   OpenOrCreateDmInput,
   OpenOrCreateDmResult,
   SendMessageInput,
@@ -293,9 +300,117 @@ export async function listMessagesWith(
     const member = await activeMember(tx, conversationId, actorUserId)
     if (!member) return { ok: false, reason: 'not_member' }
     const rows = await tx.listVisibleMessages(conversationId, member.firstVisibleSeq)
+    const members = await tx.listActiveMembers(conversationId)
+    const other =
+      conversation.kind === 'dm'
+        ? members.find((row) => row.userId !== actorUserId) ?? null
+        : null
     return {
       ok: true,
       messages: rows.filter((row) => seqVisible(row.seq, member.firstVisibleSeq)),
+      conversation,
+      member,
+      otherLastReadSeq: other ? other.lastReadSeq : null,
+    }
+  })
+}
+
+function inboxTime(value: Date | null): number {
+  return value ? value.getTime() : 0
+}
+
+function otherDmUserId(
+  conversation: ChatConversationRecord,
+  actorUserId: string,
+): string | null {
+  if (conversation.kind !== 'dm') return null
+  if (conversation.userLow === actorUserId) return conversation.userHigh
+  if (conversation.userHigh === actorUserId) return conversation.userLow
+  return conversation.userLow === actorUserId
+    ? conversation.userHigh
+    : conversation.userLow
+}
+
+export async function listInboxWith(
+  runtime: ChatRuntime,
+  input: ListInboxInput,
+): Promise<ListInboxResult> {
+  const actorUserId = input.actorUserId.trim()
+  if (!actorUserId) return { ok: true, rows: [] }
+
+  return runtime.withTx(async (tx) => {
+    const memberships = await tx.listMembershipsForUser(actorUserId)
+    const rows: ChatInboxRow[] = []
+    for (const member of memberships) {
+      if (!isActiveMember(member.leftAt)) continue
+      const conversation = await tx.findConversation(member.conversationId)
+      if (!conversation) continue
+      const tombstones = await tx.listTombstoneSeqs(
+        conversation.id,
+        member.firstVisibleSeq,
+      )
+      rows.push({
+        conversationId: conversation.id,
+        kind: conversation.kind,
+        title: conversation.title,
+        otherUserId: otherDmUserId(conversation, actorUserId),
+        lastPreview: conversation.lastPreview,
+        lastMessageAt: conversation.lastMessageAt,
+        lastSeq: conversation.lastSeq,
+        lastReadSeq: member.lastReadSeq,
+        unread: unreadCount({
+          lastSeq: conversation.lastSeq,
+          lastReadSeq: member.lastReadSeq,
+          tombstones,
+          firstVisibleSeq: member.firstVisibleSeq,
+        }),
+      })
+    }
+    rows.sort((a, b) => {
+      const byTime = inboxTime(b.lastMessageAt) - inboxTime(a.lastMessageAt)
+      if (byTime !== 0) return byTime
+      return b.conversationId.localeCompare(a.conversationId)
+    })
+    return { ok: true, rows }
+  })
+}
+
+export async function markReadWith(
+  runtime: ChatRuntime,
+  input: MarkReadInput,
+): Promise<MarkReadResult> {
+  const actorUserId = input.actorUserId.trim()
+  const conversationId = input.conversationId.trim()
+  if (!actorUserId || !conversationId) return { ok: false, reason: 'not_member' }
+
+  return runtime.withTx(async (tx) => {
+    const conversation = await tx.lockConversation(conversationId)
+    if (!conversation) return { ok: false, reason: 'not_member' }
+    const member = await activeMember(tx, conversationId, actorUserId)
+    if (!member) return { ok: false, reason: 'not_member' }
+    const requested =
+      input.lastReadSeq == null ? conversation.lastSeq : input.lastReadSeq
+    const next = clampLastReadSeq(
+      conversation.lastSeq,
+      requested,
+      member.lastReadSeq,
+    )
+    if (next !== member.lastReadSeq) {
+      await tx.updateLastReadSeq(conversationId, actorUserId, next)
+    }
+    const tombstones = await tx.listTombstoneSeqs(
+      conversationId,
+      member.firstVisibleSeq,
+    )
+    return {
+      ok: true,
+      lastReadSeq: next,
+      unread: unreadCount({
+        lastSeq: conversation.lastSeq,
+        lastReadSeq: next,
+        tombstones,
+        firstVisibleSeq: member.firstVisibleSeq,
+      }),
     }
   })
 }

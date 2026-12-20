@@ -8,12 +8,15 @@ import {
   decideGroupAdd,
   decideSend,
   dmPair,
+  dmSeen,
   isActiveMember,
+  latestOwnSeq,
   markRead,
   needsHistoryFetch,
   nextSeq,
   pdfBytesMatch,
   seqVisible,
+  showsPerMessageSeen,
   unreadCount,
 } from './rules'
 
@@ -36,7 +39,29 @@ describe('chat', () => {
     assert.equal(seqVisible(1, 2), false)
     assert.equal(isActiveMember(null), true)
     assert.equal(unreadCount({ lastSeq: 5, lastReadSeq: 2, tombstones: [3], firstVisibleSeq: 1 }), 2)
+    assert.equal(unreadCount({ lastSeq: 5, lastReadSeq: 5, tombstones: [3], firstVisibleSeq: 1 }), 0)
+    assert.equal(unreadCount({ lastSeq: 5, lastReadSeq: 0, tombstones: [], firstVisibleSeq: 4 }), 2)
     assert.equal(markRead(5, 5), 5)
+    assert.equal(markRead(5, 3, 4), 4)
+    assert.equal(
+      dmSeen({ kind: 'dm', latestOwnSeq: 5, otherLastReadSeq: 5 }),
+      true,
+    )
+    assert.equal(
+      dmSeen({ kind: 'dm', latestOwnSeq: 5, otherLastReadSeq: 4 }),
+      false,
+    )
+    assert.equal(showsPerMessageSeen('dm'), true)
+    assert.equal(
+      latestOwnSeq(
+        [
+          { seq: 4, senderId: 'a', deletedAt: null },
+          { seq: 5, senderId: 'b', deletedAt: null },
+        ],
+        'a',
+      ),
+      4,
+    )
     assert.equal(decideDmStart({
       blocked: false,
       dmPolicy: 'followers',
@@ -75,6 +100,11 @@ describe('chat', () => {
       reason: 'empty',
     })
     assert.equal(markRead(5, 9), 5)
+    assert.equal(showsPerMessageSeen('group'), false)
+    assert.equal(
+      dmSeen({ kind: 'group', latestOwnSeq: 5, otherLastReadSeq: 5 }),
+      false,
+    )
     for (const refused of [
       decideDmStart({ blocked: true, dmPolicy: 'everyone', senderIsFollowed: true, socialEnabled: true, chatDisabled: false }),
       decideDmStart({ blocked: false, dmPolicy: 'nobody', senderIsFollowed: true, socialEnabled: true, chatDisabled: false }),

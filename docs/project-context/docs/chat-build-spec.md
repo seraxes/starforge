@@ -1,10 +1,10 @@
 ---
 kind: reference
-last_verified: 2026-12-16
+last_verified: 2026-12-20
 ---
 # product:chat — build spec
 
-**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, stub `/messages`, and the slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`) are in tree. The inbox store and the thread are not. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, the slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`), and the slice 3 inbox (`listInbox`, `markRead`, `/messages`, `/messages/[conversationId]`) are in tree. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
 **Product rules:** [chat-pack-plan](./chat-pack-plan.md). If the two disagree, the pack plan wins on behavior and this file wins on which chat does the work.  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 

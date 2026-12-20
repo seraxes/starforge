@@ -6,7 +6,7 @@
 
 import 'server-only'
 
-import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
 import { db } from '@/core/db'
@@ -19,7 +19,9 @@ import {
 } from '@/modules/chat/schema'
 
 import {
+  listInboxWith,
   listMessagesWith,
+  markReadWith,
   openOrCreateDmWith,
   sendMessageWith,
 } from './engine'
@@ -30,8 +32,12 @@ import type {
   ChatMessageRecord,
   ChatRuntime,
   ChatTx,
+  ListInboxInput,
+  ListInboxResult,
   ListMessagesInput,
   ListMessagesResult,
+  MarkReadInput,
+  MarkReadResult,
   OpenOrCreateDmInput,
   OpenOrCreateDmResult,
   SendMessageInput,
@@ -248,6 +254,50 @@ function chatTx(tx: ChatTxDb): ChatTx {
         .orderBy(asc(sfChatMessages.seq))
       return rows.map(mapMessage)
     },
+    async listMembershipsForUser(userId) {
+      const rows = await tx
+        .select()
+        .from(sfChatMembers)
+        .where(eq(sfChatMembers.userId, userId))
+      return rows.map(mapMember)
+    },
+    async listActiveMembers(conversationId) {
+      const rows = await tx
+        .select()
+        .from(sfChatMembers)
+        .where(
+          and(
+            eq(sfChatMembers.conversationId, conversationId),
+            isNull(sfChatMembers.leftAt),
+          ),
+        )
+      return rows.map(mapMember)
+    },
+    async listTombstoneSeqs(conversationId, firstVisibleSeq) {
+      const rows = await tx
+        .select({ seq: sfChatMessages.seq })
+        .from(sfChatMessages)
+        .where(
+          and(
+            eq(sfChatMessages.conversationId, conversationId),
+            gte(sfChatMessages.seq, firstVisibleSeq),
+            isNotNull(sfChatMessages.deletedAt),
+          ),
+        )
+      return rows.map((row) => row.seq)
+    },
+    async updateLastReadSeq(conversationId, userId, lastReadSeq) {
+      await tx
+        .update(sfChatMembers)
+        .set({ lastReadSeq })
+        .where(
+          and(
+            eq(sfChatMembers.conversationId, conversationId),
+            eq(sfChatMembers.userId, userId),
+            isNull(sfChatMembers.leftAt),
+          ),
+        )
+    },
   }
 }
 
@@ -282,4 +332,12 @@ export async function listMessages(
   input: ListMessagesInput,
 ): Promise<ListMessagesResult> {
   return listMessagesWith(chatRuntime(), input)
+}
+
+export async function listInbox(input: ListInboxInput): Promise<ListInboxResult> {
+  return listInboxWith(chatRuntime(), input)
+}
+
+export async function markRead(input: MarkReadInput): Promise<MarkReadResult> {
+  return markReadWith(chatRuntime(), input)
 }

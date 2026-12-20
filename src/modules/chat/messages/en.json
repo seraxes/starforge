@@ -1,0 +1,18 @@
+{
+  "title": "Messages",
+  "emptyInbox": "Your conversations appear here.",
+  "newMessage": "New message",
+  "searchPeople": "Search people",
+  "searchPlaceholder": "Search by name or username",
+  "noPeople": "No people match that search.",
+  "send": "Send",
+  "composerPlaceholder": "Write a message",
+  "seen": "Seen",
+  "removed": "This message was removed.",
+  "back": "Back",
+  "pickConversation": "Choose a conversation.",
+  "genericFailure": "That message could not be sent.",
+  "rateLimited": "Please wait before sending another message.",
+  "unread": "Unread",
+  "signIn": "Sign in"
+}

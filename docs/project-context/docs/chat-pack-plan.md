@@ -1,10 +1,10 @@
 ---
 kind: reference
-last_verified: 2026-12-16
+last_verified: 2026-12-20
 ---
 # product:chat — pack plan
 
-**Status:** The aim is a Messenger-style member chat. ASN 1.0 is slices 1–8 in [chat-build-spec](./chat-build-spec.md), after the live map reaches Chat. Scaffold is in tree: manifest, door, `sf_chat_*` in `0114_chat.sql`, pure rules in `@seraxes/module-chat`, and a stub `/messages`. Slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`) is in tree. The inbox store and the thread are not. Slices 9–10 stay out. Later behaviors in this file wait until slices 1–8 are in tree. Live map: [architecture-current](./architecture-current.md).  
+**Status:** The aim is a Messenger-style member chat. ASN 1.0 is slices 1–8 in [chat-build-spec](./chat-build-spec.md), after the live map reaches Chat. Scaffold is in tree: manifest, door, `sf_chat_*` in `0114_chat.sql`, pure rules in `@seraxes/module-chat`. Slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`) and slice 3 inbox (`listInbox`, `markRead`, member `/messages` and `/messages/[conversationId]`) are in tree. Slices 9–10 stay out. Later behaviors in this file wait until slices 1–8 are in tree. Live map: [architecture-current](./architecture-current.md).  
 **Queue:** This file does not move the live map. Shop stays out of ASN 1.0 ([2026-11-26-chat-shop-stream](./decisions/2026-11-26-chat-shop-stream.md)).  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 

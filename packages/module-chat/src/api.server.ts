@@ -4,13 +4,19 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 
 import { runChatDoor, type ChatDoorResult } from './door'
 import {
+  listInbox as listInboxInStore,
   listMessages as listMessagesInStore,
+  markRead as markReadInStore,
   openOrCreateDm as openOrCreateDmInStore,
   sendMessage as sendMessageInStore,
 } from './store'
 import type {
+  ListInboxInput,
+  ListInboxResult,
   ListMessagesInput,
   ListMessagesResult,
+  MarkReadInput,
+  MarkReadResult,
   OpenOrCreateDmInput,
   OpenOrCreateDmResult,
   SendMessageInput,
@@ -22,12 +28,17 @@ export { runChatDoor } from './door'
 export type { ChatDoorResult } from './door'
 export type {
   ChatConversationRecord,
+  ChatInboxRow,
   ChatMemberRecord,
   ChatMessageRecord,
   ChatPublishPayload,
   ChatRefuseReason,
+  ListInboxInput,
+  ListInboxResult,
   ListMessagesInput,
   ListMessagesResult,
+  MarkReadInput,
+  MarkReadResult,
   OpenOrCreateDmInput,
   OpenOrCreateDmResult,
   SendMessageInput,
@@ -59,4 +70,16 @@ export async function listMessages(
   input: ListMessagesInput,
 ): Promise<ChatDoorResult<ListMessagesResult>> {
   return runChatDoor(chatEnabled, () => listMessagesInStore(input))
+}
+
+export async function listInbox(
+  input: ListInboxInput,
+): Promise<ChatDoorResult<ListInboxResult>> {
+  return runChatDoor(chatEnabled, () => listInboxInStore(input))
+}
+
+export async function markRead(
+  input: MarkReadInput,
+): Promise<ChatDoorResult<MarkReadResult>> {
+  return runChatDoor(chatEnabled, () => markReadInStore(input))
 }

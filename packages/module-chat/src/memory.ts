@@ -5,7 +5,9 @@
 import { randomUUID } from 'node:crypto'
 
 import {
+  listInboxWith,
   listMessagesWith,
+  markReadWith,
   openOrCreateDmWith,
   sendMessageWith,
 } from './engine'
@@ -17,8 +19,12 @@ import type {
   ChatPublishPayload,
   ChatRuntime,
   ChatTx,
+  ListInboxInput,
+  ListInboxResult,
   ListMessagesInput,
   ListMessagesResult,
+  MarkReadInput,
+  MarkReadResult,
   OpenOrCreateDmInput,
   OpenOrCreateDmResult,
   SendMessageInput,
@@ -52,10 +58,20 @@ export function createChatMemory(opts?: {
   openOrCreateDm: (input: OpenOrCreateDmInput) => Promise<OpenOrCreateDmResult>
   sendMessage: (input: SendMessageInput) => Promise<SendMessageResult>
   listMessages: (input: ListMessagesInput) => Promise<ListMessagesResult>
+  listInbox: (input: ListInboxInput) => Promise<ListInboxResult>
+  markRead: (input: MarkReadInput) => Promise<MarkReadResult>
   conversation: (id: string) => ChatConversationRecord | null
+  member: (conversationId: string, userId: string) => ChatMemberRecord | null
   setLastSeq: (conversationId: string, lastSeq: number) => void
+  setLastReadSeq: (conversationId: string, userId: string, lastReadSeq: number) => void
+  tombstone: (conversationId: string, seq: number) => void
   leave: (conversationId: string, userId: string) => void
   setFirstVisibleSeq: (conversationId: string, userId: string, firstVisibleSeq: number) => void
+  insertGroup: (input: {
+    title: string
+    adminUserId: string
+    memberUserIds: readonly string[]
+  }) => ChatConversationRecord
   messageCount: () => number
   published: () => ChatPublishedEvent[]
 } {
@@ -142,6 +158,31 @@ export function createChatMemory(opts?: {
         )
         .sort((a, b) => a.seq - b.seq)
     },
+    async listMembershipsForUser(userId) {
+      return [...members.values()].filter((row) => row.userId === userId)
+    },
+    async listActiveMembers(conversationId) {
+      return [...members.values()].filter(
+        (row) =>
+          row.conversationId === conversationId && isActiveMember(row.leftAt),
+      )
+    },
+    async listTombstoneSeqs(conversationId, firstVisibleSeq) {
+      return [...messages.values()]
+        .filter(
+          (row) =>
+            row.conversationId === conversationId &&
+            row.deletedAt != null &&
+            seqVisible(row.seq, firstVisibleSeq),
+        )
+        .map((row) => row.seq)
+    },
+    async updateLastReadSeq(conversationId, userId, lastReadSeq) {
+      const key = memberKey(conversationId, userId)
+      const current = members.get(key)
+      if (!current) return
+      members.set(key, { ...current, lastReadSeq })
+    },
   }
 
   const runtime: ChatRuntime = {
@@ -161,11 +202,56 @@ export function createChatMemory(opts?: {
     openOrCreateDm: (input) => openOrCreateDmWith(runtime, input),
     sendMessage: (input) => sendMessageWith(runtime, input),
     listMessages: (input) => listMessagesWith(runtime, input),
+    listInbox: (input) => listInboxWith(runtime, input),
+    markRead: (input) => markReadWith(runtime, input),
     conversation: (id) => conversations.get(id) ?? null,
+    member: (conversationId, userId) =>
+      members.get(memberKey(conversationId, userId)) ?? null,
     setLastSeq: (conversationId, lastSeq) => {
       const current = conversations.get(conversationId)
       if (!current) return
       conversations.set(conversationId, { ...current, lastSeq })
+    },
+    setLastReadSeq: (conversationId, userId, lastReadSeq) => {
+      const key = memberKey(conversationId, userId)
+      const current = members.get(key)
+      if (!current) return
+      members.set(key, { ...current, lastReadSeq })
+    },
+    tombstone: (conversationId, seq) => {
+      for (const [id, row] of messages) {
+        if (row.conversationId !== conversationId || row.seq !== seq) continue
+        messages.set(id, { ...row, body: '', deletedAt: now() })
+      }
+    },
+    insertGroup: ({ title, adminUserId, memberUserIds }) => {
+      const createdAt = now()
+      const conversation: ChatConversationRecord = {
+        id: newId('cht'),
+        kind: 'group',
+        userLow: null,
+        userHigh: null,
+        title,
+        adminUserId,
+        lastSeq: 0,
+        lastPreview: '',
+        lastMessageAt: null,
+        closedAt: null,
+        createdAt,
+      }
+      conversations.set(conversation.id, conversation)
+      for (const userId of memberUserIds) {
+        members.set(memberKey(conversation.id, userId), {
+          id: newId('chm'),
+          conversationId: conversation.id,
+          userId,
+          joinedAt: createdAt,
+          leftAt: null,
+          firstVisibleSeq: 1,
+          lastReadSeq: 0,
+        })
+      }
+      return conversation
     },
     leave: (conversationId, userId) => {
       const key = memberKey(conversationId, userId)

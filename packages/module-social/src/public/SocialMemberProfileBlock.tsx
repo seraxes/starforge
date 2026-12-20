@@ -2,6 +2,9 @@ import React from 'react'
 import { getTranslations } from 'next-intl/server'
 
 import type { AccessViewer } from '@/core/acl'
+import { withLocalePrefix } from '@/core/i18n/path'
+import type { AppLocale } from '@/core/i18n'
+import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { PublicProfile, type Persona } from '@/modules/profiles/api.server'
 
 import { reportMemberAction } from '../actions'
@@ -87,6 +90,19 @@ export async function SocialMemberProfileBlock({
     )
   ) : null
 
+  const settings = await getSiteSettings()
+  const chatOn = isCatalogModuleEnabled(settings, MODULE_IDS.chat)
+  const canOfferMessage =
+    chatOn && Boolean(sessionUserId) && sessionUserId !== ownerUserId
+  const messageControl = canOfferMessage ? (
+    <a
+      className="sf-social-follow-btn"
+      href={`${withLocalePrefix('/messages', locale as AppLocale)}?with=${encodeURIComponent(ownerUserId)}`}
+    >
+      {(await getTranslations('product:social'))('memberMessage')}
+    </a>
+  ) : null
+
   const canOfferReport = Boolean(sessionUserId) && sessionUserId !== ownerUserId
   let reportControl: React.ReactNode = null
   if (canOfferReport) {
@@ -144,9 +160,10 @@ export async function SocialMemberProfileBlock({
           ) : null
         }
         headerExtra={
-          followControl || reportControl ? (
+          followControl || messageControl || reportControl ? (
             <>
               {followControl}
+              {messageControl}
               {reportControl}
             </>
           ) : null
