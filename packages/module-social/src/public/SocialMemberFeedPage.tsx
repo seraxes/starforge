@@ -13,14 +13,17 @@ import { getSiteChrome } from '@/core/site-chrome'
 import {
   getPersonaByHandle,
   getPersonas,
+  personaMediaSrc,
 } from '@/modules/profiles/api.server'
 
 import { listMemberFeedPosts } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
-import { memberPageShowsProfile } from '../member-profile'
+import { listOwnedGroups } from '../groups-store'
+import { memberPageShowsComposer, memberPageShowsProfile } from '../member-profile'
 import { isReservedFeedHandle, memberFeedHref } from '../posts'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { FeedComposer } from './FeedComposer'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { SocialMemberProfileBlock } from './SocialMemberProfileBlock'
@@ -111,6 +114,19 @@ export default async function SocialMemberFeedPage({
   const t = await getTranslations('product:social')
   const tabFlags = socialPublicNavFlags(pack.settings)
   const showProfile = memberPageShowsProfile(pack.settings)
+  const showComposer = memberPageShowsComposer({
+    sessionUserId,
+    ownerUserId,
+    settings: pack.settings,
+  })
+  const ownedGroups = showComposer ? await listOwnedGroups(ownerUserId) : []
+  const audienceGroups = ownedGroups.map((group) => ({
+    id: group.id,
+    name: group.name,
+  }))
+  const authorName =
+    found.persona.displayName?.trim() ||
+    (found.persona.handle?.trim() ? `@${found.persona.handle.trim()}` : t('you'))
 
   return (
     <div className="sf-social-feed-page sf-social-member-page">
@@ -123,6 +139,22 @@ export default async function SocialMemberFeedPage({
             memberSince={found.createdAt}
             viewer={viewer}
             sessionUserId={sessionUserId}
+          />
+        ) : null}
+        {showComposer ? (
+          <FeedComposer
+            ownedGroups={audienceGroups}
+            defaultAudience={pack.settings.defaultPostAudience}
+            authorName={authorName}
+            authorAvatarSrc={personaMediaSrc(found.persona.avatarMediaId) || null}
+            allowText={pack.settings.allowText}
+            allowMedia={pack.settings.allowMedia}
+            allowLink={pack.settings.allowLink}
+            allowPoll={pack.settings.allowPoll}
+            allowCheckin={pack.settings.allowCheckin}
+            maxImages={pack.settings.maxImagesPerPost}
+            imageMaxWidth={pack.settings.feedImageMaxWidthPx}
+            imageMaxHeight={pack.settings.feedImageMaxHeightPx}
           />
         ) : null}
         <section

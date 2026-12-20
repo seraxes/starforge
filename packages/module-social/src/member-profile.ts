@@ -45,6 +45,37 @@ export function memberPageShowsProfile(
   return settings?.showMemberProfileOnPage !== false
 }
 
+type MemberComposerSwitches = {
+  allowText?: boolean | null
+  allowMedia?: boolean | null
+  allowLink?: boolean | null
+  allowPoll?: boolean | null
+  allowCheckin?: boolean | null
+}
+
+/**
+ * Member-page composer: signed-in owner only, and only when a composer
+ * pack switch is on. Guests, visitors, and another member’s page stay off.
+ */
+export function memberPageShowsComposer(args: {
+  sessionUserId?: string | null
+  ownerUserId: string
+  settings?: MemberComposerSwitches | null
+}): boolean {
+  const session = (args.sessionUserId ?? '').trim()
+  const owner = args.ownerUserId.trim()
+  if (!session || !owner || session !== owner) return false
+  const settings = args.settings
+  if (!settings) return false
+  return Boolean(
+    settings.allowText ||
+      settings.allowMedia ||
+      settings.allowLink ||
+      settings.allowPoll ||
+      settings.allowCheckin,
+  )
+}
+
 function decodeHandle(raw: string | undefined): string {
   if (!raw) return ''
   try {

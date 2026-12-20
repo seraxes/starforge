@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
 import {
   memberHandleFromPathname,
+  memberPageShowsComposer,
   memberPageShowsProfile,
 } from './member-profile'
 import {
@@ -88,6 +90,100 @@ describe('showMemberProfileOnPage people form (M2)', () => {
         showMemberProfileOnPage: fromForm.showMemberProfileOnPage as boolean,
       }),
       true,
+    )
+  })
+})
+
+const composerOn = {
+  allowText: true,
+  allowMedia: false,
+  allowLink: false,
+  allowPoll: false,
+  allowCheckin: false,
+}
+
+const composerOff = {
+  allowText: false,
+  allowMedia: false,
+  allowLink: false,
+  allowPoll: false,
+  allowCheckin: false,
+}
+
+describe('memberPageShowsComposer', () => {
+  it('lets the owner post when a composer switch is on, with the composer above the stream (success path)', () => {
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: 'alice',
+        ownerUserId: 'alice',
+        settings: composerOn,
+      }),
+      true,
+    )
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: 'alice',
+        ownerUserId: 'alice',
+        settings: { ...composerOff, allowMedia: true },
+      }),
+      true,
+    )
+
+    const page = readFileSync(
+      new URL('./public/SocialMemberFeedPage.tsx', import.meta.url),
+      'utf8',
+    )
+    const composerAt = page.indexOf('<FeedComposer')
+    const streamAt = page.indexOf('id="sf-member-stream"')
+    assert.ok(composerAt >= 0, 'member page mounts FeedComposer')
+    assert.ok(streamAt > composerAt, 'FeedComposer sits above #sf-member-stream')
+    assert.match(page, /memberPageShowsComposer/)
+    assert.match(page, /from '\.\/FeedComposer'/)
+  })
+
+  it('hides the composer from a visitor, a guest, or another member’s page (failure path)', () => {
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: 'bob',
+        ownerUserId: 'alice',
+        settings: composerOn,
+      }),
+      false,
+    )
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: '',
+        ownerUserId: 'alice',
+        settings: composerOn,
+      }),
+      false,
+    )
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: null,
+        ownerUserId: 'alice',
+        settings: composerOn,
+      }),
+      false,
+    )
+  })
+
+  it('hides the composer when every composer switch is off', () => {
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: 'alice',
+        ownerUserId: 'alice',
+        settings: composerOff,
+      }),
+      false,
+    )
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: 'alice',
+        ownerUserId: 'alice',
+        settings: {},
+      }),
+      false,
     )
   })
 })
