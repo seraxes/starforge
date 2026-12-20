@@ -6,6 +6,8 @@ import 'server-only'
  * Host callers use `@/modules/subscriptions/api`.
  *
  *   import { hasEntitlement, resolveAudience } from '@/modules/subscriptions/api'
+ *
+ * Account export / hide / purge stay on `@/modules/subscriptions/api.server`.
  */
 
 export {

@@ -4,6 +4,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * product:documents — templates, subject links, render, signing, company contract.
  * Implementation lives in `@seraxes/module-documents`; schema stays here.
  * Plan: docs/project-context/docs/documents-build-spec.md
+ * Account doors: exportOwnDocumentsRecord / hideOwnedDocumentsContent /
+ * purgeOwnDocumentsRecord on `documents-api-server`.
  */
 export default defineStarforgeModule({
   id: 'product:documents',

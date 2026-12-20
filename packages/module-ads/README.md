@@ -1,6 +1,6 @@
 # `@seraxes/module-ads`
 
-Optional Ads pack for Starforge: ad packages, credit balances, placements, and campaigns.
+Optional Ads pack for Starforge: ad packages, credit balances, placements, campaigns, and account export / hide / purge.
 
 - **Allowlist id:** `product:ads`
 - **Install:** listed in `starforge.modules.json` → `npm run modules:sync`

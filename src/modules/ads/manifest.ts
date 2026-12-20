@@ -4,6 +4,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * product:ads — packages, credits, placements, campaigns.
  * Slices 2–7: catalog, Payments bridge, Social publish, email, advertiser form.
  * Plan: docs/project-context/docs/ads-pack-plan.md
+ * Account doors: exportOwnAdsRecord / hideOwnedAdsContent /
+ * purgeOwnAdsRecord on `ads-api-server`.
  */
 export default defineStarforgeModule({
   id: 'product:ads',

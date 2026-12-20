@@ -5,6 +5,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * Implementation lives in `@seraxes/module-onboarding`; schema, messages, and
  * pack CSS stay here. The driver-home particle ships in the same package.
  * Plan: docs/project-context/docs/onboarding-build-spec.md
+ * Account doors: exportOwnOnboardingRecord / hideOwnedOnboardingContent /
+ * purgeOwnOnboardingRecord on `onboarding-api-server`.
  */
 export default defineStarforgeModule({
   id: 'product:onboarding',

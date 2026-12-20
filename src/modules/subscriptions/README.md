@@ -49,7 +49,9 @@ The **subscription-plans** particle ships inside the same package (not a second 
 
 ## Public door
 
-`@/modules/subscriptions/api` (server-only door; **no** separate `api.server.ts`). Host shim re-exports `@seraxes/module-subscriptions/api`. Other packs must not import the package store or schema. Exports include `hasEntitlement`, `resolveAudience`, `hasActiveSubject`, `startSubscriptionCheckout`, `ENTITLEMENT_KEYS`, plan/period/seat CRUD, checkout price resolve, expiry sweep helpers, email seed helpers, `ensureSubscriptionsPaymentHook`, `ensureSubscriptionsExpiryJob`, settings load/save, CSV export helpers, and related constants (`CHECKOUT_MODES`, `PLAN_BILLING_PERIODS`, `SUBSCRIPTIONS_EXPIRY_JOB`, …). Door id: `subscriptions-api`.
+`@/modules/subscriptions/api` (server-only door). Host shim re-exports `@seraxes/module-subscriptions/api`. Other packs must not import the package store or schema. Exports include `hasEntitlement`, `resolveAudience`, `hasActiveSubject`, `startSubscriptionCheckout`, `ENTITLEMENT_KEYS`, plan/period/seat CRUD, checkout price resolve, expiry sweep helpers, email seed helpers, `ensureSubscriptionsPaymentHook`, `ensureSubscriptionsExpiryJob`, settings load/save, CSV export helpers, and related constants (`CHECKOUT_MODES`, `PLAN_BILLING_PERIODS`, `SUBSCRIPTIONS_EXPIRY_JOB`, …). Door id: `subscriptions-api`.
+
+Account doors (via `loadModuleDoor('subscriptions-api-server')`): `exportOwnSubscriptionsRecord` for download; `hideOwnedSubscriptionsContent` keeps rows (staff accounts refused); `purgeOwnSubscriptionsRecord` deletes rows when Core asks after retention. The member hide path never calls purge. The registry lists every `sf_sub_*` table. Site catalogs (`sf_sub_plans`, `sf_sub_upgrade_paths`) stay. Pack off → export is null and hide / purge return `disabled`.
 
 ```ts
 import {
@@ -88,4 +90,5 @@ Schema stays in `src/modules/subscriptions/schema.ts` (Drizzle glob). Migrations
 
 `packages/module-subscriptions/src/catalog.test.ts`
 `packages/module-subscriptions/src/lifecycle.test.ts`
+`packages/module-subscriptions/src/account.test.ts`
 `src/modules/subscriptions/messages-parity.test.ts`

@@ -8,6 +8,9 @@
  *   } from '@/modules/onboarding/api.server'
  *
  * Other packs must call this path only — not the package store or schema.
+ *
+ * Account doors: exportOwnOnboardingRecord / hideOwnedOnboardingContent /
+ * purgeOwnOnboardingRecord on `onboarding-api-server` (`loadModuleDoor`).
  */
 
 import 'server-only'
@@ -15,6 +18,19 @@ import 'server-only'
 export {
   ONBOARDING_MODULE_ID,
   runOnboardingDoor,
+  ONBOARDING_ACCOUNT_TABLE_NAMES,
+  ONBOARDING_ACCOUNT_REGISTRY,
+  listRegisteredOnboardingAccountTables,
+  listSfOnboardingTablesFromSchemaSource,
+  exportOwnOnboardingRecordPure,
+  hideOwnedOnboardingContentPure,
+  purgeOwnOnboardingRecordPure,
+  exportOwnOnboardingRecordFromDb,
+  hideOwnedOnboardingContentInDb,
+  purgeOwnOnboardingRecordFromDb,
+  exportOwnOnboardingRecord,
+  hideOwnedOnboardingContent,
+  purgeOwnOnboardingRecord,
   listOnboardingStatuses,
   getOnboardingIdentityFacts,
   writeOnboardingIdentityFacts,
@@ -55,4 +71,9 @@ export type {
   OnboardingTrainingReportRecord,
   OnboardingWorkerRow,
   InviteResult,
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+  AccountDoorRefuseReason,
+  OnboardingAccountTableName,
 } from '@seraxes/module-onboarding/api.server'

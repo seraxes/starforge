@@ -75,6 +75,8 @@ Server exports (pack off → `runOnboardingDoor` returns `disabled` and does not
 - `listOnboardingDocumentSlots` / `saveOnboardingValidUntilDoor` — licence / health / contract dates; empty = missing
 - `getHomeSummary` — Company home rows (new applicants / open to-dos / events in 48h); pack off or missing `admin.onboarding` view → disabled
 
+Account doors (via `loadModuleDoor('onboarding-api-server')`): `exportOwnOnboardingRecord` for download; `hideOwnedOnboardingContent` keeps rows (staff accounts refused); `purgeOwnOnboardingRecord` deletes rows when Core asks after retention. The member hide path never calls purge. The registry lists every `sf_onboarding_*` table. Site catalogs (statuses, unlocks, tags, depots, event types, dashboard tiles) stay. Pack off → export is null and hide / purge return `disabled`.
+
 No Core fact-map port.
 
 ## Admin surfaces

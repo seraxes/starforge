@@ -5,6 +5,9 @@
  *
  * Re-export the installed package. Core Update keeps the pinned Ads version,
  * so a named import of a newer export fails the build.
+ *
+ * Account doors: exportOwnAdsRecord / hideOwnedAdsContent /
+ * purgeOwnAdsRecord on `ads-api-server` (`loadModuleDoor`).
  */
 
 import 'server-only'

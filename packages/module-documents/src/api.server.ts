@@ -5,9 +5,23 @@
  * door helpers return `{ ok: false, reason: 'disabled' }` and do not write.
  * Authz failure on bind / render / send / webhook / company contract uses the
  * same reason.
+ *
+ * Account doors: exportOwnDocumentsRecord / hideOwnedDocumentsContent /
+ * purgeOwnDocumentsRecord on `documents-api-server` (`loadModuleDoor`).
  */
 
 import 'server-only'
+
+import {
+  exportOwnDocumentsRecordFromDb,
+  hideOwnedDocumentsContentInDb,
+  purgeOwnDocumentsRecordFromDb,
+} from './account-store'
+import type {
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+} from './account'
 
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
@@ -54,6 +68,27 @@ import {
 export { DOCUMENTS_MODULE_ID } from './ids'
 export { runDocumentsDoor } from './door'
 export type { DocumentsDoorResult } from './door'
+export type {
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+  AccountDoorRefuseReason,
+  DocumentsAccountTableName,
+} from './account'
+export {
+  DOCUMENTS_ACCOUNT_TABLE_NAMES,
+  DOCUMENTS_ACCOUNT_REGISTRY,
+  listRegisteredDocumentsAccountTables,
+  listSfDocumentsTablesFromSchemaSource,
+  exportOwnDocumentsRecord as exportOwnDocumentsRecordPure,
+  hideOwnedDocumentsContent as hideOwnedDocumentsContentPure,
+  purgeOwnDocumentsRecord as purgeOwnDocumentsRecordPure,
+} from './account'
+export {
+  exportOwnDocumentsRecordFromDb,
+  hideOwnedDocumentsContentInDb,
+  purgeOwnDocumentsRecordFromDb,
+} from './account-store'
 export type { BindDocumentMediaInput } from './links-rules'
 export type {
   BindDocumentMediaResult,
@@ -232,4 +267,40 @@ export async function voidCompanyContract(
     async () => (await documentsEnabled()) && input.authorized,
     () => voidCompanyContractInStore(input),
   )
+}
+
+/**
+ * Account download block for this member’s Documents rows.
+ * Through `loadModuleDoor('documents-api-server')`. Null when Documents is off or id empty.
+ */
+export async function exportOwnDocumentsRecord(
+  userId: string,
+): Promise<AccountExportPayload | null> {
+  const id = userId.trim()
+  if (!id) return null
+  if (!(await documentsEnabled())) return null
+  return exportOwnDocumentsRecordFromDb(id)
+}
+
+/**
+ * Hide this member’s Documents content. Keeps rows; never purges.
+ * Through `loadModuleDoor('documents-api-server')`. Staff accounts refused.
+ */
+export async function hideOwnedDocumentsContent(input: {
+  userId: string
+  isStaff?: boolean
+}): Promise<AccountHideResult> {
+  if (!(await documentsEnabled())) return { ok: false, reason: 'disabled' }
+  return hideOwnedDocumentsContentInDb(input)
+}
+
+/**
+ * Purge this member’s Documents rows. Core retention final-delete only.
+ * Through `loadModuleDoor('documents-api-server')`. Not called by hide.
+ */
+export async function purgeOwnDocumentsRecord(input: {
+  userId: string
+}): Promise<AccountPurgeResult> {
+  if (!(await documentsEnabled())) return { ok: false, reason: 'disabled' }
+  return purgeOwnDocumentsRecordFromDb(input)
 }

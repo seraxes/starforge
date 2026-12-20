@@ -20,6 +20,50 @@ describe('account retention doors', () => {
     assert.match(source, /doorId: 'events-api-server', method: 'purgeOwnEventsRecord'/)
   })
 
+  it('asks Subscriptions to hide and purge when Core retention runs', () => {
+    assert.match(
+      source,
+      /doorId: 'subscriptions-api-server', method: 'hideOwnedSubscriptionsContent'/,
+    )
+    assert.match(
+      source,
+      /doorId: 'subscriptions-api-server', method: 'purgeOwnSubscriptionsRecord'/,
+    )
+  })
+
+  it('asks Onboarding to hide and purge when Core retention runs', () => {
+    assert.match(
+      source,
+      /doorId: 'onboarding-api-server', method: 'hideOwnedOnboardingContent'/,
+    )
+    assert.match(
+      source,
+      /doorId: 'onboarding-api-server', method: 'purgeOwnOnboardingRecord'/,
+    )
+  })
+
+  it('asks Documents to hide and purge when Core retention runs', () => {
+    assert.match(
+      source,
+      /doorId: 'documents-api-server', method: 'hideOwnedDocumentsContent'/,
+    )
+    assert.match(
+      source,
+      /doorId: 'documents-api-server', method: 'purgeOwnDocumentsRecord'/,
+    )
+  })
+
+  it('asks Ads to hide and purge when Core retention runs', () => {
+    assert.match(
+      source,
+      /doorId: 'ads-api-server', method: 'hideOwnedAdsContent'/,
+    )
+    assert.match(
+      source,
+      /doorId: 'ads-api-server', method: 'purgeOwnAdsRecord'/,
+    )
+  })
+
   it('a Social-only list does not cover Marketplace rows', () => {
     const socialOnly = "doorId: 'social-api-server', method: 'hideOwnedSocialContent'"
     assert.equal(socialOnly.includes('hideOwnedMarketplaceContent'), false)

@@ -36,6 +36,8 @@ Implementation lives in [`@seraxes/module-documents`](../../../packages/module-d
 
 Exports: `runDocumentsDoor`; on `api.server` also `listDocumentLinks`, `bindDocumentMedia`, `renderDocumentTemplate`, `sendDocumentForSignature`, `applyDocumentSignatureWebhook`, `sendCompanyContract`, `signCompanyContract`, `countersignCompanyContract`, and `voidCompanyContract`. Pack off, or authz failure, → `{ ok: false, reason: 'disabled' }` and no write. Unknown subject kinds (e.g. `page`) are refused and do not write. Render and company contract do not read Onboarding, Fleet, or Forms tables — the caller passes merge values / submissionId / address / ev_id.
 
+Account doors (via `loadModuleDoor('documents-api-server')`): `exportOwnDocumentsRecord` for download; `hideOwnedDocumentsContent` keeps rows (staff accounts refused); `purgeOwnDocumentsRecord` deletes rows when Core asks after retention. The member hide path never calls purge. The registry lists every `sf_documents_*` table. Site catalog `sf_documents_templates` stays. Pack off → export is null and hide / purge return `disabled`.
+
 Unique key with a template id: subject kind + subject id + template id + generation (defaults to 1). While status is empty, `draft`, or `sent`, render updates that generation. When status is `signed`, render refuses and does not write. Void keeps that generation; the next contract is generation + 1 (a new link).
 
 `sendDocumentForSignature` stores the envelope id and sets status `sent`. `applyDocumentSignatureWebhook` runs in a transaction keyed by the provider event id; on `signed` it stores the new Media id on that same link. A replay does not insert a second file.

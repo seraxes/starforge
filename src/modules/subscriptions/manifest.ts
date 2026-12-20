@@ -4,6 +4,8 @@ import { defineStarforgeModule } from '@/core/modules/define-module'
  * product:subscriptions — plans, periods, entitlements.
  * Implementation lives in `@seraxes/module-subscriptions`; schema and messages stay here.
  * Payments charges + snapshots; this pack owns catalog and grants.
+ * Account doors: exportOwnSubscriptionsRecord / hideOwnedSubscriptionsContent /
+ * purgeOwnSubscriptionsRecord on `subscriptions-api-server`.
  */
 export default defineStarforgeModule({
   id: 'product:subscriptions',
@@ -95,7 +97,10 @@ export default defineStarforgeModule({
       },
     ],
   },
-  doors: [{ id: 'subscriptions-api', importPath: '@/modules/subscriptions/api' }],
+  doors: [
+    { id: 'subscriptions-api', importPath: '@/modules/subscriptions/api' },
+    { id: 'subscriptions-api-server', importPath: '@/modules/subscriptions/api.server' },
+  ],
   publicRoutes: [
     {
       path: 'plans',

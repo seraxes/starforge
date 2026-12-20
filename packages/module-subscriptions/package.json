@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./api.server": "./src/api.server.ts",
     "./boot": "./src/boot.ts",
     "./admin/SubscriptionsPlansPage": "./src/admin/SubscriptionsPlansPage.tsx",
     "./admin/SubscriptionsSubscribersPage": "./src/admin/SubscriptionsSubscribersPage.tsx",

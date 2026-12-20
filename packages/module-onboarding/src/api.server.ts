@@ -11,9 +11,23 @@
  *
  * When Onboarding is off, door helpers return `{ ok: false, reason: 'disabled' }`
  * and never run the work. No Core fact-map port.
+ *
+ * Account doors: exportOwnOnboardingRecord / hideOwnedOnboardingContent /
+ * purgeOwnOnboardingRecord on `onboarding-api-server` (`loadModuleDoor`).
  */
 
 import 'server-only'
+
+import {
+  exportOwnOnboardingRecordFromDb,
+  hideOwnedOnboardingContentInDb,
+  purgeOwnOnboardingRecordFromDb,
+} from './account-store'
+import type {
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+} from './account'
 
 import type { AccessViewer } from '@/core/acl/types'
 import { viewerMayAccessAdminResource } from '@/core/acl/access'
@@ -80,6 +94,27 @@ import {
 export { ONBOARDING_MODULE_ID } from './ids'
 export { runOnboardingDoor } from './door'
 export type { OnboardingDoorResult } from './door'
+export type {
+  AccountExportPayload,
+  AccountHideResult,
+  AccountPurgeResult,
+  AccountDoorRefuseReason,
+  OnboardingAccountTableName,
+} from './account'
+export {
+  ONBOARDING_ACCOUNT_TABLE_NAMES,
+  ONBOARDING_ACCOUNT_REGISTRY,
+  listRegisteredOnboardingAccountTables,
+  listSfOnboardingTablesFromSchemaSource,
+  exportOwnOnboardingRecord as exportOwnOnboardingRecordPure,
+  hideOwnedOnboardingContent as hideOwnedOnboardingContentPure,
+  purgeOwnOnboardingRecord as purgeOwnOnboardingRecordPure,
+} from './account'
+export {
+  exportOwnOnboardingRecordFromDb,
+  hideOwnedOnboardingContentInDb,
+  purgeOwnOnboardingRecordFromDb,
+} from './account-store'
 export type {
   OnboardingDocumentSlotRecord,
   OnboardingEventRecord,
@@ -319,3 +354,39 @@ export async function getHomeSummary(
 }
 
 export { planOnboardingHomeSummary } from './home-summary-rules'
+
+/**
+ * Account download block for this member’s Onboarding rows.
+ * Through `loadModuleDoor('onboarding-api-server')`. Null when Onboarding is off or id empty.
+ */
+export async function exportOwnOnboardingRecord(
+  userId: string,
+): Promise<AccountExportPayload | null> {
+  const id = userId.trim()
+  if (!id) return null
+  if (!(await onboardingEnabled())) return null
+  return exportOwnOnboardingRecordFromDb(id)
+}
+
+/**
+ * Hide this member’s Onboarding content. Keeps rows; never purges.
+ * Through `loadModuleDoor('onboarding-api-server')`. Staff accounts refused.
+ */
+export async function hideOwnedOnboardingContent(input: {
+  userId: string
+  isStaff?: boolean
+}): Promise<AccountHideResult> {
+  if (!(await onboardingEnabled())) return { ok: false, reason: 'disabled' }
+  return hideOwnedOnboardingContentInDb(input)
+}
+
+/**
+ * Purge this member’s Onboarding rows. Core retention final-delete only.
+ * Through `loadModuleDoor('onboarding-api-server')`. Not called by hide.
+ */
+export async function purgeOwnOnboardingRecord(input: {
+  userId: string
+}): Promise<AccountPurgeResult> {
+  if (!(await onboardingEnabled())) return { ok: false, reason: 'disabled' }
+  return purgeOwnOnboardingRecordFromDb(input)
+}

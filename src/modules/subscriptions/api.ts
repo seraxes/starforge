@@ -3,6 +3,7 @@
  *
  *   import { hasEntitlement, resolveAudience } from '@/modules/subscriptions/api'
  *
+ * Account doors stay on `@/modules/subscriptions/api.server`.
  * Other packs must call this path only — not the package store or schema.
  */
 

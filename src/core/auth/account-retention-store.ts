@@ -32,6 +32,10 @@ export const ACCOUNT_HIDE_DOORS = [
   { doorId: 'profiles-api-server', method: 'hideOwnedProfilesContent' },
   { doorId: 'marketplace-api-server', method: 'hideOwnedMarketplaceContent' },
   { doorId: 'events-api-server', method: 'hideOwnedEventsContent' },
+  { doorId: 'subscriptions-api-server', method: 'hideOwnedSubscriptionsContent' },
+  { doorId: 'onboarding-api-server', method: 'hideOwnedOnboardingContent' },
+  { doorId: 'documents-api-server', method: 'hideOwnedDocumentsContent' },
+  { doorId: 'ads-api-server', method: 'hideOwnedAdsContent' },
 ] as const
 
 export const ACCOUNT_PURGE_DOORS = [
@@ -40,6 +44,10 @@ export const ACCOUNT_PURGE_DOORS = [
   { doorId: 'profiles-api-server', method: 'purgeOwnProfilesRecord' },
   { doorId: 'marketplace-api-server', method: 'purgeOwnMarketplaceRecord' },
   { doorId: 'events-api-server', method: 'purgeOwnEventsRecord' },
+  { doorId: 'subscriptions-api-server', method: 'purgeOwnSubscriptionsRecord' },
+  { doorId: 'onboarding-api-server', method: 'purgeOwnOnboardingRecord' },
+  { doorId: 'documents-api-server', method: 'purgeOwnDocumentsRecord' },
+  { doorId: 'ads-api-server', method: 'purgeOwnAdsRecord' },
 ] as const
 
 export const ACCOUNT_RESTORE_DOORS = [

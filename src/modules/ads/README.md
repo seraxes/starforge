@@ -41,6 +41,8 @@ import { listPackages, findPackageById } from '@/modules/ads/api.server'
 
 Server door exports package / placement / campaign / credit reads. No checkout or Social publish exports yet. Cross-pack callers use this door only; private `store` / `schema` / `actions` stay inside the pack (do not import the package store or schema from another pack).
 
+Account doors (via `loadModuleDoor('ads-api-server')`): `exportOwnAdsRecord` for download; `hideOwnedAdsContent` keeps rows (staff accounts refused); `purgeOwnAdsRecord` deletes rows when Core asks after retention. The member hide path never calls purge. The registry lists every `sf_ads_*` table. Site catalogs `sf_ads_packages` and `sf_ads_placements` stay. Pack off → export is null and hide / purge return `disabled`.
+
 ## Admin
 
 | Surface | Path |
@@ -64,4 +66,4 @@ Deep-links (later slices): coupons → `/admin/payments/coupons`, mail → `/adm
 
 ## Tests
 
-Registered in `test:unit`: `catalog.test.ts`, `fulfillment.test.ts` (entitled go-live and refund take-down; unentitled and Social-off refuse), `asn-catalog.test.ts`.
+Registered in `test:unit`: `catalog.test.ts`, `fulfillment.test.ts` (entitled go-live and refund take-down; unentitled and Social-off refuse), `asn-catalog.test.ts`, `account.test.ts` (export returns that user’s rows; hide keeps rows; purge removes them; a Social table is untouched).

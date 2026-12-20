@@ -1,6 +1,6 @@
 # `@seraxes/module-documents`
 
-Optional Documents pack for Starforge: fail-closed door, subject links, templates, render, Core signature send/webhook, and company-contract (in-app) flows.
+Optional Documents pack for Starforge: fail-closed door, subject links, templates, render, Core signature send/webhook, company-contract (in-app) flows, and account export / hide / purge.
 
 - **Allowlist id:** `product:documents`
 - **Install:** listed in `starforge.modules.json` → `npm run modules:sync`
