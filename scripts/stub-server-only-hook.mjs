@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -26,7 +26,7 @@ function aliasFile(specifier) {
     `${base}.js`,
     join(base, 'index.ts'),
   ]
-  return candidates.find((file) => existsSync(file)) ?? ''
+  return candidates.find((file) => existsSync(file) && statSync(file).isFile()) ?? ''
 }
 
 export async function resolve(specifier, context, nextResolve) {

@@ -414,6 +414,7 @@ function normalizeShellScripts(root: string): void {
 
 function main(): void {
   const { verify, skipInstall } = parseArgs(process.argv.slice(2))
+  run('npm', ['run', 'check:pack-compat'], ROOT)
   const rootPkg = readJson<PackageJsonLike>(path.join(ROOT, 'package.json'))
   const version = typeof rootPkg.version === 'string' && rootPkg.version.trim() ? rootPkg.version.trim() : '0.0.0'
 

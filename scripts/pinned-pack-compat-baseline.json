@@ -1,0 +1,4139 @@
+{
+  "baselineCore": "0.1.68",
+  "baselineRef": "19ad2295",
+  "packs": {
+    "module-ads": {
+      "version": "0.2.1",
+      "exports": {
+        ".": {
+          "values": [
+            "ADS_MODULE_ID",
+            "bootAds"
+          ],
+          "types": []
+        },
+        "./api": {
+          "values": [
+            "ADS_MODULE_ID"
+          ],
+          "types": []
+        },
+        "./api.server": {
+          "values": [
+            "ADS_MODULE_ID",
+            "ADS_PAYMENT_HOOK",
+            "CAMPAIGN_STATUSES",
+            "ensureAdsPaymentHook",
+            "ensureAdsPaymentHookReady",
+            "findCampaignById",
+            "findCreditBalanceByBuyer",
+            "findPackageById",
+            "findPlacementById",
+            "isCampaignStatus",
+            "listCampaigns",
+            "listPackages",
+            "listPlacements",
+            "startAdsPackageCheckout"
+          ],
+          "types": [
+            "AdsCampaignRecord",
+            "AdsCreditBalanceRecord",
+            "AdsPackageRecord",
+            "AdsPlacementRecord",
+            "CampaignStatus",
+            "StartAdsCheckoutInput",
+            "StartAdsCheckoutResult"
+          ]
+        },
+        "./asn-catalog": {
+          "values": [
+            "ASN_AD_PACKAGE",
+            "ASN_AD_PLACEMENT",
+            "ASN_SUBSCRIPTION_PLANS",
+            "asnCatalogIncludesShopPlan"
+          ],
+          "types": [
+            "AsnAdPackageSeed",
+            "AsnAdPlacementSeed"
+          ]
+        },
+        "./boot": {
+          "values": [
+            "bootAds"
+          ],
+          "types": []
+        },
+        "./admin/AdsPackagesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/AdsPlacementsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/AdsCampaignsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-audit": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "AuditLogPanel",
+            "GET",
+            "auditFilterQuery",
+            "auditQueryFromSearch",
+            "default",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./query": {
+          "values": [
+            "auditFilterQuery",
+            "auditQueryFromSearch"
+          ],
+          "types": []
+        },
+        "./admin/AuditLogPanel": {
+          "values": [
+            "AuditLogPanel",
+            "default"
+          ],
+          "types": []
+        },
+        "./routes/export-route": {
+          "values": [
+            "GET",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-chat": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "CHAT_MODULE_ID"
+          ],
+          "types": []
+        },
+        "./api": {
+          "values": [
+            "CHAT_MODULE_ID",
+            "decideDmStart",
+            "decideSend",
+            "dmPair"
+          ],
+          "types": []
+        },
+        "./api.server": {
+          "values": [
+            "CHAT_MODULE_ID",
+            "runChatDoor"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-documents": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "DOCUMENTS_MODULE_ID",
+            "runDocumentsDoor"
+          ],
+          "types": [
+            "DocumentsDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "DOCUMENTS_MODULE_ID",
+            "runDocumentsDoor"
+          ],
+          "types": [
+            "DocumentsDoorResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "DOCUMENTS_MODULE_ID",
+            "applyDocumentSignatureWebhook",
+            "applyDocumentSignatureWebhookThroughDoor",
+            "applyDocumentSignatureWebhookVerified",
+            "bindDocumentMedia",
+            "bindDocumentMediaThroughDoor",
+            "countersignCompanyContract",
+            "countersignCompanyContractThroughDoor",
+            "createCompanyContractMemory",
+            "createDocumentLinksMemory",
+            "createDocumentRenderMemory",
+            "createDocumentSigningMemory",
+            "listDocumentLinks",
+            "listDocumentLinksThroughDoor",
+            "renderDocumentTemplate",
+            "renderDocumentTemplateThroughDoor",
+            "runDocumentsDoor",
+            "sendCompanyContract",
+            "sendCompanyContractThroughDoor",
+            "sendDocumentForSignature",
+            "sendDocumentForSignatureThroughDoor",
+            "signCompanyContract",
+            "signCompanyContractThroughDoor",
+            "voidCompanyContract",
+            "voidCompanyContractThroughDoor"
+          ],
+          "types": [
+            "ApplyDocumentSignatureWebhookInput",
+            "ApplyDocumentSignatureWebhookResult",
+            "BindDocumentMediaInput",
+            "BindDocumentMediaResult",
+            "CompanyContractResult",
+            "CountersignCompanyContractInput",
+            "DocumentLinkRecord",
+            "DocumentsDoorResult",
+            "ListDocumentLinksInput",
+            "RenderDocumentTemplateInput",
+            "RenderDocumentTemplateResult",
+            "SendCompanyContractInput",
+            "SendDocumentForSignatureInput",
+            "SendDocumentForSignatureResult",
+            "SignCompanyContractInput",
+            "VoidCompanyContractInput"
+          ]
+        },
+        "./admin/DocumentsAdminPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./routes/signature-webhook-route": {
+          "values": [
+            "POST",
+            "runtime"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-events": {
+      "version": "0.1.3",
+      "exports": {
+        ".": {
+          "values": [
+            "EVENT_HOST_KINDS",
+            "SOCIAL_EVENTS_HOST_MODULE",
+            "buildHostedEventCreateHref",
+            "buildHostedEventEditHref",
+            "createEvent",
+            "findEventById",
+            "isEventHostKind",
+            "listEventsForHost",
+            "parseEventHost",
+            "resolveSocialEventHost",
+            "viewerMayAccessEventConversation",
+            "viewerMayModerateEventConversation"
+          ],
+          "types": [
+            "EventHostKind",
+            "EventHostRef",
+            "EventRecord"
+          ]
+        },
+        "./api": {
+          "values": [
+            "EVENT_HOST_KINDS",
+            "SOCIAL_EVENTS_HOST_MODULE",
+            "buildHostedEventCreateHref",
+            "buildHostedEventEditHref",
+            "createEvent",
+            "findEventById",
+            "isEventHostKind",
+            "listEventsForHost",
+            "parseEventHost",
+            "resolveSocialEventHost",
+            "viewerMayAccessEventConversation",
+            "viewerMayModerateEventConversation"
+          ],
+          "types": [
+            "EventHostKind",
+            "EventHostRef",
+            "EventRecord"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "EVENTS_ACCOUNT_REGISTRY",
+            "EVENTS_ACCOUNT_TABLE_NAMES",
+            "buildEventIcs",
+            "ensureEventRegistrationFormSeeded",
+            "ensureEventsFormHooks",
+            "ensureEventsMapCatalog",
+            "exportOwnEventsRecord",
+            "exportOwnEventsRecordFromDb",
+            "exportOwnEventsRecordPure",
+            "findEventById",
+            "findPublishedEventByPublicKey",
+            "findVenueById",
+            "hideOwnedEventsContent",
+            "hideOwnedEventsContentInDb",
+            "hideOwnedEventsContentPure",
+            "listEventsTablesFromSchemaSource",
+            "listRegisteredEventsAccountTables",
+            "purgeOwnEventsRecord",
+            "purgeOwnEventsRecordFromDb",
+            "purgeOwnEventsRecordPure",
+            "viewerPassesEventPassword",
+            "viewerPassesEventVisibility"
+          ],
+          "types": [
+            "AccountDoorRefuseReason",
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountPurgeResult",
+            "EventsAccountTableName"
+          ]
+        },
+        "./boot": {
+          "values": [
+            "bootEvents"
+          ],
+          "types": []
+        },
+        "./price-rules": {
+          "values": [
+            "EMPTY_TIER_PRICE_RULES",
+            "MAX_TIME_PRICE_BANDS",
+            "ZERO_PRICE_MODIFIER",
+            "formatPriceModifierInput",
+            "parseEventCurrency",
+            "parseOptionalMajor",
+            "parsePriceModifierInput",
+            "parseTierPriceRules",
+            "priceRulesFromForm",
+            "quoteTierMajor",
+            "resolveAudienceTierBase",
+            "sumFormPriceAddons"
+          ],
+          "types": [
+            "FormPriceField",
+            "PriceAdjustMode",
+            "PriceModifier",
+            "QuoteTierPriceInput",
+            "TierGroupPrice",
+            "TierPriceRules",
+            "TierSoldPriceRule",
+            "TierTimePriceRule"
+          ]
+        },
+        "./series": {
+          "values": [
+            "EVENT_SERIES_END_MODES",
+            "EVENT_SERIES_FREQUENCIES",
+            "MAX_SERIES_OCCURRENCES",
+            "expandSeriesStarts",
+            "isEventSeriesEndMode",
+            "isEventSeriesFrequency",
+            "occurrenceDateSuffix",
+            "parseEventSeriesPattern",
+            "parseSeriesPatternFromForm"
+          ],
+          "types": [
+            "EventSeriesEndMode",
+            "EventSeriesFrequency",
+            "EventSeriesPattern"
+          ]
+        },
+        "./admin/EventsListPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsCategoriesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsVenuesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsPartiesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsTiersPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsRegistrantsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsCheckInPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventsSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/EventEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/events-particle-editors": {
+          "values": [
+            "EventCalendarParticleEditor",
+            "EventFeaturedParticleEditor",
+            "EventMiniCalendarParticleEditor",
+            "EventUpcomingParticleEditor"
+          ],
+          "types": []
+        },
+        "./public/EventsHubPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/EventDetailPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/EventRegistrationPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/EventTicketPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsPage": {
+          "values": [
+            "default"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsManagePage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsNewPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsManageEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsManageTeamPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsVenuesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsVenuesNewPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsVenuesEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsBooksPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountEventsBooksEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./routes/ics-route": {
+          "values": [
+            "GET"
+          ],
+          "types": []
+        },
+        "./routes/registrants-export-route": {
+          "values": [
+            "GET",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./dashboard/EventsUpcomingWidget": {
+          "values": [
+            "EventsUpcomingWidget",
+            "default"
+          ],
+          "types": []
+        },
+        "./dashboard/events-stats": {
+          "values": [
+            "EVENTS_DASHBOARD_ROWS",
+            "loadEventsUpcomingStats"
+          ],
+          "types": [
+            "EventsUpcomingKey",
+            "EventsUpcomingStats"
+          ]
+        },
+        "./particles/event-list-module": {
+          "values": [
+            "eventListModule"
+          ],
+          "types": []
+        },
+        "./particles/event-upcoming-module": {
+          "values": [
+            "eventUpcomingModule"
+          ],
+          "types": []
+        },
+        "./particles/event-calendar-module": {
+          "values": [
+            "eventCalendarModule"
+          ],
+          "types": []
+        },
+        "./particles/event-featured-module": {
+          "values": [
+            "eventFeaturedModule"
+          ],
+          "types": []
+        },
+        "./particles/event-mini-calendar-module": {
+          "values": [
+            "eventMiniCalendarModule"
+          ],
+          "types": []
+        },
+        "./particles/event-detail-module": {
+          "values": [
+            "eventDetailModule"
+          ],
+          "types": []
+        },
+        "./particles/event-countdown-module": {
+          "values": [
+            "eventCountdownModule"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-fleet": {
+      "version": "0.3.0",
+      "exports": {
+        ".": {
+          "values": [
+            "FLEET_MODULE_ID",
+            "runFleetDoor"
+          ],
+          "types": [
+            "FleetDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "FLEET_MODULE_ID",
+            "runFleetDoor"
+          ],
+          "types": [
+            "FleetDoorResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "FLEET_MODULE_ID",
+            "approveShift",
+            "bookShift",
+            "cancelShift",
+            "getHomeSummary",
+            "getShift",
+            "listCarsForPerson",
+            "listStations",
+            "loadFleetSettings",
+            "planFleetHomeSummary",
+            "reassignShift",
+            "runFleetDoor"
+          ],
+          "types": [
+            "BookShiftInput",
+            "FleetCarForPerson",
+            "FleetDoorResult",
+            "FleetMutationResult",
+            "FleetSettingsRecord",
+            "FleetShiftRecord",
+            "FleetStationRecord",
+            "FleetVehicleAccessKind"
+          ]
+        },
+        "./home-summary-rules": {
+          "values": [
+            "planFleetHomeSummary"
+          ],
+          "types": [
+            "FleetHomeSummaryInput"
+          ]
+        },
+        "./admin/FleetStationsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/FleetVehiclesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/FleetShiftsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/FleetLeavePage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/FleetHolidaysPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/FleetRentalsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/FleetHomeRunPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-inspection": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "INSPECTION_MODULE_ID",
+            "runInspectionDoor"
+          ],
+          "types": [
+            "InspectionDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "INSPECTION_MODULE_ID",
+            "runInspectionDoor"
+          ],
+          "types": [
+            "InspectionDoorResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "INSPECTION_MODULE_ID",
+            "collectKnownSubjectKinds",
+            "getHomeSummary",
+            "listRunsForSubject",
+            "planInspectionHomeSummary",
+            "planListRunsForSubject",
+            "runInspectionDoor"
+          ],
+          "types": [
+            "InspectionDoorResult",
+            "InspectionHomeSummary",
+            "ListRunsForSubjectInput",
+            "ListRunsForSubjectResult"
+          ]
+        },
+        "./home-summary-rules": {
+          "values": [
+            "collectKnownSubjectKinds",
+            "planInspectionHomeSummary",
+            "planListRunsForSubject"
+          ],
+          "types": []
+        },
+        "./admin/InspectionAdminPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-lexical-editor": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "LEXICAL_EDITOR_MODULE_ID",
+            "LexicalEditorSettingsPage",
+            "isLexicalEditorEnabled",
+            "metadata",
+            "pagesLexicalEditor"
+          ],
+          "types": []
+        },
+        "./pagesLexical": {
+          "values": [
+            "pagesLexicalEditor"
+          ],
+          "types": []
+        },
+        "./enabled": {
+          "values": [
+            "LEXICAL_EDITOR_MODULE_ID",
+            "isLexicalEditorEnabled"
+          ],
+          "types": []
+        },
+        "./admin/LexicalEditorSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-maps": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "EventLiveMap",
+            "LiveMapPanel",
+            "MapView",
+            "VenueLocationMap",
+            "defaultMapConfig",
+            "liveMapModule",
+            "mapModule",
+            "readMapConfig"
+          ],
+          "types": [
+            "MapParticleConfig",
+            "MapViewProps",
+            "VenueLocationMapProps"
+          ]
+        },
+        "./api": {
+          "values": [
+            "MapView",
+            "VenueLocationMap"
+          ],
+          "types": [
+            "MapViewProps",
+            "VenueLocationMapProps"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "MAP_POSITION_STALE_MS",
+            "canSubscribeMapChannel",
+            "createTeam",
+            "findActiveSession",
+            "findMapRoomById",
+            "findMembershipForUserInRoom",
+            "isPositionStale",
+            "joinMapSession",
+            "leaveActiveSessionForUser",
+            "listEventCatalog",
+            "listTeamMemberUserIds",
+            "listTeamPositions",
+            "listTeamsForRoom",
+            "mapTeamChannel",
+            "registerEventCatalog",
+            "registerRoomRosterSeeder",
+            "replaceRoomRoster",
+            "seedRoomRosterFromEvent",
+            "setTeamMembers",
+            "upsertPosition",
+            "userIsRoomManager"
+          ],
+          "types": [
+            "EventCatalog",
+            "RoomRosterSeedResult",
+            "RoomRosterSeeder",
+            "RoomRosterTeam",
+            "RosterRow"
+          ]
+        },
+        "./admin/MapsLiveRoomsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/MapsLiveRoomEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./routes/join-route": {
+          "values": [
+            "POST",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./routes/leave-route": {
+          "values": [
+            "POST",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./routes/positions-route": {
+          "values": [
+            "GET",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./routes/ingest-route": {
+          "values": [
+            "POST",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-marketplace": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "MARKETPLACE_MODULE_ID",
+            "runMarketplaceDoor"
+          ],
+          "types": [
+            "MarketplaceDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "MARKETPLACE_MODULE_ID",
+            "runMarketplaceDoor"
+          ],
+          "types": [
+            "MarketplaceDoorResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "MARKETPLACE_LISTING_FEE_HOOK",
+            "MARKETPLACE_MODULE_ID",
+            "ensureMarketplacePaymentHook",
+            "ensureMarketplacePaymentHookReady",
+            "exportOwnMarketplaceRecord",
+            "exportOwnMarketplaceRecordFromDb",
+            "hideOwnedMarketplaceContent",
+            "hideOwnedMarketplaceContentInDb",
+            "purgeOwnMarketplaceRecord",
+            "purgeOwnMarketplaceRecordFromDb",
+            "runMarketplaceDoor",
+            "startListingFeeCheckout"
+          ],
+          "types": [
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountPurgeResult",
+            "MarketplaceDoorResult",
+            "StartListingFeeCheckoutInput",
+            "StartListingFeeCheckoutResult"
+          ]
+        },
+        "./boot": {
+          "values": [
+            "bootMarketplace"
+          ],
+          "types": []
+        },
+        "./admin/MarketplaceCategoriesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/MarketplaceListingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/MarketplaceListingEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/MarketplaceSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/MarketplaceBrowsePage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/MarketplaceNewPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/MarketplaceYouPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/MarketplaceDetailPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/MarketplaceEditPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./dashboard/MarketplaceListingsWidget": {
+          "values": [
+            "MarketplaceListingsWidget",
+            "default"
+          ],
+          "types": []
+        },
+        "./dashboard/marketplace-stats": {
+          "values": [
+            "MARKETPLACE_DASHBOARD_ROWS",
+            "MARKETPLACE_NEW_7D_MS",
+            "countMarketplaceListingsStats",
+            "emptyMarketplaceListingsCounts",
+            "loadMarketplaceListingsStats",
+            "marketplaceListingsByKeyFromResult"
+          ],
+          "types": [
+            "MarketplaceListingsKey",
+            "MarketplaceListingsStats"
+          ]
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-notice-bar": {
+      "version": "0.1.1",
+      "exports": {
+        ".": {
+          "values": [
+            "NoticeBar",
+            "noticeBarModule"
+          ],
+          "types": [
+            "NoticeBarStarforgeModule"
+          ]
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-notifications": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "NOTIFICATIONS_MODULE_ID"
+          ],
+          "types": []
+        },
+        "./api": {
+          "values": [
+            "NOTIFICATIONS_MODULE_ID",
+            "NOTIFICATION_KINDS",
+            "isNotificationKind"
+          ],
+          "types": [
+            "NotificationKind"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "NOTIFICATIONS_MODULE_ID",
+            "countUnreadThroughDoor",
+            "emailChannelAllowsThroughDoor",
+            "recordNotificationThroughDoor",
+            "runNotificationsDoor"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-onboarding": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "DEFAULT_ONBOARDING_MODULE_SETTINGS",
+            "ONBOARDING_MODULE_ID",
+            "runOnboardingDoor"
+          ],
+          "types": [
+            "OnboardingDocumentSlotRecord",
+            "OnboardingDoorResult",
+            "OnboardingEventRecord",
+            "OnboardingEventTypeRecord",
+            "OnboardingIdentityFacts",
+            "OnboardingMailLogRecord",
+            "OnboardingModuleSettings",
+            "OnboardingQualificationRecord",
+            "OnboardingStationRecord",
+            "OnboardingStatusRecord",
+            "OnboardingTagRecord",
+            "OnboardingTrainingReportRecord",
+            "OnboardingWorkerRow"
+          ]
+        },
+        "./api": {
+          "values": [
+            "DEFAULT_ONBOARDING_MODULE_SETTINGS",
+            "ONBOARDING_DOCUMENT_KINDS",
+            "ONBOARDING_EMAIL_EVENT_TYPES",
+            "ONBOARDING_EVENT_KINDS",
+            "ONBOARDING_MAIL_CHANNELS",
+            "ONBOARDING_MODULE_ID",
+            "ONBOARDING_STATUS_PHASES",
+            "SEEDED_ONBOARDING_EVENT_TYPES",
+            "SEEDED_ONBOARDING_TAGS",
+            "TRAINER_SLOT_INDEX_MAX",
+            "TRAINING_CHECKLIST_SECTION_COUNT",
+            "bookableFromPhase",
+            "depotsAsStationCatalog",
+            "emptyTrainingChecklist",
+            "eventTypesForExistingCard",
+            "eventTypesForNewCard",
+            "isEventOutcomeOpen",
+            "isOnboardingStatusPhase",
+            "isValidUntilExpired",
+            "isValidUntilMissing",
+            "outcomesForEventKind",
+            "planDeleteEventType",
+            "planPassedOutcomesForCompletedStatus",
+            "planQualificationOnChecklistPass",
+            "planQualificationOnQuizResult",
+            "presenceOnlyValidUntil",
+            "runOnboardingDoor",
+            "statusIdAfterEventOutcome",
+            "statusIdAfterTagSave",
+            "statusIdAfterTrainingPass",
+            "statusListLabel",
+            "statusesForCatalog",
+            "validUntilState",
+            "validateDepotFields",
+            "validateEmailTemplateBinding",
+            "validateEventTypeFields",
+            "validateFollowUpTagIds",
+            "validateReminderTemplateBinding",
+            "validateStatusFields",
+            "validateTagFields",
+            "validateTrainerSlotIndex",
+            "validateTrainingChecklist"
+          ],
+          "types": [
+            "OnboardingDocumentKind",
+            "OnboardingDocumentSlotRecord",
+            "OnboardingDoorResult",
+            "OnboardingEmailEventType",
+            "OnboardingEventKind",
+            "OnboardingEventRecord",
+            "OnboardingEventTypeRecord",
+            "OnboardingEventTypeSettings",
+            "OnboardingIdentityFacts",
+            "OnboardingMailChannel",
+            "OnboardingMailLogRecord",
+            "OnboardingMeetingMode",
+            "OnboardingModuleSettings",
+            "OnboardingQualificationRecord",
+            "OnboardingStationRecord",
+            "OnboardingStatusPhase",
+            "OnboardingStatusRecord",
+            "OnboardingTagRecord",
+            "OnboardingTrainingReportRecord",
+            "OnboardingWorkerRow",
+            "TrainingChecklistSection",
+            "TrainingPassedValue",
+            "TrainingQualificationSource",
+            "TrainingReportStatus",
+            "ValidUntilState"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "ONBOARDING_MODULE_ID",
+            "createOnboardingEventDoor",
+            "ensureOnboardingEmailStartersDoor",
+            "getHomeSummary",
+            "getOnboardingIdentityFacts",
+            "getOnboardingLatestTrainingResult",
+            "getOnboardingPersonCard",
+            "inviteOnboardingPersonDoor",
+            "isOnboardingUserBookable",
+            "listOnboardingDocumentSlots",
+            "listOnboardingEventsForUser",
+            "listOnboardingMailLogsForUser",
+            "listOnboardingQualifications",
+            "listOnboardingStations",
+            "listOnboardingStatuses",
+            "listOnboardingTrainingReports",
+            "listOnboardingWorkers",
+            "loadOnboardingSettingsDoor",
+            "planOnboardingHomeSummary",
+            "recordOnboardingMailLogDoor",
+            "recordOnboardingQuizAttemptDoor",
+            "runOnboardingDoor",
+            "saveOnboardingSettingsDoor",
+            "saveOnboardingTrainingReportDoor",
+            "saveOnboardingValidUntilDoor",
+            "seedOnboardingEmailStartersDoor",
+            "setOnboardingEventOutcomeDoor",
+            "writeOnboardingIdentityFacts"
+          ],
+          "types": [
+            "InviteResult",
+            "OnboardingDocumentSlotRecord",
+            "OnboardingDoorResult",
+            "OnboardingEventRecord",
+            "OnboardingIdentityFacts",
+            "OnboardingMailLogRecord",
+            "OnboardingModuleSettings",
+            "OnboardingQualificationRecord",
+            "OnboardingStationRecord",
+            "OnboardingStatusRecord",
+            "OnboardingTrainingReportRecord",
+            "OnboardingWorkerRow"
+          ]
+        },
+        "./admin/OnboardingWorkersPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/OnboardingStatusesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/OnboardingTrainingPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/OnboardingSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/OnboardingPersonPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": [
+            "PersonStatusFormEditorModel"
+          ]
+        },
+        "./public/OnboardingApplyPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/AccountOnboardingPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./particles/driver-home-module": {
+          "values": [
+            "driverHomeModule"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-payments": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "PAYMENT_SOURCE_TYPES"
+          ],
+          "types": [
+            "BuyerInfo",
+            "CartLineInput",
+            "MarkPaidInput",
+            "OrderStatus",
+            "PaymentsSettings",
+            "StartCheckoutInput",
+            "StartCheckoutResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "CONSUMER_SOURCE_DOCS",
+            "PAYMENT_SOURCE_TYPES",
+            "addCartLine",
+            "applyCouponToLines",
+            "applyProviderPaymentResult",
+            "assertMayCollect",
+            "assertMayManageMerchant",
+            "cancelRecurring",
+            "computeCouponDiscountMinor",
+            "computeMoneyLine",
+            "createCart",
+            "createCoupon",
+            "createMerchantByEmail",
+            "createRecurring",
+            "deleteCoupon",
+            "ensureMerchantForUser",
+            "expireAbandonedOnlineCheckouts",
+            "findCouponByCode",
+            "findCouponById",
+            "findRecurringById",
+            "findUserByEmail",
+            "formatCouponDiscountInput",
+            "formatMoneyMinor",
+            "getCartWithLines",
+            "getMerchantById",
+            "getMerchantByUserId",
+            "getOrderCheckoutStates",
+            "getOrderGrossByIds",
+            "getOrderWithLines",
+            "getPaymentConsumerHook",
+            "getPaymentsSettings",
+            "grantCollectCapability",
+            "hasCollectCapability",
+            "isCheckoutPaymentMethod",
+            "isCollectCapabilityResolverRegistered",
+            "lineMatchesCouponScope",
+            "listCoupons",
+            "listInvoices",
+            "listMerchantCredentialsPublic",
+            "listMerchantPaymentMethods",
+            "listMerchantsForAdmin",
+            "listOfferedMerchantMethods",
+            "listOrders",
+            "majorToMinor",
+            "markOrderPaid",
+            "minorToMajor",
+            "normalizeCouponCode",
+            "parseCouponDiscountInput",
+            "processFiscalOutboxItem",
+            "registerCollectCapabilityResolver",
+            "registerPaymentConsumerHook",
+            "requestOrderRefund",
+            "resolveCouponForCheckout",
+            "resolveProviderForProviderRef",
+            "runPaymentConsumerHook",
+            "savePaymentsSettings",
+            "setCouponActive",
+            "startCheckout",
+            "sumMoneyLines",
+            "updateCoupon",
+            "updateMerchantProfile",
+            "upsertMerchantCredential",
+            "verifyAndCaptureOrder"
+          ],
+          "types": [
+            "AppliedCoupon",
+            "BuyerInfo",
+            "CartLineInput",
+            "CollectCapabilityResolver",
+            "CouponDiscount",
+            "CouponDiscountMode",
+            "CouponLineInput",
+            "CouponRecord",
+            "CredentialPublic",
+            "MarkPaidInput",
+            "MerchantAdminRow",
+            "MerchantRecord",
+            "OrderCheckoutState",
+            "OrderGrossSnapshot",
+            "OrderStatus",
+            "PaymentConsumerHook",
+            "PaymentConsumerHookContext",
+            "PaymentsSettings",
+            "RecurringRecord",
+            "RequestOrderRefundInput",
+            "RequestOrderRefundResult",
+            "SaveCouponInput",
+            "StartCheckoutInput",
+            "StartCheckoutResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "PAYMENTS_ACCOUNT_REGISTRY",
+            "PAYMENTS_ACCOUNT_TABLE_NAMES",
+            "exportOwnPaymentsRecord",
+            "exportOwnPaymentsRecordFromDb",
+            "exportOwnPaymentsRecordPure",
+            "hideOwnedPaymentsContent",
+            "hideOwnedPaymentsContentInDb",
+            "hideOwnedPaymentsContentPure",
+            "listRegisteredPaymentsAccountTables",
+            "listSfPayTablesFromSchemaSource",
+            "purgeOwnPaymentsRecord",
+            "purgeOwnPaymentsRecordFromDb",
+            "purgeOwnPaymentsRecordPure"
+          ],
+          "types": [
+            "AccountDoorRefuseReason",
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountPurgeResult",
+            "PaymentsAccountTableName"
+          ]
+        },
+        "./admin/PaymentsOverviewPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsOrdersPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsOrderDetailPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsInvoicesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsCouponsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsMerchantPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsMerchantsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/PaymentsMerchantEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/CheckoutPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./routes/webhook-route": {
+          "values": [
+            "GET",
+            "POST",
+            "runtime"
+          ],
+          "types": []
+        },
+        "./dashboard/SalesBySourceWidget": {
+          "values": [
+            "SalesBySourceWidget",
+            "default"
+          ],
+          "types": []
+        },
+        "./dashboard/sales-stats": {
+          "values": [
+            "loadSalesBySourceStats"
+          ],
+          "types": [
+            "SalesBySourceSnapshot"
+          ]
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-profiles": {
+      "version": "0.1.2",
+      "exports": {
+        ".": {
+          "values": [
+            "AccountNav",
+            "ProfileEditor",
+            "PublicProfile"
+          ],
+          "types": [
+            "AccountNavTab",
+            "Persona",
+            "ProfilesActionState"
+          ]
+        },
+        "./api": {
+          "values": [
+            "AccountNav",
+            "PROFILES_ACCOUNT_REGISTRY",
+            "PROFILES_ACCOUNT_TABLE_NAMES",
+            "ProfileEditor",
+            "createAccountMemory",
+            "exportOwnProfilesRecord",
+            "hideOwnedProfilesContent",
+            "listRegisteredProfilesAccountTables",
+            "listSfProfilesTablesFromSchemaSource",
+            "purgeOwnProfilesRecord",
+            "saveProfileAdminAction",
+            "setProfileStatusAction"
+          ],
+          "types": [
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountNavTab",
+            "AccountPurgeResult",
+            "Persona",
+            "ProfilesAccountBag",
+            "ProfilesAccountTableName",
+            "ProfilesActionState"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "PROFILES_ACCOUNT_REGISTRY",
+            "PROFILES_ACCOUNT_TABLE_NAMES",
+            "PublicProfile",
+            "VISIBILITY_LABELS",
+            "VISIBILITY_SCOPES",
+            "buildEditorModel",
+            "ensureProfile",
+            "ensureProfileFormSeeded",
+            "exportOwnProfileRecord",
+            "exportOwnProfilesRecord",
+            "exportOwnProfilesRecordFromDb",
+            "exportOwnProfilesRecordPure",
+            "fillMissingProfileContact",
+            "getAgeYearsForEligibility",
+            "getOwnProfileContact",
+            "getPersona",
+            "getPersonaByHandle",
+            "getPersonas",
+            "hideOwnedProfilesContent",
+            "hideOwnedProfilesContentInDb",
+            "hideOwnedProfilesContentPure",
+            "isProfilesModuleEnabled",
+            "listProfileDirectory",
+            "listRegisteredProfilesAccountTables",
+            "listSfProfilesTablesFromSchemaSource",
+            "loadProfilesModuleSettings",
+            "personaMediaSrc",
+            "purgeOwnProfilesRecord",
+            "purgeOwnProfilesRecordFromDb",
+            "purgeOwnProfilesRecordPure",
+            "relationFor",
+            "saveProfileAdminAction",
+            "searchPublicPersonas",
+            "setProfileStatusAction"
+          ],
+          "types": [
+            "AccountDoorRefuseReason",
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountPurgeResult",
+            "Persona",
+            "ProfileStatus",
+            "ProfilesAccountTableName",
+            "PublicPersonaSearchHit",
+            "ViewerRelation",
+            "VisibilityScope"
+          ]
+        },
+        "./boot": {
+          "values": [
+            "bootProfiles"
+          ],
+          "types": []
+        },
+        "./admin/ProfilesListPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/ProfilesSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/ProfileEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountProfilePage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/PublicProfilePage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-pwa": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "DEFAULT_PWA_MODULE_SETTINGS",
+            "GET",
+            "PWA_DISPLAY_MODES",
+            "PwaHead",
+            "PwaRegister",
+            "PwaRegisterClient",
+            "buildWebAppManifest",
+            "default",
+            "dynamic",
+            "loadPwaModuleSettings",
+            "loadPwaThemeColor",
+            "metadata",
+            "normalizePwaModuleSettings",
+            "savePwaModuleSettings",
+            "savePwaSettingsAction"
+          ],
+          "types": [
+            "PwaAdminActionState",
+            "PwaDisplayMode",
+            "PwaModuleSettings",
+            "WebAppManifestDoc",
+            "WebAppManifestIcon"
+          ]
+        },
+        "./admin/PwaSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/PwaHead": {
+          "values": [
+            "default"
+          ],
+          "types": []
+        },
+        "./public/PwaRegister": {
+          "values": [
+            "default"
+          ],
+          "types": []
+        },
+        "./routes/webmanifest-route": {
+          "values": [
+            "GET",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-redirects": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "GET",
+            "REDIRECT_STATUS_CODES",
+            "createRedirect",
+            "default",
+            "deleteRedirect",
+            "dynamic",
+            "findRedirectByFromPath",
+            "findRedirectById",
+            "handleRedirectProxy",
+            "importRedirectsFromCsv",
+            "isRedirectStatusCode",
+            "listRedirects",
+            "lookupEnabledRedirect",
+            "metadata",
+            "normalizeRedirectFromPath",
+            "normalizeRedirectToPath",
+            "resolveLocaleAwareRedirectPath",
+            "resolveRedirectDestination",
+            "updateRedirect"
+          ],
+          "types": [
+            "CreateRedirectInput",
+            "ImportRedirectsResult",
+            "RedirectAdminActionState",
+            "RedirectLookupHit",
+            "RedirectRecord",
+            "RedirectStatusCode",
+            "UpdateRedirectInput"
+          ]
+        },
+        "./proxy": {
+          "values": [
+            "handleRedirectProxy"
+          ],
+          "types": []
+        },
+        "./admin/RedirectsPage": {
+          "values": [
+            "default",
+            "dynamic",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./routes/lookup-route": {
+          "values": [
+            "GET",
+            "dynamic"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-resources": {
+      "version": "0.3.0",
+      "exports": {
+        ".": {
+          "values": [
+            "RESOURCES_MODULE_ID",
+            "runResourcesDoor"
+          ],
+          "types": [
+            "ResourcesDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "RESOURCES_MODULE_ID",
+            "runResourcesDoor"
+          ],
+          "types": [
+            "ResourcesDoorResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "RESOURCES_MODULE_ID",
+            "getHomeSummary",
+            "listHeldBy",
+            "listResourceDepots",
+            "planResourcesHomeSummary",
+            "runResourcesDoor"
+          ],
+          "types": [
+            "ListHeldByInput",
+            "ResourcesDoorResult",
+            "ResourcesHomeSummary"
+          ]
+        },
+        "./home-summary-rules": {
+          "values": [
+            "planResourcesHomeSummary"
+          ],
+          "types": [
+            "ResourcesHomeSummaryInput"
+          ]
+        },
+        "./admin/ResourcesTypesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/ResourcesItemsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/ResourcesDepotsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountItemsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-search": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "SearchForm",
+            "SearchResults",
+            "defaultSearchConfig",
+            "readSearchConfig",
+            "searchModule"
+          ],
+          "types": [
+            "SearchFormProps",
+            "SearchParticleConfig",
+            "SearchResultsProps"
+          ]
+        },
+        "./config": {
+          "values": [
+            "defaultSearchConfig",
+            "readSearchConfig"
+          ],
+          "types": [
+            "SearchParticleConfig"
+          ]
+        },
+        "./SearchForm": {
+          "values": [
+            "SearchForm"
+          ],
+          "types": [
+            "SearchFormProps"
+          ]
+        },
+        "./SearchResults": {
+          "values": [
+            "SearchResults"
+          ],
+          "types": [
+            "SearchResultsProps"
+          ]
+        },
+        "./public/SearchPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-social": {
+      "version": "0.3.5",
+      "exports": {
+        ".": {
+          "values": [
+            "SOCIAL_MODULE_ID",
+            "runSocialDoor"
+          ],
+          "types": [
+            "SocialDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "ALBUM_OWNER_TYPES",
+            "CHALLENGE_ACCEPT_WINDOW_HOURS",
+            "CHALLENGE_ENTRY_STATUSES",
+            "CHALLENGE_LENGTH_DAYS_MAX",
+            "CHALLENGE_LENGTH_DAYS_MIN",
+            "CHALLENGE_OUTCOMES",
+            "COMPOSER_POST_KIND_SWITCHES",
+            "DEFAULT_ENABLED_REACTION_KINDS",
+            "DEFAULT_FEED_LAYOUT_MODE",
+            "DEFAULT_REACTION_ICONS",
+            "DEFAULT_REACTION_ICON_COLORS",
+            "DEFAULT_SOCIAL_MODULE_SETTINGS",
+            "FEED_LAYOUT_MODES",
+            "FRIENDSHIP_STATUSES",
+            "FRIEND_LIST_VISIBILITIES",
+            "GROUP_CATEGORY_KINDS",
+            "GROUP_MEMBER_ROLES",
+            "GROUP_MEMBER_STATUSES",
+            "GROUP_MODERATIONS",
+            "GROUP_STATUSES",
+            "GROUP_VISIBILITIES",
+            "HOST_CONVERSATION_MODULES",
+            "HostConversation",
+            "PAGE_CATEGORY_ICON_KEYS",
+            "PAGE_CATEGORY_IDS",
+            "PAGE_CATEGORY_TABS",
+            "PAGE_HANDLE_APPROVAL_MODES",
+            "PAGE_HANDLE_CHANGE_INTERVAL_DAYS_DEFAULT",
+            "PAGE_HANDLE_PENDING_PER_USER_DEFAULT",
+            "PAGE_PUBLISH_WINDOW_MS",
+            "PEOPLE_SUGGESTION_LIMIT_DEFAULT",
+            "POLL_OPTIONS_MAX",
+            "POLL_OPTIONS_MIN",
+            "POST_AUDIENCES",
+            "POST_KINDS",
+            "POST_MEDIA_IMAGE_MAX",
+            "POST_MEDIA_ROLES",
+            "POST_MENTION_MAX",
+            "POST_TAG_MAX",
+            "REACTION_KINDS",
+            "REACTION_TARGET_TYPES",
+            "REPORT_REASONS",
+            "REPORT_STATUSES",
+            "RESERVED_FEED_HANDLES",
+            "RESERVED_SOCIAL_HANDLES",
+            "SOCIAL_ACCOUNT_REGISTRY",
+            "SOCIAL_ACCOUNT_TABLE_NAMES",
+            "SOCIAL_ACTIVITY_CARD_KINDS",
+            "SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_DEFAULT",
+            "SOCIAL_CHALLENGE_INVITED_TRIGGER",
+            "SOCIAL_CHALLENGE_MULTI_ENTITLEMENT",
+            "SOCIAL_COMMENT_LENGTH_LIMIT_DEFAULT",
+            "SOCIAL_CREATOR_ROLES",
+            "SOCIAL_FEED_PAGE_SIZE_DEFAULT",
+            "SOCIAL_FRIEND_REQUESTED_TRIGGER",
+            "SOCIAL_GROUP_ANNOUNCED_TRIGGER",
+            "SOCIAL_GROUP_INVITED_TRIGGER",
+            "SOCIAL_GROUP_JOIN_RULES",
+            "SOCIAL_HANDLE_MAX",
+            "SOCIAL_HANDLE_MIN",
+            "SOCIAL_MAX_ALBUM_ITEMS_DEFAULT",
+            "SOCIAL_MAX_GROUP_MEMBERS_DEFAULT",
+            "SOCIAL_MAX_IMAGES_PER_POST_DEFAULT",
+            "SOCIAL_MAX_PENDING_FRIEND_REQUESTS_DEFAULT",
+            "SOCIAL_MODULE_ID",
+            "SOCIAL_MULTI_CHALLENGE_CAP_DEFAULT",
+            "SOCIAL_PACK_DISABLED_NOTICE",
+            "SOCIAL_PAGE_HANDLE_REQUESTED_TRIGGER",
+            "SOCIAL_STORY_LIFETIME_HOURS_DEFAULT",
+            "SOCIAL_STORY_LIFETIME_HOURS_MAX",
+            "SOCIAL_STORY_LIFETIME_HOURS_MIN",
+            "STORY_EFFECTS",
+            "STORY_LAYER_COLORS",
+            "STORY_LAYER_FACES",
+            "STORY_LAYER_MAX",
+            "STORY_LAYER_SIZES",
+            "STORY_LAYER_TEXT_MAX",
+            "STORY_LAYER_VARIANTS",
+            "STORY_TAG_MAX",
+            "STORY_TTL_MS",
+            "actorMayCreateSocialEntity",
+            "announceGroupPostWithMail",
+            "applyAddAlbumItem",
+            "applyChallengeLike",
+            "applyChallengeSweep",
+            "applyClosePoll",
+            "applyCreateAlbum",
+            "applyCreateChallenge",
+            "applyCreateCheckinPost",
+            "applyCreateLinkPost",
+            "applyCreatePollPost",
+            "applyCreateSharePost",
+            "applyCreateStory",
+            "applyDeleteStory",
+            "applyEditPollPost",
+            "applyEnsureHostConversation",
+            "applyFollow",
+            "applyHidePost",
+            "applyInviteToChallenge",
+            "applyMute",
+            "applyPublishActivity",
+            "applyRecordStoryView",
+            "applySave",
+            "applyStorySweep",
+            "applyUnfollow",
+            "applyUnhidePost",
+            "applyUnmute",
+            "applyUnsave",
+            "applyVotePoll",
+            "areAcceptedFriends",
+            "bodyContainsBlockedWord",
+            "buildGroupPageShell",
+            "buildMentionRows",
+            "buildPollOptions",
+            "buildPostTagRows",
+            "canInteract",
+            "canManageAlbumOwner",
+            "canManageGroupMembers",
+            "canViewAlbum",
+            "canViewBoundMedia",
+            "canViewComment",
+            "canViewPost",
+            "canViewPostContextFromFeedFacts",
+            "canViewStory",
+            "categorySupportsTeamTools",
+            "challengePhaseDeadline",
+            "classifyLinkUrl",
+            "classifyMediaMime",
+            "computeAcceptDeadline",
+            "computeChallengeEndsAt",
+            "computeStoryExpiresAt",
+            "computeUploadDeadline",
+            "countMutualFriends",
+            "countRecentPagePublishEvents",
+            "createAccountMemory",
+            "createActivityMemory",
+            "createAlbumMemory",
+            "createChallengeMemory",
+            "createCommentWithGates",
+            "createFollowMemory",
+            "createGroupMemory",
+            "createGroupWallPost",
+            "createHostConversationMemory",
+            "createMemberMemory",
+            "createMentionsTagsSavesMemory",
+            "createPageMemory",
+            "createPageWallPost",
+            "createPollsCheckinMemory",
+            "createPostRecord",
+            "createQuietMemory",
+            "createReportWithGates",
+            "createShareLinkMemory",
+            "createStoryMemory",
+            "decideAcceptGroupInvite",
+            "decideAddAlbumItem",
+            "decideAddGroupDocument",
+            "decideAddPageAdmin",
+            "decideAdminUpdatePage",
+            "decideAnnounceGroupPost",
+            "decideApproveGroupHold",
+            "decideApproveGroupJoinRequest",
+            "decideApprovePageHandle",
+            "decideApprovePendingPost",
+            "decideAssignGroupRank",
+            "decideBanMember",
+            "decideCancelPageHandlePending",
+            "decideChallengeLike",
+            "decideChallengeMultiInvite",
+            "decideChallengeSweep",
+            "decideClaimPageHandle",
+            "decideClosePoll",
+            "decideCreateAlbum",
+            "decideCreateChallenge",
+            "decideCreateCheckinPost",
+            "decideCreateComment",
+            "decideCreateGroup",
+            "decideCreateGroupCategory",
+            "decideCreateGroupRank",
+            "decideCreateLinkPost",
+            "decideCreatePage",
+            "decideCreatePageDraft",
+            "decideCreatePollPost",
+            "decideCreateReport",
+            "decideCreateSharePost",
+            "decideCreateStory",
+            "decideDeclineGroupJoinRequest",
+            "decideDeleteComment",
+            "decideDeleteGroup",
+            "decideDeletePage",
+            "decideDeletePageDraft",
+            "decideDeletePost",
+            "decideDeleteStory",
+            "decideEditComment",
+            "decideEditPollPost",
+            "decideEditPost",
+            "decideEnsureHostConversation",
+            "decideFollow",
+            "decideGroupWallWrite",
+            "decideHidePost",
+            "decideInviteToChallenge",
+            "decideInviteToGroup",
+            "decideJoinGroup",
+            "decideLikePage",
+            "decideMentionNotifications",
+            "decideMute",
+            "decidePostAttachments",
+            "decidePostLike",
+            "decidePublishActivity",
+            "decidePublishPage",
+            "decideRecordStoryView",
+            "decideRejectGroupHold",
+            "decideRejectPageHandle",
+            "decideRejectPendingPost",
+            "decideRemoveGroupMember",
+            "decideResolveReport",
+            "decideRestoreGroupModeratorHide",
+            "decideSave",
+            "decideSetGroupFormDefinition",
+            "decideSetGroupMemberRole",
+            "decideSetGroupModeration",
+            "decideSetGroupVerified",
+            "decideSetPageVerified",
+            "decideSocialPackSettings",
+            "decideStaffHideComment",
+            "decideStaffHidePost",
+            "decideStoryMentions",
+            "decideStorySweep",
+            "decideTransferGroup",
+            "decideUnbanMember",
+            "decideUnfollow",
+            "decideUnhidePost",
+            "decideUnlikePage",
+            "decideUnmute",
+            "decideUnsave",
+            "decideUpdatePageDraft",
+            "decideUpdatePageSettings",
+            "decideVotePoll",
+            "effectiveGuestCanReadPublic",
+            "emptyGroupHoldFields",
+            "emptyPollCheckinFields",
+            "emptyShareLinkFields",
+            "ensureHostConversationThroughDoor",
+            "evaluateHandleAvailability",
+            "exportOwnSocialRecord",
+            "extractHashtags",
+            "extractMentionHandles",
+            "filterPostsVisibleToViewer",
+            "followPairKey",
+            "formatMutualFriendCount",
+            "friendshipPairKey",
+            "groupCoverMediaSrc",
+            "groupHref",
+            "hasSeenStory",
+            "hideOwnedSocialContent",
+            "hidePairKey",
+            "hostConversationAuthorId",
+            "inviteToChallengeWithMail",
+            "inviteToGroupWithMail",
+            "isActiveGroupMember",
+            "isActivityCardEnabled",
+            "isAlbumAtItemCap",
+            "isAlbumOwnerType",
+            "isBlockedBetween",
+            "isChallengeAcceptWindowAllowed",
+            "isChallengeAcceptWindowHours",
+            "isChallengeEntryStatus",
+            "isChallengeLengthDaysAllowed",
+            "isChallengeOutcome",
+            "isChallengeShareForbidden",
+            "isComposerPostKindEnabled",
+            "isDiscoverFeedCandidate",
+            "isEmptyPostBody",
+            "isFeedLayoutMode",
+            "isFollowingFeedCandidate",
+            "isFriendshipStatus",
+            "isGroupAtMemberCap",
+            "isGroupCategoryKind",
+            "isGroupMemberForPost",
+            "isGroupMemberRole",
+            "isGroupMemberStatus",
+            "isGroupModeration",
+            "isGroupModeratorMembership",
+            "isGroupVisibility",
+            "isHomeFeedCandidate",
+            "isHostConversationModule",
+            "isPageAdminForPost",
+            "isPageAdminRow",
+            "isPageCategoryIconKey",
+            "isPageCategoryId",
+            "isPageCategoryTab",
+            "isPageIdShape",
+            "isPageLikerForPost",
+            "isPeopleDirectoryCandidate",
+            "isPeopleSuggestionCandidate",
+            "isPollClosed",
+            "isPostAudience",
+            "isPostKind",
+            "isPostMediaRole",
+            "isPrivateOrInternalHostname",
+            "isReactionKind",
+            "isReactionKindEnabled",
+            "isReactionTargetType",
+            "isRecordedBlocker",
+            "isReportReason",
+            "isReportReasonEnabled",
+            "isReportStatus",
+            "isReservedFeedHandle",
+            "isReservedSocialHandle",
+            "isShortVideoLayoutCandidate",
+            "isSocialAccountHidden",
+            "isSocialBanned",
+            "isStoryExpired",
+            "isValidChallengeTiming",
+            "listFolloweeIdsFromBag",
+            "listHiddenPostIds",
+            "listMutedAuthorIds",
+            "listPageCategories",
+            "listPostIdsForTag",
+            "listRegisteredSocialAccountTables",
+            "listSavedPostIds",
+            "listSfSocialTablesFromSchemaSource",
+            "listStoryViewerIds",
+            "loadThenFilterHomeFeedPage",
+            "mapStoredStoryEffect",
+            "mapStoredStoryLayers",
+            "matchesCanViewPostPredicate",
+            "matchesFeedQuietExclusion",
+            "matchesHomeFeedVisibilityPredicate",
+            "mediaBindIsRestricted",
+            "memberFeedHref",
+            "mentionPairKey",
+            "mutePairKey",
+            "narrowerBoundMediaOwner",
+            "normalizeBlockedWords",
+            "normalizeEnabledReactionKinds",
+            "normalizeEnabledReportReasons",
+            "normalizeGroupModeration",
+            "normalizeMediaIds",
+            "normalizePollOptions",
+            "normalizeReactionIconColors",
+            "normalizeReactionIconMediaIds",
+            "normalizeReactionIcons",
+            "normalizeSocialHandle",
+            "normalizeSocialModuleSettings",
+            "normalizeStoryEffect",
+            "normalizeStoryLayers",
+            "normalizeStoryTags",
+            "normalizeTag",
+            "pageHandleChangeAllowed",
+            "pageHref",
+            "pagePassesDiscoveryGate",
+            "pageSetupChecklistItems",
+            "paginateFeedPosts",
+            "permalinkHref",
+            "pollVotePairKey",
+            "publishActivityThroughDoor",
+            "purgeOwnSocialRecord",
+            "readPageShellTabs",
+            "replacePostMentions",
+            "replacePostTags",
+            "requestFriendshipWithInteract",
+            "requestFriendshipWithMail",
+            "resolveFeedLayoutMode",
+            "resolveGroupPermissions",
+            "resolveMediaForMember",
+            "resolvePageCategory",
+            "resolvePageUrlSegment",
+            "resolvePostPermalink",
+            "resolveShareCard",
+            "runSocialDoor",
+            "sanitizeReactionIconClass",
+            "sanitizeReactionIconColor",
+            "sanitizeReactionIconMediaId",
+            "savePairKey",
+            "selectActiveStories",
+            "selectAlbumItems",
+            "selectAlbumsForOwner",
+            "selectDiscoverFeedPage",
+            "selectFollowingFeedPage",
+            "selectHomeFeedPageByPredicate",
+            "selectHomeFeedPosts",
+            "selectMemberFeedPosts",
+            "selectPeopleDirectory",
+            "selectPeopleSuggestions",
+            "selectSavedFeedPage",
+            "selectShortVideoLayoutPage",
+            "selectTagFeedPage",
+            "selectVisibleFeedPosts",
+            "setPostLikeWithGates",
+            "shouldAutoHideFromOpenReports",
+            "shouldBackfillPageHandle",
+            "slugifyGroupLabel",
+            "slugifyPageLabel",
+            "socialComposerSettingsFromForm",
+            "socialGroupsSettingsFromForm",
+            "socialGuestMayShowRegister",
+            "socialLockdownBlocksGuest",
+            "socialMediaSettingsFromForm",
+            "socialPackAdminPage",
+            "socialPackSettingsError",
+            "socialPagesSettingsFromForm",
+            "socialPeopleSettingsFromForm",
+            "socialPublicNavFlags",
+            "storyEffectMediaClass",
+            "storyLifetimeMs",
+            "tagPairKey",
+            "toPostRecord",
+            "transliterateSocialHandleInput"
+          ],
+          "types": [
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountPurgeResult",
+            "ActivityBag",
+            "ActivityRecord",
+            "ActivityRefuseReason",
+            "ActivitySnapshot",
+            "AddAlbumItemInput",
+            "AddGroupDocumentInput",
+            "AddPageAdminInput",
+            "AdminUpdatePageInput",
+            "AlbumBag",
+            "AlbumItemMutationResult",
+            "AlbumItemRecord",
+            "AlbumMutationResult",
+            "AlbumOwnerType",
+            "AlbumRecord",
+            "AlbumRefuseReason",
+            "AnnounceGroupPostInput",
+            "ApproveGroupJoinInput",
+            "AssignGroupRankInput",
+            "BanMemberInput",
+            "BoundMediaOwner",
+            "CanInteractContext",
+            "CanViewAlbumContext",
+            "CanViewPostContext",
+            "ChallengeAcceptWindowHours",
+            "ChallengeBag",
+            "ChallengeEntryRecord",
+            "ChallengeEntryStatus",
+            "ChallengeLikeRecord",
+            "ChallengeMultiDecision",
+            "ChallengeMultiGate",
+            "ChallengeOutcome",
+            "ChallengeRecord",
+            "ChallengeRefuseReason",
+            "ChallengeSweepDecision",
+            "ClosePollInput",
+            "CommentDeleteResult",
+            "CommentMutationResult",
+            "CommentRecord",
+            "CommentRefuseReason",
+            "ComposerPostKindSwitch",
+            "CreateAlbumInput",
+            "CreateChallengeDecision",
+            "CreateChallengeInput",
+            "CreateCheckinPostInput",
+            "CreateCommentInput",
+            "CreateGroupCategoryInput",
+            "CreateGroupInput",
+            "CreateGroupRankInput",
+            "CreateGroupWallPostInput",
+            "CreateLinkPostInput",
+            "CreatePageDraftInput",
+            "CreatePageInput",
+            "CreatePageWallPostInput",
+            "CreatePollPostInput",
+            "CreatePostInput",
+            "CreateReportInput",
+            "CreateSharePostInput",
+            "CreateStoryInput",
+            "DecideDeletePageResult",
+            "DeclineGroupJoinInput",
+            "DeleteCommentInput",
+            "DeleteGroupInput",
+            "DeletePostInput",
+            "DeleteStoryInput",
+            "EditCommentInput",
+            "EditPollPostInput",
+            "EditPostInput",
+            "EnsureHostConversationDecision",
+            "EnsureHostConversationInput",
+            "EnsureHostConversationResult",
+            "ExistingHandleHold",
+            "FeedLayoutMode",
+            "FeedLayoutRefuseReason",
+            "FollowBag",
+            "FollowInput",
+            "FollowMutationResult",
+            "FollowRecord",
+            "FollowRefuseReason",
+            "FriendListVisibility",
+            "FriendshipMutationResult",
+            "FriendshipRecord",
+            "FriendshipRefuseReason",
+            "FriendshipStatus",
+            "GroupAnnounceResult",
+            "GroupBag",
+            "GroupCategoryKind",
+            "GroupCategoryMutationResult",
+            "GroupCategoryRecord",
+            "GroupDeleteResult",
+            "GroupDocumentMutationResult",
+            "GroupDocumentRecord",
+            "GroupEffectivePermissions",
+            "GroupMemberMutationResult",
+            "GroupMemberRecord",
+            "GroupMemberRole",
+            "GroupMemberStatus",
+            "GroupMemberToolsResult",
+            "GroupModeration",
+            "GroupMutationResult",
+            "GroupRankMutationResult",
+            "GroupRankRecord",
+            "GroupRecord",
+            "GroupRefuseReason",
+            "GroupToolsRefuseReason",
+            "GroupTransferResult",
+            "GroupVisibility",
+            "HandleAvailability",
+            "HidePostInput",
+            "HidePostMutationResult",
+            "HomeFeedVisibilityFacts",
+            "HostConversationBag",
+            "HostConversationModule",
+            "HostConversationProps",
+            "HostConversationRecord",
+            "HostConversationRefuseReason",
+            "InviteChallengeDecision",
+            "InviteToChallengeInput",
+            "InviteToGroupInput",
+            "LikePageInput",
+            "LinkPreviewSnapshot",
+            "MapsPinResolve",
+            "MapsPinResolveResult",
+            "MediaResolveResult",
+            "MemberMutationResult",
+            "MemberRecord",
+            "MemberRefuseReason",
+            "MentionNotifyDecision",
+            "MentionNotifySkipReason",
+            "MentionRecord",
+            "MentionsTagsSavesBag",
+            "MuteInput",
+            "MuteMutationResult",
+            "MuteRecord",
+            "NormalizeSocialHandleResult",
+            "PageAdminMutationResult",
+            "PageAdminRecord",
+            "PageBag",
+            "PageCategoryConfig",
+            "PageCategoryIconKey",
+            "PageCategoryId",
+            "PageCategoryRefuseReason",
+            "PageCategoryTab",
+            "PageHandleApprovalMode",
+            "PageHandleClaimRefuseReason",
+            "PageLikeMutationResult",
+            "PageLikeRecord",
+            "PageMutationResult",
+            "PagePublishEventRecord",
+            "PagePublishMutationResult",
+            "PageRecord",
+            "PageRefuseReason",
+            "PageSetupChecklistItem",
+            "PageStatus",
+            "PageUrlHandleLookup",
+            "PageUrlPageLookup",
+            "PageUrlResolveResult",
+            "PeopleDirectoryCandidate",
+            "PeopleSuggestionCandidate",
+            "PermalinkResult",
+            "PollCheckinBag",
+            "PollCheckinMutationResult",
+            "PollCheckinRefuseReason",
+            "PollOption",
+            "PollVoteMutationResult",
+            "PollVoteRecord",
+            "PostAudience",
+            "PostDeleteResult",
+            "PostHideRecord",
+            "PostKind",
+            "PostMediaAttachment",
+            "PostMediaRole",
+            "PostMutationResult",
+            "PostRecord",
+            "PostRefuseReason",
+            "PostTagRecord",
+            "PublishActivityDecision",
+            "PublishActivityInput",
+            "PublishActivityResult",
+            "PublishPageInput",
+            "QuietBag",
+            "QuietRefuseReason",
+            "ReactionIconColors",
+            "ReactionIconImageUrls",
+            "ReactionIconMediaIds",
+            "ReactionIcons",
+            "ReactionKind",
+            "ReactionMutationResult",
+            "ReactionRecord",
+            "ReactionRefuseReason",
+            "ReactionTargetType",
+            "RecordStoryViewInput",
+            "RemoveGroupMemberInput",
+            "ReportDecision",
+            "ReportMutationResult",
+            "ReportReason",
+            "ReportRecord",
+            "ReportRefuseReason",
+            "ReportStatus",
+            "ResolvePageCategoryResult",
+            "ResolvePageUrlContext",
+            "ResolveReportDecision",
+            "ResolveReportInput",
+            "ResolvedMention",
+            "ReviewPendingPostInput",
+            "SaveInput",
+            "SaveMutationResult",
+            "SaveRecord",
+            "SaveRefuseReason",
+            "SetGroupFormDefinitionInput",
+            "SetGroupMemberRoleInput",
+            "SetGroupModerationInput",
+            "SetPostLikeInput",
+            "ShareCard",
+            "ShareLinkBag",
+            "ShareLinkMutationResult",
+            "ShareLinkRefuseReason",
+            "SocialAccountBag",
+            "SocialAccountTableName",
+            "SocialActivityCardKind",
+            "SocialCreatorRole",
+            "SocialDoorResult",
+            "SocialGroupJoinRule",
+            "SocialHandleKind",
+            "SocialHandleRecord",
+            "SocialHandleStatus",
+            "SocialModuleSettings",
+            "SocialPackAdminPage",
+            "SocialPackSettingsDecision",
+            "SocialPackSettingsRefuseReason",
+            "SocialPublicNavFlags",
+            "StaffHideCommentInput",
+            "StaffHidePostInput",
+            "StoryBag",
+            "StoryDeleteResult",
+            "StoryEffect",
+            "StoryLayerColor",
+            "StoryLayerFace",
+            "StoryLayerSize",
+            "StoryLayerVariant",
+            "StoryMentionRecord",
+            "StoryMentionsDecision",
+            "StoryMutationResult",
+            "StoryRecord",
+            "StoryRefuseReason",
+            "StorySweepDecision",
+            "StoryTagChip",
+            "StoryTagPin",
+            "StoryTextLayer",
+            "StoryViewMutationResult",
+            "StoryViewRecord",
+            "TransferGroupInput",
+            "UnbanMemberInput",
+            "UnfollowMutationResult",
+            "UnhidePostMutationResult",
+            "UnmuteMutationResult",
+            "UnsaveMutationResult",
+            "UpdatePageDraftInput",
+            "UpdatePageSettingsInput",
+            "VotePollInput"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "ALBUM_OWNER_TYPES",
+            "CHALLENGE_ACCEPT_WINDOW_HOURS",
+            "CHALLENGE_ENTRY_STATUSES",
+            "CHALLENGE_LENGTH_DAYS_MAX",
+            "CHALLENGE_LENGTH_DAYS_MIN",
+            "CHALLENGE_OUTCOMES",
+            "COMPOSER_POST_KIND_SWITCHES",
+            "DEFAULT_ENABLED_REACTION_KINDS",
+            "DEFAULT_FEED_LAYOUT_MODE",
+            "DEFAULT_REACTION_ICONS",
+            "DEFAULT_REACTION_ICON_COLORS",
+            "DEFAULT_SOCIAL_MODULE_SETTINGS",
+            "FEED_LAYOUT_MODES",
+            "FRIENDSHIP_STATUSES",
+            "FRIEND_LIST_VISIBILITIES",
+            "GROUP_CATEGORY_KINDS",
+            "GROUP_MEMBER_ROLES",
+            "GROUP_MEMBER_STATUSES",
+            "GROUP_VISIBILITIES",
+            "HostConversationMount",
+            "PAGE_CATEGORY_ICON_KEYS",
+            "PAGE_CATEGORY_IDS",
+            "PAGE_CATEGORY_TABS",
+            "PAGE_HANDLE_APPROVAL_MODES",
+            "PAGE_HANDLE_CHANGE_INTERVAL_DAYS_DEFAULT",
+            "PAGE_HANDLE_PENDING_PER_USER_DEFAULT",
+            "PAGE_PUBLISH_WINDOW_MS",
+            "PEOPLE_SUGGESTION_LIMIT_DEFAULT",
+            "POLL_OPTIONS_MAX",
+            "POLL_OPTIONS_MIN",
+            "POST_AUDIENCES",
+            "POST_KINDS",
+            "POST_MEDIA_IMAGE_MAX",
+            "POST_MEDIA_ROLES",
+            "POST_MENTION_MAX",
+            "POST_TAG_MAX",
+            "REACTION_KINDS",
+            "REACTION_TARGET_TYPES",
+            "REPORT_REASONS",
+            "REPORT_STATUSES",
+            "RESERVED_FEED_HANDLES",
+            "RESERVED_SOCIAL_HANDLES",
+            "SOCIAL_ACCOUNT_REGISTRY",
+            "SOCIAL_ACCOUNT_TABLE_NAMES",
+            "SOCIAL_ACTIVITY_CARD_KINDS",
+            "SOCIAL_AUTO_HIDE_OPEN_REPORT_THRESHOLD_DEFAULT",
+            "SOCIAL_CHALLENGE_INVITED_TRIGGER",
+            "SOCIAL_CHALLENGE_MULTI_ENTITLEMENT",
+            "SOCIAL_COMMENT_LENGTH_LIMIT_DEFAULT",
+            "SOCIAL_FEED_PAGE_SIZE_DEFAULT",
+            "SOCIAL_FRIEND_REQUESTED_TRIGGER",
+            "SOCIAL_GROUP_ANNOUNCED_TRIGGER",
+            "SOCIAL_GROUP_INVITED_TRIGGER",
+            "SOCIAL_HANDLE_MAX",
+            "SOCIAL_HANDLE_MIN",
+            "SOCIAL_MAX_ALBUM_ITEMS_DEFAULT",
+            "SOCIAL_MAX_IMAGES_PER_POST_DEFAULT",
+            "SOCIAL_MAX_PENDING_FRIEND_REQUESTS_DEFAULT",
+            "SOCIAL_MODULE_ID",
+            "SOCIAL_MULTI_CHALLENGE_CAP_DEFAULT",
+            "SOCIAL_PACK_DISABLED_NOTICE",
+            "SOCIAL_PAGE_HANDLE_REQUESTED_TRIGGER",
+            "SOCIAL_STORY_LIFETIME_HOURS_DEFAULT",
+            "SOCIAL_STORY_LIFETIME_HOURS_MAX",
+            "SOCIAL_STORY_LIFETIME_HOURS_MIN",
+            "SOCIAL_SWEEP_JOB",
+            "SOCIAL_SWEEP_MS",
+            "STORY_EFFECTS",
+            "STORY_LAYER_COLORS",
+            "STORY_LAYER_FACES",
+            "STORY_LAYER_MAX",
+            "STORY_LAYER_SIZES",
+            "STORY_LAYER_TEXT_MAX",
+            "STORY_LAYER_VARIANTS",
+            "STORY_TAG_MAX",
+            "STORY_TTL_MS",
+            "acceptFriendship",
+            "acceptGroupInvite",
+            "addAlbumItem",
+            "addGroupDocument",
+            "addPageAdmin",
+            "adminUpdatePage",
+            "announceGroupPost",
+            "announceGroupPostNotifying",
+            "announceGroupPostWithMail",
+            "applyAddAlbumItem",
+            "applyChallengeLike",
+            "applyChallengeSweep",
+            "applyChallengeSweepFromDb",
+            "applyClosePoll",
+            "applyCreateAlbum",
+            "applyCreateChallenge",
+            "applyCreateCheckinPost",
+            "applyCreateLinkPost",
+            "applyCreatePollPost",
+            "applyCreateSharePost",
+            "applyCreateStory",
+            "applyDeleteStory",
+            "applyEditPollPost",
+            "applyFollow",
+            "applyInviteToChallenge",
+            "applyPublishActivity",
+            "applyRecordStoryView",
+            "applySave",
+            "applyStorySweep",
+            "applyStorySweepFromDb",
+            "applyUnfollow",
+            "applyUnsave",
+            "applyVotePoll",
+            "approveGroupHold",
+            "approveGroupJoinRequest",
+            "approvePageHandle",
+            "approvePendingPost",
+            "areAcceptedFriends",
+            "areBlocked",
+            "areFriends",
+            "assignGroupRank",
+            "banMember",
+            "blockUser",
+            "bodyContainsBlockedWord",
+            "buildGroupPageShell",
+            "buildMentionRows",
+            "buildPollOptions",
+            "buildPostTagRows",
+            "canActorInteractWith",
+            "canInteract",
+            "canManageAlbumOwner",
+            "canManageGroupMembers",
+            "canViewAlbum",
+            "canViewBoundMedia",
+            "canViewComment",
+            "canViewPost",
+            "canViewPostContextFromFeedFacts",
+            "canViewStory",
+            "canViewerSeePost",
+            "cancelFriendship",
+            "cancelPageHandlePending",
+            "categorySupportsTeamTools",
+            "challengePhaseDeadline",
+            "checkPageHandleAvailability",
+            "claimPageHandle",
+            "classifyLinkUrl",
+            "classifyMediaMime",
+            "closePoll",
+            "computeAcceptDeadline",
+            "computeChallengeEndsAt",
+            "computeStoryExpiresAt",
+            "computeUploadDeadline",
+            "countActiveGroupMembers",
+            "countIncomingFriendRequests",
+            "countMutualFriends",
+            "countMutualFriendsBetween",
+            "countOpenReportsForPost",
+            "countPageLikes",
+            "countPollVotesByOption",
+            "countRecentPagePublishEvents",
+            "createAccountMemory",
+            "createActivityMemory",
+            "createAlbum",
+            "createAlbumMemory",
+            "createChallenge",
+            "createChallengeInDb",
+            "createChallengeMemory",
+            "createCheckinPost",
+            "createComment",
+            "createCommentWithGates",
+            "createFollowMemory",
+            "createGroup",
+            "createGroupCategory",
+            "createGroupMemory",
+            "createGroupRank",
+            "createGroupWallPost",
+            "createGroupWallPostInDb",
+            "createLinkPost",
+            "createMemberMemory",
+            "createMentionsTagsSavesMemory",
+            "createPage",
+            "createPageDraft",
+            "createPageMemory",
+            "createPageWallPost",
+            "createPageWallPostInDb",
+            "createPollPost",
+            "createPollsCheckinMemory",
+            "createPost",
+            "createPostRecord",
+            "createReport",
+            "createReportWithGates",
+            "createShareLinkMemory",
+            "createSharePost",
+            "createStory",
+            "createStoryMemory",
+            "decideAcceptGroupInvite",
+            "decideAddAlbumItem",
+            "decideAddGroupDocument",
+            "decideAddPageAdmin",
+            "decideAdminUpdatePage",
+            "decideAnnounceGroupPost",
+            "decideApproveGroupJoinRequest",
+            "decideApprovePageHandle",
+            "decideApprovePendingPost",
+            "decideAssignGroupRank",
+            "decideBanMember",
+            "decideCancelPageHandlePending",
+            "decideChallengeLike",
+            "decideChallengeMultiInvite",
+            "decideChallengeSweep",
+            "decideClaimPageHandle",
+            "decideClosePoll",
+            "decideCreateAlbum",
+            "decideCreateChallenge",
+            "decideCreateCheckinPost",
+            "decideCreateComment",
+            "decideCreateGroup",
+            "decideCreateGroupCategory",
+            "decideCreateGroupRank",
+            "decideCreateLinkPost",
+            "decideCreatePage",
+            "decideCreatePageDraft",
+            "decideCreatePollPost",
+            "decideCreateReport",
+            "decideCreateSharePost",
+            "decideCreateStory",
+            "decideDeclineGroupJoinRequest",
+            "decideDeleteComment",
+            "decideDeleteGroup",
+            "decideDeletePage",
+            "decideDeletePageDraft",
+            "decideDeletePost",
+            "decideDeleteStory",
+            "decideEditComment",
+            "decideEditPollPost",
+            "decideEditPost",
+            "decideFollow",
+            "decideInviteToChallenge",
+            "decideInviteToGroup",
+            "decideJoinGroup",
+            "decideLikePage",
+            "decideMentionNotifications",
+            "decidePostAttachments",
+            "decidePostLike",
+            "decidePublishActivity",
+            "decidePublishPage",
+            "decideRecordStoryView",
+            "decideRejectPageHandle",
+            "decideRejectPendingPost",
+            "decideRemoveGroupMember",
+            "decideResolveReport",
+            "decideSave",
+            "decideSetGroupFormDefinition",
+            "decideSetGroupMemberRole",
+            "decideSetGroupVerified",
+            "decideSetPageVerified",
+            "decideSocialMediaServeAccess",
+            "decideSocialPackSettings",
+            "decideStaffHideComment",
+            "decideStaffHidePost",
+            "decideStoryMentions",
+            "decideStorySweep",
+            "decideTransferGroup",
+            "decideUnbanMember",
+            "decideUnfollow",
+            "decideUnlikePage",
+            "decideUnsave",
+            "decideUpdatePageDraft",
+            "decideUpdatePageSettings",
+            "decideVotePoll",
+            "declineFriendship",
+            "declineGroupJoinRequest",
+            "deleteComment",
+            "deleteGroup",
+            "deletePage",
+            "deletePageDraft",
+            "deletePost",
+            "deleteStory",
+            "editComment",
+            "editPollPost",
+            "editPost",
+            "effectiveGuestCanReadPublic",
+            "emitChallengeInvitedEmail",
+            "emitGroupAnnouncedEmail",
+            "emitGroupInvitedEmail",
+            "emitPageHandleRequestedEmail",
+            "emptyPollCheckinFields",
+            "emptyShareLinkFields",
+            "ensureDefaultGroupCategories",
+            "ensureHostConversation",
+            "ensureSocialSweep",
+            "evaluateHandleAvailability",
+            "exportOwnSocialRecord",
+            "exportOwnSocialRecordFromDb",
+            "exportOwnSocialRecordPure",
+            "extractHashtags",
+            "extractMentionHandles",
+            "fetchLinkPreview",
+            "filterWallPostsForViewer",
+            "findActivePageHandleValue",
+            "findActivityByKey",
+            "findAlbum",
+            "findAlbumItem",
+            "findChallengeById",
+            "findComment",
+            "findFollow",
+            "findFriendship",
+            "findGroup",
+            "findGroupBySlug",
+            "findGroupCategory",
+            "findGroupMembership",
+            "findGroupRank",
+            "findMember",
+            "findMute",
+            "findNarrowestSocialMediaBind",
+            "findOpenReport",
+            "findPage",
+            "findPageAdmin",
+            "findPageBySlug",
+            "findPageHandleByHandle",
+            "findPageLike",
+            "findPendingPageHandle",
+            "findPollVote",
+            "findPost",
+            "findPostHide",
+            "findReaction",
+            "findReport",
+            "findSave",
+            "findStory",
+            "findStoryView",
+            "followPairKey",
+            "followUser",
+            "formatMutualFriendCount",
+            "friendshipPairKey",
+            "getMemberBannedAt",
+            "getMemberHiddenAt",
+            "getPostPermalink",
+            "getShareCard",
+            "groupCoverMediaSrc",
+            "groupHref",
+            "hasSeenStory",
+            "hideOwnedSocialContent",
+            "hideOwnedSocialContentInDb",
+            "hideOwnedSocialContentPure",
+            "hidePost",
+            "hydratePostsMedia",
+            "inviteToChallengeInDb",
+            "inviteToChallengeNotifying",
+            "inviteToChallengeWithMail",
+            "inviteToGroup",
+            "inviteToGroupNotifying",
+            "inviteToGroupWithMail",
+            "isActiveGroupMember",
+            "isActivityCardEnabled",
+            "isAlbumAtItemCap",
+            "isAlbumOwnerType",
+            "isBlockedBetween",
+            "isChallengeAcceptWindowAllowed",
+            "isChallengeAcceptWindowHours",
+            "isChallengeEntryStatus",
+            "isChallengeLengthDaysAllowed",
+            "isChallengeOutcome",
+            "isChallengeShareForbidden",
+            "isComposerPostKindEnabled",
+            "isDiscoverFeedCandidate",
+            "isEmptyPostBody",
+            "isFeedLayoutMode",
+            "isFollowingFeedCandidate",
+            "isFriendshipStatus",
+            "isGroupCategoryKind",
+            "isGroupMemberForPost",
+            "isGroupMemberRole",
+            "isGroupMemberStatus",
+            "isGroupVisibility",
+            "isHomeFeedCandidate",
+            "isMemberAccountHidden",
+            "isPageAdminForPost",
+            "isPageAdminRow",
+            "isPageCategoryIconKey",
+            "isPageCategoryId",
+            "isPageCategoryTab",
+            "isPageIdShape",
+            "isPageLikerForPost",
+            "isPeopleDirectoryCandidate",
+            "isPeopleSuggestionCandidate",
+            "isPollClosed",
+            "isPostAudience",
+            "isPostKind",
+            "isPostMediaRole",
+            "isPrivateOrInternalHostname",
+            "isReactionKind",
+            "isReactionKindEnabled",
+            "isReactionTargetType",
+            "isRecordedBlocker",
+            "isReportReason",
+            "isReportReasonEnabled",
+            "isReportStatus",
+            "isReservedFeedHandle",
+            "isReservedSocialHandle",
+            "isShortVideoLayoutCandidate",
+            "isSocialAccountHidden",
+            "isSocialBanned",
+            "isSocialModuleEnabled",
+            "isStoryExpired",
+            "isUserActiveGroupMember",
+            "isUserGroupModerator",
+            "isUserPageAdmin",
+            "isUserPageLiker",
+            "isValidChallengeTiming",
+            "joinGroup",
+            "likePage",
+            "likePost",
+            "listAcceptedFriendIds",
+            "listAcceptedFriendUserIds",
+            "listAcceptedFriends",
+            "listActiveGroupMembers",
+            "listActiveMemberGroupIds",
+            "listActiveStories",
+            "listAdminPageIds",
+            "listAdminPages",
+            "listAlbumItems",
+            "listAlbumsForOwner",
+            "listBannedMembers",
+            "listBlockedPeerIds",
+            "listCommentsForPost",
+            "listDiscoverFeedPosts",
+            "listFolloweeIds",
+            "listFolloweeIdsFromBag",
+            "listFollowingFeedPosts",
+            "listGroupCategories",
+            "listGroupDocuments",
+            "listGroupRanks",
+            "listGroupWallPosts",
+            "listGroupsDirectory",
+            "listHiddenPostIdsForViewer",
+            "listHomeFeedPosts",
+            "listIncomingFriendRequests",
+            "listLikedPageIds",
+            "listMemberFeedPosts",
+            "listModeratorGroupIds",
+            "listMutedAuthorIdsForViewer",
+            "listMyActiveStories",
+            "listMyGroups",
+            "listMyLikedPages",
+            "listOpenReports",
+            "listOutgoingPendingFriendAddresseeIds",
+            "listOwnPageDrafts",
+            "listOwnedGroups",
+            "listPageCategories",
+            "listPageWallPosts",
+            "listPagesDirectory",
+            "listPendingPageHandles",
+            "listPendingReviewPosts",
+            "listPeopleDirectory",
+            "listPeopleSuggestions",
+            "listPostIdsForTag",
+            "listRegisteredSocialAccountTables",
+            "listRequestedGroupMembers",
+            "listSavedFeedPosts",
+            "listSavedPostIds",
+            "listSfSocialTablesFromSchemaSource",
+            "listShortVideoLayoutPosts",
+            "listSocialBannedUserIds",
+            "listSocialHiddenUserIds",
+            "listStaffHiddenPosts",
+            "listStoryTray",
+            "listStoryViewerIds",
+            "listStoryViewersForAuthor",
+            "listTagFeedPosts",
+            "loadHostConversationSurface",
+            "loadSocialModuleSettings",
+            "loadThenFilterHomeFeedPage",
+            "mapStoredStoryEffect",
+            "mapStoredStoryLayers",
+            "matchesCanViewPostPredicate",
+            "matchesHomeFeedVisibilityPredicate",
+            "mediaBindIsRestricted",
+            "memberFeedHref",
+            "mentionPairKey",
+            "muteUser",
+            "narrowerBoundMediaOwner",
+            "normalizeBlockedWords",
+            "normalizeEnabledReactionKinds",
+            "normalizeEnabledReportReasons",
+            "normalizeMediaIds",
+            "normalizePollOptions",
+            "normalizeReactionIconColors",
+            "normalizeReactionIconMediaIds",
+            "normalizeReactionIcons",
+            "normalizeSocialHandle",
+            "normalizeSocialModuleSettings",
+            "normalizeStoryEffect",
+            "normalizeStoryLayers",
+            "normalizeStoryTags",
+            "normalizeTag",
+            "pageHandleChangeAllowed",
+            "pageHref",
+            "pagePassesDiscoveryGate",
+            "pageSetupChecklistItems",
+            "paginateFeedPosts",
+            "permalinkHref",
+            "pollVotePairKey",
+            "publishActivity",
+            "publishActivityInDb",
+            "publishActivityThroughDoor",
+            "publishPage",
+            "purgeOwnSocialRecord",
+            "purgeOwnSocialRecordInDb",
+            "purgeOwnSocialRecordPure",
+            "readPageShellTabs",
+            "recordStoryView",
+            "redirectGuestIfSocialLockdown",
+            "rejectGroupHold",
+            "rejectPageHandle",
+            "rejectPendingPost",
+            "removeGroupMember",
+            "replacePostMentions",
+            "replacePostTags",
+            "requestFriendship",
+            "requestFriendshipNotifying",
+            "requestFriendshipWithInteract",
+            "requestFriendshipWithMail",
+            "resolveFeedLayoutMode",
+            "resolveGroupPermissions",
+            "resolveMapsCheckInPin",
+            "resolveMediaForMember",
+            "resolvePageCategory",
+            "resolvePageUrlSegment",
+            "resolvePostPermalink",
+            "resolvePublicPageBySegment",
+            "resolveReport",
+            "resolveShareCard",
+            "restoreGroupModeratorHide",
+            "runSocialChallengeSweep",
+            "runSocialDoor",
+            "runSocialStorySweep",
+            "runSocialSweep",
+            "sanitizeReactionIconClass",
+            "sanitizeReactionIconColor",
+            "sanitizeReactionIconMediaId",
+            "savePairKey",
+            "savePost",
+            "saveSocialModuleSettings",
+            "selectActiveStories",
+            "selectAlbumItems",
+            "selectAlbumsForOwner",
+            "selectDiscoverFeedPage",
+            "selectFollowingFeedPage",
+            "selectHomeFeedPageByPredicate",
+            "selectHomeFeedPosts",
+            "selectMemberFeedPosts",
+            "selectPeopleDirectory",
+            "selectPeopleSuggestions",
+            "selectSavedFeedPage",
+            "selectShortVideoLayoutPage",
+            "selectTagFeedPage",
+            "selectVisibleFeedPosts",
+            "setChallengeLikeInDb",
+            "setCommentStaffHidden",
+            "setGroupFormDefinition",
+            "setGroupMemberRole",
+            "setGroupModeration",
+            "setGroupVerified",
+            "setMemberHiddenAt",
+            "setPageVerified",
+            "setPostLikeWithGates",
+            "setPostStaffHidden",
+            "shouldAutoHideFromOpenReports",
+            "shouldBackfillPageHandle",
+            "slugifyGroupLabel",
+            "slugifyPageLabel",
+            "socialComposerSettingsFromForm",
+            "socialGuestMayShowRegister",
+            "socialLockdownBlocksGuest",
+            "socialMediaSettingsFromForm",
+            "socialPackAdminPage",
+            "socialPackSettingsError",
+            "socialPeopleSettingsFromForm",
+            "storyEffectMediaClass",
+            "storyLifetimeMs",
+            "syncPostMentionsAndTags",
+            "syncPostMentionsFromBody",
+            "syncPostTagsFromBody",
+            "tagPairKey",
+            "toPostRecord",
+            "transferGroup",
+            "transliterateSocialHandleInput",
+            "unbanMember",
+            "unblockUser",
+            "unfollowUser",
+            "unfriend",
+            "unhidePost",
+            "unlikePage",
+            "unmuteUser",
+            "unsavePost",
+            "updatePageDraft",
+            "updatePageSettings",
+            "votePoll",
+            "withSocialEnabled"
+          ],
+          "types": [
+            "AccountExportPayload",
+            "AccountHideResult",
+            "AccountPurgeResult",
+            "ActivityBag",
+            "ActivityRecord",
+            "ActivityRefuseReason",
+            "ActivitySnapshot",
+            "AddAlbumItemInput",
+            "AddGroupDocumentInput",
+            "AddPageAdminInput",
+            "AdminPageListItem",
+            "AdminUpdatePageInput",
+            "AlbumBag",
+            "AlbumItemMutationResult",
+            "AlbumItemRecord",
+            "AlbumMutationResult",
+            "AlbumOwnerType",
+            "AlbumRecord",
+            "AlbumRefuseReason",
+            "AnnounceGroupPostInput",
+            "ApproveGroupJoinInput",
+            "AssignGroupRankInput",
+            "BanMemberInput",
+            "BoundMediaOwner",
+            "CanInteractContext",
+            "CanViewAlbumContext",
+            "CanViewPostContext",
+            "ChallengeAcceptWindowHours",
+            "ChallengeBag",
+            "ChallengeEntryRecord",
+            "ChallengeEntryStatus",
+            "ChallengeLikeRecord",
+            "ChallengeMultiDecision",
+            "ChallengeMultiGate",
+            "ChallengeOutcome",
+            "ChallengeRecord",
+            "ChallengeRefuseReason",
+            "ChallengeSweepDecision",
+            "ClosePollInput",
+            "CommentDeleteResult",
+            "CommentMutationResult",
+            "CommentRecord",
+            "CommentRefuseReason",
+            "ComposerPostKindSwitch",
+            "CreateAlbumInput",
+            "CreateChallengeDecision",
+            "CreateChallengeInput",
+            "CreateCheckinPostInput",
+            "CreateCommentInput",
+            "CreateGroupCategoryInput",
+            "CreateGroupInput",
+            "CreateGroupRankInput",
+            "CreateGroupWallPostInput",
+            "CreateLinkPostInput",
+            "CreatePageDraftInput",
+            "CreatePageInput",
+            "CreatePageWallPostInput",
+            "CreatePollPostInput",
+            "CreatePostInput",
+            "CreateReportInput",
+            "CreateSharePostInput",
+            "CreateStoryInput",
+            "DecideDeletePageResult",
+            "DeclineGroupJoinInput",
+            "DeleteCommentInput",
+            "DeleteGroupInput",
+            "DeletePostInput",
+            "DeleteStoryInput",
+            "EditCommentInput",
+            "EditPollPostInput",
+            "EditPostInput",
+            "ExistingHandleHold",
+            "FeedLayoutMode",
+            "FeedLayoutRefuseReason",
+            "FollowBag",
+            "FollowInput",
+            "FollowMutationResult",
+            "FollowRecord",
+            "FollowRefuseReason",
+            "FriendListVisibility",
+            "FriendshipMutationResult",
+            "FriendshipRecord",
+            "FriendshipRefuseReason",
+            "FriendshipStatus",
+            "GroupAnnounceResult",
+            "GroupBag",
+            "GroupCategoryKind",
+            "GroupCategoryMutationResult",
+            "GroupCategoryRecord",
+            "GroupDeleteResult",
+            "GroupDirectoryItem",
+            "GroupDocumentMutationResult",
+            "GroupDocumentRecord",
+            "GroupEffectivePermissions",
+            "GroupMemberMutationResult",
+            "GroupMemberRecord",
+            "GroupMemberRole",
+            "GroupMemberStatus",
+            "GroupMemberToolsResult",
+            "GroupMutationResult",
+            "GroupRankMutationResult",
+            "GroupRankRecord",
+            "GroupRecord",
+            "GroupRefuseReason",
+            "GroupToolsRefuseReason",
+            "GroupTransferResult",
+            "GroupVisibility",
+            "HandleAvailability",
+            "HomeFeedVisibilityFacts",
+            "IncomingFriendRequestItem",
+            "InviteChallengeDecision",
+            "InviteToChallengeInput",
+            "InviteToGroupInput",
+            "LikePageInput",
+            "LinkPreviewSnapshot",
+            "MapsPinResolve",
+            "MapsPinResolveResult",
+            "MediaResolveResult",
+            "MemberMutationResult",
+            "MemberRecord",
+            "MemberRefuseReason",
+            "MentionNotifyDecision",
+            "MentionNotifySkipReason",
+            "MentionRecord",
+            "MentionsTagsSavesBag",
+            "NormalizeSocialHandleResult",
+            "PageAdminMutationResult",
+            "PageAdminRecord",
+            "PageBag",
+            "PageCategoryConfig",
+            "PageCategoryIconKey",
+            "PageCategoryId",
+            "PageCategoryRefuseReason",
+            "PageCategoryTab",
+            "PageDirectoryItem",
+            "PageHandleApprovalMode",
+            "PageHandleClaimRefuseReason",
+            "PageLikeMutationResult",
+            "PageLikeRecord",
+            "PageMutationResult",
+            "PagePublishEventRecord",
+            "PagePublishMutationResult",
+            "PageRecord",
+            "PageRefuseReason",
+            "PageSetupChecklistItem",
+            "PageStatus",
+            "PageUrlHandleLookup",
+            "PageUrlPageLookup",
+            "PageUrlResolveResult",
+            "PendingPageHandleQueueItem",
+            "PeopleDirectoryCandidate",
+            "PeopleDirectoryItem",
+            "PeopleSuggestionCandidate",
+            "PeopleSuggestionItem",
+            "PermalinkResult",
+            "PollCheckinBag",
+            "PollCheckinMutationResult",
+            "PollCheckinRefuseReason",
+            "PollOption",
+            "PollVoteMutationResult",
+            "PollVoteRecord",
+            "PostAudience",
+            "PostDeleteResult",
+            "PostKind",
+            "PostMediaAttachment",
+            "PostMediaRole",
+            "PostMutationResult",
+            "PostRecord",
+            "PostRefuseReason",
+            "PostTagRecord",
+            "PublishActivityDecision",
+            "PublishActivityInput",
+            "PublishActivityResult",
+            "PublishPageInput",
+            "ReactionIconColors",
+            "ReactionIconImageUrls",
+            "ReactionIconMediaIds",
+            "ReactionIcons",
+            "ReactionKind",
+            "ReactionMutationResult",
+            "ReactionRecord",
+            "ReactionRefuseReason",
+            "ReactionTargetType",
+            "RecordStoryViewInput",
+            "RemoveGroupMemberInput",
+            "ReportDecision",
+            "ReportMutationResult",
+            "ReportReason",
+            "ReportRecord",
+            "ReportRefuseReason",
+            "ReportStatus",
+            "ResolvePageCategoryResult",
+            "ResolvePageUrlContext",
+            "ResolveReportDecision",
+            "ResolveReportInput",
+            "ResolvedMention",
+            "ReviewPendingPostInput",
+            "SaveInput",
+            "SaveMutationResult",
+            "SaveRecord",
+            "SaveRefuseReason",
+            "SetGroupFormDefinitionInput",
+            "SetGroupMemberRoleInput",
+            "SetPostLikeInput",
+            "ShareCard",
+            "ShareLinkBag",
+            "ShareLinkMutationResult",
+            "ShareLinkRefuseReason",
+            "SocialAccountBag",
+            "SocialAccountTableName",
+            "SocialActivityCardKind",
+            "SocialDoorResult",
+            "SocialFriendListItem",
+            "SocialGroupListItem",
+            "SocialHandleKind",
+            "SocialHandleRecord",
+            "SocialHandleStatus",
+            "SocialMediaServeDecision",
+            "SocialModuleSettings",
+            "SocialPackAdminPage",
+            "SocialPackSettingsDecision",
+            "SocialPackSettingsRefuseReason",
+            "SocialPageListItem",
+            "StaffHideCommentInput",
+            "StaffHidePostInput",
+            "StoryBag",
+            "StoryDeleteResult",
+            "StoryEffect",
+            "StoryLayerColor",
+            "StoryLayerFace",
+            "StoryLayerSize",
+            "StoryLayerVariant",
+            "StoryMentionRecord",
+            "StoryMentionsDecision",
+            "StoryMutationResult",
+            "StoryRecord",
+            "StoryRefuseReason",
+            "StorySweepDbResult",
+            "StorySweepDecision",
+            "StoryTagChip",
+            "StoryTagPin",
+            "StoryTextLayer",
+            "StoryTrayItem",
+            "StoryViewMutationResult",
+            "StoryViewRecord",
+            "TransferGroupInput",
+            "UnbanMemberInput",
+            "UnfollowMutationResult",
+            "UnsaveMutationResult",
+            "UpdatePageDraftInput",
+            "UpdatePageSettingsInput",
+            "VotePollInput"
+          ]
+        },
+        "./boot": {
+          "values": [
+            "bootSocial",
+            "clearSocialGroupLayoutView",
+            "clearSocialMemberLayoutView",
+            "clearSocialPageLayoutView",
+            "clearSocialPageWizardLayoutView",
+            "registerSocialGroupLayoutView",
+            "registerSocialMemberLayoutView",
+            "registerSocialPageLayoutView",
+            "registerSocialPageWizardLayoutView",
+            "socialGroupLayoutPageKey",
+            "socialMemberLayoutPageKey",
+            "socialPageLayoutPageKey",
+            "socialPageWizardLayoutPageKey"
+          ],
+          "types": []
+        },
+        "./admin/social-particle-editors": {
+          "values": [
+            "SocialAlbumsParticleEditor",
+            "SocialEntityHeaderParticleEditor",
+            "SocialFriendsParticleEditor",
+            "SocialGroupsParticleEditor",
+            "SocialHeaderParticleEditor",
+            "SocialIntroParticleEditor",
+            "SocialMemberAlbumsParticleEditor",
+            "SocialMemberFriendsParticleEditor",
+            "SocialPagesParticleEditor",
+            "SocialSearchParticleEditor",
+            "SocialStoriesParticleEditor"
+          ],
+          "types": []
+        },
+        "./admin/SocialSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialPeopleSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialGroupsSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialPagesSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialPageEditPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialPageHandlesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialMediaSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialPendingPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SocialReportsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/SocialHomeFeedPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialPeoplePage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialGroupsPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialGroupPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialPagesPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialPagePage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialPageWizardNewPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialPageWizardDraftPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialGroupWizardNewPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialGroupWizardDraftPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialCategoryIcon": {
+          "values": [
+            "SocialCategoryIcon"
+          ],
+          "types": []
+        },
+        "./public/PageAvatar": {
+          "values": [
+            "PageAvatar"
+          ],
+          "types": []
+        },
+        "./public/SocialStoriesPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialFollowingPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialDiscoverPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialShortVideoPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialSavedPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialTagFeedPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialRequestsStubPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialPostPermalinkPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialMemberFeedReservedPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/SocialMemberFeedPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./particles/social-albums-module": {
+          "values": [
+            "socialAlbumsModule"
+          ],
+          "types": []
+        },
+        "./particles/social-friends-module": {
+          "values": [
+            "socialFriendsModule"
+          ],
+          "types": []
+        },
+        "./particles/social-groups-module": {
+          "values": [
+            "socialGroupsModule"
+          ],
+          "types": []
+        },
+        "./particles/social-entity-header-module": {
+          "values": [
+            "socialEntityHeaderModule"
+          ],
+          "types": []
+        },
+        "./particles/social-header-module": {
+          "values": [
+            "socialHeaderModule"
+          ],
+          "types": []
+        },
+        "./particles/social-intro-module": {
+          "values": [
+            "socialIntroModule"
+          ],
+          "types": []
+        },
+        "./particles/social-member-friends-module": {
+          "values": [
+            "socialMemberFriendsModule"
+          ],
+          "types": []
+        },
+        "./particles/social-member-albums-module": {
+          "values": [
+            "socialMemberAlbumsModule"
+          ],
+          "types": []
+        },
+        "./particles/social-pages-module": {
+          "values": [
+            "socialPagesModule"
+          ],
+          "types": []
+        },
+        "./particles/social-search-module": {
+          "values": [
+            "socialSearchModule"
+          ],
+          "types": []
+        },
+        "./particles/social-stories-module": {
+          "values": [
+            "socialStoriesModule"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-subscriptions": {
+      "version": "0.1.0",
+      "exports": {
+        ".": {
+          "values": [
+            "CHECKOUT_MODES",
+            "DEFAULT_SUBSCRIPTIONS_MODULE_SETTINGS",
+            "ENTITLEMENT_KEYS",
+            "LIFETIME_ENDS_AT",
+            "PLAN_BILLING_PERIODS",
+            "PLAN_SUBJECTS",
+            "defaultEntitlementKeysForSubject",
+            "formatBillingPeriodLabel",
+            "isCheckoutMode",
+            "isPlanBillingPeriod",
+            "normalizeBillingIntervalCount"
+          ],
+          "types": [
+            "AudienceResolve",
+            "CheckoutMode",
+            "EntitlementKey",
+            "PeriodStatus",
+            "PlanBillingPeriod",
+            "PlanSubject",
+            "SubscriptionPeriodRecord",
+            "SubscriptionPlanRecord",
+            "SubscriptionSeatRecord",
+            "SubscriptionsModuleSettings"
+          ]
+        },
+        "./api": {
+          "values": [
+            "CHECKOUT_MODES",
+            "DEFAULT_SUBSCRIPTIONS_MODULE_SETTINGS",
+            "DEFAULT_SUBSCRIPTION_REGISTRATION_FORM_ID",
+            "ENTITLEMENT_KEYS",
+            "LIFETIME_ENDS_AT",
+            "PLAN_BILLING_PERIODS",
+            "PLAN_SUBJECTS",
+            "SUBSCRIPTIONS_EXPIRY_JOB",
+            "SUBSCRIPTIONS_PAYMENT_HOOK",
+            "SUBSCRIPTIONS_REMINDER_DAYS",
+            "activateFreePlan",
+            "activateOrExtendPeriod",
+            "addBillingPeriod",
+            "addSeat",
+            "adminCompPeriod",
+            "computeUpgradeCreditMajor",
+            "countActivePeriodsForPlan",
+            "countActiveSubscribers",
+            "createPlan",
+            "defaultEntitlementKeysForSubject",
+            "deletePlan",
+            "endPeriodsForOrder",
+            "ensureSubscriptionRegistrationFormSeeded",
+            "ensureSubscriptionsEmailStartersSeeded",
+            "ensureSubscriptionsExpiryJob",
+            "ensureSubscriptionsPaymentHook",
+            "ensureSubscriptionsPaymentHookReady",
+            "expireLapsedPeriods",
+            "findPeriodById",
+            "findPlanById",
+            "formatBillingPeriodLabel",
+            "hasActiveSubject",
+            "hasEntitlement",
+            "isCheckoutMode",
+            "isPlanBillingPeriod",
+            "listActivePeriodsForUser",
+            "listPeriods",
+            "listPeriodsExpiringSoon",
+            "listPlans",
+            "listPlansByIds",
+            "listSeats",
+            "listTrialsEndingSoon",
+            "loadSubscriptionPlanLocaleMaps",
+            "loadSubscriptionRegistrationFields",
+            "loadSubscriptionsModuleSettings",
+            "normalizeBillingIntervalCount",
+            "periodsToCsv",
+            "persistSubscriptionPlanLocales",
+            "removeSeat",
+            "resolveAudience",
+            "resolveCheckoutPriceMajor",
+            "resyncUserSubscriptionGroups",
+            "saveSubscriptionsModuleSettings",
+            "seedSubscriptionsEmailStarters",
+            "setCancelAtPeriodEnd",
+            "setPlanActive",
+            "startSubscriptionCheckout",
+            "sweepExpiredSubscriptionPeriods",
+            "syncGroupsOnActivate",
+            "syncGroupsOnPeriodEnd",
+            "updatePeriodWindow",
+            "updatePlan",
+            "userHasUsedTrial"
+          ],
+          "types": [
+            "AudienceResolve",
+            "CheckoutMode",
+            "EntitlementKey",
+            "PeriodStatus",
+            "PlanBillingPeriod",
+            "PlanSubject",
+            "StartSubscriptionCheckoutInput",
+            "StartSubscriptionCheckoutResult",
+            "SubscriptionPeriodRecord",
+            "SubscriptionPlanRecord",
+            "SubscriptionSeatRecord",
+            "SubscriptionsModuleSettings"
+          ]
+        },
+        "./boot": {
+          "values": [
+            "bootSubscriptions"
+          ],
+          "types": []
+        },
+        "./admin/SubscriptionsPlansPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SubscriptionsSubscribersPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SubscriptionsUpgradesPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SubscriptionsSettingsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/subscriptions-particle-editors": {
+          "values": [
+            "SubscriptionPlansParticleEditor"
+          ],
+          "types": []
+        },
+        "./public/SubscriptionsPublicPlansPage": {
+          "values": [
+            "default",
+            "generateMetadata"
+          ],
+          "types": []
+        },
+        "./public/AccountSubscriptionsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./particles/subscription-plans-module": {
+          "values": [
+            "subscriptionPlansModule"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    },
+    "module-support": {
+      "version": "0.6.0",
+      "exports": {
+        ".": {
+          "values": [
+            "SUPPORT_MODULE_ID",
+            "runSupportDoor"
+          ],
+          "types": [
+            "SupportDoorResult"
+          ]
+        },
+        "./api": {
+          "values": [
+            "SUPPORT_MODULE_ID",
+            "runSupportDoor"
+          ],
+          "types": [
+            "SupportDoorResult"
+          ]
+        },
+        "./api.server": {
+          "values": [
+            "SUPPORT_MODULE_ID",
+            "canSubscribeSupportChannel",
+            "getHomeSummary",
+            "listOpenTicketsForUser",
+            "listTicketsForSubject",
+            "openTicket",
+            "planHomeSummary",
+            "planHomeSummaryRows",
+            "runSupportDoor"
+          ],
+          "types": [
+            "ListOpenTicketsForUserInput",
+            "ListTicketsForSubjectInput",
+            "ListTicketsForSubjectResult",
+            "OpenTicketDoorInput",
+            "SupportDoorResult",
+            "SupportHomeSummary"
+          ]
+        },
+        "./shift-change-rules": {
+          "values": [
+            "SHIFT_CHANGE_KIND_KEY",
+            "SHIFT_CHANGE_LOCK_DAYS",
+            "SHIFT_CHANGE_OCCUPYING_STATUSES",
+            "isOpenSupportTicketStatus",
+            "isShiftChangeFormKind",
+            "parseShiftChangeAnswers",
+            "planHomeSummary",
+            "planHomeSummaryRows",
+            "planListTicketsForSubject",
+            "planShiftChangeFleetSideEffect",
+            "planShiftChangeOpen"
+          ],
+          "types": [
+            "FleetGetShiftDoorResult",
+            "ShiftChangeFormKind",
+            "SupportHomeSummaryCounts",
+            "SupportHomeSummaryRow"
+          ]
+        },
+        "./ticket-rules": {
+          "values": [
+            "SUPPORT_SUBJECT_KINDS",
+            "SUPPORT_TICKET_PRIORITIES",
+            "SUPPORT_TICKET_STATUSES",
+            "isOpenTicketStatus",
+            "kindsForNewTicket",
+            "mayOpenKind",
+            "openTicketsForRequester",
+            "planOpenTicket",
+            "subjectSnapshotFromPayload",
+            "ticketsForRequester"
+          ],
+          "types": [
+            "OpenTicketDraft",
+            "SupportKindForOpen",
+            "SupportSubjectKind",
+            "SupportTicketPriority",
+            "SupportTicketStatus"
+          ]
+        },
+        "./admin/SupportInboxPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SupportDelayDeskPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SupportKindsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./admin/SupportTicketPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./public/AccountRequestsPage": {
+          "values": [
+            "default",
+            "metadata"
+          ],
+          "types": []
+        },
+        "./package.json": {
+          "values": [],
+          "types": []
+        }
+      }
+    }
+  }
+}

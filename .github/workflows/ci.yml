@@ -36,6 +36,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run check:docs
+      - run: npm run check:pack-compat
       - name: npm audit (high+)
         run: npm audit --audit-level=high
 

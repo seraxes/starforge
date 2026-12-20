@@ -7,7 +7,7 @@
  *
  * Usage: node --import ./scripts/stub-server-only-loader.mjs …
  */
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import * as nodeModule from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -38,7 +38,7 @@ function aliasFile(specifier) {
     `${base}.js`,
     join(base, 'index.ts'),
   ]
-  return candidates.find((file) => existsSync(file)) ?? ''
+  return candidates.find((file) => existsSync(file) && statSync(file).isFile()) ?? ''
 }
 
 if (typeof nodeModule.registerHooks === 'function') {

@@ -75,6 +75,18 @@ describe('pinned pack page shims', () => {
     assert.doesNotMatch(boot, /from '@seraxes\/module-chat\/boot'/)
   })
 
+  it('loads the Subscriptions server door by name so a pin without ./api.server still builds', async () => {
+    const source = await readFile(
+      path.join(ROOT, 'src/modules/subscriptions/api.server.ts'),
+      'utf8',
+    )
+    assert.match(source, /loadOptionalPackModule/)
+    assert.doesNotMatch(
+      source,
+      /from '@seraxes\/module-subscriptions\/api.server'/,
+    )
+  })
+
   it('fails when a host door still names a newer pack export', async () => {
     const source = await readFile(
       path.join(ROOT, 'src/modules/documents/api.server.ts'),
