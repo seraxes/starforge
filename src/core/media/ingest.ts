@@ -41,6 +41,8 @@ export type IngestImageInput = {
   resize?: boolean
   /** Form respondent uploads. Skips the public library and marks the row private. */
   formAttachment?: boolean
+  /** Private object and private row (Chat drafts). Served only through a pack gate. */
+  privateObject?: boolean
 }
 
 export type IngestImageResult = {
@@ -183,7 +185,7 @@ export async function ingestImageUpload(input: IngestImageInput): Promise<Ingest
     filename: name,
     purpose,
     keyPrefix: await storagePrefixForCategory(categoryId),
-    visibility: input.formAttachment ? 'private' : 'public',
+    visibility: input.formAttachment || input.privateObject ? 'private' : 'public',
   })
 
   const doc = await insertMediaAsset({
@@ -191,8 +193,70 @@ export async function ingestImageUpload(input: IngestImageInput): Promise<Ingest
     purpose,
     folder,
     categoryId,
-    isPrivate: input.formAttachment === true,
+    isPrivate: input.formAttachment === true || input.privateObject === true,
     tagIds: tagRaw ? [tagRaw] : [],
+    file: stored,
+  })
+  return {
+    id: doc.id,
+    path: doc.path || stored.path,
+    media: toResolvedMedia(doc, { size: 'thumbnail', preferWebp: true }),
+  }
+}
+
+export type IngestDocumentInput = {
+  buffer: Buffer
+  mimeType: string
+  filename: string
+  alt?: string
+  /** Private object and private row (Chat drafts). Served only through a pack gate. */
+  privateObject?: boolean
+}
+
+/**
+ * Store a sniffed document as-is. No sharp pipeline and no derivatives.
+ * Callers own auth, limits, and the magic-byte check.
+ */
+export async function ingestDocumentUpload(
+  input: IngestDocumentInput,
+): Promise<IngestImageResult> {
+  const mimeType = (input.mimeType || '').trim() || 'application/octet-stream'
+  const alt =
+    (input.alt ?? '').trim() ||
+    input.filename.replace(/\.[^.]+$/, '') ||
+    'Document'
+
+  await ensureLegacyCategoryRoots()
+
+  let categoryId: string | null = null
+  let folder = normalizeMediaFolder('general')
+  const bySlug = await getCategoryBySlug(folder)
+  if (bySlug) {
+    categoryId = bySlug.id
+    folder = await resolveFolderForCategory(categoryId)
+  }
+
+  let name = input.filename || `upload-${Date.now()}`
+  name =
+    name.replace(/[^\w.\-]+/g, '-').replace(/-+/g, '-').slice(0, 120) ||
+    `upload-${randomUUID()}`
+
+  const stored = await storeProcessedFile({
+    buffer: input.buffer,
+    mimeType,
+    filename: name,
+    purpose: 'other',
+    keyPrefix: await storagePrefixForCategory(categoryId),
+    visibility: input.privateObject ? 'private' : 'public',
+  })
+
+  const doc = await insertMediaAsset({
+    alt,
+    purpose: 'other',
+    folder,
+    categoryId,
+    isPrivate: input.privateObject === true,
+    tagIds: [],
     file: stored,
   })
   return {

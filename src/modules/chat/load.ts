@@ -46,16 +46,37 @@ export async function loadChatInboxView(
 export async function loadChatThreadView(
   actorUserId: string,
   conversationId: string,
+  viewer: AccessViewer,
+  page?: { beforeSeq?: number },
 ): Promise<ChatThreadView | null> {
-  const door = await listMessages({ actorUserId, conversationId })
+  const door = await listMessages({
+    actorUserId,
+    conversationId,
+    beforeSeq: page?.beforeSeq,
+  })
   if (!door.ok || !door.value.ok) return null
   const thread = door.value
+  const memberIds = thread.members.map((row) => row.userId)
+  const personas = await getPersonas(memberIds, viewer)
   return {
     conversationId: thread.conversation.id,
     kind: thread.conversation.kind,
     title: thread.conversation.title,
     lastSeq: thread.conversation.lastSeq,
     otherLastReadSeq: thread.otherLastReadSeq,
+    adminUserId: thread.conversation.adminUserId,
+    actorIsAdmin:
+      thread.conversation.kind === 'group' &&
+      thread.conversation.adminUserId === actorUserId,
+    closed: thread.conversation.closedAt != null,
+    members: thread.members.map((row) => {
+      const persona = personas.get(row.userId)
+      return {
+        userId: row.userId,
+        name: (persona?.displayName || persona?.handle || row.userId).trim(),
+        admin: row.userId === thread.conversation.adminUserId,
+      }
+    }),
     messages: thread.messages.map((row) => ({
       id: row.id,
       seq: row.seq,
@@ -64,6 +85,15 @@ export async function loadChatThreadView(
       deleted: row.deletedAt != null,
       own: row.senderId === actorUserId,
       createdAt: row.createdAt.toISOString(),
+      attachments: row.deletedAt
+        ? []
+        : row.attachments.map((item) => ({
+            mediaId: item.mediaId,
+            src: `/api/media/${encodeURIComponent(item.mediaId)}`,
+            name: item.name,
+            mime: item.mime,
+          })),
     })),
+    hasMore: thread.hasMore,
   }
 }

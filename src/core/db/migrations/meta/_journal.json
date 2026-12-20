@@ -862,6 +862,34 @@
       "when": 1795901000000,
       "tag": "0123_social_group_ranks_acl",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1795902000000,
+      "tag": "0124_chat_reports_resolved_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1795903000000,
+      "tag": "0125_chat_attachments_media_uidx",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1795904000000,
+      "tag": "0126_chat_reports_open_uidx",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1795905000000,
+      "tag": "0127_chat_audit_followup",
+      "breakpoints": true
     }
   ]
 }

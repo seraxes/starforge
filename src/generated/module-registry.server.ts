@@ -1104,6 +1104,11 @@ export const moduleDoorLoaders: ModuleDoorLoader[] = [
     load: async () => import("@/modules/audit/admin/AuditLogPanel"),
   },
   {
+    id: "media-api-server",
+    moduleId: "product:media",
+    load: async () => import("@/modules/media/api.server"),
+  },
+  {
     id: "pages-api",
     moduleId: "product:pages",
     load: async () => import("@/modules/pages/api.server"),
@@ -1195,6 +1200,10 @@ export const bootLoaders: ModuleBootLoader[] = [
   {
     moduleId: "product:profiles",
     load: async () => (await import("@/modules/profiles/boot")).bootProfiles,
+  },
+  {
+    moduleId: "product:chat",
+    load: async () => (await import("@/modules/chat/boot")).bootChat,
   },
   {
     moduleId: "product:events",

@@ -136,3 +136,5 @@ try {
   console.error(`\n✗ ${err instanceof Error ? err.message : err}`)
   process.exit(1)
 }
+
+run('Privatize Chat media objects', ['run', 'media:privatize-chat'])

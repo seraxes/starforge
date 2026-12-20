@@ -64,12 +64,28 @@ describe('chat', () => {
     )
     assert.equal(decideDmStart({
       blocked: false,
+      dmPolicy: 'everyone',
+      senderIsFollowed: false,
+      socialEnabled: false,
+      chatDisabled: false,
+    }).ok, true)
+    assert.equal(decideDmStart({
+      blocked: false,
       dmPolicy: 'followers',
       senderIsFollowed: true,
       socialEnabled: true,
       chatDisabled: false,
     }).ok, true)
-    assert.deepEqual(decideGroupAdd({ memberCount: 2, cap: 32, lastSeq: 10, blocked: false }), {
+    assert.deepEqual(decideGroupAdd({
+      memberCount: 2,
+      cap: 32,
+      lastSeq: 10,
+      blocked: false,
+      dmPolicy: 'everyone',
+      senderIsFollowed: false,
+      socialEnabled: false,
+      chatDisabled: false,
+    }), {
       ok: true,
       firstVisibleSeq: 11,
     })
@@ -113,9 +129,31 @@ describe('chat', () => {
     ]) {
       assert.deepEqual(refused, { ok: false, reason: 'refused' })
     }
-    assert.deepEqual(decideGroupAdd({ memberCount: 32, cap: 32, lastSeq: 10, blocked: false }), {
+    assert.deepEqual(decideGroupAdd({
+      memberCount: 32,
+      cap: 32,
+      lastSeq: 10,
+      blocked: false,
+      dmPolicy: 'everyone',
+      senderIsFollowed: false,
+      socialEnabled: false,
+      chatDisabled: false,
+    }), {
       ok: false,
       reason: 'cap',
+    })
+    assert.deepEqual(decideGroupAdd({
+      memberCount: 2,
+      cap: 32,
+      lastSeq: 10,
+      blocked: true,
+      dmPolicy: 'everyone',
+      senderIsFollowed: true,
+      socialEnabled: true,
+      chatDisabled: false,
+    }), {
+      ok: false,
+      reason: 'refused',
     })
     assert.deepEqual(decideAttachment({ count: 4, mime: 'image/png', name: 'a.png' }), {
       ok: false,

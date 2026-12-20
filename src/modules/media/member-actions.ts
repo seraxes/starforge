@@ -8,7 +8,9 @@
  */
 
 import { getAppSession } from '@/core/auth/session'
+import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { ingestImageUpload } from '@/core/media/ingest'
+import { isPrivateMemberMediaContext } from '@/core/media/privacy'
 import type { ResolvedMedia } from '@/core/media/resolve'
 import { getMediaStorageInfo } from '@/core/media/storage'
 import { getRateLimiter } from '@/core/security/rate-limit'
@@ -63,6 +65,12 @@ export async function uploadMemberMediaAction(
   }
 
   const context = normalizeMemberMediaContext(formData.get('context'))
+  if (isPrivateMemberMediaContext(context)) {
+    const settings = await getSiteSettings()
+    if (!isCatalogModuleEnabled(settings, MODULE_IDS.chat)) {
+      return { error: 'Chat uploads are not available right now.' }
+    }
+  }
 
   try {
     // Member / public uploads always use automated encode (decode + resize).
@@ -74,6 +82,7 @@ export async function uploadMemberMediaAction(
       purpose: 'photo',
       decodeToWebp: true,
       resize: true,
+      privateObject: isPrivateMemberMediaContext(context),
     })
     await recordMemberMedia({ userId: user.id, mediaId: id, context })
     return { ok: true, ...(media ? { media } : {}) }

@@ -84,6 +84,7 @@ export default async function MessagesPage({ params, searchParams }: Args) {
       ? isEmojiInsertEnabled()
       : Promise.resolve(false),
   ])
+  const mediaEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.media)
 
   return (
     <ChatApp
@@ -92,6 +93,7 @@ export default async function MessagesPage({ params, searchParams }: Args) {
       actorUserId={actorUserId}
       inboxHref={withLocalePrefix('/messages', locale as AppLocale)}
       emojiEnabled={emojiEnabled}
+      mediaEnabled={mediaEnabled}
       labels={labels}
       initialInbox={inbox}
       initialThread={null}

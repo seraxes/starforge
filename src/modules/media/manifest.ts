@@ -100,6 +100,7 @@ export default defineStarforgeModule({
     { key: 'admin', label: 'Media library', href: '/admin/media' },
     { key: 'settings', label: 'Media settings', href: '/admin/media/settings' },
   ],
+  doors: [{ id: 'media-api-server', importPath: '@/modules/media/api.server' }],
   /** `sf_media_owners` — member upload ownership ledger. */
   db: { schema: 'src/modules/media/schema.ts' },
 })

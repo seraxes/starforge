@@ -64,6 +64,17 @@ describe('account retention doors', () => {
     )
   })
 
+  it('asks Chat to hide and purge when Core retention runs', () => {
+    assert.match(
+      source,
+      /doorId: 'chat-api-server', method: 'hideOwnedChatContent'/,
+    )
+    assert.match(
+      source,
+      /doorId: 'chat-api-server', method: 'purgeOwnChatRecord'/,
+    )
+  })
+
   it('a Social-only list does not cover Marketplace rows', () => {
     const socialOnly = "doorId: 'social-api-server', method: 'hideOwnedSocialContent'"
     assert.equal(socialOnly.includes('hideOwnedMarketplaceContent'), false)

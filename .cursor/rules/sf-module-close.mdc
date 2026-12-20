@@ -1,0 +1,18 @@
+---
+description: Finish one module, then check, commit, and push. Do not push mid-module.
+alwaysApply: true
+---
+
+# Starforge — module close
+
+## Laws
+
+1. Work stays on one module until that module’s planned updates are done.
+2. Do not check, commit, or push after every slice. Do not push mid-module.
+3. When that module’s planned work is done, run the definition-of-done checks, commit, and push `main`.
+4. Start the next module only after that push is on `origin/main`.
+5. `next prompt` gives the next slice of the open module even if the previous slice is uncommitted.
+
+## Quick check
+
+If a push leaves the current module half-done, or the next module starts before that push, the close is wrong.

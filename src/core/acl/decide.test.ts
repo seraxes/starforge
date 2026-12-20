@@ -196,6 +196,13 @@ describe('adminAreaGateForPath', () => {
     })
   })
 
+  it('maps Chat admin paths to admin.chat', () => {
+    assert.deepEqual(adminAreaGateForPath('/admin/chat'), {
+      type: 'resource',
+      key: 'admin.chat',
+    })
+  })
+
   it('maps Marketplace admin paths to admin.marketplace', () => {
     assert.deepEqual(adminAreaGateForPath('/admin/marketplace'), {
       type: 'resource',

@@ -10,6 +10,7 @@ import {
 import type { MediaDoc } from '@/core/media/media-record'
 import { requestPublicUrl } from '@/core/security/request-origin'
 
+import { gateChatMediaServe } from '../chat-serve-gate'
 import {
   gateSocialMediaServe,
   isAbsoluteHttpUrl,
@@ -74,6 +75,11 @@ function redirectToMediaUrl(
  * Form respondent attachments (folder=forms / private) are not public —
  * use `/api/admin/form-attachments/[id]` from Core admin.
  * Social-bound non-public files 404 for viewers canViewBoundMedia denies.
+ * Chat-bound files 404 outside the member window. An unbound `chat-draft`
+ * file is served only to the member who uploaded it. A missing Chat door
+ * 404s a chat-draft file. A file that is neither continues to the Social
+ * gate. Allowed chat files stay site-relative. Chat files are private objects,
+ * so the Chat gate runs before the private-row 404.
  */
 export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
@@ -81,15 +87,22 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!doc) {
     return mediaNotFoundResponse()
   }
-  if (isPrivateFormMedia(doc)) {
-    return mediaNotFoundResponse()
-  }
 
-  const gate = await gateSocialMediaServe(doc.id)
-  if (!gate.allow) {
+  const chatGate = await gateChatMediaServe(doc.id)
+  if (chatGate.kind === 'deny') {
     return mediaNotFoundResponse()
   }
-  const restricted = gate.restricted === true
+  if (chatGate.kind === 'unbound' && isPrivateFormMedia(doc)) {
+    return mediaNotFoundResponse()
+  }
+  let restricted = chatGate.kind === 'allow'
+  if (chatGate.kind === 'unbound') {
+    const gate = await gateSocialMediaServe(doc.id)
+    if (!gate.allow) {
+      return mediaNotFoundResponse()
+    }
+    restricted = gate.restricted === true
+  }
 
   const variant = new URL(req.url).searchParams.get('variant')?.trim().toLowerCase() || ''
 

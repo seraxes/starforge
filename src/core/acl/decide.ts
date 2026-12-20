@@ -119,6 +119,9 @@ export function adminAreaGateForPath(pathname: string): AdminAreaGate {
   if (path === `${CORE_ADMIN_BASE}/ads` || path.startsWith(`${CORE_ADMIN_BASE}/ads/`)) {
     return { type: 'resource', key: 'admin.ads' }
   }
+  if (path === `${CORE_ADMIN_BASE}/chat` || path.startsWith(`${CORE_ADMIN_BASE}/chat/`)) {
+    return { type: 'resource', key: 'admin.chat' }
+  }
   if (
     path === `${CORE_ADMIN_BASE}/marketplace` ||
     path.startsWith(`${CORE_ADMIN_BASE}/marketplace/`)
@@ -252,6 +255,7 @@ const LANDING_ORDER: { key: AclAdminResourceKey; href: string }[] = [
   { key: 'admin.profiles', href: `${CORE_ADMIN_BASE}/profiles` },
   { key: 'admin.social', href: `${CORE_ADMIN_BASE}/social` },
   { key: 'admin.ads', href: `${CORE_ADMIN_BASE}/ads` },
+  { key: 'admin.chat', href: `${CORE_ADMIN_BASE}/chat` },
   { key: 'admin.marketplace', href: `${CORE_ADMIN_BASE}/marketplace` },
   { key: 'admin.onboarding', href: `${CORE_ADMIN_BASE}/onboarding` },
   { key: 'admin.fleet', href: `${CORE_ADMIN_BASE}/fleet/stations` },

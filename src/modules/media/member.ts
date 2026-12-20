@@ -9,10 +9,14 @@
 
 import 'server-only'
 
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, lt, notInArray } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 import { getMediaAsset } from '@/core/media/document-store'
+import {
+  PRIVATE_MEMBER_MEDIA_CONTEXTS,
+  isPrivateMemberMediaContext,
+} from '@/core/media/privacy'
 import { resolveMediaById, type ResolvedMedia } from '@/core/media/resolve'
 
 import { sfMediaOwners } from './schema'
@@ -58,20 +62,123 @@ export async function recordMemberMedia(input: {
     .onConflictDoNothing()
 }
 
-/** True when `mediaId` was uploaded by `userId` through the member path. */
+export type MemberMediaOwnerRow = {
+  mediaId: string
+  userId: string
+  context: string
+  createdAt: Date
+}
+
+/** Ledger row for this media id, or null when no member upload owns it. */
+export async function findMediaOwnerByMediaId(
+  mediaId: string,
+): Promise<MemberMediaOwnerRow | null> {
+  const mid = mediaId.trim()
+  if (!mid) return null
+  const [row] = await db
+    .select({
+      mediaId: sfMediaOwners.mediaId,
+      userId: sfMediaOwners.userId,
+      context: sfMediaOwners.context,
+      createdAt: sfMediaOwners.createdAt,
+    })
+    .from(sfMediaOwners)
+    .where(eq(sfMediaOwners.mediaId, mid))
+    .limit(1)
+  return row ?? null
+}
+
+/** Ledger row for this member’s upload, or null when they do not own it. */
+export async function findMemberMediaOwner(
+  userId: string,
+  mediaId: string,
+): Promise<MemberMediaOwnerRow | null> {
+  const uid = userId.trim()
+  const mid = mediaId.trim()
+  if (!uid || !mid) return null
+  const [row] = await db
+    .select({
+      mediaId: sfMediaOwners.mediaId,
+      userId: sfMediaOwners.userId,
+      context: sfMediaOwners.context,
+      createdAt: sfMediaOwners.createdAt,
+    })
+    .from(sfMediaOwners)
+    .where(and(eq(sfMediaOwners.userId, uid), eq(sfMediaOwners.mediaId, mid)))
+    .limit(1)
+  return row ?? null
+}
+
+/** Member-upload ledger rows for one context created before `olderThan`. */
+export async function listMemberMediaOwnersByContext(
+  context: string,
+  olderThan: Date,
+): Promise<MemberMediaOwnerRow[]> {
+  const label = normalizeMemberMediaContext(context)
+  const rows = await db
+    .select({
+      mediaId: sfMediaOwners.mediaId,
+      userId: sfMediaOwners.userId,
+      context: sfMediaOwners.context,
+      createdAt: sfMediaOwners.createdAt,
+    })
+    .from(sfMediaOwners)
+    .where(
+      and(eq(sfMediaOwners.context, label), lt(sfMediaOwners.createdAt, olderThan)),
+    )
+  return rows
+}
+
+/** One member’s ledger rows, optionally for one context, newest first. */
+export async function listMemberMediaOwnersForUser(
+  userId: string,
+  context?: string,
+): Promise<MemberMediaOwnerRow[]> {
+  const uid = userId.trim()
+  if (!uid) return []
+  const label = context ? normalizeMemberMediaContext(context) : ''
+  return db
+    .select({
+      mediaId: sfMediaOwners.mediaId,
+      userId: sfMediaOwners.userId,
+      context: sfMediaOwners.context,
+      createdAt: sfMediaOwners.createdAt,
+    })
+    .from(sfMediaOwners)
+    .where(
+      label
+        ? and(eq(sfMediaOwners.userId, uid), eq(sfMediaOwners.context, label))
+        : eq(sfMediaOwners.userId, uid),
+    )
+    .orderBy(desc(sfMediaOwners.createdAt))
+}
+
+/**
+ * True when `mediaId` was uploaded by `userId` through the member path
+ * and is not a private Chat file. Avatar, Social, Events, and organizer
+ * binds use this. Chat bind uses `findMemberMediaOwner` and checks context.
+ */
 export async function memberOwnsMedia(
   userId: string,
   mediaId: string,
 ): Promise<boolean> {
-  const uid = userId.trim()
+  const owner = await findMemberMediaOwner(userId, mediaId)
+  if (!owner) return false
+  return !isPrivateMemberMediaContext(owner.context)
+}
+
+/** Rewrite one owner row’s context. Chat calls this after a successful bind. */
+export async function setMemberMediaContext(
+  mediaId: string,
+  context: string,
+): Promise<void> {
   const mid = mediaId.trim()
-  if (!uid || !mid) return false
-  const rows = await db
-    .select({ mediaId: sfMediaOwners.mediaId })
-    .from(sfMediaOwners)
-    .where(and(eq(sfMediaOwners.userId, uid), eq(sfMediaOwners.mediaId, mid)))
-    .limit(1)
-  return rows.length > 0
+  const label = normalizeMemberMediaContext(context)
+  if (!mid) return
+  await db
+    .update(sfMediaOwners)
+    .set({ context: label })
+    .where(eq(sfMediaOwners.mediaId, mid))
 }
 
 /** A member's own uploads, newest first (resolved thumbnails). */
@@ -92,17 +199,27 @@ export async function listMemberMedia(
     .where(
       context
         ? and(eq(sfMediaOwners.userId, uid), eq(sfMediaOwners.context, context))
-        : eq(sfMediaOwners.userId, uid),
+        : and(
+            eq(sfMediaOwners.userId, uid),
+            notInArray(sfMediaOwners.context, [...PRIVATE_MEMBER_MEDIA_CONTEXTS]),
+          ),
     )
     .orderBy(desc(sfMediaOwners.createdAt))
-    .limit(limit)
+    .limit(Math.min(limit * 3, 180))
 
   const resolved = await Promise.all(
     rows.map((row) =>
       resolveMediaById(row.mediaId, { size: 'thumbnail', preferWebp: true }),
     ),
   )
-  return resolved.filter((m): m is ResolvedMedia => m != null)
+  return resolved
+    .filter((m): m is ResolvedMedia => {
+      if (!m) return false
+      const mime = (m.mimeType || '').trim()
+      if (!mime) return true
+      return isMemberUploadMimeAllowed(mime)
+    })
+    .slice(0, limit)
 }
 
 /**
@@ -122,7 +239,12 @@ export async function listOrganizerLibraryMedia(
   const rows = await db
     .select({ mediaId: sfMediaOwners.mediaId })
     .from(sfMediaOwners)
-    .where(eq(sfMediaOwners.userId, uid))
+    .where(
+      and(
+        eq(sfMediaOwners.userId, uid),
+        notInArray(sfMediaOwners.context, [...PRIVATE_MEMBER_MEDIA_CONTEXTS]),
+      ),
+    )
     .orderBy(desc(sfMediaOwners.createdAt))
     .limit(filterFolder ? 200 : limit)
 

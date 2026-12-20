@@ -1,7 +1,7 @@
 import { defineStarforgeModule } from '@/core/modules/define-module'
 
 /**
- * product:chat — ASN 1.0 slices 1–8. Video and calls stay out.
+ * product:chat — advanced module. Slices 1–8. Video and calls stay out.
  */
 export default defineStarforgeModule({
   id: 'product:chat',
@@ -16,7 +16,39 @@ export default defineStarforgeModule({
   },
   requires: ['product:profiles'],
   optionalRequires: ['product:media', 'product:rich-editor', 'product:social'],
+  boot: {
+    importPath: '@/modules/chat/boot',
+    exportName: 'bootChat',
+  },
   styles: ['@/modules/chat/chat.css'],
+  navViews: [{ key: 'admin', label: 'Chat', href: '/admin/chat' }],
+  admin: {
+    navGroup: {
+      id: 'chat',
+      label: 'Chat',
+      href: '/admin/chat',
+      expandable: false,
+      order: 47,
+    },
+    nav: [
+      {
+        group: 'chat',
+        label: 'Chat',
+        href: '/admin/chat',
+        order: 10,
+        area: 'chat',
+        exact: true,
+      },
+    ],
+    areas: [{ key: 'chat', label: 'Chat' }],
+    routes: [
+      {
+        path: 'chat',
+        pageImportPath: '@/modules/chat/admin/ChatReportsPage',
+        pageExportName: 'default',
+      },
+    ],
+  },
   doors: [
     { id: 'chat-api', importPath: '@/modules/chat/api' },
     { id: 'chat-api-server', importPath: '@/modules/chat/api.server' },

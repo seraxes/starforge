@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./api.server": "./src/api.server.ts",
+    "./boot": "./src/boot.ts",
     "./package.json": "./package.json"
   },
   "files": ["src"],

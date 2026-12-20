@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { requireAdminArea } from '@/core/acl/access'
+import { isPrivateMemberMediaAsset } from '@/core/media/document-store'
 import { findMediaById } from '@/core/media/resolve'
 import { getMediaStorage } from '@/core/media/storage'
 
@@ -17,6 +18,8 @@ function contentDisposition(filename: string, inline: boolean): string {
  * Core-admin gate for Form respondent attachments (private Media).
  * Streams bytes from MediaStorage so Better Auth admins do not need a Payload session.
  * The public file route does not serve private or form attachments.
+ * Member uploads in a private context (Chat drafts and bound chat files) 404
+ * here: staff do not browse inboxes.
  */
 export async function GET(req: Request, ctx: Ctx) {
   const admin = await requireAdminArea('admin.forms', 'edit')
@@ -26,7 +29,7 @@ export async function GET(req: Request, ctx: Ctx) {
 
   const { id } = await ctx.params
   const doc = await findMediaById(id)
-  if (!doc?.filename) {
+  if (!doc?.filename || (await isPrivateMemberMediaAsset(doc.id))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 

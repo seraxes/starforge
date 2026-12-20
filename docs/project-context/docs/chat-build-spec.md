@@ -4,7 +4,7 @@ last_verified: 2026-12-20
 ---
 # product:chat — build spec
 
-**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, the slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`), and the slice 3 inbox (`listInbox`, `markRead`, `/messages`, `/messages/[conversationId]`) are in tree. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, the slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`), the slice 3 inbox (`listInbox`, `markRead`, `/messages`, `/messages/[conversationId]`), the slice 4 reports (`reportMessage`, `tombstoneMessage`, `/admin/chat`, account doors), the slice 5 who-may-message gates (`sf_chat_prefs`, `decideDmStart`, `decideGroupAdd`), the slice 6 images (`sf_chat_attachments`, `decideChatMediaServeAccess`, `chat.draftSweep`), the slice 7 groups (`createGroup`, `renameGroup`, `addGroupMember`, `removeGroupMember`, `leaveGroup`), the slice 6b serve-gate fix, the slice 8 documents (PDF and plain text on the Media ingest door), the 8b audit hardening, and the 8c audit follow-up are in tree. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
 **Product rules:** [chat-pack-plan](./chat-pack-plan.md). If the two disagree, the pack plan wins on behavior and this file wins on which chat does the work.  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 
@@ -120,18 +120,18 @@ New direct messages and group adds use those decisions. Existing threads stay re
 
 **Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`.
 
-### 6. Images and the serve gate
+### 6. Images and the serve gate — in tree
 
 `sf_chat_attachments`. Up to 4 images. PNG, JPEG, GIF, WebP, through the member upload path, context `chat-draft` until send binds them in the same transaction. Empty body is allowed when at least one attachment binds. A JobRunner job `chat.draftSweep` deletes unbound `chat-draft` rows older than 24 hours.
 
-`decideChatMediaServeAccess` on `api.server`. The host routes `src/app/api/media/[id]/route.ts` and `src/app/api/media/file/[...key]/route.ts` call it through `loadModuleDoor('chat-api-server')`. Media does not import Chat. Unbound to chat: the route continues to the Social gate. Bound and refused, or a thrown checker: 404. Allowed chat files stay site-relative, `Cache-Control: private`, and do not redirect to a public bucket URL. Tombstoned messages are refused.
+`decideChatMediaServeAccess` on `api.server`. The host routes `src/app/api/media/[id]/route.ts` and `src/app/api/media/file/[...key]/route.ts` call it through `loadModuleDoor('chat-api-server')`. Media does not import Chat. Slice 6b identifies a chat file by `sf_chat_attachments` or Media owner context `chat-draft`. Unbound and not a chat draft: the route continues to the Social gate. Bound or draft and refused, a missing door, Chat off, or a thrown checker: 404. Allowed chat files stay site-relative, `Cache-Control: private`, and do not redirect to a public bucket URL. Tombstoned messages are refused.
 
 **Success test:** a member whose window includes the message seq may be served that `mediaId`. A bound image send with an empty body stores one attachment and one message.  
 **Failure test:** a non-member, a seq below `firstVisibleSeq`, and a tombstoned message are each denied. A fifth image is refused and does not write.
 
 **Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`. In the browser, send an image, reload, and confirm the image request is same-origin and not a public storage URL.
 
-### 7. Groups
+### 7. Groups — in tree
 
 Group create, rename, add, remove, leave. Cap from settings, default 32. `firstVisibleSeq` on add and on re-add is `last_seq + 1`. Leave sets `left_at`. Admin leave promotes the earliest remaining member. Last member leave sets `closed_at`.
 
@@ -140,14 +140,52 @@ Group create, rename, add, remove, leave. Cap from settings, default 32. `firstV
 
 **Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`. In the browser, create a group, add a member, leave as admin, and confirm the other member sees only messages from after they were added.
 
-### 8. Documents
+### 6b. Serve-gate fix — in tree
 
-PDF and plain text only, still inside the 4-attachment cap and the 10 MB action limit. Extend Media ingest with a server door Chat calls. That door sniffs magic bytes and refuses a client MIME that does not match. DOC and DOCX are refused. Download is `Content-Disposition: attachment` and `nosniff`. The slice 6 serve gate is reused.
+An unbound `chat-draft` file is served only to the member who uploaded it. A missing Chat door, a thrown checker, or Chat off 404s a bound or draft chat file and does not fall through to the Social unbound allow. `sf_chat_attachments.media_id` is unique (`0125_chat_attachments_media_uidx`). `chat.draftSweep` re-checks the bind immediately before delete and leaves a file that was bound in the meantime. Chat looks up `sf_media_owners` by `mediaId` on `@/modules/media/api.server`. The host gate loads that lookup through `loadModuleDoor('media-api-server')`.
+
+**Success test:** the uploader may fetch their unbound `chat-draft` file. A bound image stays member-window only.  
+**Failure test:** another member and a guest are denied that draft. A missing door 404s. A second bind of the same `mediaId` is refused and does not write. Sweep leaves a draft that became bound after the first check.
+
+**Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`.
+
+### 8. Documents — in tree
+
+PDF and plain text only, still inside the 4-attachment cap and the 10 MB action limit. Media ingest has a server door Chat calls. That door sniffs magic bytes and refuses a client MIME that does not match. DOC, DOCX, and SVG are refused. A file named `.pdf` whose bytes are not a PDF is refused and does not write. Uploads record `chat-draft`. Bind uses `decideAttachment` for images plus those two document types. Download is `Content-Disposition: attachment` and `nosniff`. The slice 6 serve gate is reused. Images stay on the member upload path.
 
 **Success test:** a PDF whose bytes match `%PDF` binds and a member in the window can be served it.  
 **Failure test:** a DOCX, an SVG, and a file named `.pdf` whose bytes are not a PDF are refused and do not write.
 
 **Done when:** those tests are on `test:unit`, lint, `check:atomic`.
+
+### 8b. Audit hardening — in tree
+
+Fixes the Chat audit findings on slices 1–8. It adds no Messenger behavior.
+
+1. **Private files.** Chat images (`chat-draft` member uploads) and `ingestChatDraftDocument` files are stored with `privateObject` (MediaStorage `visibility: 'private'`, `private` row). They are served only through `/api/media` behind the Chat gate, which runs before the private-row 404, with `Cache-Control: private`. Documents get attachment plus `nosniff`. No public bucket redirect. The admin library, the member library without a context, the organizer library, and the form-attachments route leave `chat-draft` files out. `MEMBER_UPLOAD_MIME` is unchanged.
+2. **Inbox window.** Preview and time come from `inboxPreview`. A last seq below `firstVisibleSeq` shows no preview and no time. A tombstoned last message shows no text.
+3. **Picker.** The image library is `listChatDraftLibrary`: the member’s own `chat-draft` uploads that are not bound.
+4. **Purge media.** After the purge commits, sent attachments and `chat-draft` uploads are deleted through `removeMediaAsset` on the Media door.
+5. **Purge groups.** `purgeGroupOutcome` promotes the remaining member with the earliest `joinedAt`, or closes the group when nobody remains.
+6. **Send idempotency.** One client key per attempt (`sendAttemptKey`), reused on retry of the same body and attachments.
+7. **Prefs.** `setDmPolicy` is the member write (controlled select, RateLimiter `chat-prefs:{userId}`). `setChatDisabled` is the staff write for `chatDisabledAt` (`viewer.isAppAdmin` or `admin.chat` edit). Each write keeps the other field. Labels live in the message packs.
+8. **Reports.** RateLimiter `chat-report:{userId}` (10 an hour). One open report per reporter and message (`sf_chat_reports_open_uidx`, `0126_chat_reports_open_uidx`). The reason must be a canned `CHAT_REPORT_REASONS` value (32 characters max), and it is stored.
+
+Lower findings: `listMessages` pages with `beforeSeq` and `limit` (default 50, max 100) and returns `hasMore`. A sender who left or cannot see the message cannot tombstone it. `isMissingChatTableError` matches only a missing `sf_chat_*` table. Send and `chat.draftSweep` share a per-media advisory lock, so the sweep cannot delete a file that becomes bound before delete.
+
+**Success test:** each finding has one in `packages/module-chat/src/hardening.test.ts` and `src/modules/chat/media-serve.test.ts`.  
+**Failure test:** a pre-join preview, a tombstoned preview, another member’s draft in the picker, free-text and duplicate reports, a rate-limited report, a policy outside the set, a member calling the staff write, a left sender’s tombstone, a non-table error read as missing, and a sweep that races a bind are refused.
+
+**Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`. In the browser: a new group member’s inbox hides the pre-join preview, a chat image URL stays same-origin `/api/media`, and a retried send does not duplicate.
+
+### 8c. Audit follow-up — in tree
+
+Existing Chat files are marked private and their objects are rewritten to a private ACL with a site-relative URL (`0127_chat_audit_followup`, `privatizePrivateMemberMedia`). Media staff delete, edit, and replace refuse a private Chat file by id. Bind rewrites the owner context to `chat-bound`, and `memberOwnsMedia` refuses both Chat contexts. Tombstone deletes the attachment files. Staff disable and re-enable use the stored report `sender_id`, including after resolve. A DM or group add refuses a missing account. Chat actions refuse a banned session. A `chat-draft` upload is refused while Chat is off. Send locks attachment ids in sorted order. The picker resolves unbound draft ids directly. The inbox door omits `lastSeq`. The report queue pages at 100.
+
+**Success test:** the follow-up cases in `packages/module-chat/src/hardening.test.ts` and the Media source checks in `src/modules/chat/media-serve.test.ts`.  
+**Failure test:** a missing account, a staff disable with no report, and a Chat file offered to `memberOwnsMedia` are refused.
+
+**Done when:** those tests are on `test:unit`, lint, `check:atomic`, `db:migrate`.
 
 ### 9. Video files
 

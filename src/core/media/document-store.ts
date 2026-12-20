@@ -14,6 +14,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { db } from '@/core/db'
 
 import type { MediaDoc, MediaSizesJson } from './media-record'
+import { PRIVATE_MEMBER_MEDIA_CONTEXTS } from './privacy'
 
 type QueryResult<T> = { rows: T[] }
 
@@ -341,6 +342,33 @@ function likePattern(raw: string): string {
   return `%${escaped}%`
 }
 
+function privateMemberContextList(): SQL {
+  return sql.join(
+    PRIVATE_MEMBER_MEDIA_CONTEXTS.map((context) => sql`${context}`),
+    sql`, `,
+  )
+}
+
+/** Staff libraries never list member uploads in a private context (Chat drafts). */
+function notPrivateMemberMedia(): SQL {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM sf_media_owners o
+    WHERE o.media_id = a.id AND o.context IN (${privateMemberContextList()})
+  )`
+}
+
+/** True when a member uploaded this asset in a private context (Chat drafts). */
+export async function isPrivateMemberMediaAsset(id: string): Promise<boolean> {
+  const mediaId = id.trim()
+  if (!mediaId) return false
+  const rows = await q<{ ok: number }>(sql`
+    SELECT 1 AS ok FROM sf_media_owners o
+    WHERE o.media_id = ${mediaId} AND o.context IN (${privateMemberContextList()})
+    LIMIT 1
+  `)
+  return rows.length > 0
+}
+
 export async function listMediaAssets(opts: {
   category?: string
   folder?: string
@@ -351,7 +379,7 @@ export async function listMediaAssets(opts: {
   limit: number
   offset: number
 }): Promise<{ docs: MediaDoc[]; total: number }> {
-  const parts: SQL[] = [sql`TRUE`]
+  const parts: SQL[] = [sql`TRUE`, notPrivateMemberMedia()]
   const category = (opts.category ?? '').trim()
   const folder = (opts.folder ?? '').trim()
   const purpose = (opts.purpose ?? '').trim()

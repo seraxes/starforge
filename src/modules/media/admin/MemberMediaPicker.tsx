@@ -80,6 +80,11 @@ export type MemberMediaPickerProps = {
    * library (folders included). Decode / Resize stay automated.
    */
   libraryOwnerUserId?: string
+  /**
+   * Replaces the member library list. A consumer pack passes its own action
+   * when only some of the member’s uploads may be picked (Chat drafts).
+   */
+  loadLibrary?: () => Promise<{ error?: string; docs?: ResolvedMedia[] }>
 }
 
 function flattenFolderButtons(
@@ -135,6 +140,7 @@ export function MemberMediaPicker({
   frameRemoveLabel,
   onFrameRemove,
   libraryOwnerUserId,
+  loadLibrary,
 }: MemberMediaPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const frameId = useId()
@@ -172,15 +178,15 @@ export function MemberMediaPicker({
         setFolderTree(res.tree ?? [])
         return
       }
-      // All of this member's uploads — context only tags new uploads.
-      const res = await listMemberMediaAction()
+      // All of this member's uploads unless the consumer narrows the list.
+      const res = loadLibrary ? await loadLibrary() : await listMemberMediaAction()
       if (res.error) {
         setError(res.error)
         return
       }
       setOwn(res.docs ?? [])
     })
-  }, [folderId, libraryOwnerUserId, organizerLibrary])
+  }, [folderId, libraryOwnerUserId, loadLibrary, organizerLibrary])
 
   useEffect(() => {
     if (!libraryOpen) return

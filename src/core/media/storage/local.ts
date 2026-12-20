@@ -100,6 +100,10 @@ export const localMediaStorage: MediaStorage = {
     return { key, url: mediaPublicFileUrl(key) }
   },
 
+  async setVisibility(key: string, _visibility: 'public' | 'private'): Promise<string> {
+    return mediaPublicFileUrl(assertSafeMediaKey(key))
+  },
+
   async delete(key: string): Promise<void> {
     try {
       await rm(mediaDiskPath(key), { force: true })

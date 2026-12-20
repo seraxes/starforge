@@ -26,6 +26,7 @@ export const ACL_ADMIN_RESOURCES = [
   { key: 'admin.profiles', label: 'Profiles' },
   { key: 'admin.social', label: 'Social' },
   { key: 'admin.ads', label: 'Ads' },
+  { key: 'admin.chat', label: 'Chat' },
   { key: 'admin.marketplace', label: 'Marketplace' },
   { key: 'admin.onboarding', label: 'Onboarding' },
   { key: 'admin.documents', label: 'Documents' },

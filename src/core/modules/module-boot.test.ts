@@ -104,6 +104,7 @@ describe('instrumentation boot wiring', () => {
     assert.deepEqual(ids, [
       'product:email-manager',
       'product:profiles',
+      'product:chat',
       'product:events',
       'product:marketplace',
       'product:social',
@@ -114,6 +115,8 @@ describe('instrumentation boot wiring', () => {
     assert.match(block, /bootEmailManager/)
     assert.match(block, /@\/modules\/profiles\/boot/)
     assert.match(block, /bootProfiles/)
+    assert.match(block, /@\/modules\/chat\/boot/)
+    assert.match(block, /bootChat/)
     assert.match(block, /@\/modules\/events\/boot/)
     assert.match(block, /bootEvents/)
     assert.match(block, /@\/modules\/marketplace\/boot/)

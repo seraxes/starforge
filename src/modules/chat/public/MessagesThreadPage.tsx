@@ -55,7 +55,7 @@ export default async function MessagesThreadPage({ params }: Args) {
     )
   }
 
-  const thread = await loadChatThreadView(actorUserId, conversationId)
+  const thread = await loadChatThreadView(actorUserId, conversationId, viewer)
   if (!thread) notFound()
   await markRead({
     actorUserId,
@@ -70,6 +70,7 @@ export default async function MessagesThreadPage({ params }: Args) {
       ? isEmojiInsertEnabled()
       : Promise.resolve(false),
   ])
+  const mediaEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.media)
 
   return (
     <ChatApp
@@ -78,6 +79,7 @@ export default async function MessagesThreadPage({ params }: Args) {
       actorUserId={actorUserId}
       inboxHref={withLocalePrefix('/messages', locale as AppLocale)}
       emojiEnabled={emojiEnabled}
+      mediaEnabled={mediaEnabled}
       labels={labels}
       initialInbox={inbox}
       initialThread={thread}

@@ -56,4 +56,9 @@ export interface MediaStorage {
   read(key: string): Promise<MediaReadResult | null>
   /** True when the object is stored. Does not download the body. */
   exists(key: string): Promise<boolean>
+  /**
+   * Rewrite the stored object's visibility without changing its key.
+   * Returns the URL that visibility should publish.
+   */
+  setVisibility(key: string, visibility: 'public' | 'private'): Promise<string>
 }

@@ -19,6 +19,7 @@ Start here. This file only points to the sources of truth.
 - [Decision template](docs/project-context/docs/decision-template.md) — record an accepted boundary decision.
 - [Decisions](docs/project-context/docs/decisions/) — accepted boundary decisions.
 - [Definition of done](.cursor/rules/sf-definition-of-done.mdc) — lint, area tests, `check:atomic` when required.
+- [Module close](.cursor/rules/sf-module-close.mdc) — finish one module, then check, commit, and push. Do not push mid-module.
 - [Dev / staging workflow](docs/ops/deploy.md#dev--staging-workflow) — local first, then publish and verify on the server; staging is not a remote IDE. Reminder preference in [preferences](docs/project-context/preferences.md).
 
 ## Commands
@@ -36,6 +37,7 @@ Start here. This file only points to the sources of truth.
 ## Slice protocol
 
 - One slice per chat. Stop when that slice’s checks pass. Do not start the next slice in the same chat.
+- Stay on one module until that module’s planned work is done. Then check, commit, and push. Do not push mid-module. The next module starts after that push. Rule: [sf-module-close](.cursor/rules/sf-module-close.mdc).
 
 ## Authority
 

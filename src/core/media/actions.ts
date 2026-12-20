@@ -21,6 +21,7 @@ import {
 import {
   addMediaAssetTag,
   getMediaAsset,
+  isPrivateMemberMediaAsset,
   setMediaAssetCategory,
   setMediaAssetPurpose,
   updateMediaAssetDetails,
@@ -311,6 +312,9 @@ export async function deleteMediaAction(
 
   const id = String(formData.get('id') ?? '').trim()
   if (!id) return { error: 'Missing media id.' }
+  if (await isPrivateMemberMediaAsset(id)) {
+    return { error: 'That file is not in the Media library.' }
+  }
 
   try {
     await removeMediaAsset(id)
@@ -342,6 +346,7 @@ export async function bulkDeleteMediaAction(
   try {
     let affected = 0
     for (const id of ids) {
+      if (await isPrivateMemberMediaAsset(id)) continue
       await removeMediaAsset(id)
       affected += 1
     }
@@ -401,6 +406,7 @@ export async function bulkUpdateMediaAction(
 
     let affected = 0
     for (const id of ids) {
+      if (await isPrivateMemberMediaAsset(id)) continue
       const existing = await getMediaAsset(id)
       if (!existing) continue
       if (hasCategory && folder) {
@@ -485,6 +491,9 @@ export async function applyMediaAnalysisSuggestionsAction(
 
   const id = String(formData.get('id') ?? '').trim()
   if (!id) return { error: 'Missing media id.' }
+  if (await isPrivateMemberMediaAsset(id)) {
+    return { error: 'That file is not in the Media library.' }
+  }
 
   const alt = String(formData.get('alt') ?? '').trim()
   const purposeRaw = String(formData.get('purpose') ?? '').trim()
@@ -548,6 +557,9 @@ export async function updateMediaDetailsAction(
 
   const id = String(formData.get('id') ?? '').trim()
   if (!id) return { error: 'Missing media id.' }
+  if (await isPrivateMemberMediaAsset(id)) {
+    return { error: 'That file is not in the Media library.' }
+  }
 
   const alt = String(formData.get('alt') ?? '').trim()
   if (!alt) return { error: 'Add a short label for this file.' }
@@ -600,6 +612,9 @@ export async function replaceMediaFileAction(
 
   const id = String(formData.get('id') ?? '').trim()
   if (!id) return { error: 'Missing media id.' }
+  if (await isPrivateMemberMediaAsset(id)) {
+    return { error: 'That file is not in the Media library.' }
+  }
 
   const file = formData.get('file')
   if (!(file instanceof File) || file.size <= 0) {

@@ -9,6 +9,13 @@ export type ChatInboxItemView = {
   unread: number
 }
 
+export type ChatThreadAttachmentView = {
+  mediaId: string
+  src: string
+  name: string
+  mime: string
+}
+
 export type ChatThreadMessageView = {
   id: string
   seq: number
@@ -17,6 +24,13 @@ export type ChatThreadMessageView = {
   deleted: boolean
   own: boolean
   createdAt: string
+  attachments: ChatThreadAttachmentView[]
+}
+
+export type ChatThreadMemberView = {
+  userId: string
+  name: string
+  admin: boolean
 }
 
 export type ChatThreadView = {
@@ -25,7 +39,13 @@ export type ChatThreadView = {
   title: string
   lastSeq: number
   otherLastReadSeq: number | null
+  adminUserId: string
+  actorIsAdmin: boolean
+  closed: boolean
+  members: ChatThreadMemberView[]
   messages: ChatThreadMessageView[]
+  /** Older messages inside the member window remain. */
+  hasMore: boolean
 }
 
 export type ChatPersonHit = {
@@ -51,4 +71,32 @@ export type ChatLabels = {
   rateLimited: string
   unread: string
   signIn: string
+  report: string
+  remove: string
+  reportReason: string
+  attachImage: string
+  removeImage: string
+  attachDocument: string
+  removeDocument: string
+  documentRefused: string
+  newGroup: string
+  groupTitle: string
+  createGroup: string
+  renameGroup: string
+  addMember: string
+  removeMember: string
+  leaveGroup: string
+  members: string
+  admin: string
+  actionFailed: string
+  closed: string
+  reportSubmit: string
+  reportCancel: string
+  reportSent: string
+  reportReasons: Record<'spam' | 'harassment' | 'hate' | 'sexual' | 'violence' | 'other', string>
+  loadEarlier: string
+  dmPolicyLabel: string
+  dmPolicies: Record<'everyone' | 'followers' | 'nobody', string>
+  dmPolicySave: string
+  dmPolicySaved: string
 }

@@ -22,11 +22,27 @@ export type { MediaSizeName, MediaTagOption, ResolvedMedia } from '@/core/media/
 
 /** Member upload ledger — check ownership before storing a member-supplied `mediaId`. */
 export {
+  MEMBER_UPLOAD_HOURLY_LIMIT,
   MEMBER_UPLOAD_MAX_BYTES,
+  findMediaOwnerByMediaId,
+  findMemberMediaOwner,
   listMemberMedia,
+  listMemberMediaOwnersByContext,
+  listMemberMediaOwnersForUser,
   listOrganizerLibraryMedia,
   memberOwnsMedia,
+  setMemberMediaContext,
 } from './member'
+export type { MemberMediaOwnerRow } from './member'
+export { removeMediaAsset } from '@/core/media/ingest'
+export { ingestChatDraftDocument } from './chat-document-ingest'
+export type { ChatDraftDocumentResult } from './chat-document-ingest'
+export {
+  CHAT_DOCUMENT_MAX_BYTES,
+  chatDocumentContentDisposition,
+  decideChatDocumentUpload,
+  isChatDocumentMime,
+} from '@/core/media/chat-document'
 export { registerOrganizerMediaLibraryGate } from './organizer-access-server'
 
 /** Pure frame helpers. Client UI keeps using `@/modules/media/api`. */

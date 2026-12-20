@@ -9,4 +9,13 @@ export {
   showsPerMessageSeen,
   latestOwnSeq,
   needsHistoryFetch,
+  decideChatQueueAccess,
+  decideTombstone,
+  parseChatReportSnapshot,
+  sendAttemptKey,
+  sendAttemptSignature,
+  CHAT_DM_POLICIES,
+  CHAT_DRAFT_CONTEXT,
+  CHAT_REPORT_REASONS,
 } from '@seraxes/module-chat/api'
+export type { ChatSendAttempt, ChatReportReason, DmPolicy } from '@seraxes/module-chat/api'

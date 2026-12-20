@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  PutObjectAclCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3'
@@ -105,6 +106,20 @@ export function createS3MediaStorage(): MediaStorage {
       // Private objects must not publish a guessable CDN URL.
       const url = acl === 'private' ? appFileUrl(key) : objectUrl(config, key)
       return { key, url }
+    },
+
+    async setVisibility(key: string, visibility: 'public' | 'private'): Promise<string> {
+      const safe = assertSafeMediaKey(key)
+      const { client: s3client, config } = s3()
+      const acl = visibility === 'private' ? 'private' : config.acl
+      await s3client.send(
+        new PutObjectAclCommand({
+          Bucket: config.bucket,
+          Key: safe,
+          ACL: acl,
+        }),
+      )
+      return acl === 'private' ? appFileUrl(safe) : objectUrl(config, safe)
     },
 
     async delete(key: string): Promise<void> {

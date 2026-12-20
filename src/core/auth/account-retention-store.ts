@@ -36,6 +36,7 @@ export const ACCOUNT_HIDE_DOORS = [
   { doorId: 'onboarding-api-server', method: 'hideOwnedOnboardingContent' },
   { doorId: 'documents-api-server', method: 'hideOwnedDocumentsContent' },
   { doorId: 'ads-api-server', method: 'hideOwnedAdsContent' },
+  { doorId: 'chat-api-server', method: 'hideOwnedChatContent' },
 ] as const
 
 export const ACCOUNT_PURGE_DOORS = [
@@ -48,6 +49,7 @@ export const ACCOUNT_PURGE_DOORS = [
   { doorId: 'onboarding-api-server', method: 'purgeOwnOnboardingRecord' },
   { doorId: 'documents-api-server', method: 'purgeOwnDocumentsRecord' },
   { doorId: 'ads-api-server', method: 'purgeOwnAdsRecord' },
+  { doorId: 'chat-api-server', method: 'purgeOwnChatRecord' },
 ] as const
 
 export const ACCOUNT_RESTORE_DOORS = [

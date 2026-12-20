@@ -1,7 +1,8 @@
 /**
- * product:chat tables. Slices 9–10 (video, calls) are not in ASN 1.0.
+ * product:chat tables. Slices 9–10 (video, calls) stay later.
  */
 
+import { sql } from 'drizzle-orm'
 import { index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const sfChatConversations = pgTable(
@@ -67,21 +68,36 @@ export const sfChatPrefs = pgTable('sf_chat_prefs', {
   chatDisabledAt: timestamp('chat_disabled_at', { withTimezone: true }),
 })
 
-export const sfChatReports = pgTable('sf_chat_reports', {
-  id: text('id').primaryKey(),
-  reporterId: text('reporter_id').notNull(),
-  messageId: text('message_id').notNull(),
-  reason: text('reason').notNull().default(''),
-  status: text('status').notNull().default('open'),
-  snapshot: text('snapshot').notNull().default('[]'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-})
+export const sfChatReports = pgTable(
+  'sf_chat_reports',
+  {
+    id: text('id').primaryKey(),
+    reporterId: text('reporter_id').notNull(),
+    messageId: text('message_id').notNull(),
+    reason: text('reason').notNull().default(''),
+    status: text('status').notNull().default('open'),
+    snapshot: text('snapshot').notNull().default('[]'),
+    /** Sender of the reported message. Kept after resolve clears the snapshot. */
+    senderId: text('sender_id').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('sf_chat_reports_open_uidx')
+      .on(table.reporterId, table.messageId)
+      .where(sql`status = 'open'`),
+  ],
+)
 
-export const sfChatAttachments = pgTable('sf_chat_attachments', {
-  id: text('id').primaryKey(),
-  messageId: text('message_id').notNull(),
-  mediaId: text('media_id').notNull(),
-  mime: text('mime').notNull().default(''),
-  byteSize: integer('byte_size').notNull().default(0),
-  name: text('name').notNull().default(''),
-})
+export const sfChatAttachments = pgTable(
+  'sf_chat_attachments',
+  {
+    id: text('id').primaryKey(),
+    messageId: text('message_id').notNull(),
+    mediaId: text('media_id').notNull(),
+    mime: text('mime').notNull().default(''),
+    byteSize: integer('byte_size').notNull().default(0),
+    name: text('name').notNull().default(''),
+  },
+  (table) => [uniqueIndex('sf_chat_attachments_media_uidx').on(table.mediaId)],
+)
