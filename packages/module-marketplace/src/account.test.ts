@@ -71,12 +71,54 @@ describe('marketplace account doors', () => {
     assert.equal(mem.bag.saves.size, 0)
   })
 
-  it('staff hide stays refused', () => {
-    const mem = createAccountMemory()
+  it('staff hide stays refused and the member path never purges', () => {
+    const now = () => new Date('2026-11-28T13:00:00.000Z')
+    let purgeCalls = 0
+    let hideCalls = 0
+    const mem = createAccountMemory({
+      now,
+      onPurge: () => {
+        purgeCalls += 1
+      },
+      onHide: () => {
+        hideCalls += 1
+      },
+    })
     mem.seedListing(sampleListing())
-    const staff = mem.hideOwned({ userId: 'alice', isStaff: true })
+
+    const hide = mem.hideOwned({ userId: 'alice' })
+    assert.equal(hide.ok, true)
+    assert.equal(hideCalls, 1)
+    assert.equal(purgeCalls, 0)
+    assert.equal(mem.countOwnedListings('alice'), 1)
+    assert.equal(mem.bag.listings.get('lst-1')?.status, 'hidden')
+
+    const staff = mem.hideOwned({ userId: 'staff-1', isStaff: true })
     assert.deepEqual(staff, { ok: false, reason: 'staff_account' })
-    assert.equal(mem.bag.listings.get('lst-1')?.status, 'active')
+    assert.equal(purgeCalls, 0)
+    assert.equal(mem.countOwnedListings('alice'), 1)
+  })
+
+  it('purge leaves a Social table untouched', () => {
+    const now = () => new Date('2026-11-28T14:00:00.000Z')
+    const socialPosts = new Map([
+      [
+        'post-1',
+        {
+          id: 'post-1',
+          authorUserId: 'alice',
+          body: 'hello',
+        },
+      ],
+    ])
+    const mem = createAccountMemory({ now })
+    mem.seedListing(sampleListing())
+
+    const purged = mem.purgeOwn({ userId: 'alice' })
+    assert.equal(purged.ok, true)
+    assert.equal(mem.countOwnedListings('alice'), 0)
+    assert.equal(socialPosts.size, 1)
+    assert.equal(socialPosts.get('post-1')?.authorUserId, 'alice')
   })
 
   it('every sf_marketplace_* table in schema.ts is in the registry', () => {
@@ -88,6 +130,9 @@ describe('marketplace account doors', () => {
     for (const table of fromSchema) {
       const handlers = MARKETPLACE_ACCOUNT_REGISTRY.find((row) => row.table === table)
       assert.ok(handlers, `missing registry entry for ${table}`)
+      assert.equal(typeof handlers!.exportRows, 'function')
+      assert.equal(typeof handlers!.hide, 'function')
+      assert.equal(typeof handlers!.purge, 'function')
     }
   })
 })

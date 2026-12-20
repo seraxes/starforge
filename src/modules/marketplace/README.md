@@ -49,7 +49,7 @@ Tables: `sf_marketplace_*`. Schema stays in this host folder for the Drizzle glo
 
 ## Public door
 
-`@/modules/marketplace/api` and `@/modules/marketplace/api.server` (host shims → `@seraxes/module-marketplace`). Door ids: `marketplace-api`, `marketplace-api-server`. Export: `runMarketplaceDoor`. Off → `{ ok: false, reason: 'disabled' }` and `work` does not run. Public pages and member writes gate through the door. Server door also re-exports listing-fee checkout helpers. Other packs must not import the package store or schema.
+`@/modules/marketplace/api` and `@/modules/marketplace/api.server` (host shims → `@seraxes/module-marketplace`). Door ids: `marketplace-api`, `marketplace-api-server`. Export: `runMarketplaceDoor`. Off → `{ ok: false, reason: 'disabled' }` and `work` does not run. Public pages and member writes gate through the door. Server door also re-exports listing-fee checkout helpers and the account doors `exportOwnMarketplaceRecord`, `hideOwnedMarketplaceContent`, and `purgeOwnMarketplaceRecord`. Hide keeps rows. Purge runs only when Core retention asks. Staff accounts stay refused on the member hide path. Other packs must not import the package store or schema.
 
 ## Public surfaces
 
@@ -92,5 +92,5 @@ Registered in `test:unit`:
 - `packages/module-marketplace/src/dashboard/marketplace-listings-counts.test.ts` — fixture statuses map to active / new7d / pending; unavailable stays nulls (not zeros)
 - `packages/module-marketplace/src/listing-fee-rules.test.ts` — fee off skips cart; fee on stays draft until hook; second paid is a no-op; refunded hides
 - `packages/module-marketplace/src/share-rules.test.ts` — Social disabled does not call the write; a second share uses the same source key
-- `packages/module-marketplace/src/account.test.ts` — export / hide / purge doors + schema registry coverage
+- `packages/module-marketplace/src/account.test.ts` — export returns that user’s rows; hide keeps rows; purge removes them; staff hide stays refused; a Social table is untouched; schema registry coverage
 - `src/modules/marketplace/messages-parity.test.ts` — en/hu message key parity (messages stay in host for codegen)
