@@ -11,7 +11,7 @@ import {
 } from '@/core/acl/access'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 
-import { resolveChatReport, setChatDisabled, tombstoneMessage } from '../api.server'
+import { callChatDoor } from '../pinned-door'
 
 export type ChatAdminActionState = {
   error?: string
@@ -51,13 +51,16 @@ export async function resolveChatReportAction(
     'admin.chat',
     'edit',
   )
-  const door = await resolveChatReport({
+  const door = await callChatDoor<
+    | { ok: true; report: { status: 'open' | 'resolved' } }
+    | { ok: false; reason: 'refused' }
+  >('resolveChatReport', {
     reportId,
     status,
     isAppAdmin: viewer.isAppAdmin,
     canManageChat,
   })
-  if (!door.ok || !door.value.ok) {
+  if (!door?.ok || !door.value.ok) {
     return { error: 'That report could not be saved.' }
   }
   revalidatePath('/admin/chat')
@@ -79,13 +82,16 @@ export async function tombstoneReportedMessageAction(
     'admin.chat',
     'edit',
   )
-  const door = await tombstoneMessage({
-    actorUserId: viewer.userId ?? '',
-    messageId,
-    isAppAdmin: viewer.isAppAdmin,
-    canManageChat,
-  })
-  if (!door.ok || !door.value.ok) {
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'tombstoneMessage',
+    {
+      actorUserId: viewer.userId ?? '',
+      messageId,
+      isAppAdmin: viewer.isAppAdmin,
+      canManageChat,
+    },
+  )
+  if (!door?.ok || !door.value.ok) {
     return { error: 'That message could not be removed.' }
   }
   revalidatePath('/admin/chat')
@@ -108,13 +114,16 @@ export async function setMemberChatAccessAction(
   }
   const viewer = await getAdminAccessViewer()
   const canManageChat = await viewerMayAccessAdminResource(viewer, 'admin.chat', 'edit')
-  const door = await setChatDisabled({
+  const door = await callChatDoor<
+    | { ok: true; userId: string; chatDisabledAt: Date | null }
+    | { ok: false; reason: 'refused' }
+  >('setChatDisabled', {
     userId,
     disabled: access === 'disabled',
     isAppAdmin: viewer.isAppAdmin,
     canManageChat,
   })
-  if (!door.ok || !door.value.ok) {
+  if (!door?.ok || !door.value.ok) {
     return { error: 'That member’s chat access could not be saved.' }
   }
   revalidatePath('/admin/chat')

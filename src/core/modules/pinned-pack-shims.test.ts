@@ -20,6 +20,34 @@ const PINNED_PACK_PAGE_SHIMS = [
   'src/modules/social/public/SocialGroupWizardDraftPage.tsx',
 ] as const
 
+const PINNED_PACK_SERVER_DOORS = [
+  {
+    rel: 'src/modules/events/api.server.ts',
+    star: /export \* from '@seraxes\/module-events\/api.server'/,
+    namedNewer: /export \{[\s\S]*exportOwnEventsRecord/,
+  },
+  {
+    rel: 'src/modules/documents/api.server.ts',
+    star: /export \* from '@seraxes\/module-documents\/api.server'/,
+    namedNewer: /purgeOwnDocumentsRecordPure/,
+  },
+  {
+    rel: 'src/modules/onboarding/api.server.ts',
+    star: /export \* from '@seraxes\/module-onboarding\/api.server'/,
+    namedNewer: /purgeOwnOnboardingRecordPure/,
+  },
+  {
+    rel: 'src/modules/chat/api.server.ts',
+    star: /export \* from '@seraxes\/module-chat\/api.server'/,
+    namedNewer: /openOrCreateDm/,
+  },
+  {
+    rel: 'src/modules/chat/api.ts',
+    star: /export \* from '@seraxes\/module-chat\/api'/,
+    namedNewer: /sendAttemptKey/,
+  },
+] as const
+
 describe('pinned pack page shims', () => {
   it('loads newer pack pages by name so Core Update can build on older pins', async () => {
     for (const rel of PINNED_PACK_PAGE_SHIMS) {
@@ -33,12 +61,25 @@ describe('pinned pack page shims', () => {
     }
   })
 
-  it('re-exports the installed Events server door instead of newer named exports', async () => {
+  it('re-exports the installed pack door instead of newer named exports', async () => {
+    for (const door of PINNED_PACK_SERVER_DOORS) {
+      const source = await readFile(path.join(ROOT, door.rel), 'utf8')
+      assert.match(source, door.star, door.rel)
+      assert.doesNotMatch(source, door.namedNewer, door.rel)
+    }
+  })
+
+  it('loads Chat boot by name so a pin without ./boot still builds', async () => {
+    const boot = await readFile(path.join(ROOT, 'src/modules/chat/boot.ts'), 'utf8')
+    assert.match(boot, /loadOptionalPackModule/)
+    assert.doesNotMatch(boot, /from '@seraxes\/module-chat\/boot'/)
+  })
+
+  it('fails when a host door still names a newer pack export', async () => {
     const source = await readFile(
-      path.join(ROOT, 'src/modules/events/api.server.ts'),
+      path.join(ROOT, 'src/modules/documents/api.server.ts'),
       'utf8',
     )
-    assert.match(source, /export \* from '@seraxes\/module-events\/api.server'/)
-    assert.doesNotMatch(source, /export \{[\s\S]*exportOwnEventsRecord/)
+    assert.equal(source.includes('export {\n  DOCUMENTS_MODULE_ID'), false)
   })
 })

@@ -7,8 +7,8 @@ import {
   viewerMayAccessAdminResource,
 } from '@/core/acl/access'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
-import { parseChatReportSnapshot } from '../api'
-import { listChatDisabled, listChatReports } from '../api.server'
+import { parseChatReportSnapshot } from '../client-rules'
+import { callChatDoor } from '../pinned-door'
 import { ChatReportsQueue } from './ChatReportsQueue'
 
 export const metadata = {
@@ -36,11 +36,24 @@ export default async function ChatReportsPage() {
     'admin.chat',
     'edit',
   )
-  const door = await listChatReports({
+  const door = await callChatDoor<{
+    ok: boolean
+    reports: Array<{
+      id: string
+      reporterId: string
+      messageId: string
+      reason: string
+      status: 'open' | 'resolved'
+      snapshot: string
+      senderId: string
+      createdAt: Date
+      resolvedAt: Date | null
+    }>
+  }>('listChatReports', {
     isAppAdmin: viewer.isAppAdmin,
     canManageChat,
   })
-  const reports = door.ok && door.value.ok ? door.value.reports : []
+  const reports = door?.ok && door.value.ok ? door.value.reports : []
   const parsed = reports.map((report) => {
     const snapshot = parseChatReportSnapshot(report.snapshot)
     const target = snapshot.find((item) => item.id === report.messageId)
@@ -53,11 +66,14 @@ export default async function ChatReportsPage() {
   const senderIds = [...new Set(parsed.map((row) => row.senderId).filter(Boolean))]
   const disabledDoor =
     senderIds.length > 0
-      ? await listChatDisabled({
-          userIds: senderIds,
-          isAppAdmin: viewer.isAppAdmin,
-          canManageChat,
-        })
+      ? await callChatDoor<{ ok: boolean; disabledUserIds: string[] }>(
+          'listChatDisabled',
+          {
+            userIds: senderIds,
+            isAppAdmin: viewer.isAppAdmin,
+            canManageChat,
+          },
+        )
       : null
   const disabled = new Set(
     disabledDoor?.ok && disabledDoor.value.ok ? disabledDoor.value.disabledUserIds : [],

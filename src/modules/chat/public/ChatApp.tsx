@@ -18,7 +18,7 @@ import {
   type ChatReportReason,
   type ChatSendAttempt,
   type DmPolicy,
-} from '@/modules/chat/api'
+} from '../client-rules'
 
 import {
   addChatGroupMemberAction,

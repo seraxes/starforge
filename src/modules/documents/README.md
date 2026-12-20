@@ -32,7 +32,7 @@ Implementation lives in [`@seraxes/module-documents`](../../../packages/module-d
 
 ## Public door
 
-`@/modules/documents/api` and `@/modules/documents/api.server`. Door ids: `documents-api`, `documents-api-server`.
+`@/modules/documents/api` and `@/modules/documents/api.server`. Door ids: `documents-api`, `documents-api-server`. The host `api.server` shim re-exports the installed package (`export *`) so Core Update can build while Documents stays on the pin.
 
 Exports: `runDocumentsDoor`; on `api.server` also `listDocumentLinks`, `bindDocumentMedia`, `renderDocumentTemplate`, `sendDocumentForSignature`, `applyDocumentSignatureWebhook`, `sendCompanyContract`, `signCompanyContract`, `countersignCompanyContract`, and `voidCompanyContract`. Pack off, or authz failure, → `{ ok: false, reason: 'disabled' }` and no write. Unknown subject kinds (e.g. `page`) are refused and do not write. Render and company contract do not read Onboarding, Fleet, or Forms tables — the caller passes merge values / submissionId / address / ev_id.
 

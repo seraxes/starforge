@@ -2,7 +2,7 @@
 
 Layer: advanced
 
-Status: shipped as **`@seraxes/module-onboarding`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / particle shims. Forms, Media, Email Manager, and Profiles stay in the core tree behind their doors. Documents and Fleet are optional edges via `@/modules/documents/api.server` and `@/modules/fleet/api.server` only. Never copy Forms answers into Onboarding tables. Never call `getMailer()`.
+Status: shipped as **`@seraxes/module-onboarding`**. Host keeps thin manifests, schema, messages (for codegen), pack CSS, and public-door / page / particle shims. The host `api.server` shim re-exports the installed package (`export *`) so Core Update can build while Onboarding stays on the pin. Forms, Media, Email Manager, and Profiles stay in the core tree behind their doors. Documents and Fleet are optional edges via `@/modules/documents/api.server` and `@/modules/fleet/api.server` only. Never copy Forms answers into Onboarding tables. Never call `getMailer()`.
 
 Class: advanced — domain product. Hard `requires`: Forms, Media, Email Manager, Profiles. `optionalRequires`: Documents, Fleet. `defaultEnabled: false`.
 

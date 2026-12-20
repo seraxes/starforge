@@ -11,7 +11,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { isEmojiInsertEnabled, isRichEditorEnabled } from '@/modules/rich-editor/api.server'
 
-import { openOrCreateDm } from '../api.server'
+import { callChatDoor, chatInboxDoorReady } from '../pinned-door'
 import { loadChatInboxView } from '../load'
 import { ChatApp } from './ChatApp'
 import { loadChatLabels } from './labels'
@@ -52,6 +52,15 @@ export default async function MessagesPage({ params, searchParams }: Args) {
   const settings = await getSiteSettings()
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.chat)) notFound()
 
+  if (!(await chatInboxDoorReady())) {
+    return (
+      <section className="sf-chat-inbox">
+        <h1>Messages</h1>
+        <p>Your conversations appear here.</p>
+      </section>
+    )
+  }
+
   const viewer = await getAccessViewer()
   const actorUserId = viewer.userId?.trim() || ''
   if (!actorUserId) {
@@ -62,8 +71,11 @@ export default async function MessagesPage({ params, searchParams }: Args) {
   const withUserId = firstParam(query.with)
   let startError: 'refused' | 'rate_limited' | null = null
   if (withUserId) {
-    const opened = await openOrCreateDm({ actorUserId, otherUserId: withUserId })
-    if (opened.ok && opened.value.ok) {
+    const opened = await callChatDoor<
+      | { ok: true; conversation: { id: string }; created: boolean }
+      | { ok: false; reason: 'refused' | 'rate_limited' }
+    >('openOrCreateDm', { actorUserId, otherUserId: withUserId })
+    if (opened?.ok && opened.value.ok) {
       redirect(
         withLocalePrefix(
           `/messages/${opened.value.conversation.id}`,
@@ -72,7 +84,7 @@ export default async function MessagesPage({ params, searchParams }: Args) {
       )
     }
     startError =
-      opened.ok && !opened.value.ok && opened.value.reason === 'rate_limited'
+      opened?.ok && !opened.value.ok && opened.value.reason === 'rate_limited'
         ? 'rate_limited'
         : 'refused'
   }

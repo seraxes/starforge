@@ -5,11 +5,14 @@ import { withLocalePrefix } from '@/core/i18n/path'
 import type { AppLocale } from '@/core/i18n'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
-import { listInbox, listMessages } from './api.server'
+import { callChatDoor } from './pinned-door'
 import type { ChatInboxItemView, ChatThreadView } from './view'
 
-function formatWhen(value: Date | null): string | null {
-  return value ? value.toISOString() : null
+function formatWhen(value: Date | string | null): string | null {
+  if (!value) return null
+  if (value instanceof Date) return value.toISOString()
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
 }
 
 export async function loadChatInboxView(
@@ -17,8 +20,22 @@ export async function loadChatInboxView(
   viewer: AccessViewer,
   locale: AppLocale,
 ): Promise<ChatInboxItemView[]> {
-  const door = await listInbox({ actorUserId })
-  if (!door.ok || !door.value.ok) return []
+  const door = await callChatDoor<
+    | {
+        ok: true
+        rows: Array<{
+          conversationId: string
+          otherUserId: string | null
+          kind: 'dm' | 'group'
+          title: string
+          lastPreview: string
+          lastMessageAt: Date | string | null
+          unread: number
+        }>
+      }
+    | { ok: false; reason: 'not_member' }
+  >('listInbox', { actorUserId })
+  if (!door?.ok || !door.value.ok) return []
   const rows = door.value.rows
   const ids = rows
     .map((row) => row.otherUserId)
@@ -49,12 +66,37 @@ export async function loadChatThreadView(
   viewer: AccessViewer,
   page?: { beforeSeq?: number },
 ): Promise<ChatThreadView | null> {
-  const door = await listMessages({
+  const door = await callChatDoor<
+    | {
+        ok: true
+        messages: Array<{
+          id: string
+          seq: number
+          senderId: string
+          body: string
+          deletedAt: Date | null
+          createdAt: Date
+          attachments: Array<{ mediaId: string; name: string; mime: string }>
+        }>
+        conversation: {
+          id: string
+          kind: 'dm' | 'group'
+          title: string
+          lastSeq: number
+          adminUserId: string
+          closedAt: Date | null
+        }
+        members: Array<{ userId: string }>
+        otherLastReadSeq: number | null
+        hasMore: boolean
+      }
+    | { ok: false; reason: 'not_member' }
+  >('listMessages', {
     actorUserId,
     conversationId,
     beforeSeq: page?.beforeSeq,
   })
-  if (!door.ok || !door.value.ok) return null
+  if (!door?.ok || !door.value.ok) return null
   const thread = door.value
   const memberIds = thread.members.map((row) => row.userId)
   const personas = await getPersonas(memberIds, viewer)

@@ -14,22 +14,7 @@ import {
 } from '@/modules/media/api.server'
 import { searchPublicPersonas } from '@/modules/profiles/api.server'
 
-import {
-  addGroupMember,
-  createGroup,
-  getOwnChatPrefs,
-  leaveGroup,
-  listChatDraftLibrary,
-  listInbox,
-  markRead,
-  setDmPolicy,
-  openOrCreateDm,
-  removeGroupMember,
-  renameGroup,
-  reportMessage,
-  sendMessage,
-  tombstoneMessage,
-} from './api.server'
+import { callChatDoor } from './pinned-door'
 import { loadChatInboxView, loadChatThreadView } from './load'
 import type { ChatInboxItemView, ChatPersonHit, ChatThreadView } from './view'
 
@@ -85,8 +70,11 @@ export async function markReadAction(
 ): Promise<{ ok: true; lastReadSeq: number; unread: number } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await markRead({ actorUserId, conversationId, lastReadSeq })
-  if (!door.ok) return { ok: false, reason: 'refused' }
+  const door = await callChatDoor<
+    | { ok: true; lastReadSeq: number; unread: number }
+    | { ok: false; reason: 'not_member' }
+  >('markRead', { actorUserId, conversationId, lastReadSeq })
+  if (!door?.ok) return { ok: false, reason: 'refused' }
   if (!door.value.ok) return { ok: false, reason: 'not_member' }
   return {
     ok: true,
@@ -148,14 +136,17 @@ export async function sendChatMessageAction(input: {
 > {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await sendMessage({
+  const door = await callChatDoor<
+    | { ok: true; message: { seq: number }; reused: boolean }
+    | { ok: false; reason: string }
+  >('sendMessage', {
     actorUserId,
     conversationId: input.conversationId,
     body: input.body,
     clientKey: input.clientKey,
     mediaIds: input.mediaIds,
   })
-  if (!door.ok) return { ok: false, reason: 'refused' }
+  if (!door?.ok) return { ok: false, reason: 'refused' }
   if (!door.value.ok) {
     if (door.value.reason === 'rate_limited') {
       return { ok: false, reason: 'rate_limited' }
@@ -173,8 +164,11 @@ export async function openChatDmAction(
 ): Promise<{ ok: true; conversationId: string } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await openOrCreateDm({ actorUserId, otherUserId })
-  if (!door.ok) return { ok: false, reason: 'refused' }
+  const door = await callChatDoor<
+    | { ok: true; conversation: { id: string }; created: boolean }
+    | { ok: false; reason: 'refused' | 'rate_limited' }
+  >('openOrCreateDm', { actorUserId, otherUserId })
+  if (!door?.ok) return { ok: false, reason: 'refused' }
   if (!door.value.ok) {
     if (door.value.reason === 'rate_limited') {
       return { ok: false, reason: 'rate_limited' }
@@ -190,8 +184,11 @@ export async function reportChatMessageAction(
 ): Promise<{ ok: true } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await reportMessage({ actorUserId, messageId, reason })
-  if (!door.ok) return { ok: false, reason: 'refused' }
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'reportMessage',
+    { actorUserId, messageId, reason },
+  )
+  if (!door?.ok) return { ok: false, reason: 'refused' }
   if (!door.value.ok) {
     if (door.value.reason === 'not_member') {
       return { ok: false, reason: 'not_member' }
@@ -209,8 +206,11 @@ export async function loadOwnChatPrefsAction(): Promise<
 > {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await getOwnChatPrefs({ actorUserId })
-  if (!door.ok || !door.value.ok) return { ok: false, reason: 'refused' }
+  const door = await callChatDoor<
+    | { ok: true; prefs: { dmPolicy: 'everyone' | 'followers' | 'nobody' } }
+    | { ok: false; reason: 'refused' }
+  >('getOwnChatPrefs', { actorUserId })
+  if (!door?.ok || !door.value.ok) return { ok: false, reason: 'refused' }
   return { ok: true, dmPolicy: door.value.prefs.dmPolicy }
 }
 
@@ -221,8 +221,11 @@ export async function setDmPolicyAction(
 > {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await setDmPolicy({ actorUserId, dmPolicy })
-  if (!door.ok) return { ok: false, reason: 'refused' }
+  const door = await callChatDoor<
+    | { ok: true; prefs: { dmPolicy: 'everyone' | 'followers' | 'nobody' } }
+    | { ok: false; reason: string }
+  >('setDmPolicy', { actorUserId, dmPolicy })
+  if (!door?.ok) return { ok: false, reason: 'refused' }
   if (!door.value.ok) {
     if (door.value.reason === 'rate_limited') {
       return { ok: false, reason: 'rate_limited' }
@@ -242,8 +245,10 @@ export async function listChatDraftImagesAction(): Promise<{
 }> {
   const actorUserId = await actorId()
   if (!actorUserId) return { error: 'Sign in to view your images.' }
-  const door = await listChatDraftLibrary({ actorUserId })
-  if (!door.ok || !door.value.ok) return { docs: [] }
+  const door = await callChatDoor<
+    { ok: true; mediaIds: string[] } | { ok: false; reason: 'refused' }
+  >('listChatDraftLibrary', { actorUserId })
+  if (!door?.ok || !door.value.ok) return { docs: [] }
   const docs: ResolvedMedia[] = []
   for (const mediaId of door.value.mediaIds.slice(0, 60)) {
     const doc = await resolveMediaById(mediaId, { size: 'thumbnail', preferWebp: true })
@@ -257,8 +262,11 @@ export async function tombstoneChatMessageAction(
 ): Promise<{ ok: true } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await tombstoneMessage({ actorUserId, messageId })
-  if (!door.ok) return { ok: false, reason: 'refused' }
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'tombstoneMessage',
+    { actorUserId, messageId },
+  )
+  if (!door?.ok) return { ok: false, reason: 'refused' }
   if (!door.value.ok) {
     if (door.value.reason === 'not_member') {
       return { ok: false, reason: 'not_member' }
@@ -273,8 +281,11 @@ export async function searchChatPeopleAction(
 ): Promise<{ ok: true; hits: ChatPersonHit[] } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const inbox = await listInbox({ actorUserId })
-  if (!inbox.ok) return { ok: false, reason: 'refused' }
+  const inbox = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'listInbox',
+    { actorUserId },
+  )
+  if (!inbox?.ok) return { ok: false, reason: 'refused' }
   const hits = await searchPublicPersonas({ q: query, limit: 8 })
   return {
     ok: true,
@@ -309,8 +320,13 @@ export async function createChatGroupAction(
 ): Promise<{ ok: true; conversationId: string } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await createGroup({ actorUserId, title })
-  if (!door.ok || !door.value.ok) return groupActionFailure(door)
+  const door = await callChatDoor<
+    | { ok: true; conversation: { id: string } }
+    | { ok: false; reason: string }
+  >('createGroup', { actorUserId, title })
+  if (!door?.ok || !door.value.ok) {
+    return door ? groupActionFailure(door) : { ok: false, reason: 'refused' }
+  }
   return { ok: true, conversationId: door.value.conversation.id }
 }
 
@@ -320,8 +336,13 @@ export async function renameChatGroupAction(
 ): Promise<{ ok: true } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await renameGroup({ actorUserId, conversationId, title })
-  if (!door.ok || !door.value.ok) return groupActionFailure(door)
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'renameGroup',
+    { actorUserId, conversationId, title },
+  )
+  if (!door?.ok || !door.value.ok) {
+    return door ? groupActionFailure(door) : { ok: false, reason: 'refused' }
+  }
   return { ok: true }
 }
 
@@ -331,8 +352,13 @@ export async function addChatGroupMemberAction(
 ): Promise<{ ok: true } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await addGroupMember({ actorUserId, conversationId, userId })
-  if (!door.ok || !door.value.ok) return groupActionFailure(door)
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'addGroupMember',
+    { actorUserId, conversationId, userId },
+  )
+  if (!door?.ok || !door.value.ok) {
+    return door ? groupActionFailure(door) : { ok: false, reason: 'refused' }
+  }
   return { ok: true }
 }
 
@@ -342,8 +368,13 @@ export async function removeChatGroupMemberAction(
 ): Promise<{ ok: true } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await removeGroupMember({ actorUserId, conversationId, userId })
-  if (!door.ok || !door.value.ok) return groupActionFailure(door)
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'removeGroupMember',
+    { actorUserId, conversationId, userId },
+  )
+  if (!door?.ok || !door.value.ok) {
+    return door ? groupActionFailure(door) : { ok: false, reason: 'refused' }
+  }
   return { ok: true }
 }
 
@@ -352,7 +383,12 @@ export async function leaveChatGroupAction(
 ): Promise<{ ok: true } | ChatActionFailure> {
   const actorUserId = await actorId()
   if (!actorUserId) return { ok: false, reason: 'not_member' }
-  const door = await leaveGroup({ actorUserId, conversationId })
-  if (!door.ok || !door.value.ok) return groupActionFailure(door)
+  const door = await callChatDoor<{ ok: true } | { ok: false; reason: string }>(
+    'leaveGroup',
+    { actorUserId, conversationId },
+  )
+  if (!door?.ok || !door.value.ok) {
+    return door ? groupActionFailure(door) : { ok: false, reason: 'refused' }
+  }
   return { ok: true }
 }

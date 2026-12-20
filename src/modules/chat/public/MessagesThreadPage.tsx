@@ -11,7 +11,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { isEmojiInsertEnabled, isRichEditorEnabled } from '@/modules/rich-editor/api.server'
 
-import { markRead } from '../api.server'
+import { callChatDoor, chatInboxDoorReady } from '../pinned-door'
 import { loadChatInboxView, loadChatThreadView } from '../load'
 import { ChatApp } from './ChatApp'
 import { loadChatLabels } from './labels'
@@ -45,6 +45,7 @@ export default async function MessagesThreadPage({ params }: Args) {
 
   const settings = await getSiteSettings()
   if (!isCatalogModuleEnabled(settings, MODULE_IDS.chat)) notFound()
+  if (!(await chatInboxDoorReady())) notFound()
 
   const viewer = await getAccessViewer()
   const actorUserId = viewer.userId?.trim() || ''
@@ -57,7 +58,7 @@ export default async function MessagesThreadPage({ params }: Args) {
 
   const thread = await loadChatThreadView(actorUserId, conversationId, viewer)
   if (!thread) notFound()
-  await markRead({
+  await callChatDoor('markRead', {
     actorUserId,
     conversationId,
     lastReadSeq: thread.lastSeq,
