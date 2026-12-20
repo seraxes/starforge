@@ -4,7 +4,7 @@ last_verified: 2026-12-16
 ---
 # product:chat — build spec
 
-**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, and a stub `/messages` are in tree. Send, the inbox store, and the thread are not. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
+**Status:** Coding order for the Messenger-style member chat. Scaffold, `sf_chat_*` (`0114_chat.sql`), pure rules, stub `/messages`, and the slice 2 send store (`openOrCreateDm`, `sendMessage`, `listMessages`) are in tree. The inbox store and the thread are not. Stay on the live map’s queue. Do not start slices 9–10. Live map: [architecture-current](./architecture-current.md).  
 **Product rules:** [chat-pack-plan](./chat-pack-plan.md). If the two disagree, the pack plan wins on behavior and this file wins on which chat does the work.  
 **Staff read:** [2026-11-29-chat-staff-read](./decisions/2026-11-29-chat-staff-read.md).
 
@@ -64,14 +64,14 @@ Declared in this pack’s `schema.ts` and created by `0114_chat.sql`. A later sl
 
 ### 1. Scaffold — in tree
 
-Manifest `product:chat`, `layer: advanced`, `defaultEnabled: false`. Hard `requires`: `product:profiles`. `optionalRequires`: `product:media`, `product:rich-editor`, `product:social`. `runChatDoor`, `api.ts`, `api.server.ts`, README, `sf_chat_*` in `schema.ts` and `0114_chat.sql`, and a stub `/messages` are in tree. Pure rules live in `@seraxes/module-chat`. There is no send store yet. Do not scaffold a second pack.
+Manifest `product:chat`, `layer: advanced`, `defaultEnabled: false`. Hard `requires`: `product:profiles`. `optionalRequires`: `product:media`, `product:rich-editor`, `product:social`. `runChatDoor`, `api.ts`, `api.server.ts`, README, `sf_chat_*` in `schema.ts` and `0114_chat.sql`, and a stub `/messages` are in tree. Pure rules live in `@seraxes/module-chat`. Do not scaffold a second pack.
 
 **Success test:** the door is enabled, `work` runs, and the result comes back.  
 **Failure test:** the pack is off, the result is `{ ok: false, reason: 'disabled' }`, and `work` is not called.
 
 **Done when:** that file is on `test:unit`, lint, `check:atomic`.
 
-### 2. Direct messages
+### 2. Direct messages — in tree
 
 Use the existing conversation, member, and message tables. Exports: `openOrCreateDm`, `sendMessage`, `listMessages`.
 

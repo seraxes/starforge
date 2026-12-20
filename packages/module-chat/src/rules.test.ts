@@ -8,10 +8,12 @@ import {
   decideGroupAdd,
   decideSend,
   dmPair,
+  isActiveMember,
   markRead,
   needsHistoryFetch,
   nextSeq,
   pdfBytesMatch,
+  seqVisible,
   unreadCount,
 } from './rules'
 
@@ -30,6 +32,9 @@ describe('chat', () => {
     assert.deepEqual(nextSeq(4, 'same', 'same'), { seq: 4, reused: true })
     assert.equal(needsHistoryFetch(4, 6), true)
     assert.equal(needsHistoryFetch(4, 5), false)
+    assert.equal(seqVisible(1, 1), true)
+    assert.equal(seqVisible(1, 2), false)
+    assert.equal(isActiveMember(null), true)
     assert.equal(unreadCount({ lastSeq: 5, lastReadSeq: 2, tombstones: [3], firstVisibleSeq: 1 }), 2)
     assert.equal(markRead(5, 5), 5)
     assert.equal(decideDmStart({
@@ -56,11 +61,16 @@ describe('chat', () => {
     assert.deepEqual(door, { ok: false, reason: 'disabled' })
     assert.equal(ran, false)
     assert.deepEqual(dmPair('a', 'a'), { ok: false, reason: 'self' })
+    assert.equal(isActiveMember(new Date()), false)
     assert.deepEqual(decideSend({ member: false, body: 'hi', attachmentCount: 0 }), {
       ok: false,
       reason: 'not_member',
     })
     assert.deepEqual(decideSend({ member: true, body: '   ', attachmentCount: 0 }), {
+      ok: false,
+      reason: 'empty',
+    })
+    assert.deepEqual(decideSend({ member: true, body: 'x'.repeat(4001), attachmentCount: 0 }), {
       ok: false,
       reason: 'empty',
     })

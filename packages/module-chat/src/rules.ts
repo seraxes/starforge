@@ -22,6 +22,23 @@ export function needsHistoryFetch(lastSeen: number, eventSeq: number): boolean {
   return eventSeq > lastSeen + 1
 }
 
+export function seqVisible(seq: number, firstVisibleSeq: number): boolean {
+  return seq >= firstVisibleSeq
+}
+
+export function isActiveMember(leftAt: Date | string | null | undefined): boolean {
+  return leftAt == null
+}
+
+export const CHAT_BODY_MAX = 4000
+export const CHAT_PREVIEW_MAX = 140
+
+export function previewText(body: string): string {
+  const trimmed = body.trim()
+  if (trimmed.length <= CHAT_PREVIEW_MAX) return trimmed
+  return trimmed.slice(0, CHAT_PREVIEW_MAX)
+}
+
 export function decideSend(input: {
   member: boolean
   body: string
@@ -30,7 +47,7 @@ export function decideSend(input: {
   if (!input.member) return { ok: false, reason: 'not_member' }
   const body = input.body.trim()
   if (!body && input.attachmentCount < 1) return { ok: false, reason: 'empty' }
-  if (body.length > 4000) return { ok: false, reason: 'empty' }
+  if (body.length > CHAT_BODY_MAX) return { ok: false, reason: 'empty' }
   return { ok: true }
 }
 

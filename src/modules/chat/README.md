@@ -6,4 +6,6 @@ Plan: [chat-pack-plan](../../../docs/project-context/docs/chat-pack-plan.md). Co
 
 Decisions live in `@seraxes/module-chat` `rules.ts`. Tables are `sf_chat_*`. `defaultEnabled: false` until the ASN install turns the pack on.
 
-The member route is `/messages`. The inbox store and thread composer are the next pass. The rules the spec names are tested.
+The public door exports `openOrCreateDm`, `sendMessage`, and `listMessages`. A direct message is the sorted pair of two user ids. Send allocates `last_seq + 1` in the same transaction as the insert, and a repeated client key returns the existing row. A non-member is refused. Staff do not browse inboxes.
+
+The member route is `/messages`. The inbox store and thread composer are the next pass.
