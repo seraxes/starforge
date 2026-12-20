@@ -234,13 +234,29 @@ export function slimTsconfigPaths(tsconfig: TsconfigLike): TsconfigLike {
     const row = `src/modules/${id}/**`
     if (!exclude.includes(row)) exclude.push(row)
   }
-  return {
+  return withAllowImportingTsExtensions({
     ...tsconfig,
     compilerOptions: {
       ...tsconfig.compilerOptions,
       paths,
     },
     exclude,
+  })
+}
+
+/**
+ * Next build typechecks `scripts/*.ts`. Those files import `.mts` helpers,
+ * which TypeScript refuses unless this flag is on. An older instance
+ * `tsconfig.json` can lack it after Core unpack left compiler options behind.
+ */
+export function withAllowImportingTsExtensions(tsconfig: TsconfigLike): TsconfigLike {
+  if (tsconfig.compilerOptions?.allowImportingTsExtensions === true) return tsconfig
+  return {
+    ...tsconfig,
+    compilerOptions: {
+      ...tsconfig.compilerOptions,
+      allowImportingTsExtensions: true,
+    },
   }
 }
 
@@ -312,16 +328,19 @@ export function withMissingPackTypecheckExcludes(
 }
 
 /**
- * Write `tsconfig.json` excludes for optional packs that are not installed.
- * Returns the folder ids that were excluded. No write when every pack resolves.
+ * Heal the instance `tsconfig.json` before `next build`.
+ * Always turns on `allowImportingTsExtensions` so Core scripts can import
+ * `.mts` helpers. Also excludes optional packs that are not installed.
+ * Returns the folder ids that were excluded.
  */
 export function applyMissingPackTypecheckExcludes(root: string): string[] {
   const folders = unresolvedOptionalPackFolders(root)
-  if (folders.length === 0) return []
   const tsPath = path.join(root, 'tsconfig.json')
   if (!existsSync(tsPath)) return [...folders]
   const current = JSON.parse(readFileSync(tsPath, 'utf8')) as TsconfigLike
-  const next = withMissingPackTypecheckExcludes(current, folders)
+  const withFlag = withAllowImportingTsExtensions(current)
+  const next =
+    folders.length === 0 ? withFlag : withMissingPackTypecheckExcludes(withFlag, folders)
   if (next === current) return [...folders]
   writeFileSync(tsPath, `${JSON.stringify(next, null, 2)}\n`)
   return [...folders]

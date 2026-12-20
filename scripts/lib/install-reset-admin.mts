@@ -151,7 +151,9 @@ export async function runResetAdmin(opts: {
   passwordFromEnv: string
   argv?: readonly string[]
   runners: ResetAdminRunners
-  acquireLock?: (lockPath: string) => AcquireUpdateLockResult
+  acquireLock?: (
+    lockPath: string,
+  ) => AcquireUpdateLockResult | Promise<AcquireUpdateLockResult>
 }): Promise<
   InstallResult & {
     plan?: ResetAdminPlan

@@ -258,7 +258,9 @@ export async function runModulesApplyIfSocketPresent(opts: {
   socketExists?: (socketPath: string) => boolean
   /** When set, refuse with "another update is running" if the lock is held. */
   installDir?: string
-  acquireLock?: (lockPath: string) => AcquireUpdateLockResult
+  acquireLock?: (
+    lockPath: string,
+  ) => AcquireUpdateLockResult | Promise<AcquireUpdateLockResult>
 }): Promise<{
   ok: boolean
   wroteAllowlist: boolean

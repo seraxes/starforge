@@ -1328,7 +1328,7 @@ describe('install-update exclusive lock', () => {
     }
   })
 
-  it('pass: flock acquires and releases on Linux; skipped on Windows', () => {
+  it('pass: flock acquires and releases on Linux; skipped on Windows', async () => {
     if (process.platform === 'win32') {
       return
     }
@@ -1336,17 +1336,20 @@ describe('install-update exclusive lock', () => {
     try {
       mkdirSync(path.join(root, '.starforge'), { recursive: true })
       const lockPath = updateLockPath(root)
-      const first = acquireUpdateLockFlock(lockPath)
+      const first = await acquireUpdateLockFlock(lockPath)
       assert.equal(first.ok, true)
       if (!first.ok) return
       try {
-        const second = acquireUpdateLockFlock(lockPath)
+        const second = await acquireUpdateLockFlock(lockPath)
         assert.equal(second.ok, false)
         if (second.ok) return
         assert.match(second.detail, /another update is running/i)
       } finally {
         first.lock.release()
       }
+      const third = await acquireUpdateLockFlock(lockPath)
+      assert.equal(third.ok, true)
+      if (third.ok) third.lock.release()
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

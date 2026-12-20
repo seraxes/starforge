@@ -19,6 +19,8 @@ import {
   keepModulesWhosePackIsPresent,
   unresolvedOptionalPackFolders,
   withMissingPackTypecheckExcludes,
+  withAllowImportingTsExtensions,
+  applyMissingPackTypecheckExcludes,
   slimTsconfigPaths,
   slimTranspilePackages,
   stripOmittedOptionalRequires,
@@ -195,6 +197,41 @@ describe('pack-core-package helpers', () => {
     assert.ok(paths['@seraxes/module-consent/*'])
     assert.equal(paths['@seraxes/module-social'], undefined)
     assert.equal(paths['@seraxes/module-social/*'], undefined)
+    assert.equal(next.compilerOptions?.allowImportingTsExtensions, true)
+  })
+
+  it('success: turns on allowImportingTsExtensions when the instance tsconfig lacks it', () => {
+    const next = withAllowImportingTsExtensions({
+      compilerOptions: { strict: true },
+    })
+    assert.equal(next.compilerOptions?.allowImportingTsExtensions, true)
+    assert.equal(next.compilerOptions?.strict, true)
+    const already = withAllowImportingTsExtensions(next)
+    assert.equal(already, next)
+  })
+
+  it('failure: a tsconfig that already allows .mts imports is left unchanged', () => {
+    const current = {
+      compilerOptions: { allowImportingTsExtensions: true, noEmit: true },
+    }
+    assert.equal(withAllowImportingTsExtensions(current), current)
+  })
+
+  it('success: generate writes allowImportingTsExtensions onto an older instance tsconfig', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-tsconfig-heal-'))
+    try {
+      writeFileSync(
+        path.join(root, 'tsconfig.json'),
+        `${JSON.stringify({ compilerOptions: { strict: true, noEmit: true } }, null, 2)}\n`,
+      )
+      applyMissingPackTypecheckExcludes(root)
+      const written = JSON.parse(readFileSync(path.join(root, 'tsconfig.json'), 'utf8')) as {
+        compilerOptions?: { allowImportingTsExtensions?: unknown }
+      }
+      assert.equal(written.compilerOptions?.allowImportingTsExtensions, true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('slimTranspilePackages keeps only consent', () => {

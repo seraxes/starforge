@@ -76,15 +76,38 @@ export function acquireUpdateLockExclusiveCreate(
   }
 }
 
-function sleepMs(ms: number): void {
-  const buf = new Int32Array(new SharedArrayBuffer(4))
-  Atomics.wait(buf, 0, 0, ms)
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+function killFlockHolder(holder: ChildProcess): void {
+  if (holder.pid) {
+    try {
+      process.kill(-holder.pid, 'SIGTERM')
+      return
+    } catch {
+      /* fall through to a direct kill */
+    }
+  }
+  try {
+    holder.kill('SIGTERM')
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
  * Linux flock held by a child until release(). Skipped on Windows by callers.
+ *
+ * The wait must yield to the event loop. A blocking sleep leaves
+ * `holder.exitCode` unset after `flock -n` has already failed, so a second
+ * acquire looks successful.
  */
-export function acquireUpdateLockFlock(lockPath: string): AcquireUpdateLockResult {
+export async function acquireUpdateLockFlock(
+  lockPath: string,
+): Promise<AcquireUpdateLockResult> {
   ensureLockParent(lockPath)
   if (!existsSync(lockPath)) {
     writeFileSync(lockPath, '')
@@ -106,17 +129,36 @@ export function acquireUpdateLockFlock(lockPath: string): AcquireUpdateLockResul
       '-c',
       'trap "exit 0" TERM INT; while true; do sleep 3600; done',
     ],
-    { stdio: 'ignore' },
+    // New process group so release can kill flock and the sleep child that
+    // inherited the locked fd.
+    { stdio: 'ignore', detached: true },
   )
+
+  const spawnState: { error: Error | null } = { error: null }
+  holder.once('error', (error) => {
+    spawnState.error = error
+  })
 
   // flock -n exits when the lock is already held. On a busy runner that exit
   // can land after the first 50ms, so keep polling before treating it as held.
   const started = Date.now()
   while (Date.now() - started < 1500) {
+    if (spawnState.error) {
+      killFlockHolder(holder)
+      return { ok: false, detail: spawnState.error.message }
+    }
     if (holder.exitCode !== null || holder.signalCode) {
       return { ok: false, detail: ANOTHER_UPDATE_RUNNING }
     }
-    sleepMs(25)
+    await sleepMs(25)
+  }
+
+  if (spawnState.error) {
+    killFlockHolder(holder)
+    return { ok: false, detail: spawnState.error.message }
+  }
+  if (holder.exitCode !== null || holder.signalCode) {
+    return { ok: false, detail: ANOTHER_UPDATE_RUNNING }
   }
 
   let released = false
@@ -126,11 +168,12 @@ export function acquireUpdateLockFlock(lockPath: string): AcquireUpdateLockResul
       release() {
         if (released) return
         released = true
-        try {
-          holder.kill('SIGTERM')
-        } catch {
-          /* ignore */
-        }
+        killFlockHolder(holder)
+        // Wait until flock can take the file again so the next update is not
+        // refused by a holder that is still exiting.
+        spawnSync('flock', ['-w', '5', lockPath, '-c', 'true'], {
+          stdio: 'ignore',
+        })
       },
     },
   }
@@ -140,18 +183,20 @@ export function acquireUpdateLockFlock(lockPath: string): AcquireUpdateLockResul
  * Acquire the install update lock. Default: flock on non-Windows, else exclusive create.
  * Inject `acquire` in unit tests.
  */
-export function acquireUpdateLock(opts: {
+export async function acquireUpdateLock(opts: {
   installDir: string
-  acquire?: (lockPath: string) => AcquireUpdateLockResult
-}): AcquireUpdateLockResult {
+  acquire?: (
+    lockPath: string,
+  ) => AcquireUpdateLockResult | Promise<AcquireUpdateLockResult>
+}): Promise<AcquireUpdateLockResult> {
   const lockPath = updateLockPath(opts.installDir)
   if (opts.acquire) {
-    return opts.acquire(lockPath)
+    return await opts.acquire(lockPath)
   }
   if (process.platform === 'win32') {
     return acquireUpdateLockExclusiveCreate(lockPath)
   }
-  const flocked = acquireUpdateLockFlock(lockPath)
+  const flocked = await acquireUpdateLockFlock(lockPath)
   if (flocked.ok) return flocked
   // flock missing or failed oddly — exclusive create still serialises two processes.
   if (!flocked.detail.includes(ANOTHER_UPDATE_RUNNING)) {
@@ -165,10 +210,12 @@ export function acquireUpdateLock(opts: {
  */
 export async function withInstallUpdateLock<T>(opts: {
   installDir: string
-  acquire?: (lockPath: string) => AcquireUpdateLockResult
+  acquire?: (
+    lockPath: string,
+  ) => AcquireUpdateLockResult | Promise<AcquireUpdateLockResult>
   run: () => T | Promise<T>
 }): Promise<{ ok: true; value: T } | { ok: false; detail: string }> {
-  const acquired = acquireUpdateLock({
+  const acquired = await acquireUpdateLock({
     installDir: opts.installDir,
     acquire: opts.acquire,
   })

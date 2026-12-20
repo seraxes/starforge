@@ -890,6 +890,13 @@
       "when": 1795905000000,
       "tag": "0127_chat_audit_followup",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1797809169502,
+      "tag": "0128_schema_snapshot_sync",
+      "breakpoints": true
     }
   ]
 }
