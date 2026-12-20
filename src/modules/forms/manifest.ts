@@ -11,7 +11,7 @@ export default defineStarforgeModule({
   label: 'Forms',
   description:
     'Modular Form engine — visual builder (JSON Schema/Zod), Form particle, typed presets (contact, survey, event-registration, voting, ticket). Captcha from Chrome; Turnstile keys from env.',
-  version: '0.1.0',
+  version: '0.1.1',
   defaultEnabled: true,
   requires: ['product:media'],
   optionalRequires: ['product:email-manager'],

@@ -316,7 +316,7 @@
     "description": "Ad packages, credits, placements, and campaigns. Payments moves money; Social owns the feed surface. Default off until cutover turns it on.",
     "package": "@seraxes/module-ads",
     "parentPackage": "",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "requires": [
       "product:social",
       "product:email-manager",
@@ -344,12 +344,12 @@
     "description": "Direct messages and groups. Staff do not browse inboxes. Calls stay out.",
     "package": "@seraxes/module-chat",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:profiles"
     ],
     "locked": false,
-    "core": "^0.1.62"
+    "core": "^0.1.69"
   },
   {
     "id": "product:consent",
@@ -369,7 +369,7 @@
     "description": "Shared document templates and subject links. Media keeps file bytes. Default off until a site turns it on.",
     "package": "@seraxes/module-documents",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:media"
     ],
@@ -393,7 +393,7 @@
     "description": "Automatic and conditional email rules with templates, filtered by module. Modules emit triggers; Core Mailer sends. No per-module SMTP — secrets stay in env / Chrome. HTML bodies use product:rich-editor (email preset).",
     "package": "",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:rich-editor",
       "product:media"
@@ -450,7 +450,7 @@
     "description": "Modular Form engine — visual builder (JSON Schema/Zod), Form particle, typed presets (contact, survey, event-registration, voting, ticket). Captcha from Chrome; Turnstile keys from env.",
     "package": "",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:media"
     ],
@@ -512,7 +512,7 @@
     "description": "Classifieds / marketplace. Categories, listings, settings, staff moderation, public loop, optional listing fee, and Social feed share.",
     "package": "@seraxes/module-marketplace",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:payments",
       "product:profiles",
@@ -528,7 +528,7 @@
     "description": "Media library on sf_media_*: sharp WebP pipeline, MediaStorage (local or S3), media-tags, member upload ledger, and MediaAnalysisPort hooks. Required — Logo/Styles/Forms bind by mediaId.",
     "package": "",
     "parentPackage": "",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "requires": [],
     "locked": true
   },
@@ -553,7 +553,7 @@
     "description": "Recruiting workflow from invite until an active driver. Driver-home particle shows status message, action chip, and dashboard tiles. Default off until a PrimeOne site turns it on.",
     "package": "@seraxes/module-onboarding",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:forms",
       "product:media",
@@ -717,7 +717,7 @@
     "description": "Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.",
     "package": "@seraxes/module-social",
     "parentPackage": "",
-    "version": "0.3.5",
+    "version": "0.3.6",
     "requires": [
       "product:profiles",
       "product:media",
@@ -735,7 +735,7 @@
     "description": "Plans and periods for player premium, organizer premium, and advertisements. Payments charges; this pack grants entitlements.",
     "package": "@seraxes/module-subscriptions",
     "parentPackage": "",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "requires": [
       "product:payments",
       "product:email-manager",

@@ -14,7 +14,7 @@ export default defineStarforgeModule({
   label: 'Documents',
   description:
     'Shared document templates and subject links. Media keeps file bytes. Default off until a site turns it on.',
-  version: '0.5.0',
+  version: '0.5.1',
   defaultEnabled: false,
   requires: ['product:media'],
   navViews: [{ key: 'admin', label: 'Documents', href: '/admin/documents' }],

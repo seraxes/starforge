@@ -15,7 +15,7 @@ export default defineStarforgeModule({
   label: 'Onboarding',
   description:
     'Recruiting workflow from invite until an active driver. Driver-home particle shows status message, action chip, and dashboard tiles. Default off until a PrimeOne site turns it on.',
-  version: '0.13.0',
+  version: '0.13.1',
   defaultEnabled: false,
   requires: [
     'product:forms',

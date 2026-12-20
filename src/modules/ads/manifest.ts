@@ -14,7 +14,7 @@ export default defineStarforgeModule({
   label: 'Ads',
   description:
     'Ad packages, credits, placements, and campaigns. Payments moves money; Social owns the feed surface. Default off until cutover turns it on.',
-  version: '0.2.1',
+  version: '0.2.2',
   defaultEnabled: false,
   requires: [
     'product:social',

@@ -1,6 +1,6 @@
 {
   "name": "@seraxes/module-chat",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Starforge optional Chat pack — direct messages and groups",
   "license": "MIT",
   "type": "module",

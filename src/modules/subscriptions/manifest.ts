@@ -14,7 +14,7 @@ export default defineStarforgeModule({
   label: 'Subscriptions',
   description:
     'Plans and periods for player premium, organizer premium, and advertisements. Payments charges; this pack grants entitlements.',
-  version: '0.1.0',
+  version: '0.1.1',
   defaultEnabled: true,
   requires: ['product:payments', 'product:email-manager', 'product:forms', 'product:profiles'],
   optionalRequires: ['form', 'product:media'],

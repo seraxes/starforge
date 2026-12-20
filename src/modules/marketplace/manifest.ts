@@ -11,7 +11,7 @@ export default defineStarforgeModule({
   label: 'Marketplace',
   description:
     'Classifieds / marketplace. Categories, listings, settings, staff moderation, public loop, optional listing fee, and Social feed share.',
-  version: '0.1.0',
+  version: '0.1.1',
   defaultEnabled: true,
   i18n: {
     namespaces: ['product:marketplace'],

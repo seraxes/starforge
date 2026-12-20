@@ -9,7 +9,7 @@ export default defineStarforgeModule({
   layer: 'advanced',
   label: 'Chat',
   description: 'Direct messages and groups. Staff do not browse inboxes. Calls stay out.',
-  version: '0.1.0',
+  version: '0.1.1',
   defaultEnabled: false,
   i18n: {
     namespaces: ['product:chat'],
