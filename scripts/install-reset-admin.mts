@@ -51,9 +51,12 @@ registerHooks({
 
 const WORKER_ENV = 'SF_INSTALL_RESET_ADMIN_WORKER'
 
+class ResetAdminFailed extends Error {}
+
 function fail(message: string): never {
   console.error(`FAIL  install-reset-admin: ${message}`)
-  process.exit(1)
+  // Throw (do not process.exit) so lock cleanup in withInstallUpdateLock still runs.
+  throw new ResetAdminFailed(message)
 }
 
 function log(message: string): void {
@@ -265,6 +268,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err)
+  if (!(err instanceof ResetAdminFailed)) {
+    console.error(err instanceof Error ? err.message : err)
+  }
   process.exit(1)
 })

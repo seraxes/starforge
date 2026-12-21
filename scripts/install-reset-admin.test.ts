@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
@@ -229,5 +229,15 @@ describe('install-reset-admin run with injected lookup and setter', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+
+  it('fail: reset-admin throws on failure so lock cleanup still runs', () => {
+    const source = readFileSync(path.join('scripts', 'install-reset-admin.mts'), 'utf8')
+    const failFn = source.slice(
+      source.indexOf('function fail('),
+      source.indexOf('function log('),
+    )
+    assert.match(failFn, /throw new ResetAdminFailed/)
+    assert.equal(failFn.includes('process.exit('), false)
   })
 })

@@ -46,6 +46,7 @@ import { runStagedPackApply } from './lib/pack-apply-release.mts'
 import {
   acquireUpdateLockExclusiveCreate,
   updateLockPath,
+  withInstallUpdateLock,
 } from './lib/install-update-lock.mts'
 import {
   formatEnvFile,
@@ -1120,6 +1121,42 @@ describe('modules-apply refuses when another update is running', () => {
     function beforeAllowlist(): string {
       return `${JSON.stringify(allowlistFile(['product:media', 'product:forms']), null, 2)}\n`
     }
+  })
+
+  it('success: a thrown apply failure releases the lock for the next acquire', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-apply-lock-release-'))
+    try {
+      mkdirSync(path.join(root, '.starforge'), { recursive: true })
+      const acquire = (lockPath: string) =>
+        acquireUpdateLockExclusiveCreate(lockPath)
+      await assert.rejects(
+        () =>
+          withInstallUpdateLock({
+            installDir: root,
+            acquire,
+            run: () => {
+              throw new Error('npm run build as starforge failed (exit 1)')
+            },
+          }),
+        /build as starforge failed/,
+      )
+      const next = acquire(updateLockPath(root))
+      assert.equal(next.ok, true)
+      if (next.ok) next.lock.release()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fail: modules-apply throws on failure so lock cleanup still runs', () => {
+    const source = readFileSync(path.join('scripts', 'modules-apply.mts'), 'utf8')
+    assert.match(source, /Throw \(do not process\.exit\) so lock cleanup/)
+    const failFn = source.slice(
+      source.indexOf('function fail('),
+      source.indexOf('function log('),
+    )
+    assert.match(failFn, /throw new ModulesApplyFailed/)
+    assert.equal(failFn.includes('process.exit('), false)
   })
 })
 

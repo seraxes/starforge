@@ -68,9 +68,12 @@ import {
   writeModulesTaskProgress,
 } from './lib/modules-task-progress.mts'
 
+class ModulesApplyFailed extends Error {}
+
 function fail(message: string): never {
   console.error(`FAIL  modules-apply: ${message}`)
-  process.exit(1)
+  // Throw (do not process.exit) so lock cleanup in withInstallUpdateLock still runs.
+  throw new ModulesApplyFailed(message)
 }
 
 function log(message: string): void {
@@ -477,5 +480,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  fail(err instanceof Error ? err.message : String(err))
+  if (!(err instanceof ModulesApplyFailed)) {
+    console.error(`FAIL  modules-apply: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  process.exit(1)
 })
