@@ -1,13 +1,18 @@
 /**
  * Video decode flags and ffprobe parsing for Media.
  * Rules own the flags. Pure: no db, no spawn, no `server-only`.
- * Delivery is one H.264 + AAC MP4, scale down only, max height 1080.
+ * Delivery is one H.264 + AAC MP4. Scale, CRF, and bitrate come from VideoPipelineRules.
  */
+
+import {
+  DEFAULT_VIDEO_PIPELINE_RULES,
+  type VideoPipelineRules,
+} from './video-pipeline'
 
 export const VIDEO_DELIVERY_MIME = 'video/mp4'
 export const VIDEO_DELIVERY_EXT = '.mp4'
 export const VIDEO_POSTER_MIME = 'image/webp'
-export const VIDEO_MAX_HEIGHT = 1080
+export const VIDEO_MAX_HEIGHT = DEFAULT_VIDEO_PIPELINE_RULES.maxHeight
 export const VIDEO_FFMPEG_MISSING =
   'Video upload needs ffmpeg and ffprobe on PATH, or FFMPEG_PATH.'
 
@@ -79,8 +84,12 @@ export function videoScaleFilter(maxHeight: number = VIDEO_MAX_HEIGHT): string {
 }
 
 /** ffmpeg args: H.264 + AAC MP4, optional audio, faststart. */
-export function ffmpegDeliveryArgs(inputPath: string, outputPath: string): string[] {
-  return [
+export function ffmpegDeliveryArgs(
+  inputPath: string,
+  outputPath: string,
+  rules: VideoPipelineRules = DEFAULT_VIDEO_PIPELINE_RULES,
+): string[] {
+  const args = [
     '-y',
     '-i',
     inputPath,
@@ -89,23 +98,29 @@ export function ffmpegDeliveryArgs(inputPath: string, outputPath: string): strin
     '-map',
     '0:a:0?',
     '-vf',
-    videoScaleFilter(),
+    videoScaleFilter(rules.maxHeight),
     '-c:v',
     'libx264',
     '-preset',
     'veryfast',
     '-crf',
-    '23',
+    String(rules.crf),
     '-pix_fmt',
     'yuv420p',
+  ]
+  if (rules.videoBitrateKbps > 0) {
+    args.push('-maxrate', `${rules.videoBitrateKbps}k`, '-bufsize', `${rules.videoBitrateKbps * 2}k`)
+  }
+  args.push(
     '-c:a',
     'aac',
     '-b:a',
-    '128k',
+    `${rules.audioBitrateKbps}k`,
     '-movflags',
     '+faststart',
     outputPath,
-  ]
+  )
+  return args
 }
 
 /** First frame of the delivery file, written as PNG for the poster WebP. */

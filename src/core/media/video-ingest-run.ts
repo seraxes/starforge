@@ -174,7 +174,7 @@ export async function runAdminVideoIngest(input: {
     }
 
     try {
-      await runFfmpeg(ffmpegDeliveryArgs(sourcePath, deliveryPath))
+      await runFfmpeg(ffmpegDeliveryArgs(sourcePath, deliveryPath, videoRules))
       await runFfmpeg(ffmpegPosterArgs(deliveryPath, posterPath))
     } catch {
       return { ok: false, code: 'decode', error: 'Could not decode that video.' }

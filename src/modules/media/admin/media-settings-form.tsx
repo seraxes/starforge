@@ -19,8 +19,16 @@ import {
   type MediaPipelineRules,
 } from '@/core/media/pipeline'
 import {
+  VIDEO_AUDIO_BITRATE_KBPS_MAX,
+  VIDEO_AUDIO_BITRATE_KBPS_MIN,
+  VIDEO_BITRATE_KBPS_MAX,
+  VIDEO_BITRATE_KBPS_MIN,
+  VIDEO_CRF_MAX,
+  VIDEO_CRF_MIN,
   VIDEO_DURATION_SEC_MAX,
   VIDEO_DURATION_SEC_MIN,
+  VIDEO_MAX_HEIGHT_MAX,
+  VIDEO_MAX_HEIGHT_MIN,
   VIDEO_UPLOAD_MIB_MAX,
   VIDEO_UPLOAD_MIB_MIN,
   videoUploadBytesToMiB,
@@ -70,6 +78,12 @@ export function MediaSettingsForm({
   const [videoMemberMaxDurationSec, setVideoMemberMaxDurationSec] = useState(
     String(rules.video.memberMaxDurationSec),
   )
+  const [videoMaxHeight, setVideoMaxHeight] = useState(String(rules.video.maxHeight))
+  const [videoCrf, setVideoCrf] = useState(String(rules.video.crf))
+  const [videoBitrateKbps, setVideoBitrateKbps] = useState(String(rules.video.videoBitrateKbps))
+  const [videoAudioBitrateKbps, setVideoAudioBitrateKbps] = useState(
+    String(rules.video.audioBitrateKbps),
+  )
   useEffect(() => {
     setVideoAdminMaxUploadMiB(String(videoUploadBytesToMiB(rules.video.adminMaxUploadBytes)))
   }, [rules.video.adminMaxUploadBytes])
@@ -82,6 +96,18 @@ export function MediaSettingsForm({
   useEffect(() => {
     setVideoMemberMaxDurationSec(String(rules.video.memberMaxDurationSec))
   }, [rules.video.memberMaxDurationSec])
+  useEffect(() => {
+    setVideoMaxHeight(String(rules.video.maxHeight))
+  }, [rules.video.maxHeight])
+  useEffect(() => {
+    setVideoCrf(String(rules.video.crf))
+  }, [rules.video.crf])
+  useEffect(() => {
+    setVideoBitrateKbps(String(rules.video.videoBitrateKbps))
+  }, [rules.video.videoBitrateKbps])
+  useEffect(() => {
+    setVideoAudioBitrateKbps(String(rules.video.audioBitrateKbps))
+  }, [rules.video.audioBitrateKbps])
 
   const boot = bootMediaDerivativeSizes()
   const drift = mediaDerivativeSizeDrift(rules.sizes, boot)
@@ -243,7 +269,8 @@ export function MediaSettingsForm({
           <p className="settings-hint">
             Admin library and member uploads refuse a clip over these byte or duration caps.
             Standing defaults are 100 MiB / 180 seconds for the library and 50 MiB / 60 seconds
-            for members. Video upload needs ffmpeg and ffprobe; this page shows whether that
+            for members. Decode uses max height, CRF quality, and optional bitrate caps.
+            Video upload needs ffmpeg and ffprobe; this page shows whether that
             binary is ready.
           </p>
           <label className="settings-field">
@@ -317,6 +344,88 @@ export function MediaSettingsForm({
               onBlur={textAutosaveProps.onBlur}
               onKeyDown={textAutosaveProps.onKeyDown}
             />
+          </label>
+          <label className="settings-field">
+            <span>Max height (px)</span>
+            <input
+              type="number"
+              name="videoMaxHeight"
+              value={videoMaxHeight}
+              min={VIDEO_MAX_HEIGHT_MIN}
+              max={VIDEO_MAX_HEIGHT_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoMaxHeight(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+            <span className="settings-hint">
+              Delivery resolution. Taller clips scale down. Default 1080.
+            </span>
+          </label>
+          <label className="settings-field">
+            <span>Quality (CRF)</span>
+            <input
+              type="number"
+              name="videoCrf"
+              value={videoCrf}
+              min={VIDEO_CRF_MIN}
+              max={VIDEO_CRF_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoCrf(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+            <span className="settings-hint">
+              Lower is higher quality. Default 23. Range 16–36.
+            </span>
+          </label>
+          <label className="settings-field">
+            <span>Video bitrate cap (kbps)</span>
+            <input
+              type="number"
+              name="videoBitrateKbps"
+              value={videoBitrateKbps}
+              min={VIDEO_BITRATE_KBPS_MIN}
+              max={VIDEO_BITRATE_KBPS_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoBitrateKbps(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+            <span className="settings-hint">
+              0 keeps CRF-only encode. A positive value caps the video bitrate.
+            </span>
+          </label>
+          <label className="settings-field">
+            <span>Audio bitrate (kbps)</span>
+            <input
+              type="number"
+              name="videoAudioBitrateKbps"
+              value={videoAudioBitrateKbps}
+              min={VIDEO_AUDIO_BITRATE_KBPS_MIN}
+              max={VIDEO_AUDIO_BITRATE_KBPS_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoAudioBitrateKbps(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+            <span className="settings-hint">AAC audio. Default 128.</span>
           </label>
         </fieldset>
 

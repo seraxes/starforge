@@ -54,8 +54,16 @@ import {
   type MediaPurpose,
 } from './pipeline'
 import {
+  VIDEO_AUDIO_BITRATE_KBPS_MAX,
+  VIDEO_AUDIO_BITRATE_KBPS_MIN,
+  VIDEO_BITRATE_KBPS_MAX,
+  VIDEO_BITRATE_KBPS_MIN,
+  VIDEO_CRF_MAX,
+  VIDEO_CRF_MIN,
   VIDEO_DURATION_SEC_MAX,
   VIDEO_DURATION_SEC_MIN,
+  VIDEO_MAX_HEIGHT_MAX,
+  VIDEO_MAX_HEIGHT_MIN,
   videoUploadMiBToBytes,
 } from './video-pipeline'
 import {
@@ -751,6 +759,30 @@ export async function saveMediaPipelineSettingsAction(
         VIDEO_DURATION_SEC_MIN,
         VIDEO_DURATION_SEC_MAX,
         current.video.memberMaxDurationSec,
+      ),
+      maxHeight: clampPostedInt(
+        formData.get('videoMaxHeight'),
+        VIDEO_MAX_HEIGHT_MIN,
+        VIDEO_MAX_HEIGHT_MAX,
+        current.video.maxHeight,
+      ),
+      crf: clampPostedInt(
+        formData.get('videoCrf'),
+        VIDEO_CRF_MIN,
+        VIDEO_CRF_MAX,
+        current.video.crf,
+      ),
+      videoBitrateKbps: clampPostedInt(
+        formData.get('videoBitrateKbps'),
+        VIDEO_BITRATE_KBPS_MIN,
+        VIDEO_BITRATE_KBPS_MAX,
+        current.video.videoBitrateKbps,
+      ),
+      audioBitrateKbps: clampPostedInt(
+        formData.get('videoAudioBitrateKbps'),
+        VIDEO_AUDIO_BITRATE_KBPS_MIN,
+        VIDEO_AUDIO_BITRATE_KBPS_MAX,
+        current.video.audioBitrateKbps,
       ),
     },
   })

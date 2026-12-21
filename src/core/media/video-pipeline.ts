@@ -6,7 +6,7 @@
 
 export type VideoUploadAudience = 'admin' | 'member'
 
-/** Typed video caps — stored on the Media Settings document beside image rules. */
+/** Typed video caps and decode rules — stored on the Media Settings document beside image rules. */
 export type VideoPipelineRules = {
   /** Admin library byte ceiling. Over cap is refused. */
   adminMaxUploadBytes: number
@@ -16,6 +16,17 @@ export type VideoPipelineRules = {
   memberMaxUploadBytes: number
   /** Member upload duration ceiling in seconds. */
   memberMaxDurationSec: number
+  /** Delivery max height in pixels. Scale down only. */
+  maxHeight: number
+  /** libx264 CRF. Lower is higher quality. */
+  crf: number
+  /**
+   * Video bitrate cap in kbps. `0` keeps CRF-only encode.
+   * A positive value adds ffmpeg `-maxrate` / `-bufsize`.
+   */
+  videoBitrateKbps: number
+  /** AAC audio bitrate in kbps. */
+  audioBitrateKbps: number
 }
 
 export const VIDEO_MIB = 1024 * 1024
@@ -25,6 +36,10 @@ export const DEFAULT_VIDEO_PIPELINE_RULES: VideoPipelineRules = {
   adminMaxDurationSec: 180,
   memberMaxUploadBytes: 50 * VIDEO_MIB,
   memberMaxDurationSec: 60,
+  maxHeight: 1080,
+  crf: 23,
+  videoBitrateKbps: 0,
+  audioBitrateKbps: 128,
 }
 
 /** Inclusive bounds for Media Settings form + normalize. */
@@ -32,6 +47,14 @@ export const VIDEO_UPLOAD_MIB_MIN = 1
 export const VIDEO_UPLOAD_MIB_MAX = 1024
 export const VIDEO_DURATION_SEC_MIN = 1
 export const VIDEO_DURATION_SEC_MAX = 3600
+export const VIDEO_MAX_HEIGHT_MIN = 240
+export const VIDEO_MAX_HEIGHT_MAX = 2160
+export const VIDEO_CRF_MIN = 16
+export const VIDEO_CRF_MAX = 36
+export const VIDEO_BITRATE_KBPS_MIN = 0
+export const VIDEO_BITRATE_KBPS_MAX = 20000
+export const VIDEO_AUDIO_BITRATE_KBPS_MIN = 64
+export const VIDEO_AUDIO_BITRATE_KBPS_MAX = 320
 
 export const VIDEO_UPLOAD_BYTES_MIN = VIDEO_UPLOAD_MIB_MIN * VIDEO_MIB
 export const VIDEO_UPLOAD_BYTES_MAX = VIDEO_UPLOAD_MIB_MAX * VIDEO_MIB
@@ -70,6 +93,25 @@ export function normalizeVideoPipelineRules(raw: unknown): VideoPipelineRules {
       VIDEO_DURATION_SEC_MIN,
       VIDEO_DURATION_SEC_MAX,
       base.memberMaxDurationSec,
+    ),
+    maxHeight: clampInt(
+      row.maxHeight,
+      VIDEO_MAX_HEIGHT_MIN,
+      VIDEO_MAX_HEIGHT_MAX,
+      base.maxHeight,
+    ),
+    crf: clampInt(row.crf, VIDEO_CRF_MIN, VIDEO_CRF_MAX, base.crf),
+    videoBitrateKbps: clampInt(
+      row.videoBitrateKbps,
+      VIDEO_BITRATE_KBPS_MIN,
+      VIDEO_BITRATE_KBPS_MAX,
+      base.videoBitrateKbps,
+    ),
+    audioBitrateKbps: clampInt(
+      row.audioBitrateKbps,
+      VIDEO_AUDIO_BITRATE_KBPS_MIN,
+      VIDEO_AUDIO_BITRATE_KBPS_MAX,
+      base.audioBitrateKbps,
     ),
   }
 }

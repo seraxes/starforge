@@ -11,7 +11,7 @@ import { MediaSettingsForm } from './media-settings-form'
 export const metadata = {
   title: 'Media settings — Starforge',
   description:
-    'Resize max W×H, JPEG/WebP quality, thumbnail sizes, video caps, ffmpeg ready or missing, and per-group decode / resize choice.',
+    'Resize max W×H, JPEG/WebP quality, thumbnail sizes, video caps, decode height, CRF, bitrate, ffmpeg ready or missing, and per-group decode / resize choice.',
 }
 
 /** product:media settings admin page (M5 — pipeline rules host in the module pack). */

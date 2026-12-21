@@ -49,7 +49,7 @@ export type MediaPipelineRules = {
     card: number
     large: number
   }
-  /** Admin / member video byte and duration caps. */
+  /** Admin / member video caps plus decode height, CRF, and bitrate. */
   video: VideoPipelineRules
 }
 

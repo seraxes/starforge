@@ -17,6 +17,10 @@ describe('VideoPipelineRules', () => {
     assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.adminMaxDurationSec, 180)
     assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.memberMaxUploadBytes, 50 * VIDEO_MIB)
     assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.memberMaxDurationSec, 60)
+    assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.maxHeight, 1080)
+    assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.crf, 23)
+    assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.videoBitrateKbps, 0)
+    assert.equal(DEFAULT_VIDEO_PIPELINE_RULES.audioBitrateKbps, 128)
     assert.equal(videoUploadByteCap('admin'), 100 * VIDEO_MIB)
     assert.equal(videoUploadDurationCap('member'), 60)
   })
@@ -28,11 +32,19 @@ describe('VideoPipelineRules', () => {
       adminMaxDurationSec: 99999,
       memberMaxUploadBytes: 12.4 * VIDEO_MIB,
       memberMaxDurationSec: 0,
+      maxHeight: 12,
+      crf: 99,
+      videoBitrateKbps: -4,
+      audioBitrateKbps: 8,
     })
     assert.equal(clamped.adminMaxUploadBytes, 1 * VIDEO_MIB)
     assert.equal(clamped.adminMaxDurationSec, 3600)
     assert.equal(clamped.memberMaxUploadBytes, 12 * VIDEO_MIB)
     assert.equal(clamped.memberMaxDurationSec, 1)
+    assert.equal(clamped.maxHeight, 240)
+    assert.equal(clamped.crf, 36)
+    assert.equal(clamped.videoBitrateKbps, 0)
+    assert.equal(clamped.audioBitrateKbps, 64)
     assert.equal(videoUploadMiBToBytes('80', 100 * VIDEO_MIB), 80 * VIDEO_MIB)
   })
 
@@ -47,12 +59,20 @@ describe('VideoPipelineRules', () => {
         adminMaxDurationSec: 90,
         memberMaxUploadBytes: 20 * VIDEO_MIB,
         memberMaxDurationSec: 30,
+        maxHeight: 720,
+        crf: 28,
+        videoBitrateKbps: 1500,
+        audioBitrateKbps: 96,
       },
     })
     assert.equal(saved.video.adminMaxUploadBytes, 80 * VIDEO_MIB)
     assert.equal(saved.video.adminMaxDurationSec, 90)
     assert.equal(saved.video.memberMaxUploadBytes, 20 * VIDEO_MIB)
     assert.equal(saved.video.memberMaxDurationSec, 30)
+    assert.equal(saved.video.maxHeight, 720)
+    assert.equal(saved.video.crf, 28)
+    assert.equal(saved.video.videoBitrateKbps, 1500)
+    assert.equal(saved.video.audioBitrateKbps, 96)
     assert.equal(saved.maxWidth, 1280)
   })
 })
