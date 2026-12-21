@@ -8,6 +8,7 @@ import 'server-only'
 import { and, desc, eq, gt, inArray, isNull, lte } from 'drizzle-orm'
 
 import { db } from '@/core/db'
+import { getReadyMusicProvider } from '@/core/music'
 import { findMediaById, memberOwnsMedia } from '@/modules/media/api.server'
 import { getPersonas } from '@/modules/profiles/api.server'
 
@@ -39,9 +40,13 @@ import {
   type StoryTagChip,
   type StoryViewMutationResult,
   type StoryViewRecord,
+  mapStoredStoryBackground,
   mapStoredStoryEffect,
   mapStoredStoryLayers,
+  mapStoredStoryMediaFrame,
+  mapStoredStoryMusic,
   mapStoredStoryStickers,
+  type StoryMusicSnapshot,
 } from './stories'
 import {
   sfSocialStories,
@@ -54,15 +59,21 @@ export type StorySweepDbResult = {
 }
 
 function mapStory(row: typeof sfSocialStories.$inferSelect): StoryRecord {
+  const frame = mapStoredStoryMediaFrame(row.mediaScale, row.mediaX, row.mediaY)
   return {
     id: row.id,
     authorUserId: row.authorUserId,
     mediaId: row.mediaId,
     mimeType: row.mimeType,
+    background: mapStoredStoryBackground(row.background),
     layers: mapStoredStoryLayers(row.layers),
     effect: mapStoredStoryEffect(row.effect),
+    mediaScale: frame.scale,
+    mediaX: frame.x,
+    mediaY: frame.y,
     aiLabeled: Boolean(row.aiLabeled),
     stickers: mapStoredStoryStickers(row.stickers),
+    ...mapStoredStoryMusic(row.musicProvider, row.musicTrackId, row.musicTitle, row.musicArtist),
     expiresAt: row.expiresAt,
     expiredAt: row.expiredAt,
     extensions: (row.extensions ?? {}) as Record<string, unknown>,
@@ -201,7 +212,7 @@ export async function createStory(
 ): Promise<StoryMutationResult> {
   const authorUserId = input.authorUserId.trim()
   const mediaId = input.mediaId.trim()
-  if (!authorUserId || !mediaId) return { ok: false, reason: 'invalid' }
+  if (!authorUserId) return { ok: false, reason: 'invalid' }
 
   const authorBannedAt = await getMemberBannedAt(authorUserId)
   const cache = new Map<string, { mediaId: string; mimeType: string | null } | null>()
@@ -211,8 +222,8 @@ export async function createStory(
     cache.set(id, resolved)
     return resolved
   }
-  // decideCreateStory is sync — pre-resolve once.
-  const media = await resolve(mediaId)
+  // decideCreateStory is sync — pre-resolve once. Color canvases skip Media.
+  const media = mediaId ? await resolve(mediaId) : null
   let lifetimeMs = STORY_TTL_MS
   let storiesEnabled = true
   let allowMentions = true
@@ -245,12 +256,36 @@ export async function createStory(
     if (doc.purpose !== 'sticker') continue
     publicStickers.add(doc.id)
   }
+  const musicProviderRaw =
+    typeof input.musicProvider === 'string' ? input.musicProvider.trim() : ''
+  const musicTrackRaw = typeof input.musicTrackId === 'string' ? input.musicTrackId.trim() : ''
+  let resolvedMusic: StoryMusicSnapshot | null = null
+  if (musicProviderRaw || musicTrackRaw) {
+    const provider = getReadyMusicProvider(musicProviderRaw)
+    if (provider) {
+      try {
+        const found = await provider.getTrack(musicTrackRaw, authorUserId)
+        if (found.ok) {
+          resolvedMusic = {
+            provider: found.track.provider,
+            trackId: found.track.trackId,
+            title: found.track.title,
+            artist: found.track.artist,
+          }
+        }
+      } catch {
+        console.error('story music getTrack failed')
+        resolvedMusic = null
+      }
+    }
+  }
   const decision = decideCreateStory(
     { ...input, authorUserId, mediaId, authorBannedAt },
     {
       resolveMedia: () => media,
       resolveSticker: (stickerMediaId) =>
         publicStickers.has(stickerMediaId) ? { mediaId: stickerMediaId } : null,
+      resolveTrack: () => resolvedMusic,
       lifetimeMs,
       storiesEnabled,
     },
@@ -320,10 +355,18 @@ export async function createStory(
         authorUserId: decision.story.authorUserId,
         mediaId: decision.story.mediaId,
         mimeType: decision.story.mimeType,
+        background: decision.story.background,
         layers: decision.story.layers,
         effect: decision.story.effect,
+        mediaScale: decision.story.mediaScale,
+        mediaX: decision.story.mediaX,
+        mediaY: decision.story.mediaY,
         aiLabeled: decision.story.aiLabeled,
         stickers: decision.story.stickers,
+        musicProvider: decision.story.musicProvider,
+        musicTrackId: decision.story.musicTrackId,
+        musicTitle: decision.story.musicTitle,
+        musicArtist: decision.story.musicArtist,
         expiresAt: decision.story.expiresAt,
         expiredAt: null,
         extensions: decision.story.extensions,

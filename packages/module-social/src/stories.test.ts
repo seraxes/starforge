@@ -7,11 +7,16 @@ import { arrangeStoryTray, storyFeedReturnPath, storyMenuText, storyShareUrl } f
 import {
   STORY_TTL_MS,
   computeStoryExpiresAt,
+  commitStoryLayerText,
   createStoryMemory,
   decideStoryMentions,
   isStoryExpired,
   listStoryViewerIds,
+  mapStoredStoryBackground,
+  mapStoredStoryLayers,
+  panStoryMediaFrame,
   selectActiveStories,
+  storyMediaFrameStyle,
 } from './stories'
 
 function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractContext {
@@ -282,32 +287,178 @@ describe('stories visibility + viewers', () => {
     assert.equal(storyShareUrl('feed', '', 'story-1'), null)
   })
 
-  it('stores one valid text layer on the story (success path)', () => {
+  it('stores background, stroke, and plain text styles (success path)', () => {
     const createdAt = new Date('2026-11-20T12:00:00.000Z')
     const mem = createStoryMemory({
       now: () => createdAt,
       newId: () => 'story-layer-ok',
     })
-    const layer = {
-      id: 'layer-1',
-      kind: 'text' as const,
-      text: 'Hello trail',
-      color: 'paper' as const,
-      variant: 'plain' as const,
-      face: 'sans' as const,
-      size: 'md' as const,
-      x: 0.5,
-      y: 0.35,
-    }
+    const layers = [
+      {
+        id: 'layer-bg',
+        kind: 'text' as const,
+        text: 'Filled',
+        color: 'white' as const,
+        fill: 'black' as const,
+        style: 'background' as const,
+        face: 'sans' as const,
+        size: 'md' as const,
+        x: 0.5,
+        y: 0.3,
+      },
+      {
+        id: 'layer-stroke',
+        kind: 'text' as const,
+        text: 'Edge',
+        color: 'yellow' as const,
+        fill: 'red' as const,
+        style: 'stroke' as const,
+        face: 'serif' as const,
+        size: 'lg' as const,
+        x: 0.4,
+        y: 0.5,
+      },
+      {
+        id: 'layer-plain',
+        kind: 'text' as const,
+        text: 'Bare',
+        color: 'blue' as const,
+        style: 'plain' as const,
+        face: 'heavy' as const,
+        size: 'sm' as const,
+        x: 0.6,
+        y: 0.7,
+      },
+    ]
     const created = mem.create({
       authorUserId: 'alice',
       mediaId: 'media-layer-1',
-      layers: [layer],
+      background: 'paper',
+      layers,
     })
     assert.equal(created.ok, true)
     if (!created.ok) return
-    assert.deepEqual(created.story.layers, [layer])
-    assert.deepEqual(mem.getStory('story-layer-ok')?.layers, [layer])
+    assert.equal(created.story.background, null)
+    assert.equal(created.story.mediaId, 'media-layer-1')
+    assert.deepEqual(created.story.layers, [
+      layers[0],
+      { ...layers[1], fill: null },
+      { ...layers[2], fill: null },
+    ])
+    assert.deepEqual(mem.getStory('story-layer-ok')?.layers, created.story.layers)
+
+    const legacy = mapStoredStoryLayers([
+      {
+        id: 'old-highlight',
+        kind: 'text',
+        text: 'Hi',
+        color: 'paper',
+        variant: 'highlight',
+        face: 'sans',
+        size: 'md',
+        x: 0.2,
+        y: 0.2,
+      },
+      {
+        id: 'old-chip',
+        kind: 'text',
+        text: 'Chip',
+        color: 'accent',
+        variant: 'chip',
+        face: 'sans',
+        size: 'md',
+        x: 0.2,
+        y: 0.4,
+      },
+      {
+        id: 'old-ink',
+        kind: 'text',
+        text: 'Ink',
+        color: 'ink',
+        variant: 'plain',
+        face: 'serif',
+        size: 'sm',
+        x: 0.2,
+        y: 0.6,
+      },
+      {
+        id: 'old-primary',
+        kind: 'text',
+        text: 'Pri',
+        color: 'primary',
+        variant: 'plain',
+        face: 'sans',
+        size: 'lg',
+        x: 0.2,
+        y: 0.8,
+      },
+    ])
+    assert.equal(legacy[0]?.style, 'background')
+    assert.equal(legacy[0]?.color, 'white')
+    assert.equal(legacy[0]?.fill, 'black')
+    assert.equal(legacy[1]?.style, 'background')
+    assert.equal(legacy[1]?.color, 'orange')
+    assert.equal(legacy[2]?.style, 'plain')
+    assert.equal(legacy[2]?.color, 'black')
+    assert.equal(legacy[2]?.fill, null)
+    assert.equal(legacy[3]?.color, 'blue')
+    assert.equal(legacy[3]?.style, 'plain')
+  })
+
+  it('commits in-place overlay text and drops a blank caption (success path)', () => {
+    assert.deepEqual(commitStoryLayerText('  Hello trail  '), { ok: true, text: 'Hello trail' })
+    assert.deepEqual(commitStoryLayerText('<b>Hi</b>'), { ok: true, text: 'Hi' })
+    assert.deepEqual(commitStoryLayerText('   '), { ok: true, text: null })
+    assert.deepEqual(commitStoryLayerText(''), { ok: true, text: null })
+  })
+
+  it('refuses overlay text longer than 200 characters (failure path)', () => {
+    assert.deepEqual(commitStoryLayerText('x'.repeat(201)), {
+      ok: false,
+      reason: 'invalid_layer',
+    })
+  })
+
+  it('refuses a canvas with no media (failure path)', () => {
+    const mem = createStoryMemory({
+      now: () => new Date('2026-11-20T12:00:00.000Z'),
+      newId: () => 'story-bg-bad',
+    })
+    const missing = mem.create({
+      authorUserId: 'alice',
+      mediaId: '',
+    })
+    assert.equal(missing.ok, false)
+    if (!missing.ok) assert.equal(missing.reason, 'invalid_media')
+
+    const onlyBackground = mem.create({
+      authorUserId: 'alice',
+      mediaId: '',
+      background: 'grad-primary-accent',
+    })
+    assert.equal(onlyBackground.ok, false)
+    if (!onlyBackground.ok) assert.equal(onlyBackground.reason, 'invalid_media')
+
+    assert.equal(mapStoredStoryBackground('grad-primary-accent'), 'grad-primary-accent')
+    assert.equal(mapStoredStoryBackground('neon'), null)
+
+    const bubbles = arrangeStoryTray({
+      rows: [
+        {
+          storyId: 'story-bg-old',
+          authorUserId: 'alice',
+          mediaId: '',
+          background: 'grad-primary-accent',
+          seen: false,
+        },
+      ],
+      viewerUserId: 'alice',
+      surfaceHref: '/en/feed/stories',
+      yourStoryLabel: 'Your story',
+      labelForAuthor: () => 'Alice',
+    })
+    assert.equal(bubbles[0]?.background, 'grad-primary-accent')
+    assert.equal(bubbles[0]?.mediaId, '')
   })
 
   it('stores grayscale effect on the story (success path)', () => {
@@ -393,8 +544,9 @@ describe('stories visibility + viewers', () => {
     const base = {
       kind: 'text' as const,
       text: 'ok',
-      color: 'paper' as const,
-      variant: 'plain' as const,
+      color: 'white' as const,
+      fill: null,
+      style: 'plain' as const,
       face: 'sans' as const,
       size: 'md' as const,
       x: 0.5,
@@ -431,6 +583,14 @@ describe('stories visibility + viewers', () => {
     })
     assert.equal(color.ok, false)
     if (!color.ok) assert.equal(color.reason, 'invalid_layer')
+
+    const fill = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-fill',
+      layers: [{ ...base, id: 'fill', style: 'background', color: 'white', fill: 'neon' }],
+    })
+    assert.equal(fill.ok, false)
+    if (!fill.ok) assert.equal(fill.reason, 'invalid_layer')
 
     const xOut = mem.create({
       authorUserId: 'alice',
@@ -668,5 +828,163 @@ describe('stories visibility + viewers', () => {
     if (!created.ok) return
     assert.equal(created.story.mediaId, 'vid-story')
     assert.equal(created.story.mimeType, 'video/mp4')
+  })
+
+  it('stores a known catalog track on the story (success path)', () => {
+    const mem = createStoryMemory({
+      newId: (() => {
+        let n = 0
+        return () => `story-music-${++n}`
+      })(),
+      resolveTrack: (provider, trackId) =>
+        provider === 'console' && trackId === 'console-night-drive'
+          ? {
+              provider,
+              trackId,
+              title: 'Night Drive',
+              artist: 'Starforge Console',
+            }
+          : null,
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-photo',
+      musicProvider: 'console',
+      musicTrackId: 'console-night-drive',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(created.story.musicProvider, 'console')
+    assert.equal(created.story.musicTrackId, 'console-night-drive')
+    assert.equal(created.story.musicTitle, 'Night Drive')
+    assert.equal(created.story.musicArtist, 'Starforge Console')
+    assert.equal(mem.getStory('story-music-1')?.musicTrackId, 'console-night-drive')
+    assert.equal('url' in created.story, false)
+
+    const empty = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-plain',
+      musicProvider: '   ',
+      musicTrackId: '',
+    })
+    assert.equal(empty.ok, true)
+    if (!empty.ok) return
+    assert.equal(empty.story.musicProvider, null)
+    assert.equal(empty.story.musicTrackId, null)
+    assert.equal(empty.story.musicTitle, null)
+    assert.equal(empty.story.musicArtist, null)
+  })
+
+  it('refuses an unknown music track id (failure path)', () => {
+    const mem = createStoryMemory({
+      newId: () => 'story-music-bad',
+      resolveTrack: () => null,
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-photo',
+      musicProvider: 'console',
+      musicTrackId: 'missing-track',
+    })
+    assert.equal(created.ok, false)
+    if (!created.ok) assert.equal(created.reason, 'unknown_music')
+    assert.equal(mem.getStory('story-music-bad'), null)
+  })
+
+  it('stores a zoomed focal point on the story (success path)', () => {
+    const mem = createStoryMemory({
+      newId: (() => {
+        let n = 0
+        return () => `story-frame-${++n}`
+      })(),
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-frame',
+      mediaScale: 2,
+      mediaX: 0.25,
+      mediaY: 0.8,
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(created.story.mediaScale, 2)
+    assert.equal(created.story.mediaX, 0.25)
+    assert.equal(created.story.mediaY, 0.8)
+    assert.equal(created.story.mediaId, 'media-frame')
+    assert.equal(mem.getStory('story-frame-1')?.mediaScale, 2)
+    const paint = storyMediaFrameStyle({
+      scale: created.story.mediaScale,
+      x: created.story.mediaX,
+      y: created.story.mediaY,
+    })
+    assert.equal(paint.objectFit, 'cover')
+    assert.equal(paint.objectPosition, '25% 80%')
+    assert.equal(paint.transform, 'scale(2)')
+    assert.equal(paint.transformOrigin, '25% 80%')
+
+    const fromForm = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-frame-form',
+      mediaScale: '2.5',
+      mediaX: '0.2',
+      mediaY: '0.7',
+    })
+    assert.equal(fromForm.ok, true)
+    if (!fromForm.ok) return
+    assert.equal(fromForm.story.mediaScale, 2.5)
+    assert.equal(fromForm.story.mediaX, 0.2)
+    assert.equal(fromForm.story.mediaY, 0.7)
+
+    const omitted = mem.create({ authorUserId: 'alice', mediaId: 'media-frame-plain' })
+    assert.equal(omitted.ok, true)
+    if (!omitted.ok) return
+    assert.equal(omitted.story.mediaScale, 1)
+    assert.equal(omitted.story.mediaX, 0.5)
+    assert.equal(omitted.story.mediaY, 0.5)
+
+    const panned = panStoryMediaFrame(
+      { scale: 2, x: 0.5, y: 0.5 },
+      1000,
+      0,
+      100,
+      200,
+      { width: 100, height: 200 },
+    )
+    assert.equal(panned.scale, 2)
+    assert.equal(panned.x, 0)
+    assert.equal(panned.y, 0.5)
+  })
+
+  it('refuses scale 0.5, scale 4, and x outside 0–1 (failure path)', () => {
+    const mem = createStoryMemory({
+      newId: (() => {
+        let n = 0
+        return () => `story-frame-bad-${++n}`
+      })(),
+    })
+    const low = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-frame',
+      mediaScale: 0.5,
+    })
+    assert.equal(low.ok, false)
+    if (!low.ok) assert.equal(low.reason, 'invalid_media_frame')
+
+    const high = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-frame',
+      mediaScale: 4,
+    })
+    assert.equal(high.ok, false)
+    if (!high.ok) assert.equal(high.reason, 'invalid_media_frame')
+
+    const xOut = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-frame',
+      mediaX: 1.2,
+    })
+    assert.equal(xOut.ok, false)
+    if (!xOut.ok) assert.equal(xOut.reason, 'invalid_media_frame')
+    assert.equal(mem.getStory('story-frame-bad-1'), null)
   })
 })

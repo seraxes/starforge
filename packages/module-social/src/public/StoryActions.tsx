@@ -18,28 +18,39 @@ import {
   createStoryAction,
   deleteStoryAction,
   listStoryStickersAction,
+  previewStoryMusicAction,
   recordStoryViewAction,
   searchStoryMentionAction,
+  searchStoryMusicAction,
   type SocialStoryActionState,
   type StoryMentionSearchHit,
+  type StoryMusicSearchHit,
   type StoryStickerCatalogItem,
 } from '../actions'
 import {
   STORY_EFFECTS,
-  STORY_LAYER_COLORS,
   STORY_LAYER_FACES,
   STORY_LAYER_MAX,
+  STORY_LAYER_PALETTE,
+  STORY_LAYER_PALETTE_HEX,
   STORY_LAYER_SIZES,
-  STORY_LAYER_VARIANTS,
+  STORY_LAYER_STYLES,
+  STORY_MEDIA_FRAME_DEFAULT,
   STORY_STICKER_MAX,
   STORY_STICKER_SIZES,
   STORY_TAG_MAX,
+  commitStoryLayerText,
+  panStoryMediaFrame,
   storyEffectMediaClass,
+  storyLayerOutlineId,
+  storyMediaFrameStyle,
+  storyMusicAudibleSrc,
+  zoomStoryMediaFrame,
   type StoryEffect,
-  type StoryLayerColor,
   type StoryLayerFace,
   type StoryLayerSize,
-  type StoryLayerVariant,
+  type StoryLayerStyle,
+  type StoryMediaFrame,
   type StorySticker,
   type StoryStickerSize,
   type StoryTagChip,
@@ -53,14 +64,22 @@ import { StoryTagsPaint } from './StoryTags'
 const initial: SocialStoryActionState = {}
 
 /**
- * Tools drawn on the story editor. Text (E1), effects (E2), mention (E3), and
- * the AI label (E4), and Lottie stickers are live when media is chosen.
- * Music stays disabled. Stickers are public Media files (purpose sticker).
+ * Tools drawn on the story editor. Text, effects, mention, the AI label,
+ * Lottie stickers, and music are live when a photo or video is on the stage.
+ * Music search and preview stay on the server. The preview URL is not stored.
+ * Stickers are public Media files (purpose sticker).
  */
 const STORY_EDITOR_TOOLS = ['music', 'stickers', 'text', 'effects', 'mention', 'ai'] as const
 
 type StoryTagDraft = StoryTagChip & {
   displayName: string
+}
+
+type StoryMusicDraft = {
+  provider: string
+  trackId: string
+  title: string
+  artist: string
 }
 
 type StoryEditorTool = (typeof STORY_EDITOR_TOOLS)[number]
@@ -70,13 +89,19 @@ function newTextLayer(text: string): StoryTextLayer {
     id: crypto.randomUUID(),
     kind: 'text',
     text,
-    color: 'paper',
-    variant: 'plain',
+    color: 'white',
+    fill: null,
+    style: 'plain',
     face: 'sans',
     size: 'md',
     x: 0.5,
     y: 0.5,
   }
+}
+
+function nextStoryLayerStyle(style: StoryLayerStyle): StoryLayerStyle {
+  const index = STORY_LAYER_STYLES.indexOf(style)
+  return STORY_LAYER_STYLES[(index + 1) % STORY_LAYER_STYLES.length] ?? 'background'
 }
 
 function StoryToolIcon({ kind }: { kind: StoryEditorTool }) {
@@ -169,6 +194,21 @@ function StoryPersonIcon() {
   )
 }
 
+function storyFrameIgnored(target: EventTarget | null, kind: 'pointer' | 'wheel'): boolean {
+  if (!(target instanceof Element)) return true
+  if (
+    target.closest(
+      '.sf-social-story-editor-pick, .sf-social-story-editor-scale, input, select, textarea',
+    )
+  ) {
+    return true
+  }
+  if (kind === 'wheel') return false
+  return Boolean(
+    target.closest('.sf-social-story-layer, .sf-social-story-tag, .sf-social-story-sticker, button, a'),
+  )
+}
+
 function StoryStarIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -199,17 +239,33 @@ export function CreateStoryForm({
   const titleId = useId()
   const backRef = useRef<HTMLButtonElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<{
-    kind: 'layer' | 'tag' | 'sticker'
-    id: string
-    pointerId: number
-  } | null>(null)
+  const selectedLayerIdRef = useRef<string | null>(null)
+  const dragStopRef = useRef<(() => void) | null>(null)
   const mentionSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const musicSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const musicAudioRef = useRef<HTMLAudioElement>(null)
   const [state, action, pending] = useActionState(createStoryAction, initial)
   const [mediaId, setMediaId] = useState('')
   const [mediaMime, setMediaMime] = useState<string | null>(null)
+  const [mediaFrame, setMediaFrame] = useState<StoryMediaFrame>(STORY_MEDIA_FRAME_DEFAULT)
+  const [mediaBox, setMediaBox] = useState<{ width: number; height: number } | null>(null)
+  const frameRef = useRef(mediaFrame)
+  const frameStopRef = useRef<(() => void) | null>(null)
+  const framePointersRef = useRef(new Map<number, { x: number; y: number }>())
+  const frameGestureRef = useRef<{
+    mode: 'pan' | 'pinch'
+    origin: StoryMediaFrame
+    startX: number
+    startY: number
+    startDist: number
+  } | null>(null)
+  const mediaBoxRef = useRef(mediaBox)
+  mediaBoxRef.current = mediaBox
   const [layers, setLayers] = useState<StoryTextLayer[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [paintTarget, setPaintTarget] = useState<'text' | 'fill'>('text')
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null)
+  const [layerDraft, setLayerDraft] = useState('')
   const [effect, setEffect] = useState<StoryEffect | ''>('')
   const [effectsOpen, setEffectsOpen] = useState(false)
   const [tags, setTags] = useState<StoryTagDraft[]>([])
@@ -224,11 +280,30 @@ export function CreateStoryForm({
   const [stickersOpen, setStickersOpen] = useState(false)
   const [stickerCatalog, setStickerCatalog] = useState<StoryStickerCatalogItem[]>([])
   const [stickersLoading, setStickersLoading] = useState(false)
+  const [musicOpen, setMusicOpen] = useState(false)
+  const [musicQuery, setMusicQuery] = useState('')
+  const [musicHits, setMusicHits] = useState<StoryMusicSearchHit[]>([])
+  const [musicSearching, setMusicSearching] = useState(false)
+  const [musicPreviewMissing, setMusicPreviewMissing] = useState(false)
+  const [previewingKey, setPreviewingKey] = useState<string | null>(null)
+  const [attachedMusic, setAttachedMusic] = useState<StoryMusicDraft | null>(null)
   const posted = useRef(false)
   const selected = layers.find((layer) => layer.id === selectedId) ?? null
+  selectedLayerIdRef.current = selectedId
   const selectedSticker = stickers.find((sticker) => sticker.id === selectedStickerId) ?? null
   const effectClass = storyEffectMediaClass(effect || null)
+  const mediaPaint = storyMediaFrameStyle(mediaFrame)
+  const stageReady = Boolean(mediaId)
+  const fillEnabled = selected?.style === 'background'
+  const activePaint = fillEnabled && paintTarget === 'fill' ? 'fill' : 'text'
   const tagPayload = tags.map(({ userId, x, y }) => ({ userId, x, y }))
+  const layersPayload = layers.flatMap((layer) => {
+    if (layer.id !== editingLayerId) return [layer]
+    const committed = commitStoryLayerText(layerDraft)
+    if (!committed.ok) return [layer]
+    if (committed.text == null) return []
+    return [{ ...layer, text: committed.text }]
+  })
   const toolLabel: Record<StoryEditorTool, string> = {
     music: t('storyToolMusic'),
     stickers: t('storyToolStickers'),
@@ -244,6 +319,42 @@ export function CreateStoryForm({
     )
   }
 
+  function startLayerEdit(id: string) {
+    const layer = layers.find((row) => row.id === id)
+    if (!layer) return
+    setSelectedId(id)
+    setSelectedTagUserId(null)
+    setSelectedStickerId(null)
+    setEffectsOpen(false)
+    setMentionOpen(false)
+    setStickersOpen(false)
+    dismissMusicDock()
+    setEditingLayerId(id)
+    setLayerDraft(layer.text)
+  }
+
+  function saveLayerEdit() {
+    const id = editingLayerId ?? selectedId
+    if (!id) return
+    const raw = editingLayerId === id ? layerDraft : (layers.find((row) => row.id === id)?.text ?? '')
+    const committed = commitStoryLayerText(raw)
+    if (!committed.ok) return
+    if (committed.text == null) {
+      removeLayer(id)
+      return
+    }
+    updateLayer(id, { text: committed.text })
+    setEditingLayerId(null)
+    setLayerDraft('')
+  }
+
+  function removeLayer(id: string) {
+    setLayers((prev) => prev.filter((layer) => layer.id !== id))
+    setSelectedId((current) => (current === id ? null : current))
+    setEditingLayerId((current) => (current === id ? null : current))
+    setLayerDraft('')
+  }
+
   function updateTag(userId: string, patch: Partial<StoryTagDraft>) {
     setTags((prev) =>
       prev.map((tag) => (tag.userId === userId ? { ...tag, ...patch } : tag)),
@@ -251,42 +362,54 @@ export function CreateStoryForm({
   }
 
   function addTextLayer() {
-    if (!mediaId || layers.length >= STORY_LAYER_MAX) return
+    if (!stageReady || layers.length >= STORY_LAYER_MAX) return
     setEffectsOpen(false)
     setMentionOpen(false)
     setStickersOpen(false)
+    dismissMusicDock()
     setSelectedTagUserId(null)
     setSelectedStickerId(null)
     const layer = newTextLayer(t('storyTextDefault'))
     setLayers((prev) => [...prev, layer])
     setSelectedId(layer.id)
+    setEditingLayerId(null)
+    setLayerDraft('')
   }
 
   function openEffects() {
     if (!mediaId) return
     setSelectedId(null)
+    setEditingLayerId(null)
+    setLayerDraft('')
     setSelectedTagUserId(null)
     setSelectedStickerId(null)
     setMentionOpen(false)
     setStickersOpen(false)
+    dismissMusicDock()
     setEffectsOpen((open) => !open)
   }
 
   function openMention() {
-    if (!mediaId || !allowMentions) return
+    if (!stageReady || !allowMentions) return
     setSelectedId(null)
+    setEditingLayerId(null)
+    setLayerDraft('')
     setSelectedStickerId(null)
     setEffectsOpen(false)
     setStickersOpen(false)
+    dismissMusicDock()
     setMentionOpen((open) => !open)
   }
 
   function openStickers() {
-    if (!mediaId) return
+    if (!stageReady) return
     setSelectedId(null)
+    setEditingLayerId(null)
+    setLayerDraft('')
     setSelectedTagUserId(null)
     setEffectsOpen(false)
     setMentionOpen(false)
+    dismissMusicDock()
     setStickersOpen((open) => !open)
     if (stickerCatalog.length > 0 || stickersLoading) return
     setStickersLoading(true)
@@ -297,7 +420,7 @@ export function CreateStoryForm({
   }
 
   function placeSticker(item: StoryStickerCatalogItem) {
-    if (!mediaId || stickers.length >= STORY_STICKER_MAX) return
+    if (!stageReady || stickers.length >= STORY_STICKER_MAX) return
     const sticker: StorySticker = {
       id: crypto.randomUUID(),
       mediaId: item.id,
@@ -316,18 +439,125 @@ export function CreateStoryForm({
   }
 
   function toggleAiLabel() {
-    if (!mediaId) return
+    if (!stageReady) return
     setEffectsOpen(false)
     setMentionOpen(false)
     setStickersOpen(false)
+    dismissMusicDock()
     setSelectedId(null)
+    setEditingLayerId(null)
+    setLayerDraft('')
     setSelectedTagUserId(null)
     setSelectedStickerId(null)
     setAiLabeled((on) => !on)
   }
 
+  function stopEditorMusic() {
+    const audio = musicAudioRef.current
+    if (audio) {
+      audio.pause()
+      audio.removeAttribute('src')
+    }
+    setPreviewingKey(null)
+  }
+
+  function dismissMusicDock() {
+    stopEditorMusic()
+    setMusicOpen(false)
+  }
+
+  function openMusic() {
+    if (!stageReady) return
+    setSelectedId(null)
+    setEditingLayerId(null)
+    setLayerDraft('')
+    setSelectedTagUserId(null)
+    setSelectedStickerId(null)
+    setEffectsOpen(false)
+    setMentionOpen(false)
+    setStickersOpen(false)
+    if (musicOpen) {
+      dismissMusicDock()
+      return
+    }
+    setMusicOpen(true)
+  }
+
+  function attachMusic(hit: StoryMusicSearchHit) {
+    if (!stageReady) return
+    setAttachedMusic({
+      provider: hit.provider,
+      trackId: hit.trackId,
+      title: hit.title,
+      artist: hit.artist,
+    })
+  }
+
+  function clearMusic() {
+    setAttachedMusic(null)
+    stopEditorMusic()
+    setMusicPreviewMissing(false)
+  }
+
+  function runMusicSearch(q: string) {
+    if (musicSearchTimer.current) clearTimeout(musicSearchTimer.current)
+    const query = q.trim()
+    if (query.length < 2) {
+      setMusicHits([])
+      setMusicSearching(false)
+      return
+    }
+    setMusicSearching(true)
+    setMusicPreviewMissing(false)
+    musicSearchTimer.current = setTimeout(() => {
+      void searchStoryMusicAction(query).then((hits) => {
+        setMusicHits(hits)
+        setMusicSearching(false)
+      })
+    }, 220)
+  }
+
+  async function previewMusicHit(hit: StoryMusicSearchHit) {
+    const key = `${hit.provider}:${hit.trackId}`
+    const audio = musicAudioRef.current
+    if (!audio) return
+    if (previewingKey === key) {
+      audio.pause()
+      setPreviewingKey(null)
+      return
+    }
+    setMusicPreviewMissing(false)
+    if (hit.provider === 'console') {
+      const loop = storyMusicAudibleSrc({ url: '', kind: 'none', provider: 'console' })
+      if (loop) {
+        audio.src = loop
+        setPreviewingKey(key)
+        void audio.play().catch(() => setPreviewingKey(null))
+      }
+    }
+    const result = await previewStoryMusicAction(hit.provider, hit.trackId)
+    const src = result.ok ? storyMusicAudibleSrc(result) : ''
+    if (!src) {
+      audio.pause()
+      audio.removeAttribute('src')
+      setPreviewingKey(null)
+      setMusicPreviewMissing(true)
+      return
+    }
+    const playingConsoleLoop = hit.provider === 'console' && !result.url
+    if (!playingConsoleLoop) {
+      audio.src = src
+      setPreviewingKey(key)
+      try {
+        await audio.play()
+      } catch {
+        setPreviewingKey(null)
+      }
+    }
+  }
+
   function placeTag(hit: StoryMentionSearchHit) {
-    if (!mediaId || tags.length >= STORY_TAG_MAX) return
+    if (!stageReady || tags.length >= STORY_TAG_MAX) return
     setTags((prev) => {
       const without = prev.filter((row) => row.userId !== hit.userId)
       return [
@@ -364,60 +594,200 @@ export function CreateStoryForm({
     }, 220)
   }
 
-  function onLayerPointerDown(event: React.PointerEvent<HTMLSpanElement>, id: string) {
-    if (!mediaId) return
+  function trackPointer(
+    event: React.PointerEvent<HTMLElement>,
+    kind: 'layer' | 'tag' | 'sticker',
+    id: string,
+  ) {
+    if (!stageReady) return
     event.preventDefault()
     event.stopPropagation()
-    setSelectedId(id)
-    setSelectedTagUserId(null)
-    dragRef.current = { kind: 'layer', id, pointerId: event.pointerId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    dragStopRef.current?.()
+    const pointerId = event.pointerId
+    const startX = event.clientX
+    const startY = event.clientY
+    let moved = false
+    const layerWasSelected = kind === 'layer' && selectedLayerIdRef.current === id
+    if (kind === 'layer') {
+      setSelectedId(id)
+      setSelectedTagUserId(null)
+      setSelectedStickerId(null)
+    } else if (kind === 'tag') {
+      setSelectedTagUserId(id)
+      setSelectedId(null)
+      setEditingLayerId(null)
+      setLayerDraft('')
+    } else {
+      setSelectedStickerId(id)
+      setSelectedId(null)
+      setSelectedTagUserId(null)
+      setEditingLayerId(null)
+      setLayerDraft('')
+    }
+
+    function place(clientX: number, clientY: number) {
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+      const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height))
+      if (kind === 'layer') updateLayer(id, { x, y })
+      else if (kind === 'sticker') updateSticker(id, { x, y })
+      else updateTag(id, { x, y })
+    }
+
+    function onMove(ev: PointerEvent) {
+      if (ev.pointerId !== pointerId) return
+      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
+      moved = true
+      place(ev.clientX, ev.clientY)
+    }
+
+    function stop() {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (dragStopRef.current === stop) dragStopRef.current = null
+    }
+
+    function onUp(ev: PointerEvent) {
+      if (ev.pointerId !== pointerId) return
+      stop()
+      if (kind === 'layer' && !moved && layerWasSelected) startLayerEdit(id)
+    }
+
+    dragStopRef.current = stop
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  function onLayerPointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
+    trackPointer(event, 'layer', id)
   }
 
   function onTagPointerDown(event: React.PointerEvent<HTMLSpanElement>, userId: string) {
-    if (!mediaId) return
-    event.preventDefault()
-    event.stopPropagation()
-    setSelectedTagUserId(userId)
-    setSelectedId(null)
-    dragRef.current = { kind: 'tag', id: userId, pointerId: event.pointerId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    trackPointer(event, 'tag', userId)
   }
 
   function onStickerPointerDown(event: React.PointerEvent<HTMLButtonElement>, id: string) {
-    if (!mediaId) return
+    trackPointer(event, 'sticker', id)
+  }
+
+  function setFrame(next: StoryMediaFrame) {
+    const clamped = zoomStoryMediaFrame(next, next.scale)
+    frameRef.current = clamped
+    setMediaFrame(clamped)
+  }
+
+  function rememberMediaBox(event: React.SyntheticEvent<HTMLImageElement | HTMLVideoElement>) {
+    const el = event.currentTarget
+    const width = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth
+    const height = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight
+    if (width > 0 && height > 0) setMediaBox({ width, height })
+  }
+
+  function onStageWheel(event: React.WheelEvent<HTMLDivElement>) {
+    if (!stageReady || storyFrameIgnored(event.target, 'wheel')) return
     event.preventDefault()
-    event.stopPropagation()
-    setSelectedStickerId(id)
-    setSelectedId(null)
-    setSelectedTagUserId(null)
-    dragRef.current = { kind: 'sticker', id, pointerId: event.pointerId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    const next = frameRef.current.scale * Math.exp(-event.deltaY * 0.0015)
+    setFrame(zoomStoryMediaFrame(frameRef.current, next))
   }
 
-  function onLayerPointerMove(event: React.PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const rect = canvas.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return
-    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
-    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
-    if (drag.kind === 'layer') updateLayer(drag.id, { x, y })
-    else if (drag.kind === 'sticker') updateSticker(drag.id, { x, y })
-    else updateTag(drag.id, { x, y })
-  }
+  function onStagePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (!stageReady || storyFrameIgnored(event.target, 'pointer')) return
+    event.preventDefault()
+    if (dragStopRef.current && dragStopRef.current !== frameStopRef.current) {
+      dragStopRef.current()
+    }
+    framePointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
-  function onLayerPointerUp(event: React.PointerEvent<HTMLDivElement>) {
-    const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-    dragRef.current = null
+    function beginPan() {
+      const only = [...framePointersRef.current.values()][0]
+      if (!only) return
+      frameGestureFrom(only.x, only.y, 'pan')
+    }
+
+    function frameGestureFrom(startX: number, startY: number, mode: 'pan' | 'pinch') {
+      const pts = [...framePointersRef.current.values()]
+      const dist =
+        pts.length >= 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1 : 1
+      frameGestureRef.current = {
+        mode,
+        origin: frameRef.current,
+        startX,
+        startY,
+        startDist: dist,
+      }
+    }
+
+    if (framePointersRef.current.size >= 2) {
+      frameGestureFrom(0, 0, 'pinch')
+    } else {
+      beginPan()
+    }
+    if (frameStopRef.current) return
+
+    function onMove(ev: PointerEvent) {
+      if (!framePointersRef.current.has(ev.pointerId)) return
+      framePointersRef.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+      const gesture = frameGestureRef.current
+      const box = canvasRef.current?.getBoundingClientRect()
+      if (!gesture || !box) return
+      if (gesture.mode === 'pinch' && framePointersRef.current.size >= 2) {
+        const pts = [...framePointersRef.current.values()]
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
+        setFrame(zoomStoryMediaFrame(gesture.origin, gesture.origin.scale * (dist / gesture.startDist)))
+        return
+      }
+      if (gesture.mode === 'pan' && framePointersRef.current.size === 1) {
+        setFrame(
+          panStoryMediaFrame(
+            gesture.origin,
+            ev.clientX - gesture.startX,
+            ev.clientY - gesture.startY,
+            box.width,
+            box.height,
+            mediaBoxRef.current,
+          ),
+        )
+      }
+    }
+
+    function stopPointer(ev: PointerEvent) {
+      if (!framePointersRef.current.has(ev.pointerId)) return
+      framePointersRef.current.delete(ev.pointerId)
+      if (framePointersRef.current.size >= 2) frameGestureFrom(0, 0, 'pinch')
+      else if (framePointersRef.current.size === 1) beginPan()
+      else stop()
+    }
+
+    function stop() {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', stopPointer)
+      window.removeEventListener('pointercancel', stopPointer)
+      framePointersRef.current.clear()
+      frameGestureRef.current = null
+      if (dragStopRef.current === stop) dragStopRef.current = null
+      frameStopRef.current = null
+    }
+
+    frameStopRef.current = stop
+    dragStopRef.current = stop
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', stopPointer)
+    window.addEventListener('pointercancel', stopPointer)
   }
 
   useEffect(() => {
+    const audio = musicAudioRef.current
     return () => {
+      dragStopRef.current?.()
+      frameStopRef.current?.()
       if (mentionSearchTimer.current) clearTimeout(mentionSearchTimer.current)
+      if (musicSearchTimer.current) clearTimeout(musicSearchTimer.current)
+      audio?.pause()
     }
   }, [])
 
@@ -453,7 +823,7 @@ export function CreateStoryForm({
     <form
       action={action}
       className={
-        mediaId ? 'sf-social-story-editor is-ready' : 'sf-social-story-editor'
+        stageReady ? 'sf-social-story-editor is-ready' : 'sf-social-story-editor'
       }
       role="dialog"
       aria-modal="true"
@@ -482,6 +852,25 @@ export function CreateStoryForm({
               />
             </svg>
           </button>
+          {stageReady ? (
+            <label className="sf-social-story-editor-scale">
+              <span className="sr-only">{t('storyMediaScale')}</span>
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.01}
+                value={mediaFrame.scale}
+                aria-label={t('storyMediaScale')}
+                disabled={pending}
+                onChange={(event) => {
+                  setFrame(zoomStoryMediaFrame(frameRef.current, Number(event.target.value)))
+                }}
+              />
+            </label>
+          ) : (
+            <span className="sf-social-story-editor-scale" />
+          )}
           <button
             type="button"
             className="sf-social-story-editor-iconbtn"
@@ -500,47 +889,52 @@ export function CreateStoryForm({
           </button>
         </header>
 
-        <div className="sf-social-story-editor-stage">
-          {mediaId ? (
-            <div
-              ref={canvasRef}
-              className="sf-social-story-editor-canvas"
-              onPointerMove={onLayerPointerMove}
-              onPointerUp={onLayerPointerUp}
-              onPointerCancel={onLayerPointerUp}
-            >
-              {mediaMime?.startsWith('video/') ? (
-                <video
-                  src={`/api/media/${encodeURIComponent(mediaId)}`}
-                  className={
-                    effectClass
-                      ? `sf-social-story-editor-media ${effectClass}`
-                      : 'sf-social-story-editor-media'
-                  }
-                  muted
-                  playsInline
-                  preload="metadata"
-                />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
-                <img
-                  src={`/api/media/${encodeURIComponent(mediaId)}`}
-                  alt=""
-                  className={
-                    effectClass
-                      ? `sf-social-story-editor-media ${effectClass}`
-                      : 'sf-social-story-editor-media'
-                  }
-                  draggable={false}
-                />
-              )}
+        <div
+          className="sf-social-story-editor-stage"
+          onPointerDown={onStagePointerDown}
+          onWheel={onStageWheel}
+        >
+          {stageReady ? (
+            <div ref={canvasRef} className="sf-social-story-editor-canvas">
+                {mediaMime?.startsWith('video/') ? (
+                  <video
+                    src={`/api/media/${encodeURIComponent(mediaId)}`}
+                    className={
+                      effectClass
+                        ? `sf-social-story-editor-media ${effectClass}`
+                        : 'sf-social-story-editor-media'
+                    }
+                    style={mediaPaint}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    onLoadedMetadata={rememberMediaBox}
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+                  <img
+                    src={`/api/media/${encodeURIComponent(mediaId)}`}
+                    alt=""
+                    className={
+                      effectClass
+                        ? `sf-social-story-editor-media ${effectClass}`
+                        : 'sf-social-story-editor-media'
+                    }
+                    style={mediaPaint}
+                    draggable={false}
+                    onLoad={rememberMediaBox}
+                  />
+                )}
               <StoryStickersPaint
                 stickers={stickers}
                 selectedId={selectedStickerId}
                 onSelect={(id) => {
                   setEffectsOpen(false)
                   setMentionOpen(false)
+                  dismissMusicDock()
                   setSelectedId(null)
+                  setEditingLayerId(null)
+                  setLayerDraft('')
                   setSelectedTagUserId(null)
                   setSelectedStickerId(id)
                 }}
@@ -549,14 +943,26 @@ export function CreateStoryForm({
               <StoryLayersPaint
                 layers={layers}
                 selectedId={selectedId}
+                editingId={editingLayerId}
+                editValue={layerDraft}
+                deleteLabel={t('storyTextDelete')}
+                editLabel={t('storyTextEdit')}
                 onSelect={(id) => {
                   setEffectsOpen(false)
                   setMentionOpen(false)
                   setStickersOpen(false)
+                  dismissMusicDock()
                   setSelectedTagUserId(null)
                   setSelectedStickerId(null)
                   setSelectedId(id)
                 }}
+                onStartEdit={startLayerEdit}
+                onEditChange={(id, text) => {
+                  setLayerDraft(text)
+                  updateLayer(id, { text })
+                }}
+                onCommitEdit={saveLayerEdit}
+                onDelete={removeLayer}
                 onPointerDown={onLayerPointerDown}
               />
               <StoryTagsPaint
@@ -565,7 +971,10 @@ export function CreateStoryForm({
                 onSelect={(userId) => {
                   setEffectsOpen(false)
                   setMentionOpen(false)
+                  dismissMusicDock()
                   setSelectedId(null)
+                  setEditingLayerId(null)
+                  setLayerDraft('')
                   setSelectedTagUserId(userId)
                 }}
                 onPointerDown={onTagPointerDown}
@@ -579,11 +988,17 @@ export function CreateStoryForm({
           ) : null}
           <div className="sf-social-story-editor-pick">
             <input type="hidden" name="mediaId" value={mediaId} />
-            <input type="hidden" name="layers" value={JSON.stringify(layers)} />
+            <input type="hidden" name="mediaScale" value={String(mediaFrame.scale)} />
+            <input type="hidden" name="mediaX" value={String(mediaFrame.x)} />
+            <input type="hidden" name="mediaY" value={String(mediaFrame.y)} />
+            <input type="hidden" name="background" value="" />
+            <input type="hidden" name="layers" value={JSON.stringify(layersPayload)} />
             <input type="hidden" name="effect" value={effect} />
             <input type="hidden" name="aiLabeled" value={aiLabeled ? '1' : '0'} />
             <input type="hidden" name="tags" value={JSON.stringify(tagPayload)} />
             <input type="hidden" name="stickers" value={JSON.stringify(stickers)} />
+            <input type="hidden" name="musicProvider" value={attachedMusic?.provider ?? ''} />
+            <input type="hidden" name="musicTrackId" value={attachedMusic?.trackId ?? ''} />
             <MemberMediaPicker
               key={mediaId || 'empty-story-media'}
               label={t('storyCreateHint')}
@@ -591,6 +1006,14 @@ export function CreateStoryForm({
               onChange={(id, picked?: MemberMediaPick) => {
                 setMediaId(id)
                 setMediaMime(id ? (picked?.mimeType ?? null) : null)
+                setMediaBox(null)
+                setFrame(STORY_MEDIA_FRAME_DEFAULT)
+                if (!id) {
+                  setAttachedMusic(null)
+                  dismissMusicDock()
+                  setMusicHits([])
+                  setMusicQuery('')
+                }
               }}
               context="social-story"
               chrome="public"
@@ -606,56 +1029,79 @@ export function CreateStoryForm({
         <footer className="sf-social-story-editor-dock">
           {selected ? (
             <div className="sf-social-story-editor-textbar" role="group" aria-label={t('storyTextControls')}>
-              <label className="sf-social-story-editor-textfield">
-                <span className="sr-only">{t('storyToolText')}</span>
-                <input
-                  type="text"
-                  value={selected.text}
-                  maxLength={200}
+              <div className="sf-social-story-editor-palette">
+                <button
+                  type="button"
+                  className={
+                    activePaint === 'text'
+                      ? 'sf-social-story-editor-palette-target is-selected'
+                      : 'sf-social-story-editor-palette-target'
+                  }
+                  aria-pressed={activePaint === 'text'}
                   disabled={pending}
-                  onChange={(event) => updateLayer(selected.id, { text: event.target.value })}
-                  aria-label={t('storyToolText')}
-                />
-              </label>
+                  onClick={() => setPaintTarget('text')}
+                >
+                  {t('storyTextColor')}
+                </button>
+                <button
+                  type="button"
+                  className={
+                    activePaint === 'fill'
+                      ? 'sf-social-story-editor-palette-target is-selected'
+                      : 'sf-social-story-editor-palette-target'
+                  }
+                  aria-pressed={activePaint === 'fill'}
+                  disabled={pending || !fillEnabled}
+                  onClick={() => setPaintTarget('fill')}
+                >
+                  {t('storyTextFill')}
+                </button>
+                {STORY_LAYER_PALETTE.map((id) => {
+                  const current = activePaint === 'fill' ? selected.fill : selected.color
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={
+                        current === id
+                          ? 'sf-social-story-editor-dot is-selected'
+                          : 'sf-social-story-editor-dot'
+                      }
+                      style={{ backgroundColor: STORY_LAYER_PALETTE_HEX[id] }}
+                      aria-label={t(`storyPalette_${id}`)}
+                      aria-pressed={current === id}
+                      disabled={pending}
+                      onClick={() => {
+                        if (activePaint === 'fill') {
+                          updateLayer(selected.id, { fill: id })
+                          return
+                        }
+                        updateLayer(selected.id, { color: id })
+                      }}
+                    />
+                  )
+                })}
+              </div>
               <div className="sf-social-story-editor-textopts">
-                <label>
-                  <span className="sr-only">{t('storyTextColor')}</span>
-                  <select
-                    value={selected.color}
-                    disabled={pending}
-                    aria-label={t('storyTextColor')}
-                    onChange={(event) =>
-                      updateLayer(selected.id, {
-                        color: event.target.value as StoryLayerColor,
-                      })
-                    }
-                  >
-                    {STORY_LAYER_COLORS.map((color) => (
-                      <option key={color} value={color}>
-                        {t(`storyTextColor_${color}`)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="sr-only">{t('storyTextVariant')}</span>
-                  <select
-                    value={selected.variant}
-                    disabled={pending}
-                    aria-label={t('storyTextVariant')}
-                    onChange={(event) =>
-                      updateLayer(selected.id, {
-                        variant: event.target.value as StoryLayerVariant,
-                      })
-                    }
-                  >
-                    {STORY_LAYER_VARIANTS.map((variant) => (
-                      <option key={variant} value={variant}>
-                        {t(`storyTextVariant_${variant}`)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <button
+                  type="button"
+                  className="sf-social-story-editor-style"
+                  disabled={pending}
+                  aria-label={t('storyTextStyle')}
+                  onClick={() => {
+                    const next = nextStoryLayerStyle(selected.style)
+                    if (next !== 'background') setPaintTarget('text')
+                    updateLayer(selected.id, {
+                      style: next,
+                      fill:
+                        next === 'background'
+                          ? (selected.fill ?? storyLayerOutlineId(selected.color))
+                          : null,
+                    })
+                  }}
+                >
+                  {t(`storyTextStyle_${selected.style}`)}
+                </button>
                 <label>
                   <span className="sr-only">{t('storyTextFace')}</span>
                   <select
@@ -694,6 +1140,24 @@ export function CreateStoryForm({
                     ))}
                   </select>
                 </label>
+              </div>
+              <div className="sf-social-story-editor-textsave">
+                <button
+                  type="button"
+                  className="sf-social-story-editor-textsave-btn is-quiet"
+                  disabled={pending}
+                  onClick={() => startLayerEdit(selected.id)}
+                >
+                  {t('storyTextEdit')}
+                </button>
+                <button
+                  type="button"
+                  className="sf-social-story-editor-textsave-btn"
+                  disabled={pending}
+                  onClick={saveLayerEdit}
+                >
+                  {t('storyTextSave')}
+                </button>
               </div>
             </div>
           ) : null}
@@ -805,17 +1269,91 @@ export function CreateStoryForm({
               ) : null}
             </div>
           ) : null}
+          <audio ref={musicAudioRef} className="sr-only" preload="none" loop />
+          {musicOpen && stageReady && !selected ? (
+            <div className="sf-social-story-editor-textbar" role="group" aria-label={t('storyMusicSearch')}>
+              <label className="sf-social-story-editor-textfield">
+                <span className="sr-only">{t('storyMusicSearch')}</span>
+                <input
+                  type="search"
+                  value={musicQuery}
+                  disabled={pending}
+                  placeholder={t('storyMusicSearchHint')}
+                  aria-label={t('storyMusicSearch')}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setMusicQuery(value)
+                    runMusicSearch(value)
+                  }}
+                />
+              </label>
+              {attachedMusic ? (
+                <div className="sf-social-story-editor-music-hit">
+                  <span>{attachedMusic.title}</span>
+                  {attachedMusic.artist ? (
+                    <span className="sf-social-story-editor-mention-name">{attachedMusic.artist}</span>
+                  ) : null}
+                  <button type="button" disabled={pending} onClick={clearMusic}>
+                    {t('storyMusicClear')}
+                  </button>
+                </div>
+              ) : null}
+              {musicSearching ? (
+                <p className="sf-social-story-editor-mention-status">{t('storyMusicSearching')}</p>
+              ) : null}
+              {musicPreviewMissing ? (
+                <p className="sf-social-story-editor-mention-status">{t('storyMusicNoPreview')}</p>
+              ) : null}
+              {musicHits.length > 0 ? (
+                <ul className="sf-social-story-editor-music-hits">
+                  {musicHits.map((hit) => {
+                    const key = `${hit.provider}:${hit.trackId}`
+                    const playing = previewingKey === key
+                    return (
+                      <li key={key} className="sf-social-story-editor-music-hit">
+                        <span>{hit.title}</span>
+                        {hit.artist ? (
+                          <span className="sf-social-story-editor-mention-name">{hit.artist}</span>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={pending}
+                          aria-pressed={playing}
+                          onClick={() => {
+                            void previewMusicHit(hit)
+                          }}
+                        >
+                          {playing ? t('storyMusicPreviewStop') : t('storyMusicPreview')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => attachMusic(hit)}
+                        >
+                          {t('storyMusicAttach')}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : musicQuery.trim().length >= 2 && !musicSearching ? (
+                <p className="sf-social-story-editor-mention-status">{t('storyMusicEmpty')}</p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="sf-social-story-editor-tools" role="toolbar" aria-label={t('storyEditorTools')}>
             {STORY_EDITOR_TOOLS.map((kind) => {
               const enabled =
-                ((kind === 'text' || kind === 'effects' || kind === 'ai' || kind === 'stickers') &&
-                  Boolean(mediaId)) ||
-                (kind === 'mention' && Boolean(mediaId) && allowMentions)
+                ((kind === 'text' || kind === 'ai' || kind === 'stickers' || kind === 'music') &&
+                  stageReady) ||
+                (kind === 'effects' && Boolean(mediaId)) ||
+                (kind === 'mention' && stageReady && allowMentions)
               const active =
                 (kind === 'text' && Boolean(selected)) ||
                 (kind === 'effects' && (effectsOpen || Boolean(effect))) ||
                 (kind === 'stickers' && (stickersOpen || stickers.length > 0)) ||
                 (kind === 'mention' && (mentionOpen || tags.length > 0)) ||
+                (kind === 'music' && (musicOpen || Boolean(attachedMusic))) ||
                 (kind === 'ai' && aiLabeled)
               return (
                 <button
@@ -829,7 +1367,7 @@ export function CreateStoryForm({
                   disabled={!enabled || pending}
                   aria-label={toolLabel[kind]}
                   title={toolLabel[kind]}
-                  aria-pressed={kind === 'ai' ? aiLabeled : undefined}
+                  aria-pressed={kind === 'ai' ? aiLabeled : kind === 'music' ? Boolean(attachedMusic) : undefined}
                   onClick={
                     kind === 'text'
                       ? addTextLayer
@@ -839,9 +1377,11 @@ export function CreateStoryForm({
                           ? openStickers
                           : kind === 'mention'
                             ? openMention
-                            : kind === 'ai'
-                              ? toggleAiLabel
-                              : undefined
+                            : kind === 'music'
+                              ? openMusic
+                              : kind === 'ai'
+                                ? toggleAiLabel
+                                : undefined
                   }
                 >
                   <StoryToolIcon kind={kind} />
@@ -871,7 +1411,7 @@ export function CreateStoryForm({
             <button
               type="submit"
               className="sf-social-story-editor-share"
-              disabled={pending || !mediaId}
+              disabled={pending || !stageReady}
             >
               {pending ? t('storySharing') : t('storyShare')}
             </button>

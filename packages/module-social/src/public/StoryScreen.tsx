@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 
 import {
   muteUserAction,
+  previewStoryMusicAction,
   recordStoryViewAction,
   reportStoryAction,
   type SocialQuietActionState,
@@ -19,14 +20,14 @@ import {
   type ReactionIcons,
   type ReactionKind,
 } from '../reactions'
-import { storyEffectMediaClass } from '../stories'
+import { storyBackgroundClass, storyEffectMediaClass, storyMediaFrameOrDefault, storyMediaFrameStyle, storyMusicAudibleSrc } from '../stories'
 import { STORY_FRAME_MS, storyAfterFrame, storyFrameRemaining } from '../story-frame'
 import { storyMenuText, storyShareUrl } from '../story-tray'
 import { DeleteStoryButton } from './StoryActions'
 import { StoryLayersPaint } from './StoryLayers'
 import { StoryStickersPaint } from './StoryStickers'
 import { StoryTagsPaint } from './StoryTags'
-import { StoryMedia, type StoryTrayBubble, type StoryTrayCreate } from './StoryTray'
+import { StoryCover, type StoryTrayBubble, type StoryTrayCreate } from './StoryTray'
 
 /**
  * Full-screen story viewer. Desktop matches Facebook: dark stage, story list
@@ -127,6 +128,10 @@ export function StoryScreen({
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const musicAudioRef = useRef<HTMLAudioElement>(null)
+  const [musicPlayback, setMusicPlayback] = useState<{ storyId: string; src: string } | null>(
+    null,
+  )
   const marked = useRef(new Set<string>())
   const deadline = useRef(0)
   const remaining = useRef(STORY_FRAME_MS)
@@ -144,10 +149,14 @@ export function StoryScreen({
   const [pickedByStory, setPickedByStory] = useState<Record<string, ReactionKind>>({})
   const index = items.findIndex((item) => item.storyId === storyId)
   const current = index >= 0 ? items[index] : null
+  const musicSrc =
+    musicPlayback && musicPlayback.storyId === current?.storyId ? musicPlayback.src : ''
   const prev = index > 0 ? items[index - 1] : null
   const next = index >= 0 && index < items.length - 1 ? items[index + 1] : null
   const menuOpen = Boolean(current && menuStoryId === current.storyId)
   const paused = holdPaused || replyPaused || menuOpen
+  const musicProvider = current?.musicProvider?.trim() ?? ''
+  const musicTrackId = current?.musicTrackId?.trim() ?? ''
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
@@ -221,6 +230,35 @@ export function StoryScreen({
   }, [paused, current?.storyId, current?.mediaId])
 
   useEffect(() => {
+    if (!current?.storyId || !musicProvider || !musicTrackId) return
+    const storyId = current.storyId
+    let cancelled = false
+    void previewStoryMusicAction(musicProvider, musicTrackId).then((result) => {
+      if (cancelled) return
+      if (!result.ok) return
+      const src = storyMusicAudibleSrc(result)
+      if (src) setMusicPlayback({ storyId, src })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [current?.storyId, musicProvider, musicTrackId])
+
+  useEffect(() => {
+    const node = musicAudioRef.current
+    if (!node) return
+    const hasTrack = Boolean(musicProvider && musicTrackId)
+    const musicSoundOn =
+      hasTrack && soundStoryId === current?.storyId && soundOn && Boolean(musicSrc)
+    if (!musicSoundOn || paused) {
+      node.pause()
+      return
+    }
+    const pending = node.play()
+    if (pending && typeof pending.then === 'function') pending.catch(() => {})
+  }, [paused, musicSrc, musicProvider, musicTrackId, soundStoryId, soundOn, current?.storyId])
+
+  useEffect(() => {
     if (!copiedStoryId) return
     const timer = window.setTimeout(() => setCopiedStoryId(null), 1600)
     return () => window.clearTimeout(timer)
@@ -273,16 +311,34 @@ export function StoryScreen({
   const colors = reactionIconColors ?? DEFAULT_REACTION_ICON_COLORS
   const picked = pickedByStory[story.storyId] ?? null
   const isVideo = Boolean(story.mimeType?.startsWith('video/'))
-  const muted = soundStoryId !== story.storyId || !soundOn
+  const hasMusic = Boolean(story.musicProvider?.trim() && story.musicTrackId?.trim())
+  const soundOnForStory = soundStoryId === story.storyId && soundOn
+  const audible = soundOnForStory
+  const videoMuted = hasMusic || !soundOnForStory
   const copied = copiedStoryId === story.storyId
+  const musicCredit = [story.musicTitle, story.musicArtist]
+    .filter((part) => typeof part === 'string' && part.trim())
+    .join(' — ')
 
   function toggleMuted() {
-    if (soundStoryId !== story.storyId) {
+    if (!isVideo && !hasMusic) return
+    const choosingThis = soundStoryId !== story.storyId
+    const nextOn = choosingThis ? true : !soundOn
+    if (choosingThis) {
       setSoundStoryId(story.storyId)
       setSoundOn(true)
-      return
+    } else {
+      setSoundOn((value) => !value)
     }
-    setSoundOn((value) => !value)
+    if (!hasMusic) return
+    const node = musicAudioRef.current
+    if (!node) return
+    if (nextOn) {
+      const pending = node.play()
+      if (pending && typeof pending.then === 'function') pending.catch(() => {})
+    } else {
+      node.pause()
+    }
   }
 
   const copyHint = storyMenuText(copyLinkHint, {
@@ -403,9 +459,10 @@ export function StoryScreen({
                           : 'sf-social-story-screen-avatar is-unseen'
                       }
                     >
-                      <StoryMedia
+                      <StoryCover
                         mediaId={item.mediaId}
                         mimeType={item.mimeType}
+                        background={item.background}
                         className="sf-social-story-screen-avatar-img"
                       />
                     </span>
@@ -451,35 +508,61 @@ export function StoryScreen({
                 style={{ animationDuration: `${STORY_FRAME_MS}ms` }}
               />
             </div>
-            {isVideo ? (
-              <video
-                ref={videoRef}
-                key={current.mediaId}
-                src={`/api/media/${encodeURIComponent(current.mediaId)}`}
-                className={[
-                  'sf-social-story-screen-media',
-                  storyEffectMediaClass(current.effect),
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                autoPlay={!paused}
-                muted={muted}
-                playsInline
-              />
+            {current.mediaId ? (
+              isVideo ? (
+                <video
+                  ref={videoRef}
+                  key={current.mediaId}
+                  src={`/api/media/${encodeURIComponent(current.mediaId)}`}
+                  className={[
+                    'sf-social-story-screen-media',
+                    storyEffectMediaClass(current.effect),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  style={storyMediaFrameStyle(
+                    storyMediaFrameOrDefault(current.mediaScale, current.mediaX, current.mediaY),
+                  )}
+                  autoPlay={!paused}
+                  muted={videoMuted}
+                  playsInline
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+                <img
+                  key={current.mediaId}
+                  src={`/api/media/${encodeURIComponent(current.mediaId)}`}
+                  alt=""
+                  className={[
+                    'sf-social-story-screen-media',
+                    storyEffectMediaClass(current.effect),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  style={storyMediaFrameStyle(
+                    storyMediaFrameOrDefault(current.mediaScale, current.mediaX, current.mediaY),
+                  )}
+                />
+              )
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
-              <img
-                key={current.mediaId}
-                src={`/api/media/${encodeURIComponent(current.mediaId)}`}
-                alt=""
+              <span
                 className={[
                   'sf-social-story-screen-media',
-                  storyEffectMediaClass(current.effect),
+                  storyBackgroundClass(current.background),
                 ]
                   .filter(Boolean)
                   .join(' ')}
               />
             )}
+            {hasMusic ? (
+              <audio
+                key={story.storyId}
+                ref={musicAudioRef}
+                src={musicSrc || undefined}
+                preload="auto"
+                loop
+              />
+            ) : null}
             <StoryStickersPaint stickers={current.stickers ?? []} />
             <StoryLayersPaint layers={current.layers ?? []} />
             <StoryTagsPaint tags={current.tags ?? []} locale={locale} />
@@ -496,26 +579,32 @@ export function StoryScreen({
                     : 'sf-social-story-screen-avatar is-unseen'
                 }
               >
-                <StoryMedia
+                <StoryCover
                   mediaId={current.mediaId}
                   mimeType={current.mimeType}
+                  background={current.background}
                   className="sf-social-story-screen-avatar-img"
                 />
               </span>
-              <h2 id={titleId} className="sf-social-story-screen-card-title">
-                {current.label}
-              </h2>
+              <div className="sf-social-story-screen-card-heading">
+                <h2 id={titleId} className="sf-social-story-screen-card-title">
+                  {current.label}
+                </h2>
+                {hasMusic && musicCredit ? (
+                  <span className="sf-social-story-screen-music">{musicCredit}</span>
+                ) : null}
+              </div>
               <div className="sf-social-story-screen-tools">
                 <button
                   type="button"
                   className="sf-social-story-screen-tool"
-                  aria-label={muted ? unmuteLabel : muteLabel}
-                  aria-pressed={isVideo ? muted : undefined}
-                  disabled={!isVideo}
+                  aria-label={audible ? muteLabel : unmuteLabel}
+                  aria-pressed={isVideo || hasMusic ? !audible : undefined}
+                  disabled={!isVideo && !hasMusic}
                   onClick={toggleMuted}
                 >
                   <i
-                    className={muted ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-high'}
+                    className={audible ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark'}
                     aria-hidden
                   />
                 </button>

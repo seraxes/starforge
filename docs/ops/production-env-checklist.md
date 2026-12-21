@@ -56,6 +56,7 @@ Placeholder detection (`isPlaceholderSecret`): exact match of `.env.example` sec
 | `STARFORGE_ADMIN_THEME` | Admin theme id (default `starforge-gantry`) | Optional. |
 | `STARFORGE_ALLOW_PRODUCTION_SEED` | Override for `npm run seed` when `NODE_ENV=production` | Must be exactly `1` to allow seed; otherwise seed throws. **Local/demo only** per guard message — not a normal production setting. |
 | Payments gateway / fiscal keys (`SF_PAYMENTS_PROVIDER`, `BARION_*`, `STRIPE_*`, `PAYPAL_*`, `SF_FISCAL_PROVIDER`, `NAV_*`) | Site-wide payment/fiscal secrets in env catalog | Enable methods in Payments admin; merchant POS keys stay in encrypted `sf_pay_merchant_credentials`. |
+| `SOUNDSTRIPE_API_KEY` / `EPIDEMIC_SOUND_API_KEY` | MusicCatalogPort vendor keys | Optional. Unset leaves that catalog off. Epidemic Free keys are prototype-only. Secrets stay in env / the Environment overlay. |
 
 ## Production rules already coded
 

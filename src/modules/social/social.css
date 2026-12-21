@@ -3113,6 +3113,13 @@ button.sf-social-reaction-count {
   background: color-mix(in srgb, var(--sf-paper) 12%, var(--sf-ink));
 }
 
+.sf-social-story-screen-media.sf-social-story-bg,
+.sf-social-story-bubble-img.sf-social-story-bg,
+.sf-social-story-screen-avatar-img.sf-social-story-bg,
+.sf-social-stories-detail-media.sf-social-story-bg {
+  object-fit: cover;
+}
+
 /* E2 — filter preset on the media element only. Text layers stay outside. */
 .sf-social-story-effect-grayscale {
   filter: grayscale(1);
@@ -3249,6 +3256,38 @@ button.sf-social-reaction-count {
   font-size: 0.85rem;
 }
 
+.sf-social-story-editor-music-hits {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  max-height: 9rem;
+  overflow: auto;
+}
+
+.sf-social-story-editor-music-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--sf-line);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--sf-paper) 88%, var(--sf-ink));
+  color: var(--sf-ink);
+}
+
+.sf-social-story-editor-music-hit button {
+  margin: 0;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--sf-line);
+  border-radius: 0.45rem;
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+  cursor: pointer;
+}
+
 .sf-social-story-editor-canvas .sf-social-story-layers {
   pointer-events: auto;
 }
@@ -3346,6 +3385,64 @@ button.sf-social-reaction-count {
   cursor: grabbing;
 }
 
+.sf-social-story-editor-canvas .sf-social-story-layer.is-editing {
+  cursor: text;
+  user-select: text;
+  touch-action: auto;
+}
+
+.sf-social-story-layer-text {
+  display: block;
+}
+
+.sf-social-story-layer-input {
+  display: block;
+  width: 100%;
+  min-width: 4.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  text-transform: inherit;
+  line-height: inherit;
+  outline: none;
+}
+
+.sf-social-story-layer-delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sf-ink) 78%, transparent);
+  color: var(--sf-paper);
+  transform: translate(42%, -42%);
+  cursor: pointer;
+}
+
+.sf-social-story-layer-delete svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  display: block;
+}
+
+.sf-social-story-layer-delete:hover,
+.sf-social-story-layer-delete:focus-visible {
+  background: color-mix(in srgb, var(--sf-ink) 92%, transparent);
+}
+
 .sf-social-story-layer--face-sans {
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-weight: 700;
@@ -3375,62 +3472,14 @@ button.sf-social-reaction-count {
   font-size: 1.85rem;
 }
 
-.sf-social-story-layer--variant-plain {
-  text-shadow: 0 1px 2px color-mix(in srgb, var(--sf-ink) 55%, transparent);
+.sf-social-story-layer--style-plain,
+.sf-social-story-layer--style-stroke {
+  background: transparent;
 }
 
-.sf-social-story-layer--variant-highlight,
-.sf-social-story-layer--variant-chip {
-  text-shadow: none;
-  padding: 0.2rem 0.45rem;
-}
-
-.sf-social-story-layer--variant-chip {
-  border-radius: 999px;
-}
-
-.sf-social-story-layer--variant-highlight {
-  border-radius: 0.25rem;
-}
-
-.sf-social-story-layer--color-paper {
-  color: var(--sf-paper);
-}
-
-.sf-social-story-layer--color-ink {
-  color: var(--sf-ink);
-}
-
-.sf-social-story-layer--color-primary {
-  color: var(--sf-primary);
-}
-
-.sf-social-story-layer--color-accent {
-  color: var(--sf-accent);
-}
-
-.sf-social-story-layer--variant-highlight.sf-social-story-layer--color-paper,
-.sf-social-story-layer--variant-chip.sf-social-story-layer--color-paper {
-  color: var(--sf-ink);
-  background: color-mix(in srgb, var(--sf-paper) 92%, transparent);
-}
-
-.sf-social-story-layer--variant-highlight.sf-social-story-layer--color-ink,
-.sf-social-story-layer--variant-chip.sf-social-story-layer--color-ink {
-  color: var(--sf-paper);
-  background: color-mix(in srgb, var(--sf-ink) 78%, transparent);
-}
-
-.sf-social-story-layer--variant-highlight.sf-social-story-layer--color-primary,
-.sf-social-story-layer--variant-chip.sf-social-story-layer--color-primary {
-  color: var(--sf-primary-ink);
-  background: color-mix(in srgb, var(--sf-primary) 88%, transparent);
-}
-
-.sf-social-story-layer--variant-highlight.sf-social-story-layer--color-accent,
-.sf-social-story-layer--variant-chip.sf-social-story-layer--color-accent {
-  color: var(--sf-accent-ink);
-  background: color-mix(in srgb, var(--sf-accent) 88%, transparent);
+.sf-social-story-layer--style-background {
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.35rem;
 }
 
 .sf-social-story-screen-progress {
@@ -3549,6 +3598,13 @@ button.sf-social-reaction-count {
   height: 2.4rem;
 }
 
+.sf-social-story-screen-card-heading {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
 .sf-social-story-screen-card-title {
   margin: 0;
   min-width: 0;
@@ -3559,6 +3615,19 @@ button.sf-social-reaction-count {
   color: var(--sf-paper);
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+.sf-social-story-screen-card-heading .sf-social-story-screen-card-title {
+  flex: 0 1 auto;
+}
+
+.sf-social-story-screen-music {
+  color: var(--sf-paper);
+  font-size: 0.75rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sf-social-story-screen-delete {
@@ -4082,6 +4151,23 @@ button.sf-social-reaction-count {
   padding: max(0.7rem, env(safe-area-inset-top)) 0.75rem 0.35rem;
 }
 
+.sf-social-story-editor-scale {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 9rem;
+  margin: 0 auto;
+  padding: 0;
+}
+
+.sf-social-story-editor-scale input[type='range'] {
+  width: 100%;
+  height: 1.35rem;
+  margin: 0;
+  accent-color: var(--sf-paper);
+}
+
 .sf-social-story-editor-iconbtn,
 .sf-social-story-editor-tool {
   display: inline-flex;
@@ -4160,13 +4246,132 @@ button.sf-social-reaction-count {
   touch-action: none;
 }
 
+.sf-social-story-editor-canvas.is-color {
+  width: min(100% - 1.5rem, 22rem);
+  aspect-ratio: 9 / 16;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.sf-social-story-editor-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 18rem;
+}
+
+.sf-social-story-bg--paper {
+  background: var(--sf-paper);
+}
+
+.sf-social-story-bg--ink {
+  background: var(--sf-ink);
+}
+
+.sf-social-story-bg--primary {
+  background: var(--sf-primary);
+}
+
+.sf-social-story-bg--secondary {
+  background: var(--sf-secondary);
+}
+
+.sf-social-story-bg--accent {
+  background: var(--sf-accent);
+}
+
+.sf-social-story-bg--primary-strong {
+  background: var(--sf-primary-strong);
+}
+
+.sf-social-story-bg--secondary-strong {
+  background: var(--sf-secondary-strong);
+}
+
+.sf-social-story-bg--grad-primary-accent {
+  background: linear-gradient(160deg, var(--sf-primary), var(--sf-accent));
+}
+
+.sf-social-story-bg--grad-secondary-primary {
+  background: linear-gradient(160deg, var(--sf-secondary), var(--sf-primary));
+}
+
+.sf-social-story-bg--grad-accent-ink {
+  background: linear-gradient(160deg, var(--sf-accent), var(--sf-ink));
+}
+
+.sf-social-story-bg--grad-paper-primary {
+  background: linear-gradient(160deg, var(--sf-paper), var(--sf-primary));
+}
+
+.sf-social-story-bg--grad-ink-secondary {
+  background: linear-gradient(160deg, var(--sf-ink), var(--sf-secondary));
+}
+
+.sf-social-story-editor-palette {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+}
+
+.sf-social-story-editor-palette-target,
+.sf-social-story-editor-style {
+  flex: 0 0 auto;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--sf-paper) 28%, var(--sf-ink));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sf-paper);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sf-social-story-editor-palette-target.is-selected {
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-social-story-editor-palette-target:disabled,
+.sf-social-story-editor-style:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sf-social-story-editor-dot {
+  flex: 0 0 auto;
+  width: 1.45rem;
+  height: 1.45rem;
+  margin: 0;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--sf-paper) 55%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.sf-social-story-editor-dot.is-selected {
+  outline: 2px solid var(--sf-paper);
+  outline-offset: 2px;
+}
+
+.sf-social-story-editor-dot:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .sf-social-story-editor-media {
   display: block;
   max-width: 100%;
   max-height: 100%;
   width: auto;
   height: auto;
-  object-fit: contain;
+  object-fit: cover;
   pointer-events: none;
   user-select: none;
 }
@@ -4197,17 +4402,28 @@ button.sf-social-reaction-count {
   background: color-mix(in srgb, var(--sf-paper) 22%, var(--sf-ink));
 }
 
+.sf-social-story-editor.is-ready .sf-social-story-editor-stage {
+  touch-action: none;
+}
+
 .sf-social-story-editor.is-ready .sf-social-story-editor-canvas {
-  max-width: 100%;
+  height: 100%;
+  width: auto;
+  max-width: calc(100% - 1.5rem);
+  aspect-ratio: 9 / 16;
   max-height: 100%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sf-paper) 12%, var(--sf-ink));
 }
 
 .sf-social-story-editor.is-ready .sf-social-story-editor-media {
-  max-width: 100%;
-  max-height: min(100%, 100dvh);
-  width: auto;
-  height: auto;
-  object-fit: contain;
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .sf-social-story-editor.is-ready .sf-social-story-editor-pick {
@@ -4261,14 +4477,50 @@ button.sf-social-reaction-count {
 }
 
 .sf-social-story-editor-textopts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem;
 }
 
 .sf-social-story-editor-textopts select {
+  flex: 1 1 6rem;
   padding-inline: 0.4rem;
   font-size: 0.8rem;
+}
+
+.sf-social-story-editor-textsave {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.sf-social-story-editor-textsave-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.35rem;
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sf-primary);
+  color: var(--sf-primary-ink);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sf-social-story-editor-textsave-btn.is-quiet {
+  background: transparent;
+  color: var(--sf-paper);
+  border: 1px solid color-mix(in srgb, var(--sf-paper) 28%, var(--sf-ink));
+}
+
+.sf-social-story-editor-textsave-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .sf-social-story-editor-tools {
@@ -4377,6 +4629,114 @@ button.sf-social-reaction-count {
   object-fit: cover;
   border: 1px solid var(--sf-line);
   background: var(--sf-paper);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--paper,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--paper,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--paper,
+.sf-social-story-screen-media.sf-social-story-bg--paper,
+.sf-social-story-editor-fill.sf-social-story-bg--paper,
+.sf-social-story-editor-swatch.sf-social-story-bg--paper {
+  background: var(--sf-paper);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--ink,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--ink,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--ink,
+.sf-social-story-screen-media.sf-social-story-bg--ink,
+.sf-social-story-editor-fill.sf-social-story-bg--ink,
+.sf-social-story-editor-swatch.sf-social-story-bg--ink {
+  background: var(--sf-ink);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--primary,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--primary,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--primary,
+.sf-social-story-screen-media.sf-social-story-bg--primary,
+.sf-social-story-editor-fill.sf-social-story-bg--primary,
+.sf-social-story-editor-swatch.sf-social-story-bg--primary {
+  background: var(--sf-primary);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--secondary,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--secondary,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--secondary,
+.sf-social-story-screen-media.sf-social-story-bg--secondary,
+.sf-social-story-editor-fill.sf-social-story-bg--secondary,
+.sf-social-story-editor-swatch.sf-social-story-bg--secondary {
+  background: var(--sf-secondary);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--accent,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--accent,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--accent,
+.sf-social-story-screen-media.sf-social-story-bg--accent,
+.sf-social-story-editor-fill.sf-social-story-bg--accent,
+.sf-social-story-editor-swatch.sf-social-story-bg--accent {
+  background: var(--sf-accent);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--primary-strong,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--primary-strong,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--primary-strong,
+.sf-social-story-screen-media.sf-social-story-bg--primary-strong,
+.sf-social-story-editor-fill.sf-social-story-bg--primary-strong,
+.sf-social-story-editor-swatch.sf-social-story-bg--primary-strong {
+  background: var(--sf-primary-strong);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--secondary-strong,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--secondary-strong,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--secondary-strong,
+.sf-social-story-screen-media.sf-social-story-bg--secondary-strong,
+.sf-social-story-editor-fill.sf-social-story-bg--secondary-strong,
+.sf-social-story-editor-swatch.sf-social-story-bg--secondary-strong {
+  background: var(--sf-secondary-strong);
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--grad-primary-accent,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--grad-primary-accent,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--grad-primary-accent,
+.sf-social-story-screen-media.sf-social-story-bg--grad-primary-accent,
+.sf-social-story-editor-fill.sf-social-story-bg--grad-primary-accent,
+.sf-social-story-editor-swatch.sf-social-story-bg--grad-primary-accent {
+  background: linear-gradient(160deg, var(--sf-primary), var(--sf-accent));
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--grad-secondary-primary,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--grad-secondary-primary,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--grad-secondary-primary,
+.sf-social-story-screen-media.sf-social-story-bg--grad-secondary-primary,
+.sf-social-story-editor-fill.sf-social-story-bg--grad-secondary-primary,
+.sf-social-story-editor-swatch.sf-social-story-bg--grad-secondary-primary {
+  background: linear-gradient(160deg, var(--sf-secondary), var(--sf-primary));
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--grad-accent-ink,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--grad-accent-ink,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--grad-accent-ink,
+.sf-social-story-screen-media.sf-social-story-bg--grad-accent-ink,
+.sf-social-story-editor-fill.sf-social-story-bg--grad-accent-ink,
+.sf-social-story-editor-swatch.sf-social-story-bg--grad-accent-ink {
+  background: linear-gradient(160deg, var(--sf-accent), var(--sf-ink));
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--grad-paper-primary,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--grad-paper-primary,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--grad-paper-primary,
+.sf-social-story-screen-media.sf-social-story-bg--grad-paper-primary,
+.sf-social-story-editor-fill.sf-social-story-bg--grad-paper-primary,
+.sf-social-story-editor-swatch.sf-social-story-bg--grad-paper-primary {
+  background: linear-gradient(160deg, var(--sf-paper), var(--sf-primary));
+}
+
+.sf-social-stories-detail-media.sf-social-story-bg--grad-ink-secondary,
+.sf-social-story-tray .sf-social-story-bubble-img.sf-social-story-bg--grad-ink-secondary,
+.sf-social-story-screen-avatar-img.sf-social-story-bg--grad-ink-secondary,
+.sf-social-story-screen-media.sf-social-story-bg--grad-ink-secondary,
+.sf-social-story-editor-fill.sf-social-story-bg--grad-ink-secondary,
+.sf-social-story-editor-swatch.sf-social-story-bg--grad-ink-secondary {
+  background: linear-gradient(160deg, var(--sf-ink), var(--sf-secondary));
 }
 
 .sf-social-stories-detail-meta {

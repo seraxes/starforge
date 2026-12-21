@@ -24,7 +24,7 @@ import { DeleteStoryButton } from './StoryActions'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
-import { storiesSurfaceHref } from './StoryTray'
+import { StoryCover, storiesSurfaceHref } from './StoryTray'
 import { StoryTraySection } from './StoryTraySection'
 
 type Args = {
@@ -117,11 +117,19 @@ export default async function SocialStoriesPage({ params }: Args) {
       mediaId: row.story.mediaId,
       seen: row.seen,
       mimeType: row.story.mimeType,
+      background: row.story.background,
       layers: row.story.layers,
       effect: row.story.effect,
       tags: row.tags,
       aiLabeled: row.story.aiLabeled,
       stickers: row.story.stickers,
+      musicProvider: row.story.musicProvider,
+      musicTrackId: row.story.musicTrackId,
+      musicTitle: row.story.musicTitle,
+      musicArtist: row.story.musicArtist,
+      mediaScale: row.story.mediaScale,
+      mediaX: row.story.mediaX,
+      mediaY: row.story.mediaY,
     })),
     viewerUserId: userId,
     surfaceHref,
@@ -211,10 +219,10 @@ export default async function SocialStoriesPage({ params }: Args) {
                 const viewers = viewersByStory.get(story.id) ?? []
                 return (
                   <li key={story.id} className="sf-social-stories-detail-item">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-                    <img
-                      src={`/api/media/${encodeURIComponent(story.mediaId)}`}
-                      alt=""
+                    <StoryCover
+                      mediaId={story.mediaId}
+                      mimeType={story.mimeType}
+                      background={story.background}
                       className="sf-social-stories-detail-media"
                     />
                     <div className="sf-social-stories-detail-meta">

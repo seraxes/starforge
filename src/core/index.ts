@@ -214,6 +214,17 @@ export type {
   LlmProviderInfo,
 } from './llm'
 export {
+  getMusicCatalog,
+  getReadyMusicProvider,
+  musicCatalogReady,
+} from './music'
+export type {
+  MusicCatalogProvider,
+  MusicPreview,
+  MusicProviderId,
+  MusicTrack,
+} from './music'
+export {
   canSubscribe,
   filterSubscribableChannels,
   filterSubscribableChannelsAsync,

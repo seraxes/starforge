@@ -904,6 +904,27 @@
       "when": 1797811656379,
       "tag": "0129_media_duration_ms",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1797880000000,
+      "tag": "0130_social_story_background",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797881000000,
+      "tag": "0131_social_story_music",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797882000000,
+      "tag": "0132_social_story_media_frame",
+      "breakpoints": true
     }
   ]
 }

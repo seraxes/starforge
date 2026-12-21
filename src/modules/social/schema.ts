@@ -873,10 +873,18 @@ export const sfSocialStories = pgTable(
   {
     id: text('id').primaryKey(),
     authorUserId: text('author_user_id').notNull(),
-    /** Plain text media id — no FK to sf_media_*. Bytes stay in Media. */
+    /**
+     * Plain text media id — no FK to sf_media_*. Bytes stay in Media.
+     * Empty when the story is a color canvas (`background` is set).
+     */
     mediaId: text('media_id').notNull(),
-    /** Snapshot at create (image/* or video/*). */
+    /** Snapshot at create (image/* or video/*). Null on a color-canvas story. */
     mimeType: text('mime_type'),
+    /**
+     * Allowlisted canvas fill when the story has no Media file.
+     * Photo / video stories store null. Validated in decideCreateStory.
+     */
+    background: text('background'),
     /**
      * Overlay layers drawn on the media (E1: text only).
      * Validated in decideCreateStory — Media file stays the original image/video.
@@ -893,10 +901,30 @@ export const sfSocialStories = pgTable(
      */
     aiLabeled: boolean('ai_labeled').notNull().default(false),
     /**
+     * Cover zoom of the original Media file. 1 fills the fixed frame.
+     * About 1–3. Validated in decideCreateStory. The file is not cropped.
+     */
+    mediaScale: doublePrecision('media_scale').notNull().default(1),
+    /** Focal point across the file, 0–1. Default center. */
+    mediaX: doublePrecision('media_x').notNull().default(0.5),
+    /** Focal point down the file, 0–1. Default center. */
+    mediaY: doublePrecision('media_y').notNull().default(0.5),
+    /**
      * Lottie stickers placed on the frame (`id`, `mediaId`, `x`, `y`, `size`).
      * The JSON file stays in Media (purpose sticker, public). Cap 8.
      */
     stickers: jsonb('stickers').$type<unknown[]>().notNull().default([]),
+    /**
+     * Licensed catalog provider (`console` | `soundstripe` | `epidemic`).
+     * Null when the story has no track. The preview URL is not a column.
+     */
+    musicProvider: text('music_provider'),
+    /** Catalog track id from getTrack. One track. */
+    musicTrackId: text('music_track_id'),
+    /** Title snapshot at create. */
+    musicTitle: text('music_title'),
+    /** Artist snapshot at create. */
+    musicArtist: text('music_artist'),
     /** createdAt + 24h — hard stop for visibility. */
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     /** Set by social.sweep when now >= expiresAt. Null = not yet swept. */

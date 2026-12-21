@@ -6,7 +6,7 @@ last_verified: 2026-11-30
 
 Text, effects, user tags, and the AI label on the story create screen. [architecture-current](./architecture-current.md) wins. This file does not move the build queue. Social polish stays Active.
 
-The create screen and the viewer already exist (`CreateStoryForm`, `StoryScreen`). Share posts one image or one video. The six tool buttons are in the chrome. Text, effects, mention, the AI label (E1–E4), and Lottie stickers are live. Music stays disabled.
+The create screen and the viewer already exist (`CreateStoryForm`, `StoryScreen`). Share posts one image or one video. The six tool buttons are in the chrome. Text, effects, mention, the AI label (E1–E4), and Lottie stickers are live. Music stays disabled on the story button. Catalog search and preview live on Core `MusicCatalogPort` ([2026-12-21-music-catalog-port](./decisions/2026-12-21-music-catalog-port.md)).
 
 One slice is one chat. The chat ends when that slice’s checks pass.
 
@@ -16,20 +16,20 @@ Music and stickers stay frozen. Later slices leave those buttons disabled and ad
 
 | Tool | Standing |
 | --- | --- |
-| Sound / music | Frozen. No `audio_media_id`. No track catalog. The story file stays image or video. |
+| Sound / music | Story button frozen until the overlay attach slice. Core `MusicCatalogPort` is the catalog. No `audio_media_id`. The story file stays image or video. Overlay playback; vendor bytes stay on the vendor CDN. |
 | Sticker | Live. Public Lottie JSON in Media, purpose `sticker`. The story stores placement only. The player reads `/api/media/[id]`. A text layer kind `sticker` still refuses. |
 
 ## Already standing
 
 | Topic | Standing |
 | --- | --- |
-| Story row | `sf_social_stories`: `mediaId`, `mimeType`, expiry, `extensions` jsonb. `extensions` stays Hero-only. |
-| Create gate | `decideCreateStory` in `src/modules/social/stories.ts`. Image or video only (`invalid_media`). Banned author and disabled pack switch already refuse. |
+| Story row | `sf_social_stories`: `mediaId`, `mimeType`, expiry, `extensions` jsonb. `extensions` stays Hero-only. `media_scale` (default 1), `media_x` and `media_y` (default 0.5) store the cover frame. The Media file stays original. |
+| Create gate | `decideCreateStory` in `packages/module-social/src/stories.ts`. Image or video only (`invalid_media`). A background id alone is `invalid_media`. New rows store `background` null. Old ids still render. Banned author and disabled pack switch already refuse. |
 | Mentions on posts | `sf_social_mentions` is `postId` + user. Story tags get their own table in E3. |
 | Notify | `decideMentionNotifications` skips a block. There is no notifications pack. Story tags call that decide function and write rows. They do not add a pack. |
 | People search | `listProfileDirectory` matches email. The tag picker does not call it. |
 | Account copy | `AccountStoryRow` is `StoryRecord`. A new story field is exported once `StoryRecord` and `mapStory` carry it. |
-| Chrome | Public color comes from skin tokens. Lettering color is a token class. A photo scrim may be `--sf-ink` with type in `--sf-paper`. |
+| Chrome | Public chrome comes from skin tokens. Story and reel lettering is a content palette (ids, not `--sf-*`). See [2026-12-21-story-lettering-palette](./decisions/2026-12-21-story-lettering-palette.md). A photo scrim may be `--sf-ink` with type in `--sf-paper`. |
 
 ## Order
 
@@ -71,21 +71,22 @@ A text layer:
 | `id` | Unique among the story’s layers |
 | `kind` | `text` only. Any other kind, including `sticker` and `mention`, refuses with `invalid_layer` |
 | `text` | Plain text, 1–200 characters. HTML stripped. Empty layers are dropped |
-| `color` | `paper` \| `ink` \| `primary` \| `accent` |
-| `variant` | `plain` \| `highlight` \| `chip` |
+| `color` | Palette id: `white` \| `black` \| `red` \| `orange` \| `yellow` \| `green` \| `blue` \| `purple`. Stored as the id. Not hex. Not a skin token |
+| `fill` | Palette id when `style` is `background`. Null for `stroke` and `plain`. Unknown id refuses with `invalid_layer` |
+| `style` | `background` (text + fill) \| `stroke` (text + automatic contrast outline) \| `plain` (text only). Read path maps `highlight` and `chip` to `background`, and `paper` → `white`, `ink` → `black`, `primary` → `blue`, `accent` → `orange` |
 | `face` | `sans` \| `serif` \| `heavy` |
 | `size` | `sm` \| `md` \| `lg` |
 | `x`, `y` | Numbers from 0 to 1 |
 
 At most 5 text layers. A sixth refuses with `invalid_layer`.
 
-The text button opens the editor on the stage. The author adds a layer, drags it, and picks color, variant, face, and size from token classes in `social.css`. Highlight and chip use `color-mix` of those same tokens. The other five tools stay disabled.
+The text button adds a layer once a Media file is on the stage. Share stays off without that file. The text dock cycles `background`, `stroke`, and `plain`. One horizontal row: Text / Fill, then round palette dots. Fill applies only for `background`. `stroke` uses the text color plus a contrast outline and has no third picker. Face, size, and delete stay. A drag listens on `window`: a move updates `x`/`y` and does not open the input. A tap selects. A second tap, or the text control, edits.
 
 `createStoryAction` accepts a `layers` field. `mapStory` and `StoryRecord` carry `layers`. The viewer paints the same layers over the photo or video.
 
-**Failure tests:** six layers, 201 characters, `kind: sticker`, unknown color, `x` outside 0–1.
+**Failure tests:** unknown palette id, six layers, a canvas with no media, 201 characters, `kind: sticker`, `x` outside 0–1.
 
-**Success test:** one valid text layer is stored and returned on the story.
+**Success test:** `background`, `stroke`, and `plain` are stored on the story. New rows store `background` null.
 
 ## E2 — Effects
 

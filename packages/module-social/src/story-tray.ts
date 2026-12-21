@@ -1,5 +1,11 @@
 import type { StoryTrayBubble } from './public/StoryTray'
-import type { StoryEffect, StorySticker, StoryTagChip, StoryTextLayer } from './stories'
+import type {
+  StoryBackground,
+  StoryEffect,
+  StorySticker,
+  StoryTagChip,
+  StoryTextLayer,
+} from './stories'
 
 export type StoryTrayRow = {
   storyId: string
@@ -7,11 +13,44 @@ export type StoryTrayRow = {
   mediaId: string
   seen: boolean
   mimeType?: string | null
+  background?: StoryBackground | null
   layers?: StoryTextLayer[]
   effect?: StoryEffect | null
   tags?: StoryTagChip[]
   aiLabeled?: boolean
   stickers?: StorySticker[]
+  musicProvider?: string | null
+  musicTrackId?: string | null
+  musicTitle?: string | null
+  musicArtist?: string | null
+  /** Cover zoom. Omitted on older rows → 1. */
+  mediaScale?: number | null
+  /** Focal point 0–1. Omitted → 0.5. */
+  mediaX?: number | null
+  mediaY?: number | null
+}
+
+function storyMusicFields(row: StoryTrayRow): Pick<
+  StoryTrayBubble,
+  'musicProvider' | 'musicTrackId' | 'musicTitle' | 'musicArtist'
+> {
+  return {
+    musicProvider: row.musicProvider ?? null,
+    musicTrackId: row.musicTrackId ?? null,
+    musicTitle: row.musicTitle ?? null,
+    musicArtist: row.musicArtist ?? null,
+  }
+}
+
+function storyFrameFields(row: StoryTrayRow): Pick<
+  StoryTrayBubble,
+  'mediaScale' | 'mediaX' | 'mediaY'
+> {
+  return {
+    mediaScale: row.mediaScale ?? 1,
+    mediaX: row.mediaX ?? 0.5,
+    mediaY: row.mediaY ?? 0.5,
+  }
 }
 
 /**
@@ -44,7 +83,8 @@ export function arrangeStoryTray(input: {
     const storyId = row.storyId.trim()
     const authorId = row.authorUserId.trim()
     const mediaId = row.mediaId.trim()
-    if (!storyId || !authorId || !mediaId) continue
+    const background = row.background ?? null
+    if (!storyId || !authorId || (!mediaId && !background)) continue
     if (muted && authorId !== viewer && muted.has(authorId)) continue
 
     if (viewer && authorId === viewer) {
@@ -57,11 +97,14 @@ export function arrangeStoryTray(input: {
         href: storyHref(input.surfaceHref, storyId),
         deletable: true,
         mimeType: row.mimeType ?? null,
+        background,
         layers: row.layers ?? [],
         effect: row.effect ?? null,
         tags: row.tags ?? [],
         aiLabeled: Boolean(row.aiLabeled),
         stickers: row.stickers ?? [],
+        ...storyMusicFields(row),
+        ...storyFrameFields(row),
         authorUserId: authorId,
       })
       continue
@@ -77,11 +120,14 @@ export function arrangeStoryTray(input: {
         href: storyHref(input.surfaceHref, storyId),
         deletable: Boolean(input.canModerate),
         mimeType: row.mimeType ?? null,
+        background,
         layers: row.layers ?? [],
         effect: row.effect ?? null,
         tags: row.tags ?? [],
         aiLabeled: Boolean(row.aiLabeled),
         stickers: row.stickers ?? [],
+        ...storyMusicFields(row),
+        ...storyFrameFields(row),
         authorUserId: authorId,
       })
       continue
@@ -98,11 +144,14 @@ export function arrangeStoryTray(input: {
         href: storyHref(input.surfaceHref, storyId),
         deletable: Boolean(input.canModerate),
         mimeType: row.mimeType ?? null,
+        background,
         layers: row.layers ?? [],
         effect: row.effect ?? null,
         tags: row.tags ?? [],
         aiLabeled: Boolean(row.aiLabeled),
         stickers: row.stickers ?? [],
+        ...storyMusicFields(row),
+        ...storyFrameFields(row),
         authorUserId: authorId,
       })
       continue

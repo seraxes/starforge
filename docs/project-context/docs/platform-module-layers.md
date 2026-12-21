@@ -21,7 +21,7 @@ last_verified: 2026-12-09
 
 | Placement | Owns | Examples |
 | --- | --- | --- |
-| **Core** | Always-on host + ports | Auth, Users/Groups ACL, Layout/Nav/Chrome, Module Manager, env overlay; ports: Mailer, Redis/cache, MediaStorage, MapProvider, LlmProvider, Payments adapters, PageReadsPort, MediaAnalysis |
+| **Core** | Always-on host + ports | Auth, Users/Groups ACL, Layout/Nav/Chrome, Module Manager, env overlay; ports: Mailer, Redis/cache, MediaStorage, MapProvider, LlmProvider, MusicCatalogPort, Payments adapters, PageReadsPort, MediaAnalysis |
 | **Base modules** | Depend only on Core | Media. Content manager is `product:pages` (site pack) behind `PageReadsPort`, not a base engine |
 | **Advanced modules** | `require` another module | Forms, Rich editor, Email Manager, Payments, Profiles, Maps (in progress), Events, Subscriptions, Social (live video stays here). Marketplace slices 1–10, Onboarding slices 1–12, Documents slices 1–5, Ads slices 3–7, and Chat slices 1–8 are in tree (Onboarding, Documents, Ads, and Chat default-off). After Marketplace: Shop. Fleet, Support, and Resources (replaces Warehouse) follow the PrimeOne waves, beside Social polish. Inspection I4 is in tree (default-off; templates, items, runs, listRunsForSubject / getHomeSummary; I5 not started). Later: Ledger. InspecTra may continue Inspection earlier |
 | **Hero** | Theme + unique rules — not a module fork | **Starforge theme:** pastel orange + blue. **ASN theme:** dark, tactical, gaming, military. Plus ASN team/RP/airsoft domain, catalog fees, ASN currency, quality-check **apps** that *call* Media analysis hooks |
@@ -41,6 +41,7 @@ Rows in the placement guide below that still say **Modules** mean one of: base, 
 | **Mailer** | **Core (port)** | console / SMTP / Resend adapters; Modules call `send()` |
 | **Payments** | **Core (port)** + **advanced `product:payments`** | Core: gateway/fiscal adapters + secrets (Mailer-like). Payments `requires` Email Manager, so it is advanced. Cart, orders, VAT invoices, admin — Events/Shop/Subscriptions/Ads consume `@/modules/payments/api` only |
 | **LlmProvider** | **Core (port)** | Optional complete() for Events AI draft (and later others); Mailer-like adapters |
+| **MusicCatalogPort** | **Core (port)** | Licensed catalog search and preview. Soundstripe and Epidemic Sound adapters. Secrets in env. Social attaches a track to a story (overlay) and later to Watch. No `product:music`. Decision: [2026-12-21-music-catalog-port](./decisions/2026-12-21-music-catalog-port.md) |
 | **MapProvider** | **Core (port)** | Tiles/geocode adapters; Maps Module consumes |
 | **MediaStorage** (local → Spaces/S3) | **Core (port)** | Storage swap only — not a second media DB |
 | **MediaAnalysisPort** (OCR / vision hooks) | **Core (port)** | Pluggable analyzers; Media Module triggers; results on same Media rows |
@@ -92,6 +93,7 @@ The owner is the module you would delete to remove the concept. Laws: [sf-module
 | Ticket thread, status, assignee | **support**. Not the subject (car, shift, person). |
 | Who holds an item, and counted stock | **resources**. Replaces warehouse. No second stock pack. |
 | Checklist template and run | **inspection**. InspecTra and a PrimeOne vehicle check both use it. Not Fleet. |
+| Licensed catalog music search and preview | **Core MusicCatalogPort**. Social stores the chosen provider + track id on the story. Media does not keep vendor catalog files. |
 
 Shipping math does not live in the cart. Subscription and ad business logic does not live inside payments. Do not rebuild Forms, Media, Email, or Profiles inside a commercial pack.
 

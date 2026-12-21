@@ -28,6 +28,7 @@ export type EnvEditorGroupId =
   | 'captcha'
   | 'mail'
   | 'llm'
+  | 'music'
   | 'payments'
   | 'signatures'
   | 'editor'
@@ -78,6 +79,11 @@ export const ENV_EDITOR_GROUPS: EnvEditorGroup[] = [
     id: 'llm',
     label: 'LLM provider',
     hint: 'Optional complete() for Events Draft description. Console is the local stub. A real adapter ships only when its key is already in env. Secrets stay in this overlay — never Site Settings.',
+  },
+  {
+    id: 'music',
+    label: 'Music catalog',
+    hint: 'Soundstripe and Epidemic Sound keys for MusicCatalogPort. Social never hard-codes a vendor. Secrets stay in this overlay — never Site Settings.',
   },
   {
     id: 'payments',
@@ -497,6 +503,24 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
       { value: 'console', label: 'console' },
     ],
     group: 'llm',
+  },
+  {
+    key: 'SOUNDSTRIPE_API_KEY',
+    label: 'SOUNDSTRIPE_API_KEY',
+    description:
+      'Soundstripe MusicCatalogPort adapter. Unset leaves that catalog off. Packs never hard-code the vendor.',
+    secret: true,
+    kind: 'password',
+    group: 'music',
+  },
+  {
+    key: 'EPIDEMIC_SOUND_API_KEY',
+    label: 'EPIDEMIC_SOUND_API_KEY',
+    description:
+      'Epidemic Sound MusicCatalogPort adapter. Unset leaves that catalog off. Free keys are prototype-only. Packs never hard-code the vendor.',
+    secret: true,
+    kind: 'password',
+    group: 'music',
   },
   {
     key: 'SF_PAYMENTS_PROVIDER',

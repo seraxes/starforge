@@ -16,6 +16,8 @@ function revalidateComposerPath(path: string): void {
 }
 import { requireAdminArea } from '@/core/acl/access'
 import { getAppSession } from '@/core/auth/session'
+import { getMusicCatalog, getReadyMusicProvider } from '@/core/music'
+import type { MusicPreviewKind, MusicProviderId } from '@/core/music/types'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { memberOwnsMedia } from '@/modules/media/api.server'
 import { listPublicStickerAssets } from '@/modules/media/api.server'
@@ -2323,8 +2325,9 @@ export async function createStoryAction(
   if (rateLimited) return { error: rateLimited }
 
   const mediaId = String(formData.get('mediaId') ?? '').trim()
-  if (!mediaId) return { error: 'Pick a photo or video.' }
-  if (!(await memberOwnsMedia(gate.userId, mediaId))) {
+  const background = String(formData.get('background') ?? '').trim()
+  if (!mediaId && !background) return { error: 'Pick a photo, a video, or a background.' }
+  if (mediaId && !(await memberOwnsMedia(gate.userId, mediaId))) {
     return { error: 'That media is not available.' }
   }
 
@@ -2366,14 +2369,26 @@ export async function createStoryAction(
     }
   }
 
+  const musicProvider = String(formData.get('musicProvider') ?? '').trim()
+  const musicTrackId = String(formData.get('musicTrackId') ?? '').trim()
+  const mediaScaleField = formData.get('mediaScale')
+  const mediaXField = formData.get('mediaX')
+  const mediaYField = formData.get('mediaY')
+
   const result = await createStory({
     authorUserId: gate.userId,
     mediaId,
+    background,
     layers,
     effect,
     aiLabeled,
     stickers,
     tags,
+    musicProvider,
+    musicTrackId,
+    mediaScale: mediaScaleField == null ? undefined : String(mediaScaleField),
+    mediaX: mediaXField == null ? undefined : String(mediaXField),
+    mediaY: mediaYField == null ? undefined : String(mediaYField),
   })
   if (!result.ok) {
     if (result.reason === 'banned') return { error: 'You cannot post a story while banned.' }
@@ -2381,17 +2396,26 @@ export async function createStoryAction(
     if (result.reason === 'invalid_media') {
       return { error: 'Stories need one image or one video.' }
     }
+    if (result.reason === 'invalid_media_frame') {
+      return { error: 'That story frame is not valid.' }
+    }
     if (result.reason === 'invalid_layer') {
       return { error: 'Those text layers are not valid.' }
     }
     if (result.reason === 'invalid_effect') {
       return { error: 'That story effect is not valid.' }
     }
+    if (result.reason === 'invalid_background') {
+      return { error: 'That story background is not valid.' }
+    }
     if (result.reason === 'invalid_sticker') {
       return { error: 'Those stickers are not valid.' }
     }
     if (result.reason === 'unknown_sticker') {
       return { error: 'That sticker is not available.' }
+    }
+    if (result.reason === 'unknown_music') {
+      return { error: 'That track is not available.' }
     }
     if (result.reason === 'disabled') {
       return { error: 'Mentions are turned off.' }
@@ -2475,6 +2499,79 @@ export async function searchStoryMentionAction(
     if (out.length >= 8) break
   }
   return out
+}
+
+export type StoryMusicSearchHit = {
+  provider: MusicProviderId
+  trackId: string
+  title: string
+  artist: string
+}
+
+/**
+ * Story music search. Calls MusicCatalogPort. Vendor keys stay on the server.
+ * Hits are title and id only — the preview URL is not included.
+ */
+export async function searchStoryMusicAction(q: string): Promise<StoryMusicSearchHit[]> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return []
+  const query = String(q ?? '').trim()
+  if (query.length < 2) return []
+
+  const catalogs = getMusicCatalog()
+  const hits: StoryMusicSearchHit[] = []
+  const seen = new Set<string>()
+  for (const catalog of catalogs) {
+    try {
+      const result = await catalog.search({ q: query, limit: 8, userId: gate.userId })
+      if (!result.ok) continue
+      for (const track of result.tracks) {
+        const key = `${track.provider}\0${track.trackId}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        hits.push({
+          provider: track.provider,
+          trackId: track.trackId,
+          title: track.title,
+          artist: track.artist,
+        })
+        if (hits.length >= 8) return hits
+      }
+    } catch {
+      console.error('story music search failed')
+    }
+  }
+  return hits
+}
+
+export type StoryMusicPreviewState =
+  | { ok: true; url: string; kind: MusicPreviewKind; provider: MusicProviderId }
+  | { ok: false }
+
+/**
+ * Fresh catalog preview for the dock or the viewer. The URL is not stored.
+ */
+export async function previewStoryMusicAction(
+  providerId: string,
+  trackId: string,
+): Promise<StoryMusicPreviewState> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return { ok: false }
+  const provider = getReadyMusicProvider(String(providerId ?? '').trim())
+  if (!provider) return { ok: false }
+  try {
+    const result = await provider.preview(String(trackId ?? '').trim(), gate.userId)
+    if (!result.ok) return { ok: false }
+    return {
+      ok: true,
+      url: result.preview.url,
+      kind: result.preview.kind,
+      provider: result.preview.provider,
+    }
+  } catch {
+    console.error('story music preview failed')
+    return { ok: false }
+  }
 }
 
 /** Author or Social staff (admin / dev) deletes a story. Media file stays. */

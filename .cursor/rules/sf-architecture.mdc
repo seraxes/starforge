@@ -9,7 +9,7 @@ Place every feature in one spot. **Base modules are not Core.**
 
 | Placement | Test |
 | --- | --- |
-| **Core** | The site cannot boot without it. Not a `requires` id. Thin ports only: Mailer, gateway/fiscal adapters, MediaStorage, MapProvider, LlmProvider, PageReadsPort, Realtime, RateLimiter, Captcha. |
+| **Core** | The site cannot boot without it. Not a `requires` id. Thin ports only: Mailer, gateway/fiscal adapters, MediaStorage, MapProvider, LlmProvider, MusicCatalogPort, PageReadsPort, Realtime, RateLimiter, Captcha. |
 | **Base module** | Manifest does not `require` another module. |
 | **Advanced module** | Manifest `requires` another module. |
 | **Hero** | Only one brand needs it. Calls `@/modules/<id>/api`. Does not fork a module. |

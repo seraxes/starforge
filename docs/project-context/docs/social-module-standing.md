@@ -80,7 +80,7 @@ Owner README lists slices **1–22** as done. Summary:
 - Team tools: ranks, Media documents, announcements, Forms `formDefinitionId`.
 - Pages: admins, likes, wall, `verifiedAt`, optional `sitePageId`, particle.
 - Events calendar tab on group/page when Events is on (`hostModule = product:social` via Events door — no second calendar inside Social).
-- Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job. Editor slices for text, effects, tags, and an AI label, plus Lottie stickers (public Media JSON, purpose sticker): [social-story-editor-action-plan](./social-story-editor-action-plan.md). Music stays frozen.
+- Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job. Editor slices for text, effects, tags, and an AI label, plus Lottie stickers (public Media JSON, purpose sticker): [social-story-editor-action-plan](./social-story-editor-action-plan.md). Music stays frozen on the story button. Catalog search and preview are Core `MusicCatalogPort` ([2026-12-21-music-catalog-port](./decisions/2026-12-21-music-catalog-port.md)).
 - Albums: member / group / page; Media binds.
 - Member header particle: `social-header` renders cover, name, follow, and a section menu for the route member. Albums and the stream stay on `/feed/[handle]` until later slices. [social-member-profile-action-plan](./social-member-profile-action-plan.md). M1–H1 done. H2 next: `social-intro`. The stream is the people view. Menu items scroll. They do not open a full-width view.
 - Challenges: timing rules, multi-invite entitlement `social.challenge.multi`, challenge likes table (not reactions), `social.sweep`.

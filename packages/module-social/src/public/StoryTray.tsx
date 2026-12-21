@@ -4,7 +4,17 @@ import React from 'react'
 import { withLocalePrefix } from '@/core/i18n/path'
 
 import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
-import type { StoryEffect, StorySticker, StoryTagChip, StoryTextLayer } from '../stories'
+import {
+  storyBackgroundClass,
+  storyMediaFrameOrDefault,
+  storyMediaFrameStyle,
+  type StoryBackground,
+  type StoryEffect,
+  type StoryMediaFrame,
+  type StorySticker,
+  type StoryTagChip,
+  type StoryTextLayer,
+} from '../stories'
 
 export type StoryTrayBubble = {
   /** Stable key — author id when grouped, else story id. */
@@ -19,6 +29,8 @@ export type StoryTrayBubble = {
   deletable?: boolean
   /** `image/*` or `video/*` from the story row. Video cannot use an img tag. */
   mimeType?: string | null
+  /** Color canvas when the story has no Media file. */
+  background?: StoryBackground | null
   /** Text overlays painted over the media in StoryScreen. */
   layers?: StoryTextLayer[]
   /** CSS filter preset on the media element only. */
@@ -29,6 +41,19 @@ export type StoryTrayBubble = {
   aiLabeled?: boolean
   /** Lottie stickers painted over the media. */
   stickers?: StorySticker[]
+  /** Licensed catalog provider. Null when the story has no track. */
+  musicProvider?: string | null
+  /** Catalog track id. The preview URL is not on the bubble. */
+  musicTrackId?: string | null
+  /** Title snapshot from create. */
+  musicTitle?: string | null
+  /** Artist snapshot from create. */
+  musicArtist?: string | null
+  /** Cover zoom. 1 fills the frame. */
+  mediaScale?: number | null
+  /** Focal point 0–1. */
+  mediaX?: number | null
+  mediaY?: number | null
   /** Member who posted the story. Mute in the viewer menu uses this. */
   authorUserId?: string
 }
@@ -46,17 +71,21 @@ export function StoryMedia({
   mediaId,
   mimeType,
   className,
+  frame,
 }: {
   mediaId: string
   mimeType?: string | null
   className: string
+  frame?: StoryMediaFrame | null
 }) {
   const src = `/api/media/${encodeURIComponent(mediaId)}`
+  const style = frame ? storyMediaFrameStyle(frame) : undefined
   if (mimeType?.startsWith('video/')) {
     return (
       <video
         src={src}
         className={className}
+        style={style}
         muted
         playsInline
         preload="metadata"
@@ -65,8 +94,31 @@ export function StoryMedia({
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
-    <img src={src} alt="" className={className} />
+    <img src={src} alt="" className={className} style={style} />
   )
+}
+
+/** Photo / video cover, or the color canvas when the story has no Media file. */
+export function StoryCover({
+  mediaId,
+  mimeType,
+  background,
+  className,
+  frame,
+}: {
+  mediaId: string
+  mimeType?: string | null
+  background?: StoryBackground | null
+  className: string
+  frame?: StoryMediaFrame | null
+}) {
+  if (mediaId.trim()) {
+    return (
+      <StoryMedia mediaId={mediaId} mimeType={mimeType} className={className} frame={frame} />
+    )
+  }
+  const bgClass = storyBackgroundClass(background)
+  return <span className={bgClass ? `${className} ${bgClass}` : className} />
 }
 
 function StoryCreatePlus() {
@@ -190,10 +242,16 @@ export function StoryTray({
                 }
                 onClick={() => onOpenStory(item)}
               >
-                <StoryMedia
+                <StoryCover
                   mediaId={item.mediaId}
                   mimeType={item.mimeType}
+                  background={item.background}
                   className="sf-social-story-bubble-img"
+                  frame={
+                    item.mediaId
+                      ? storyMediaFrameOrDefault(item.mediaScale, item.mediaX, item.mediaY)
+                      : null
+                  }
                 />
                 <span className="sf-social-story-bubble-label">{item.label}</span>
               </button>
@@ -206,10 +264,16 @@ export function StoryTray({
                     : 'sf-social-story-bubble is-unseen'
                 }
               >
-                <StoryMedia
+                <StoryCover
                   mediaId={item.mediaId}
                   mimeType={item.mimeType}
+                  background={item.background}
                   className="sf-social-story-bubble-img"
+                  frame={
+                    item.mediaId
+                      ? storyMediaFrameOrDefault(item.mediaScale, item.mediaX, item.mediaY)
+                      : null
+                  }
                 />
                 <span className="sf-social-story-bubble-label">{item.label}</span>
               </Link>
