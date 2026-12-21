@@ -26,6 +26,12 @@ import {
   type MediaCategoryNode,
 } from '@/core/media/categories'
 import { MEDIA_PURPOSES } from '@/core/media/pipeline'
+import {
+  mediaPickerShowsDoc,
+  mediaVideoPlaybackSrc,
+  mediaVideoPosterSrc,
+  type MediaPickerKind,
+} from '@/core/media/library-files'
 import type { MediaTagOption } from '@/core/media/resolve'
 
 import { MediaFileField } from './MediaFileField'
@@ -69,6 +75,8 @@ type Props = {
   includeHiddenInputs?: boolean
   /** When false, omit the inline thumbnail (parent shows a framed preview). */
   showPreview?: boolean
+  /** Image pickers stay image-only. `video` lists library videos for the rich editor. */
+  kind?: MediaPickerKind
 }
 
 const emptyUploadState: MediaActionState = {}
@@ -90,6 +98,7 @@ export function MediaPicker({
   mediaUrlName = 'mediaUrl',
   includeHiddenInputs = true,
   showPreview = true,
+  kind = 'image',
 }: Props) {
   const titleId = useId()
   const [open, setOpen] = useState(false)
@@ -199,9 +208,13 @@ export function MediaPicker({
         setDocs([])
         return
       }
-      setDocs(res.result?.docs ?? [])
+      setDocs(
+        (res.result?.docs ?? []).filter((doc) =>
+          mediaPickerShowsDoc(kind, doc.mimeType, doc.filename),
+        ),
+      )
     })
-  }, [category, purpose, tag, q])
+  }, [category, purpose, tag, q, kind])
 
   useEffect(() => {
     if (open) refresh()
@@ -220,9 +233,10 @@ export function MediaPicker({
   }, [open])
 
   function selectDoc(doc: ResolvedMedia) {
+    if (!mediaPickerShowsDoc(kind, doc.mimeType, doc.filename)) return
     onChange({
       mediaId: doc.id,
-      url: doc.url,
+      url: kind === 'video' ? mediaVideoPlaybackSrc(doc.id) : doc.url,
       alt: doc.alt || value.alt || '',
     })
     closeLibrary()
@@ -289,6 +303,7 @@ export function MediaPicker({
   }
 
   function onDroppedFiles(files: FileList) {
+    if (kind === 'video') return
     const file = firstAcceptedImageFile(files)
     if (!file) {
       setUploadState({ error: 'Choose an image first (drop zone or Choose image…).' })
@@ -297,7 +312,10 @@ export function MediaPicker({
     submitUpload(file)
   }
 
-  const previewSrc = value.url || (value.mediaId ? `/api/media/${value.mediaId}` : '')
+  const previewSrc =
+    kind === 'video' && value.mediaId
+      ? mediaVideoPosterSrc(value.mediaId)
+      : value.url || (value.mediaId ? `/api/media/${value.mediaId}` : '')
   const uploadCategory =
     category !== 'all' ? category : defaultCategoryId
   const dropBusy = Boolean(disabled || uploading || pending)
@@ -503,6 +521,11 @@ export function MediaPicker({
                 </div>
 
                 {/* Div (not form) so picker can sit inside admin create forms without nesting. */}
+                {kind === 'video' ? (
+                  <p className="layout-muted">
+                    Choose a library video. Upload clips on Media first.
+                  </p>
+                ) : (
                 <div className="sf-media-picker-upload" ref={uploadRootRef}>
                   <input type="hidden" name="category" value={uploadCategory} />
                   <input type="hidden" name="folder" value={defaultFolder} />
@@ -538,6 +561,7 @@ export function MediaPicker({
                     </p>
                   ) : null}
                 </div>
+                )}
 
                 {error ? (
                   <p className="form-error" role="alert">
@@ -553,12 +577,17 @@ export function MediaPicker({
                     <p className="layout-muted">
                       {uploading
                         ? 'Uploading…'
-                        : 'No media yet — drop an image here, upload above, or open Media.'}
+                        : kind === 'video'
+                          ? 'No library videos yet — upload a clip on Media first.'
+                          : 'No media yet — drop an image here, upload above, or open Media.'}
                     </p>
                   ) : null}
                   {docs.map((doc) => {
                     const selected = String(value.mediaId) === doc.id
-                    const thumb = doc.sizes?.thumbnail || doc.url
+                    const thumb =
+                      kind === 'video'
+                        ? mediaVideoPosterSrc(doc.id)
+                        : doc.sizes?.thumbnail || doc.url
                     return (
                       <button
                         key={doc.id}

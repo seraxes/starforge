@@ -56,6 +56,7 @@ export type MediaLibraryChrome = {
   filePdf: string
   fileDoc: string
   fileText: string
+  fileVideo: string
   fileOther: string
 }
 
@@ -120,6 +121,7 @@ export function buildMediaLibraryChrome(
     filePdf: t('filePdf'),
     fileDoc: t('fileDoc'),
     fileText: t('fileText'),
+    fileVideo: t('fileVideo'),
     fileOther: t('fileOther'),
   }
 }

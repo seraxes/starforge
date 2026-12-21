@@ -1,6 +1,6 @@
 ---
 kind: plan
-last_verified: 2026-12-05
+last_verified: 2026-12-21
 ---
 # Linux installer
 
@@ -47,6 +47,8 @@ The script does not install or upgrade these. It prints the failed row and exits
 | Free RAM | 2 GB | Heap floor is 2048 MB. Above that, `npm run build` sizes `--max-old-space-size` from MemAvailable minus 2 GiB reserve and 1 GiB headroom. Less than 2 GiB free stops the install. |
 
 Redis is on this server and listens on `127.0.0.1` only. Postgres may be on this server or another. A loopback database must listen on `127.0.0.1` only. A `DATABASE_URL` whose host is not loopback is a remote database: the installer checks that it accepts a connection and is version 16 or newer, and it does not require Postgres to be installed here. The database port on that other machine must not be open to the public internet. The app database role is its own role, not the Postgres superuser. When the operator passes a Postgres admin URL, the script creates that role and database. It does not install Postgres.
+
+Video upload needs `ffmpeg` and `ffprobe` on the `starforge` service user `PATH`, or `FFMPEG_PATH` in `/etc/starforge/starforge.env`. That pair is not a preflight row. The installer does not install ffmpeg, and `npm install` does not download it. Missing ffmpeg does not stop the install. Image upload still works. Media → Settings reports ready or missing.
 
 ## Default pack
 

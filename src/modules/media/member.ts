@@ -18,6 +18,7 @@ import {
   isPrivateMemberMediaContext,
 } from '@/core/media/privacy'
 import { resolveMediaById, type ResolvedMedia } from '@/core/media/resolve'
+import { isVideoMime } from '@/core/media/video-sniff'
 
 import { sfMediaOwners } from './schema'
 
@@ -181,10 +182,17 @@ export async function setMemberMediaContext(
     .where(eq(sfMediaOwners.mediaId, mid))
 }
 
+function isMemberLibraryMimeAllowed(mime: string, includeVideo: boolean): boolean {
+  if (isMemberUploadMimeAllowed(mime)) return true
+  if (!includeVideo) return false
+  return isVideoMime((mime || '').toLowerCase())
+}
+
 /** A member's own uploads, newest first (resolved thumbnails). */
+
 export async function listMemberMedia(
   userId: string,
-  options?: { context?: string; limit?: number },
+  options?: { context?: string; limit?: number; includeVideo?: boolean },
 ): Promise<ResolvedMedia[]> {
   const uid = userId.trim()
   if (!uid) return []
@@ -217,7 +225,7 @@ export async function listMemberMedia(
       if (!m) return false
       const mime = (m.mimeType || '').trim()
       if (!mime) return true
-      return isMemberUploadMimeAllowed(mime)
+      return isMemberLibraryMimeAllowed(mime, options?.includeVideo === true)
     })
     .slice(0, limit)
 }

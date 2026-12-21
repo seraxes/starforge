@@ -10,7 +10,7 @@ import { starforgeAdminCmTheme } from '@/components/admin/starforge-admin-cm-the
 import { CalloutInsertDialog } from './CalloutInsertDialog'
 import { createRichEditorExtensions, type RichEditorPreset } from './extensions'
 import { LinkInsertDialog } from './LinkInsertDialog'
-import { parseVideoInput } from './nodes/video'
+import { parseVideoInput, richMediaVideoBind } from './nodes/video'
 import { sanitizeEmailHtml, sanitizeRichHtml } from './sanitize'
 
 function sanitizeEditorHtml(preset: RichEditorPreset, raw: string | null | undefined): string {
@@ -35,6 +35,8 @@ export type RichEditorMediaPickerProps = {
   includeHiddenInputs?: boolean
   allowUrlFallback?: boolean
   hint?: string
+  /** Image pickers stay image-only. Video insert lists library videos. */
+  kind?: 'image' | 'video'
 }
 
 export type RichEditorProps = {
@@ -449,10 +451,12 @@ export function RichEditor({
                       disabled={busy}
                       includeHiddenInputs={false}
                       allowUrlFallback={false}
+                      kind="video"
                       hint="Same Media Manager as Image / Gallery (local disk or Spaces). Prefer MP4 / WebM."
                       onChange={(next) => {
-                        if (!editor || !next.url) {
-                          setVideoError('Selected media has no URL.')
+                        const bind = richMediaVideoBind(next.mediaId, next.url)
+                        if (!editor || !bind) {
+                          setVideoError('Selected media has no media id.')
                           return
                         }
                         setVideoError(null)
@@ -461,8 +465,8 @@ export function RichEditor({
                           .focus()
                           .setVideo({
                             provider: 'media',
-                            mediaId: next.mediaId || '',
-                            src: next.url,
+                            mediaId: bind.mediaId,
+                            src: bind.src,
                           })
                           .run()
                         emit(editor.getHTML())

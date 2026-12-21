@@ -1,5 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core'
 
+import { mediaVideoPlaybackSrc, mediaVideoPosterSrc } from '@/core/media/library-files'
+
 export type VideoProvider = 'youtube' | 'vimeo' | 'media'
 
 export type SfVideoAttrs = {
@@ -46,6 +48,31 @@ export function videoEmbedSrc(provider: VideoProvider, videoId: string): string 
   if (provider === 'youtube') return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}`
   if (provider === 'vimeo') return `https://player.vimeo.com/video/${encodeURIComponent(id)}`
   return null
+}
+
+export type RichMediaVideoBind = {
+  mediaId: string
+  src: string
+  poster: string
+}
+
+/**
+ * Public Media video bind. Playback and poster stay on `/api/media/{id}`.
+ * A stored `src` is ignored so a private object URL never becomes the player source.
+ */
+export function richMediaVideoBind(
+  mediaId: string | null | undefined,
+  _storedSrc?: string | null,
+): RichMediaVideoBind | null {
+  const id = (mediaId || '').trim()
+  if (!id) return null
+  const src = mediaVideoPlaybackSrc(id)
+  if (!src) return null
+  return {
+    mediaId: id,
+    src,
+    poster: mediaVideoPosterSrc(id),
+  }
 }
 
 /** Atom video block — embed URL or Media library file (local / S3). */

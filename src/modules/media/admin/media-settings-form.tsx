@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState } from 'react'
+import React, { useActionState, useEffect, useState } from 'react'
 
 import {
   saveMediaPipelineSettingsAction,
@@ -18,6 +18,13 @@ import {
   type MediaEncodeGroupMode,
   type MediaPipelineRules,
 } from '@/core/media/pipeline'
+import {
+  VIDEO_DURATION_SEC_MAX,
+  VIDEO_DURATION_SEC_MIN,
+  VIDEO_UPLOAD_MIB_MAX,
+  VIDEO_UPLOAD_MIB_MIN,
+  videoUploadBytesToMiB,
+} from '@/core/media/video-pipeline'
 
 import { useNotifySavedOnOk } from '@/app/(frontend)/admin/admin-toast'
 import { useAutosaveForm } from '@/app/(frontend)/admin/use-autosave-form'
@@ -50,6 +57,31 @@ export function MediaSettingsForm({
   )
   useNotifySavedOnOk(state, { toastErrors: true })
   const { formRef, textAutosaveProps, discreteAutosaveProps } = useAutosaveForm()
+
+  const [videoAdminMaxUploadMiB, setVideoAdminMaxUploadMiB] = useState(
+    String(videoUploadBytesToMiB(rules.video.adminMaxUploadBytes)),
+  )
+  const [videoAdminMaxDurationSec, setVideoAdminMaxDurationSec] = useState(
+    String(rules.video.adminMaxDurationSec),
+  )
+  const [videoMemberMaxUploadMiB, setVideoMemberMaxUploadMiB] = useState(
+    String(videoUploadBytesToMiB(rules.video.memberMaxUploadBytes)),
+  )
+  const [videoMemberMaxDurationSec, setVideoMemberMaxDurationSec] = useState(
+    String(rules.video.memberMaxDurationSec),
+  )
+  useEffect(() => {
+    setVideoAdminMaxUploadMiB(String(videoUploadBytesToMiB(rules.video.adminMaxUploadBytes)))
+  }, [rules.video.adminMaxUploadBytes])
+  useEffect(() => {
+    setVideoAdminMaxDurationSec(String(rules.video.adminMaxDurationSec))
+  }, [rules.video.adminMaxDurationSec])
+  useEffect(() => {
+    setVideoMemberMaxUploadMiB(String(videoUploadBytesToMiB(rules.video.memberMaxUploadBytes)))
+  }, [rules.video.memberMaxUploadBytes])
+  useEffect(() => {
+    setVideoMemberMaxDurationSec(String(rules.video.memberMaxDurationSec))
+  }, [rules.video.memberMaxDurationSec])
 
   const boot = bootMediaDerivativeSizes()
   const drift = mediaDerivativeSizeDrift(rules.sizes, boot)
@@ -203,6 +235,88 @@ export function MediaSettingsForm({
                 still converts to WebP when decode is on.
               </span>
             </span>
+          </label>
+        </fieldset>
+
+        <fieldset className="settings-fieldset">
+          <legend>Video caps</legend>
+          <p className="settings-hint">
+            Admin library and member uploads refuse a clip over these byte or duration caps.
+            Standing defaults are 100 MiB / 180 seconds for the library and 50 MiB / 60 seconds
+            for members. Video upload needs ffmpeg and ffprobe; this page shows whether that
+            binary is ready.
+          </p>
+          <label className="settings-field">
+            <span>Admin max size (MiB)</span>
+            <input
+              type="number"
+              name="videoAdminMaxUploadMiB"
+              value={videoAdminMaxUploadMiB}
+              min={VIDEO_UPLOAD_MIB_MIN}
+              max={VIDEO_UPLOAD_MIB_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoAdminMaxUploadMiB(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+          </label>
+          <label className="settings-field">
+            <span>Admin max duration (seconds)</span>
+            <input
+              type="number"
+              name="videoAdminMaxDurationSec"
+              value={videoAdminMaxDurationSec}
+              min={VIDEO_DURATION_SEC_MIN}
+              max={VIDEO_DURATION_SEC_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoAdminMaxDurationSec(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+          </label>
+          <label className="settings-field">
+            <span>Member max size (MiB)</span>
+            <input
+              type="number"
+              name="videoMemberMaxUploadMiB"
+              value={videoMemberMaxUploadMiB}
+              min={VIDEO_UPLOAD_MIB_MIN}
+              max={VIDEO_UPLOAD_MIB_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoMemberMaxUploadMiB(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
+          </label>
+          <label className="settings-field">
+            <span>Member max duration (seconds)</span>
+            <input
+              type="number"
+              name="videoMemberMaxDurationSec"
+              value={videoMemberMaxDurationSec}
+              min={VIDEO_DURATION_SEC_MIN}
+              max={VIDEO_DURATION_SEC_MAX}
+              step={1}
+              disabled={pending}
+              onChange={(event) => {
+                setVideoMemberMaxDurationSec(event.target.value)
+                textAutosaveProps.onChange()
+              }}
+              onBlur={textAutosaveProps.onBlur}
+              onKeyDown={textAutosaveProps.onKeyDown}
+            />
           </label>
         </fieldset>
 

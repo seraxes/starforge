@@ -3,7 +3,14 @@
  * Applied around Payload Media upload — one library for all features.
  * Image engine = sharp (libvips) only — no GD / Imagick / Jimp.
  * Editable under Core admin → Media → Settings (`sf_media_settings`).
+ * Video caps live on the same document (`VideoPipelineRules`).
  */
+
+import {
+  DEFAULT_VIDEO_PIPELINE_RULES,
+  normalizeVideoPipelineRules,
+  type VideoPipelineRules,
+} from './video-pipeline'
 
 /** Per-group upload encode mode — missing group id means force (automated). */
 export type MediaEncodeGroupMode = 'force' | 'choose'
@@ -42,6 +49,8 @@ export type MediaPipelineRules = {
     card: number
     large: number
   }
+  /** Admin / member video byte and duration caps. */
+  video: VideoPipelineRules
 }
 
 export const DEFAULT_MEDIA_PIPELINE_RULES: MediaPipelineRules = {
@@ -58,6 +67,7 @@ export const DEFAULT_MEDIA_PIPELINE_RULES: MediaPipelineRules = {
     card: 768,
     large: 1920,
   },
+  video: { ...DEFAULT_VIDEO_PIPELINE_RULES },
 }
 
 /** Inclusive bounds for Media Settings form + normalize. */
@@ -133,6 +143,7 @@ export function normalizeMediaPipelineRules(raw: unknown): MediaPipelineRules {
       decodeByGroup: {},
       resizeByGroup: {},
       sizes: { ...base.sizes },
+      video: { ...base.video },
     }
   }
   const row = raw as Record<string, unknown>
@@ -194,8 +205,11 @@ export function normalizeMediaPipelineRules(raw: unknown): MediaPipelineRules {
         base.sizes.large,
       ),
     },
+    video: normalizeVideoPipelineRules(row.video),
   }
 }
+
+export type { VideoPipelineRules }
 
 /** Max edge for original uploads (without enlargement). */
 export const MEDIA_MAX_WIDTH = DEFAULT_MEDIA_PIPELINE_RULES.maxWidth

@@ -63,6 +63,11 @@ const MIME_BY_EXT: Record<string, string> = {
   '.json': 'application/json',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.qt': 'video/quicktime',
 }
 
 /** Diff local keys vs bucket keys. Existence only — no size/ETag compare. */

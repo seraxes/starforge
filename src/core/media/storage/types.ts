@@ -45,6 +45,25 @@ export type MediaReadResult = {
   mimeType: string | null
 }
 
+/** Inclusive byte range, an open-ended start, or a suffix of the last N bytes. */
+export type MediaByteRangeRequest =
+  | { kind: 'start-end'; start: number; end: number }
+  | { kind: 'start-open'; start: number }
+  | { kind: 'suffix'; suffix: number }
+
+export type MediaRangeReadResult = {
+  body: Buffer
+  mimeType: string | null
+  start: number
+  end: number
+  size: number
+}
+
+export type MediaRangeReadOutcome =
+  | ({ ok: true } & MediaRangeReadResult)
+  | { ok: false; reason: 'missing' }
+  | { ok: false; reason: 'unsatisfiable'; size: number }
+
 /**
  * Blob port. Document rows live in `sf_media_*`; this only stores bytes.
  */
@@ -54,6 +73,11 @@ export interface MediaStorage {
   delete(key: string): Promise<void>
   /** Null when the object is missing. */
   read(key: string): Promise<MediaReadResult | null>
+  /**
+   * Inclusive byte range. `missing` when the object is absent.
+   * `unsatisfiable` when the range starts past the end (or the object is empty).
+   */
+  readRange(key: string, range: MediaByteRangeRequest): Promise<MediaRangeReadOutcome>
   /** True when the object is stored. Does not download the body. */
   exists(key: string): Promise<boolean>
   /**

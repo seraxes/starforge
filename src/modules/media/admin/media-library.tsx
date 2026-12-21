@@ -29,10 +29,12 @@ import {
   type MediaCategoryNode,
 } from '@/core/media/categories'
 import {
-  ADMIN_LIBRARY_ACCEPT,
+  ADMIN_LIBRARY_UPLOAD_ACCEPT,
   MEDIA_LIBRARY_PAGE_SIZE,
   MEDIA_LIBRARY_PAGE_SIZES,
+  firstAcceptedAdminLibraryFile,
   isAdminLibraryUploadAllowed,
+  isAdminLibraryVideoFile,
   mediaAdminFileHref,
   mediaLibraryPreviewKind,
   type MediaLibraryPageSize,
@@ -197,6 +199,10 @@ export function MediaLibraryClient({
   const [tagModeDraft, setTagModeDraft] = useState<MediaTagMatchMode>(tagMode)
   const [qDraft, setQDraft] = useState(q)
   const [uploadHint, setUploadHint] = useState<string | null>(null)
+  const [videoUploading, setVideoUploading] = useState(false)
+  const [videoUploadError, setVideoUploadError] = useState<string | null>(null)
+  const [videoReplacing, setVideoReplacing] = useState(false)
+  const [videoReplaceError, setVideoReplaceError] = useState<string | null>(null)
   const [uploadCategory, setUploadCategory] = useState(category !== 'all' ? category : '')
   const [uploadPurpose, setUploadPurpose] = useState('photo')
   const [uploadTag, setUploadTag] = useState(() => {
@@ -214,6 +220,7 @@ export function MediaLibraryClient({
   // Bulk move/tag/delete must not lock folder tree / filters — only the bulk bar.
   const busy =
     uploading ||
+    videoUploading ||
     deleting ||
     pending ||
     creatingCat ||
@@ -223,6 +230,7 @@ export function MediaLibraryClient({
     renamingTag ||
     savingDetails ||
     replacingFile ||
+    videoReplacing ||
     analyzing ||
     applyingSuggest
   const bulkBusy = busy || bulkUpdating || bulkDeleting || bulkPending
@@ -517,6 +525,44 @@ export function MediaLibraryClient({
     file: File,
     flags: { decodeToWebp: boolean; resize: boolean },
   ) {
+    const current = initialDocs.find((doc) => doc.id === id)
+    const currentIsVideo =
+      mediaLibraryPreviewKind(current?.mimeType, current?.filename) === 'video'
+    const nextIsVideo = isAdminLibraryVideoFile(file.type, file.name)
+    if (currentIsVideo || nextIsVideo) {
+      setVideoReplaceError(null)
+      if (!currentIsVideo || !nextIsVideo) {
+        setVideoReplaceError(chrome.fileTypeRejected)
+        return
+      }
+      const fd = new FormData()
+      fd.set('id', id)
+      fd.set('file', file)
+      setVideoReplacing(true)
+      void fetch('/api/admin/media/video', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+      })
+        .then(async (res) => {
+          const body = (await res.json().catch(() => null)) as
+            | { ok?: boolean; error?: string; message?: string }
+            | null
+          if (!res.ok || !body?.ok) {
+            setVideoReplaceError(body?.error || 'Could not replace file.')
+            return
+          }
+          notifySaved(body.message || 'File replaced.')
+          router.refresh()
+        })
+        .catch(() => {
+          setVideoReplaceError('Could not replace file.')
+        })
+        .finally(() => {
+          setVideoReplacing(false)
+        })
+      return
+    }
     const fd = new FormData()
     fd.set('id', id)
     fd.set('file', file)
@@ -864,6 +910,7 @@ export function MediaLibraryClient({
               action={uploadAction}
               onSubmit={(e) => {
                 setUploadHint(null)
+                setVideoUploadError(null)
                 const fd = new FormData(e.currentTarget)
                 const file = fd.get('file')
                 if (!(file instanceof File) || file.size <= 0) {
@@ -871,7 +918,12 @@ export function MediaLibraryClient({
                   setUploadHint(chrome.uploadNeedsFile)
                   return
                 }
-                if (!isAdminLibraryUploadAllowed(file.type, file.name, { documents: true })) {
+                if (
+                  !isAdminLibraryUploadAllowed(file.type, file.name, {
+                    documents: true,
+                    video: true,
+                  })
+                ) {
                   e.preventDefault()
                   setUploadHint(chrome.fileTypeRejected)
                   return
@@ -880,7 +932,33 @@ export function MediaLibraryClient({
                 if (!alt) {
                   e.preventDefault()
                   setUploadHint(chrome.uploadNeedsLabel)
+                  return
                 }
+                if (!isAdminLibraryVideoFile(file.type, file.name)) return
+                e.preventDefault()
+                setVideoUploading(true)
+                void fetch('/api/admin/media/video', {
+                  method: 'POST',
+                  body: fd,
+                  credentials: 'same-origin',
+                })
+                  .then(async (res) => {
+                    const body = (await res.json().catch(() => null)) as
+                      | { ok?: boolean; error?: string; message?: string }
+                      | null
+                    if (!res.ok || !body?.ok) {
+                      setVideoUploadError(body?.error || 'Upload failed.')
+                      return
+                    }
+                    notifySaved(body.message || 'Uploaded.')
+                    router.refresh()
+                  })
+                  .catch(() => {
+                    setVideoUploadError('Upload failed.')
+                  })
+                  .finally(() => {
+                    setVideoUploading(false)
+                  })
               }}
             >
               <header className="page-settings-panel-head">
@@ -898,13 +976,16 @@ export function MediaLibraryClient({
               <input type="hidden" name="libraryDocuments" value="1" />
               <MediaFileField
                 disabled={busy || !storage.ready}
-                accept={ADMIN_LIBRARY_ACCEPT}
+                accept={ADMIN_LIBRARY_UPLOAD_ACCEPT}
                 titleIdle={chrome.dropTitle}
                 titleHint={chrome.dropHint}
                 chooseLabel={chrome.chooseFile}
                 changeLabel={chrome.changeFile}
                 canChooseDecode={canChooseDecode}
                 canChooseResize={canChooseResize}
+                pickFile={(files) =>
+                  firstAcceptedAdminLibraryFile(files, { documents: true, video: true })
+                }
               />
               <div className="sf-media-library-upload-row">
                 <label className="settings-field">
@@ -971,7 +1052,7 @@ export function MediaLibraryClient({
                     className="gantry-toolbar-btn gantry-toolbar-btn-save"
                     disabled={busy || !storage.ready}
                   >
-                    {uploading ? 'Uploading…' : 'Upload'}
+                    {uploading || videoUploading ? 'Uploading…' : 'Upload'}
                   </button>
                 </div>
               </div>
@@ -980,9 +1061,9 @@ export function MediaLibraryClient({
                   {uploadHint}
                 </p>
               ) : null}
-              {uploadState.error ? (
+              {uploadState.error || videoUploadError ? (
                 <p className="form-error" role="alert">
-                  {uploadState.error}
+                  {videoUploadError || uploadState.error}
                 </p>
               ) : null}
               </div>
@@ -1109,7 +1190,12 @@ export function MediaLibraryClient({
               const thumb =
                 kind === 'image'
                   ? mediaAdminFileHref(doc, { inline: true }) || doc.sizes?.thumbnail || doc.url
-                  : ''
+                  : kind === 'video'
+                    ? mediaAdminFileHref(doc, { inline: true }) ||
+                      doc.sizes?.thumbnail ||
+                      doc.sizes?.card ||
+                      ''
+                    : ''
               const badge =
                 kind === 'pdf'
                   ? chrome.filePdf
@@ -1117,9 +1203,11 @@ export function MediaLibraryClient({
                     ? chrome.fileDoc
                     : kind === 'text'
                       ? chrome.fileText
-                      : kind === 'file'
-                        ? chrome.fileOther
-                        : null
+                      : kind === 'video'
+                        ? chrome.fileVideo
+                        : kind === 'file'
+                          ? chrome.fileOther
+                          : null
               const cLabel = doc.categoryLabel
               const pLabel = doc.purpose
                 ? MEDIA_PURPOSES.find((p) => p.value === doc.purpose)?.label || doc.purpose
@@ -1283,8 +1371,8 @@ export function MediaLibraryClient({
           savingDetails={savingDetails}
           detailsError={detailsState.error || null}
           onReplaceFile={requestReplaceFile}
-          replacingFile={replacingFile}
-          replaceError={replaceState.error || null}
+          replacingFile={replacingFile || videoReplacing}
+          replaceError={replaceState.error || videoReplaceError}
         />
       ) : null}
 

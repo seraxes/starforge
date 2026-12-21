@@ -30,7 +30,12 @@ import { resolvePostedMediaEncodeFlags, getMediaEncodePolicy } from './encode-po
 import { ingestImageUpload, removeMediaAsset, replaceMediaFile } from './ingest'
 import { placeMediaAssetInCategory, syncMediaCategoryFolders } from './place-asset'
 import { isLottieJson } from './lottie-file'
-import { isAdminLibraryUploadAllowed, resolveAdminLibraryMime } from './library-files'
+import {
+  isAdminLibraryUploadAllowed,
+  isAdminLibraryVideoFile,
+  mediaLibraryPreviewKind,
+  resolveAdminLibraryMime,
+} from './library-files'
 import {
   mediaSuggestionPatchIsEmpty,
   mergeMediaAnalysisSuggestions,
@@ -48,6 +53,11 @@ import {
   type MediaPipelineRules,
   type MediaPurpose,
 } from './pipeline'
+import {
+  VIDEO_DURATION_SEC_MAX,
+  VIDEO_DURATION_SEC_MIN,
+  videoUploadMiBToBytes,
+} from './video-pipeline'
 import {
   listMedia,
   listMediaTagOptions,
@@ -286,6 +296,18 @@ export async function uploadMediaAction(
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Upload failed.' }
   }
+}
+
+function clampPostedInt(
+  raw: FormDataEntryValue | null,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (raw == null || raw === '') return fallback
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n)))
 }
 
 function parseGroupModeFormMap(
@@ -620,11 +642,19 @@ export async function replaceMediaFileAction(
   if (!(file instanceof File) || file.size <= 0) {
     return { error: 'Choose a file to replace the current one.' }
   }
-  if (!isAdminLibraryUploadAllowed(file.type, file.name, { documents: true })) {
+  if (
+    isAdminLibraryVideoFile(file.type, file.name) ||
+    !isAdminLibraryUploadAllowed(file.type, file.name, { documents: true })
+  ) {
     return {
       error:
         'That file type is not allowed. Use an image, PDF, Word document, plain text file, or a Lottie JSON.',
     }
+  }
+
+  const existing = await getMediaAsset(id)
+  if (existing && mediaLibraryPreviewKind(existing.mimeType, existing.filename) === 'video') {
+    return { error: 'Replace a video with a video file.' }
   }
 
   try {
@@ -700,6 +730,28 @@ export async function saveMediaPipelineSettingsAction(
       thumbnail: formData.get('sizeThumbnail') ?? current.sizes.thumbnail,
       card: formData.get('sizeCard') ?? current.sizes.card,
       large: formData.get('sizeLarge') ?? current.sizes.large,
+    },
+    video: {
+      adminMaxUploadBytes: videoUploadMiBToBytes(
+        formData.get('videoAdminMaxUploadMiB'),
+        current.video.adminMaxUploadBytes,
+      ),
+      adminMaxDurationSec: clampPostedInt(
+        formData.get('videoAdminMaxDurationSec'),
+        VIDEO_DURATION_SEC_MIN,
+        VIDEO_DURATION_SEC_MAX,
+        current.video.adminMaxDurationSec,
+      ),
+      memberMaxUploadBytes: videoUploadMiBToBytes(
+        formData.get('videoMemberMaxUploadMiB'),
+        current.video.memberMaxUploadBytes,
+      ),
+      memberMaxDurationSec: clampPostedInt(
+        formData.get('videoMemberMaxDurationSec'),
+        VIDEO_DURATION_SEC_MIN,
+        VIDEO_DURATION_SEC_MAX,
+        current.video.memberMaxDurationSec,
+      ),
     },
   })
 

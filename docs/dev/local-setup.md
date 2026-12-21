@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-22
+last_verified: 2026-12-21
 ---
 # Local setup
 
@@ -11,6 +11,7 @@ Moved from the root README (slice D6). First-time and day-to-day local database 
 - Node.js `^22.23.4` or `>=24.22.1`
 - Postgres 16 via Docker (`postgres:16-alpine` in `docker-compose.yml`)
 - Optional Redis: `docker compose --profile redis up -d`
+- Optional for video upload: `ffmpeg` and `ffprobe` on `PATH`, or `FFMPEG_PATH`. Image upload works without them. `npm install` does not download ffmpeg. Media → Settings reports ready or missing.
 
 ## First-time
 
@@ -87,6 +88,8 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 Change secrets before any shared use. Production rejects placeholders and requires additional keys — see [production-env-checklist](../ops/production-env-checklist.md).
 
 Optional local Redis content cache: `STARFORGE_CONTENT_CACHE=redis` + `REDIS_URL`. Media defaults to local disk under `/media`; S3 needs `STARFORGE_MEDIA_STORAGE=s3` and the required `S3_*` keys.
+
+Video upload needs system `ffmpeg` and `ffprobe` on `PATH`, or `FFMPEG_PATH` (and optionally `FFPROBE_PATH`) in `.env`. After installing ffmpeg, open a new terminal so `PATH` updates. `npm install` does not download those binaries.
 
 ## Useful docker commands
 

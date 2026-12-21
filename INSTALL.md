@@ -11,6 +11,8 @@ The server must already have:
 - About 2 GB of free RAM
 - Postgres 16 or newer, reachable from this machine. It can be on this server or on another host. This script does not install Postgres.
 
+Video upload needs `ffmpeg` and `ffprobe` on the `starforge` service user `PATH`, or `FFMPEG_PATH` in `/etc/starforge/starforge.env`. The installer does not install ffmpeg, and `npm install` does not download it. Missing ffmpeg does not stop the install. Image upload still works. Media → Settings reports ready or missing.
+
 This version does not start on a server whose domain is not live. That is a later upgrade.
 
 ## Before you run it

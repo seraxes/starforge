@@ -37,6 +37,8 @@ export type { MemberMediaOwnerRow } from './member'
 export { removeMediaAsset } from '@/core/media/ingest'
 export { ingestChatDraftDocument } from './chat-document-ingest'
 export type { ChatDraftDocumentResult } from './chat-document-ingest'
+export { ingestMemberVideoUpload } from './member-video-ingest'
+export type { MemberVideoUploadResult } from './member-video-ingest'
 export {
   CHAT_DOCUMENT_MAX_BYTES,
   chatDocumentContentDisposition,

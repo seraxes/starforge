@@ -45,6 +45,7 @@ async function loadMediaPipelineRulesUncached(): Promise<MediaSettingsLoadResult
       decodeByGroup: {},
       resizeByGroup: {},
       sizes: { ...DEFAULT_MEDIA_PIPELINE_RULES.sizes },
+      video: { ...DEFAULT_MEDIA_PIPELINE_RULES.video },
     },
     source: 'default',
     isFallback: true,

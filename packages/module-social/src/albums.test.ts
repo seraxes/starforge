@@ -25,6 +25,7 @@ function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractCon
 const library = new Map<string, MediaResolveResult>([
   ['img-1', { mediaId: 'img-1', mimeType: 'image/jpeg' }],
   ['img-2', { mediaId: 'img-2', mimeType: 'image/png' }],
+  ['vid-1', { mediaId: 'vid-1', mimeType: 'video/mp4' }],
 ])
 
 function resolveKnown(mediaId: string): MediaResolveResult | null {
@@ -112,6 +113,26 @@ describe('albums member / group / page', () => {
       }),
       true,
     )
+  })
+
+  it('adds one owned video to a member album (success path)', () => {
+    const albums = mem()
+    const member = albums.create({
+      title: 'Clips',
+      ownerType: 'user',
+      ownerId: 'alice',
+      createdByUserId: 'alice',
+    })
+    assert.equal(member.ok, true)
+    if (!member.ok) return
+    const item = albums.addItem({
+      albumId: member.album.id,
+      mediaId: 'vid-1',
+      actorUserId: 'alice',
+    })
+    assert.equal(item.ok, true)
+    if (!item.ok) return
+    assert.equal(item.item.mediaId, 'vid-1')
   })
 
   it('refuses an unknown mediaId (failure path)', () => {

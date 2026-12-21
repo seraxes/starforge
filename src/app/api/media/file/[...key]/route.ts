@@ -1,9 +1,4 @@
-import { NextResponse } from 'next/server'
-
-import {
-  chatDocumentContentDisposition,
-  isChatDocumentMime,
-} from '@/core/media/chat-document'
+import { respondMediaFile } from '@/core/media/file-bytes'
 import { isPrivateFormMedia } from '@/core/media/privacy'
 import { findStoredObjectByKey } from '@/core/media/document-store'
 import { getMediaStorage } from '@/core/media/storage'
@@ -32,8 +27,10 @@ type Ctx = { params: Promise<{ key: string[] }> }
  * door 404s a chat-draft file. Allowed draft and bound chat files stay private.
  * A bound or draft chat PDF or plain-text file downloads as an attachment.
  * Chat images may stay inline so the thread can still show them.
+ * `Range` is honored after those gates: a satisfiable range is 206, a range
+ * past the end is 416, and a denied gate still 404s.
  */
-export async function GET(_req: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
   const { key: parts } = await ctx.params
   let key = ''
   try {
@@ -66,30 +63,16 @@ export async function GET(_req: Request, ctx: Ctx) {
     restricted = gate.restricted === true
   }
 
-  const stored = await getMediaStorage().read(object.key)
-  if (!stored) {
-    return mediaNotFoundResponse()
-  }
-
-  const mime = stored.mimeType || object.mimeType || 'application/octet-stream'
-  const chatDocument = chatGate.kind === 'allow' && isChatDocumentMime(mime)
-  return new NextResponse(new Uint8Array(stored.body), {
-    status: 200,
-    headers: {
-      'Content-Type': mime,
-      'Cache-Control': restricted
-        ? chatGate.kind === 'allow'
-          ? 'private'
-          : 'private, no-store'
-        : 'public, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-      ...(chatDocument
-        ? {
-            'Content-Disposition': chatDocumentContentDisposition(
-              object.filename || 'download',
-            ),
-          }
-        : {}),
+  return respondMediaFile({
+    access: {
+      kind: 'allow',
+      restricted,
+      chatAllow: chatGate.kind === 'allow',
     },
+    storage: getMediaStorage(),
+    key: object.key,
+    mimeType: object.mimeType,
+    filename: object.filename,
+    rangeHeader: req.headers.get('range'),
   })
 }

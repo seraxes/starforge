@@ -1,6 +1,6 @@
 # product:chat
 
-Messenger-style member chat. Advanced module: `product:chat`, `requires` Profiles. Slices 1–8 are direct messages, inbox, Seen, reports, who may start a chat, images, groups, and PDF or plain text. Reactions, reply, typing, search, and mute wait. Video files and calls stay out. Staff do not browse inboxes.
+Messenger-style member chat. Advanced module: `product:chat`, `requires` Profiles. Slices 1–8 are direct messages, inbox, Seen, reports, who may start a chat, images, groups, and PDF or plain text. Reactions, reply, typing, search, and mute wait. Video files wait on Media video upload and playback. Calls stay out. Staff do not browse inboxes.
 
 Plan: [chat-pack-plan](../../../docs/project-context/docs/chat-pack-plan.md). Coding order: [chat-build-spec](../../../docs/project-context/docs/chat-build-spec.md).
 

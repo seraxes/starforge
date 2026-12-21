@@ -3,7 +3,14 @@ import { createS3MediaStorage } from './s3'
 import type { MediaStorage, MediaStorageInfo, MediaStorageKind } from './types'
 
 export type { MediaStorage, MediaStorageInfo, MediaStorageKind }
-export type { MediaPutInput, MediaPutResult, MediaReadResult } from './types'
+export type {
+  MediaByteRangeRequest,
+  MediaPutInput,
+  MediaPutResult,
+  MediaRangeReadOutcome,
+  MediaRangeReadResult,
+  MediaReadResult,
+} from './types'
 
 /**
  * Active media storage backend.

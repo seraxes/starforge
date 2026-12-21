@@ -17,7 +17,7 @@ export type { MediaPickerValue } from './admin/MediaPicker'
 
 /** Members (non-admins): upload / re-use *own* images — never the admin library. */
 export { MemberMediaPicker } from './admin/MemberMediaPicker'
-export type { MemberMediaPickerProps } from './admin/MemberMediaPicker'
+export type { MemberMediaPickerProps, MemberMediaPick } from './admin/MemberMediaPicker'
 export {
   PUBLIC_ACCOUNT_MEDIA_PATH,
   publicAccountMediaHref,
@@ -43,6 +43,13 @@ export {
 } from './image-frame'
 
 export { MediaLightbox, mediaLightboxSrc } from './admin/MediaLightbox'
+
+/** Native player for library video. Public binds pass `mediaId`; playback stays on `/api/media/{id}`. */
+export { MediaVideoPlayer } from './MediaVideoPlayer'
+export {
+  mediaVideoPlaybackSrc,
+  mediaVideoPosterSrc,
+} from '@/core/media/library-files'
 
 /** Pure category helpers — safe in client components. */
 export {

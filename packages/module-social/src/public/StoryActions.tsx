@@ -12,7 +12,7 @@ import React, {
 } from 'react'
 import { createPortal } from 'react-dom'
 
-import { MemberMediaPicker } from '@/modules/media/api'
+import { MemberMediaPicker, type MemberMediaPick } from '@/modules/media/api'
 
 import {
   createStoryAction,
@@ -207,6 +207,7 @@ export function CreateStoryForm({
   const mentionSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [state, action, pending] = useActionState(createStoryAction, initial)
   const [mediaId, setMediaId] = useState('')
+  const [mediaMime, setMediaMime] = useState<string | null>(null)
   const [layers, setLayers] = useState<StoryTextLayer[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [effect, setEffect] = useState<StoryEffect | ''>('')
@@ -508,17 +509,31 @@ export function CreateStoryForm({
               onPointerUp={onLayerPointerUp}
               onPointerCancel={onLayerPointerUp}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-              <img
-                src={`/api/media/${encodeURIComponent(mediaId)}`}
-                alt=""
-                className={
-                  effectClass
-                    ? `sf-social-story-editor-media ${effectClass}`
-                    : 'sf-social-story-editor-media'
-                }
-                draggable={false}
-              />
+              {mediaMime?.startsWith('video/') ? (
+                <video
+                  src={`/api/media/${encodeURIComponent(mediaId)}`}
+                  className={
+                    effectClass
+                      ? `sf-social-story-editor-media ${effectClass}`
+                      : 'sf-social-story-editor-media'
+                  }
+                  muted
+                  playsInline
+                  preload="metadata"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+                <img
+                  src={`/api/media/${encodeURIComponent(mediaId)}`}
+                  alt=""
+                  className={
+                    effectClass
+                      ? `sf-social-story-editor-media ${effectClass}`
+                      : 'sf-social-story-editor-media'
+                  }
+                  draggable={false}
+                />
+              )}
               <StoryStickersPaint
                 stickers={stickers}
                 selectedId={selectedStickerId}
@@ -573,12 +588,16 @@ export function CreateStoryForm({
               key={mediaId || 'empty-story-media'}
               label={t('storyCreateHint')}
               value={mediaId}
-              onChange={(id) => setMediaId(id)}
+              onChange={(id, picked?: MemberMediaPick) => {
+                setMediaId(id)
+                setMediaMime(id ? (picked?.mimeType ?? null) : null)
+              }}
               context="social-story"
               chrome="public"
               shape="wide"
               showPreview={false}
               disabled={pending}
+              acceptVideo
               hint={t('storyMediaHint')}
             />
           </div>

@@ -43,14 +43,15 @@
   "tagFilterEmpty": "Még nincs címke — hozz létre egyet a Címkék alatt.",
   "uploadNeedsFile": "Először válassz fájlt.",
   "uploadNeedsLabel": "Adj egy rövid feliratot a fájlhoz.",
-  "uploadIntro": "Húzz ide képet, PDF-et, Word- vagy szövegfájlt, majd adj feliratot. A fotók alapból WebP-re kerülnek. Leghosszabb él {maxEdge} px (Média → Beállítások).",
+  "uploadIntro": "Húzz ide képet, PDF-et, Word- vagy szövegfájlt vagy videót, majd adj feliratot. A fotók alapból WebP-re kerülnek. Leghosszabb él {maxEdge} px (Média → Beállítások).",
   "dropTitle": "Húzd ide a fájlt, vagy válassz egyet",
-  "dropHint": "Kép, PDF, Word vagy sima szöveg.",
+  "dropHint": "Kép, PDF, Word, sima szöveg, MP4, WebM vagy MOV.",
   "chooseFile": "Fájl választása…",
   "changeFile": "Másik fájl",
   "emptyUpload": "Tölts fel egy fájlt fent, vagy válassz másik mappát.",
   "filePdf": "PDF",
   "fileDoc": "DOC",
   "fileText": "TXT",
+  "fileVideo": "VIDEÓ",
   "fileOther": "FÁJL"
 }

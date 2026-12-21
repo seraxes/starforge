@@ -77,6 +77,8 @@ export const sfMediaAssets = pgTable(
     filesize: integer('filesize'),
     width: integer('width'),
     height: integer('height'),
+    /** Delivery duration in milliseconds. Null for images and documents. */
+    durationMs: integer('duration_ms'),
     purpose: text('purpose').notNull().default('photo'),
     folder: text('folder').notNull().default('general'),
     isPrivate: boolean('private').notNull().default(false),

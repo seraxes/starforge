@@ -391,6 +391,24 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     group: 'infra',
   },
   {
+    key: 'FFMPEG_PATH',
+    label: 'FFMPEG_PATH',
+    description:
+      'Optional ffmpeg binary or directory. Unset uses ffmpeg on PATH. Video upload needs ffmpeg and ffprobe. npm install does not download them.',
+    secret: false,
+    kind: 'text',
+    group: 'infra',
+  },
+  {
+    key: 'FFPROBE_PATH',
+    label: 'FFPROBE_PATH',
+    description:
+      'Optional ffprobe binary or directory. Unset uses a sibling of FFMPEG_PATH, or ffprobe on PATH.',
+    secret: false,
+    kind: 'text',
+    group: 'infra',
+  },
+  {
     key: 'NEXT_PUBLIC_TURNSTILE_SITE_KEY',
     label: 'NEXT_PUBLIC_TURNSTILE_SITE_KEY',
     description: 'Cloudflare Turnstile site key (public).',

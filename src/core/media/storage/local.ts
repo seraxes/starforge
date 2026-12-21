@@ -1,12 +1,21 @@
-import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, open, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
+import { resolveMediaByteRange } from '../byte-range'
 import {
   MEDIA_DERIVATIVES_DIR,
   assertSafeMediaKey,
   mediaPublicFileUrl,
 } from '../storage-key'
-import type { MediaPutInput, MediaPutResult, MediaReadResult, MediaStorage, MediaStorageInfo } from './types'
+import type {
+  MediaByteRangeRequest,
+  MediaPutInput,
+  MediaPutResult,
+  MediaRangeReadOutcome,
+  MediaReadResult,
+  MediaStorage,
+  MediaStorageInfo,
+} from './types'
 
 export { assertSafeMediaKey } from '../storage-key'
 
@@ -118,6 +127,44 @@ export const localMediaStorage: MediaStorage = {
       return { body, mimeType: null }
     } catch {
       return null
+    }
+  },
+
+  async readRange(
+    key: string,
+    range: MediaByteRangeRequest,
+  ): Promise<MediaRangeReadOutcome> {
+    let handle: Awaited<ReturnType<typeof open>>
+    try {
+      handle = await open(mediaDiskPath(key), 'r')
+    } catch {
+      return { ok: false, reason: 'missing' }
+    }
+    try {
+      const stat = await handle.stat()
+      const size = stat.size
+      const resolved = resolveMediaByteRange(range, size)
+      if (!resolved) {
+        return { ok: false, reason: 'unsatisfiable', size }
+      }
+      const length = resolved.end - resolved.start + 1
+      const body = Buffer.alloc(length)
+      const { bytesRead } = await handle.read(body, 0, length, resolved.start)
+      if (bytesRead <= 0) {
+        return { ok: false, reason: 'unsatisfiable', size }
+      }
+      return {
+        ok: true,
+        body: bytesRead === length ? body : body.subarray(0, bytesRead),
+        mimeType: null,
+        start: resolved.start,
+        end: resolved.start + bytesRead - 1,
+        size,
+      }
+    } catch {
+      return { ok: false, reason: 'missing' }
+    } finally {
+      await handle.close().catch(() => {})
     }
   },
 

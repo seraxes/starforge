@@ -4,8 +4,12 @@ import { describe, it } from 'node:test'
 import {
   MEDIA_LIBRARY_PAGE_SIZE,
   isAdminLibraryUploadAllowed,
+  isAdminLibraryVideoFile,
   mediaAdminFileHref,
   mediaLibraryPreviewKind,
+  mediaPickerShowsDoc,
+  mediaVideoPlaybackSrc,
+  mediaVideoPosterSrc,
   parseMediaLibraryPageSize,
   resolveAdminLibraryMime,
 } from './library-files'
@@ -59,6 +63,20 @@ describe('admin library file kinds', () => {
     )
   })
 
+  it('allows standing video types only when the library opts in', () => {
+    assert.equal(isAdminLibraryVideoFile('video/mp4', 'clip.mp4'), true)
+    assert.equal(isAdminLibraryVideoFile('', 'clip.mov'), true)
+    assert.equal(isAdminLibraryUploadAllowed('video/mp4', 'clip.mp4', { documents: true }), false)
+    assert.equal(
+      isAdminLibraryUploadAllowed('video/mp4', 'clip.mp4', { documents: true, video: true }),
+      true,
+    )
+    assert.equal(
+      isAdminLibraryUploadAllowed('video/webm', 'clip.webm', { documents: true, video: true }),
+      true,
+    )
+  })
+
   it('fills an empty browser MIME from the extension', () => {
     assert.equal(resolveAdminLibraryMime('', 'scan.pdf'), 'application/pdf')
     assert.equal(resolveAdminLibraryMime('image/png', 'a.png'), 'image/png')
@@ -69,6 +87,8 @@ describe('admin library file kinds', () => {
     assert.equal(mediaLibraryPreviewKind('text/plain', 'a.txt'), 'text')
     assert.equal(mediaLibraryPreviewKind('image/png', 'a.png'), 'image')
     assert.equal(mediaLibraryPreviewKind('image/svg+xml', 'a.svg'), 'file')
+    assert.equal(mediaLibraryPreviewKind('video/mp4', 'clip.mp4'), 'video')
+    assert.equal(mediaLibraryPreviewKind('', 'clip.mov'), 'video')
     assert.equal(mediaAdminFileHref({ id: '9', private: false, folder: 'general' }), null)
     assert.equal(
       mediaAdminFileHref({ id: '9', private: true, folder: 'general' }, { inline: true }),
@@ -78,5 +98,27 @@ describe('admin library file kinds', () => {
       mediaAdminFileHref({ id: '4', folder: 'forms' }),
       '/api/admin/form-attachments/4',
     )
+  })
+
+  it('success: a stored video classifies as video for the library card and player', () => {
+    assert.equal(mediaLibraryPreviewKind('video/mp4', 'clip.mp4'), 'video')
+    assert.equal(mediaLibraryPreviewKind('video/webm', 'clip.webm'), 'video')
+    assert.equal(mediaLibraryPreviewKind('video/quicktime', 'clip.mov'), 'video')
+    assert.equal(mediaVideoPlaybackSrc('vid-1'), '/api/media/vid-1')
+    assert.equal(mediaVideoPosterSrc('vid-1'), '/api/media/vid-1?variant=thumbnail')
+  })
+
+  it('image picker hides video; video picker lists only video', () => {
+    assert.equal(mediaPickerShowsDoc('image', 'video/mp4', 'clip.mp4'), false)
+    assert.equal(mediaPickerShowsDoc('image', 'image/jpeg', 'photo.jpg'), true)
+    assert.equal(mediaPickerShowsDoc('video', 'video/mp4', 'clip.mp4'), true)
+    assert.equal(mediaPickerShowsDoc('video', 'image/jpeg', 'photo.jpg'), false)
+  })
+
+  it('failure: a PDF stays a PDF badge and an image stays an image thumb', () => {
+    assert.equal(mediaLibraryPreviewKind('application/pdf', 'a.pdf'), 'pdf')
+    assert.equal(mediaLibraryPreviewKind('image/jpeg', 'photo.jpg'), 'image')
+    assert.equal(mediaLibraryPreviewKind('image/webp', 'poster.webp'), 'image')
+    assert.equal(isAdminLibraryUploadAllowed('video/mp4', 'clip.mp4'), false)
   })
 })

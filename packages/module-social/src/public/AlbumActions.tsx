@@ -74,6 +74,7 @@ export function AddAlbumItemForm({ albumId }: { albumId: string }) {
           chrome="public"
           shape="wide"
           disabled={pending}
+          acceptVideo
           hint="File stays in Media."
         />
       </div>

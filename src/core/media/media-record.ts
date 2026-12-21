@@ -26,6 +26,8 @@ export type MediaDoc = {
   filesize: number | null
   width: number | null
   height: number | null
+  /** Delivery duration in milliseconds. Null when the file is not video. */
+  durationMs: number | null
   folder: string | null
   purpose: string | null
   private: boolean

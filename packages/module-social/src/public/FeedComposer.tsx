@@ -3,11 +3,15 @@
 import React, { useActionState, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 
-import { MemberMediaPicker } from '@/modules/media/api'
+import { MemberMediaPicker, type MemberMediaPick } from '@/modules/media/api'
 import { insertTextIntoValue } from '@/modules/rich-editor/api'
 
 import { createTextPostAction, type SocialFeedActionState } from '../actions'
-import { POST_MEDIA_IMAGE_MAX } from '../posts'
+import {
+  POST_MEDIA_IMAGE_MAX,
+  classifyMediaMime,
+  decidePostAttachments,
+} from '../posts'
 import { SocialAvatar } from './SocialAvatar'
 import { SocialEmojiInsertButton } from './SocialEmojiInsert'
 import { useDismissible } from './useDismissible'
@@ -104,6 +108,7 @@ export function FeedComposer({
   authorAvatarSrc = null,
   allowText = true,
   allowMedia = false,
+  allowPostVideo = true,
   allowLink = false,
   allowPoll = false,
   allowCheckin = false,
@@ -118,6 +123,8 @@ export function FeedComposer({
   authorAvatarSrc?: string | null
   allowText?: boolean
   allowMedia?: boolean
+  /** Pack allowPostVideo. false keeps the picker image-only. */
+  allowPostVideo?: boolean
   allowLink?: boolean
   allowPoll?: boolean
   allowCheckin?: boolean
@@ -135,6 +142,7 @@ export function FeedComposer({
   const [linkDraft, setLinkDraft] = useState('')
   const [linkError, setLinkError] = useState('')
   const [draftMediaId, setDraftMediaId] = useState('')
+  const [mediaKinds, setMediaKinds] = useState<Record<string, string | null>>({})
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const groupAllowed = ownedGroups.length > 0
   const imageCap = Math.min(
@@ -158,7 +166,8 @@ export function FeedComposer({
 
   const expanded = open || body.trim().length > 0 || block !== null
   const mediaIds = block?.kind === 'media' ? block.mediaIds : []
-  const atMax = mediaIds.length >= imageCap
+  const hasVideo = mediaIds.some((id) => classifyMediaMime(mediaKinds[id]) === 'video')
+  const atMax = hasVideo || mediaIds.length >= imageCap
   const fields = stageSubmitFields(block)
   const canPost = stageCanPost({ body, block, allowText })
   const canCollapse = expanded && !pending && body.trim().length === 0 && block === null && !tool
@@ -173,6 +182,7 @@ export function FeedComposer({
     setLinkDraft('')
     setLinkError('')
     setDraftMediaId('')
+    setMediaKinds({})
   }, [state.ok, state.postId])
 
   function startKind(kind: StageBlockKind) {
@@ -278,13 +288,36 @@ export function FeedComposer({
     applyLink(url, cleaned)
   }
 
-  function addMedia(mediaId: string) {
+  function addMedia(mediaId: string, picked?: MemberMediaPick) {
     const id = mediaId.trim()
     if (!id) return
-    setBlock((current) => {
-      const ids = current?.kind === 'media' ? current.mediaIds : []
-      if (ids.includes(id) || ids.length >= imageCap) return current?.kind === 'media' ? current : { kind: 'media', mediaIds: ids }
-      return { kind: 'media', mediaIds: [...ids, id] }
+    const mimeType = picked?.mimeType ?? null
+    setMediaKinds((prevKinds) => {
+      const nextKinds = { ...prevKinds, [id]: mimeType }
+      setBlock((current) => {
+        const ids = current?.kind === 'media' ? current.mediaIds : []
+        if (ids.includes(id)) {
+          return current?.kind === 'media' ? current : { kind: 'media', mediaIds: ids }
+        }
+        const nextIds = [...ids, id]
+        const mimeFor = (mediaKey: string) =>
+          mediaKey === id ? mimeType : (nextKinds[mediaKey] ?? prevKinds[mediaKey] ?? null)
+        const mimesKnown = nextIds.every((mediaKey) => Boolean(mimeFor(mediaKey)))
+        if (mimesKnown) {
+          const decided = decidePostAttachments(
+            nextIds,
+            (mediaKey) => ({ mediaId: mediaKey, mimeType: mimeFor(mediaKey) }),
+            { maxImages: imageCap, allowVideo: allowPostVideo },
+          )
+          if (!decided.ok) {
+            return current?.kind === 'media' ? current : { kind: 'media', mediaIds: ids }
+          }
+        } else if (ids.length >= imageCap) {
+          return current?.kind === 'media' ? current : { kind: 'media', mediaIds: ids }
+        }
+        return { kind: 'media', mediaIds: nextIds }
+      })
+      return nextKinds
     })
     setDraftMediaId('')
     setOpen(true)
@@ -295,6 +328,11 @@ export function FeedComposer({
       if (current?.kind !== 'media') return current
       const mediaIdsNext = current.mediaIds.filter((id) => id !== mediaId)
       return mediaIdsNext.length > 0 ? { kind: 'media', mediaIds: mediaIdsNext } : null
+    })
+    setMediaKinds((current) => {
+      const next = { ...current }
+      delete next[mediaId]
+      return next
     })
   }
 
@@ -601,8 +639,17 @@ export function FeedComposer({
           <ul className="sf-social-feed-media">
             {block.mediaIds.map((id) => (
               <li key={id} className="sf-social-feed-media-item">
-                {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
-                <img src={`/api/media/${encodeURIComponent(id)}`} alt="" />
+                {classifyMediaMime(mediaKinds[id]) === 'video' ? (
+                  <video
+                    src={`/api/media/${encodeURIComponent(id)}`}
+                    playsInline
+                    preload="metadata"
+                    muted
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- Media library redirect
+                  <img src={`/api/media/${encodeURIComponent(id)}`} alt="" />
+                )}
                 <button
                   type="button"
                   className="sf-social-btn sf-social-btn-ghost sf-social-stage-media-remove"
@@ -666,14 +713,25 @@ export function FeedComposer({
         <div className="sf-social-stage-tool">
           <MemberMediaPicker
             key={mediaIds.join(',') || 'empty-media'}
-            label={mediaIds.length === 0 ? t('composerAddPhoto') : t('composerAddAnotherPhoto')}
+            label={
+              mediaIds.length === 0
+                ? allowPostVideo
+                  ? t('composerAddMedia')
+                  : t('composerAddPhoto')
+                : t('composerAddAnotherPhoto')
+            }
             value={draftMediaId}
             onChange={addMedia}
             context="social-post"
             chrome="public"
             shape="wide"
             disabled={pending}
-            hint={t('composerMediaHint', { max: imageCap })}
+            acceptVideo={allowPostVideo}
+            hint={
+              allowPostVideo
+                ? t('composerMediaHintVideo', { max: imageCap })
+                : t('composerMediaHint', { max: imageCap })
+            }
           />
         </div>
       ) : null}

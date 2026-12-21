@@ -1,7 +1,9 @@
 import React from 'react'
 
+import { MediaVideoPlayer } from '@/modules/media/api'
+
 import { sanitizeRichHtml } from './sanitize'
-import { videoEmbedSrc, type VideoProvider } from './nodes/video'
+import { richMediaVideoBind, videoEmbedSrc, type VideoProvider } from './nodes/video'
 
 type Props = {
   html: string | null | undefined
@@ -11,7 +13,7 @@ type Props = {
 type Segment =
   | { kind: 'html'; html: string }
   | { kind: 'embed'; provider: 'youtube' | 'vimeo'; videoId: string }
-  | { kind: 'media'; src: string; mediaId?: string }
+  | { kind: 'media'; mediaId: string; src: string; poster: string }
 
 const VIDEO_SPLIT =
   /<div\b[^>]*\bdata-sf=["']video["'][^>]*(?:\/>|>\s*<\/div>)/gi
@@ -19,9 +21,11 @@ const VIDEO_SPLIT =
 function parseSegments(safe: string): Segment[] {
   const segments: Segment[] = []
   let last = 0
+  let sawVideo = false
   const re = new RegExp(VIDEO_SPLIT.source, 'gi')
   let match: RegExpExecArray | null
   while ((match = re.exec(safe))) {
+    sawVideo = true
     if (match.index > last) {
       segments.push({ kind: 'html', html: safe.slice(last, match.index) })
     }
@@ -32,8 +36,16 @@ function parseSegments(safe: string): Segment[] {
     const src = /data-src=["']([^"']+)["']/i.exec(tag)?.[1] || ''
     const mediaId = /data-media-id=["']([^"']+)["']/i.exec(tag)?.[1] || ''
 
-    if (provider === 'media' && src) {
-      segments.push({ kind: 'media', src, mediaId: mediaId || undefined })
+    if (provider === 'media') {
+      const bind = richMediaVideoBind(mediaId, src)
+      if (bind) {
+        segments.push({
+          kind: 'media',
+          mediaId: bind.mediaId,
+          src: bind.src,
+          poster: bind.poster,
+        })
+      }
     } else if ((provider === 'youtube' || provider === 'vimeo') && videoId) {
       segments.push({ kind: 'embed', provider, videoId })
     } else {
@@ -44,12 +56,14 @@ function parseSegments(safe: string): Segment[] {
   if (last < safe.length) {
     segments.push({ kind: 'html', html: safe.slice(last) })
   }
-  return segments.length > 0 ? segments : [{ kind: 'html', html: safe }]
+  if (segments.length > 0) return segments
+  if (sawVideo) return []
+  return [{ kind: 'html', html: safe }]
 }
 
 /**
  * Public/admin read-only render of sanitized rich HTML.
- * Video placeholders become allowlisted embeds or Media `<video>` players.
+ * Video placeholders become allowlisted embeds or MediaVideoPlayer binds.
  */
 export function RichContent({ html, className }: Props) {
   const safe = sanitizeRichHtml(html)
@@ -73,12 +87,11 @@ export function RichContent({ html, className }: Props) {
         if (seg.kind === 'media') {
           return (
             <div key={`m-${i}`} className="sf-rich-video-embed sf-rich-video-file">
-              <video
+              <MediaVideoPlayer
+                mediaId={seg.mediaId}
                 src={seg.src}
-                controls
-                playsInline
-                preload="metadata"
-                data-media-id={seg.mediaId || undefined}
+                poster={seg.poster}
+                title="Video"
               />
             </div>
           )

@@ -158,6 +158,36 @@ describe('post media attachments', () => {
       decidePostAttachments(['pdf-1'], resolveKnown),
       { ok: false, reason: 'invalid_media_mix' },
     )
+    assert.deepEqual(
+      createPostRecord(
+        {
+          authorUserId: 'alice',
+          body: 'mix',
+          mediaIds: ['img-1', 'vid-1'],
+        },
+        { resolveMedia: resolveKnown },
+      ),
+      { ok: false, reason: 'invalid_media_mix' },
+    )
+  })
+
+  it('refuses a video bind when allowPostVideo is false (failure path)', () => {
+    assert.deepEqual(
+      decidePostAttachments(['vid-1'], resolveKnown, { allowVideo: false }),
+      { ok: false, reason: 'invalid_media_mix' },
+    )
+    assert.deepEqual(
+      createPostRecord(
+        { authorUserId: 'alice', body: '', mediaIds: ['vid-1'] },
+        { resolveMedia: resolveKnown, allowPostVideo: false },
+      ),
+      { ok: false, reason: 'invalid_media_mix' },
+    )
+    const imagesStillOk = createPostRecord(
+      { authorUserId: 'alice', body: 'pics', mediaIds: ['img-1'] },
+      { resolveMedia: resolveKnown, allowPostVideo: false, newId: () => 'post-img-novideo' },
+    )
+    assert.equal(imagesStillOk.ok, true)
   })
 
   it('attaches a public file to a public post (success path)', () => {

@@ -189,7 +189,7 @@ Existing Chat files are marked private and their objects are rewritten to a priv
 
 ### 9. Video files
 
-Not until slices 1–8 are in tree. One video per message, size cap recorded on the media door, upload once through a Media-owned presigned URL, then bind the `mediaId`. No transcode. Playback uses the slice 6 gate.
+Not until slices 1–8 are in tree, and not until Media can upload and serve video. Media owns the file: library upload, sniff, size cap, private store, and `/api/media` playback. Chat binds one `mediaId` per message and reuses the slice 6 gate. Chat does not ship a second video path. No transcode in Chat.
 
 **Success test:** a bound video `mediaId` is served to a member in the window and is not published on the bus.  
 **Failure test:** a non-member is 404, and a second video on the same message is refused.

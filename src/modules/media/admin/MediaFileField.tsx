@@ -33,6 +33,8 @@ type Props = {
    * on outer pickers handle immediate upload.
    */
   onDroppedFile?: (file: File) => void
+  /** Override the default image-only picker (admin library documents / video). */
+  pickFile?: (files: FileList | null) => File | undefined
 }
 
 /**
@@ -51,6 +53,7 @@ export function MediaFileField({
   canChooseDecode = false,
   canChooseResize = false,
   onDroppedFile,
+  pickFile,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
@@ -64,7 +67,7 @@ export function MediaFileField({
 
   function applyFiles(files: FileList | null, fromDrop = false) {
     const input = inputRef.current
-    const file = firstAcceptedImageFile(files)
+    const file = pickFile ? pickFile(files) : firstAcceptedImageFile(files)
     if (!input || !file) {
       setFileName('')
       return

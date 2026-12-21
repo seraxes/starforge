@@ -652,4 +652,21 @@ describe('stories visibility + viewers', () => {
     assert.equal(missing.ok, false)
     if (!missing.ok) assert.equal(missing.reason, 'unknown_sticker')
   })
+
+  it('creates a story from one owned video (success path)', () => {
+    const mem = createStoryMemory({
+      resolveMedia: (mediaId) =>
+        mediaId.trim() === 'vid-story'
+          ? { mediaId: 'vid-story', mimeType: 'video/mp4' }
+          : null,
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'vid-story',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(created.story.mediaId, 'vid-story')
+    assert.equal(created.story.mimeType, 'video/mp4')
+  })
 })

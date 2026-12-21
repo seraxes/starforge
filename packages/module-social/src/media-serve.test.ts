@@ -78,6 +78,28 @@ describe('canViewBoundMedia (serve)', () => {
     )
   })
 
+  it('denies a stranger a non-public video bind (failure path)', () => {
+    const owning: BoundMediaOwner = {
+      authorUserId: 'alice',
+      audience: 'friends',
+    }
+    const level = mediaAccessLevelFromFacts({
+      binds: [{ audience: 'friends' }],
+    })
+    assert.equal(mediaBindIsRestricted(level), true)
+    assert.equal(
+      canViewBoundMedia(
+        owning,
+        baseCtx({ viewerUserId: 'stranger', areFriends: false }),
+      ),
+      false,
+    )
+    assert.equal(
+      canViewBoundMedia(owning, baseCtx({ viewerUserId: 'alice' })),
+      true,
+    )
+  })
+
   it('denies an only_me bind for anyone except the author (failure path)', () => {
     const owning: BoundMediaOwner = {
       authorUserId: 'alice',

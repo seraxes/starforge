@@ -32,6 +32,12 @@ export function parseMediaLibraryPageSize(raw: string | undefined): MediaLibrary
 export const ADMIN_LIBRARY_ACCEPT =
   'image/*,application/pdf,text/plain,.txt,.doc,.docx,.json,application/json,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
+/** Admin library upload accept: images, documents, and standing video types. */
+export const ADMIN_LIBRARY_UPLOAD_ACCEPT =
+  `${ADMIN_LIBRARY_ACCEPT},video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov,.qt`
+
+const VIDEO_EXT = new Set(['.mp4', '.m4v', '.webm', '.mov', '.qt'])
+
 const DOC_MIME = new Set([
   'application/pdf',
   'text/plain',
@@ -55,6 +61,11 @@ const EXT_MIME: Record<string, string> = {
   '.bmp': 'image/bmp',
   '.tif': 'image/tiff',
   '.tiff': 'image/tiff',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.qt': 'video/quicktime',
 }
 
 const IMAGE_EXT = new Set([
@@ -88,19 +99,32 @@ export function resolveAdminLibraryMime(mimeType: string, fileName: string): str
   return EXT_MIME[fileExt(fileName)] || mime || 'application/octet-stream'
 }
 
+/** Client hint that a library file should take the dedicated video route. */
+export function isAdminLibraryVideoFile(mimeType: string, fileName: string): boolean {
+  const mime = resolveAdminLibraryMime(mimeType, fileName)
+  const ext = fileExt(fileName)
+  if (mime === 'video/mp4' || mime === 'video/webm' || mime === 'video/quicktime') {
+    return true
+  }
+  if (mime === 'video/x-m4v' || mime === 'video/mov') return true
+  return VIDEO_EXT.has(ext)
+}
+
 /**
  * Admin library allow check.
  * `documents: false` (MediaPicker) keeps image-only uploads.
  * `documents: true` (`/admin/media`) also allows the Forms document types.
+ * `video: true` allows the standing video types on the library upload form.
  */
 export function isAdminLibraryUploadAllowed(
   mimeType: string,
   fileName: string,
-  opts?: { documents?: boolean },
+  opts?: { documents?: boolean; video?: boolean },
 ): boolean {
   if (isSvgUpload(mimeType, fileName)) return false
   const mime = resolveAdminLibraryMime(mimeType, fileName)
   const ext = fileExt(fileName)
+  if (opts?.video && isAdminLibraryVideoFile(mimeType, fileName)) return true
   if (DOC_MIME.has(mime)) return Boolean(opts?.documents)
   if (mime.startsWith('image/')) return true
   if (IMAGE_EXT.has(ext)) return true
@@ -109,7 +133,19 @@ export function isAdminLibraryUploadAllowed(
   return Boolean(mapped && DOC_MIME.has(mapped))
 }
 
-export type MediaLibraryPreviewKind = 'image' | 'pdf' | 'doc' | 'text' | 'file'
+/** First library file from a drop / picker, including documents and video when asked. */
+export function firstAcceptedAdminLibraryFile(
+  files: FileList | readonly File[] | null | undefined,
+  opts?: { documents?: boolean; video?: boolean },
+): File | undefined {
+  if (!files || !('length' in files) || files.length <= 0) return undefined
+  for (const file of Array.from(files as ArrayLike<File>)) {
+    if (isAdminLibraryUploadAllowed(file.type, file.name, opts)) return file
+  }
+  return undefined
+}
+
+export type MediaLibraryPreviewKind = 'image' | 'pdf' | 'doc' | 'text' | 'video' | 'file'
 
 /** How the library card / lightbox should render a file. SVG is never an `<img>`. */
 export function mediaLibraryPreviewKind(
@@ -131,8 +167,34 @@ export function mediaLibraryPreviewKind(
   ) {
     return 'doc'
   }
+  if (mime.startsWith('video/') || VIDEO_EXT.has(ext)) return 'video'
   if (mime.startsWith('image/') || IMAGE_EXT.has(ext)) return 'image'
   return 'file'
+}
+
+/** Playback URL for a stored library video. Range seek stays on `/api/media`. */
+export function mediaVideoPlaybackSrc(id: string): string {
+  const mediaId = id.trim()
+  return mediaId ? `/api/media/${encodeURIComponent(mediaId)}` : ''
+}
+
+/** Poster thumbnail URL for a stored library video. Same serve gate as playback. */
+export function mediaVideoPosterSrc(id: string): string {
+  const src = mediaVideoPlaybackSrc(id)
+  return src ? `${src}?variant=thumbnail` : ''
+}
+
+export type MediaPickerKind = 'image' | 'video'
+
+/** Image pickers stay image-only. The rich editor video tab lists library videos. */
+export function mediaPickerShowsDoc(
+  kind: MediaPickerKind,
+  mimeType?: string | null,
+  fileName?: string | null,
+): boolean {
+  const preview = mediaLibraryPreviewKind(mimeType, fileName)
+  if (kind === 'video') return preview === 'video'
+  return preview !== 'video'
 }
 
 /**

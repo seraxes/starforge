@@ -7,12 +7,24 @@ import type { DragEvent } from 'react'
 
 export const MEDIA_IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp'
 
+/** Standing member video types. Used only when the consumer asks for video. */
+export const MEDIA_VIDEO_ACCEPT =
+  'video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov,.qt'
+
 /** Raster types accepted on the member upload path. */
 export const MEDIA_IMAGE_MIME = new Set([
   'image/png',
   'image/jpeg',
   'image/gif',
   'image/webp',
+])
+
+export const MEDIA_VIDEO_MIME = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-m4v',
+  'video/mov',
 ])
 
 /** First image file from a drop / file picker (optional strict mime set). */
@@ -28,6 +40,23 @@ export function firstAcceptedImageFile(
       continue
     }
     if (mime.startsWith('image/')) return file
+  }
+  return undefined
+}
+
+/** First image, or a standing video type when the consumer asked for video. */
+export function firstAcceptedMemberFile(
+  files: FileList | null | undefined,
+  acceptVideo: boolean,
+): File | undefined {
+  const image = firstAcceptedImageFile(files, MEDIA_IMAGE_MIME)
+  if (image || !acceptVideo) return image
+  if (!files?.length) return undefined
+  for (const file of Array.from(files)) {
+    const mime = (file.type || '').toLowerCase()
+    if (MEDIA_VIDEO_MIME.has(mime)) return file
+    const name = (file.name || '').toLowerCase()
+    if (/\.(mp4|m4v|webm|mov|qt)$/.test(name)) return file
   }
   return undefined
 }

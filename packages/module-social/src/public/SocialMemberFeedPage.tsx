@@ -149,6 +149,7 @@ export default async function SocialMemberFeedPage({
             authorAvatarSrc={personaMediaSrc(found.persona.avatarMediaId) || null}
             allowText={pack.settings.allowText}
             allowMedia={pack.settings.allowMedia}
+            allowPostVideo={pack.settings.allowPostVideo}
             allowLink={pack.settings.allowLink}
             allowPoll={pack.settings.allowPoll}
             allowCheckin={pack.settings.allowCheckin}

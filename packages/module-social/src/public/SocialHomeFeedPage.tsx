@@ -464,6 +464,7 @@ export default async function SocialHomeFeedPage({
             authorAvatarSrc={personaMediaSrc(self?.avatarMediaId) || null}
             allowText={pack.settings.allowText}
             allowMedia={pack.settings.allowMedia}
+            allowPostVideo={pack.settings.allowPostVideo}
             allowLink={pack.settings.allowLink}
             allowPoll={pack.settings.allowPoll}
             allowCheckin={pack.settings.allowCheckin}

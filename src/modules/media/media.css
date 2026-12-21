@@ -1,5 +1,12 @@
 /* Public organizer media library — layout only; color from skin tokens. */
 
+.sf-media-video-player {
+  display: block;
+  width: 100%;
+  background: var(--sf-ink);
+  color: var(--sf-paper);
+}
+
 .sf-organizer-media-page {
   color: var(--sf-ink);
 }

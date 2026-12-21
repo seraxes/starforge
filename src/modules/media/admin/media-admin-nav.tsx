@@ -16,7 +16,7 @@ const TABS: { id: MediaAdminTab; label: string; href: string; title: string }[] 
     id: 'settings',
     label: 'Settings',
     href: '/admin/media/settings',
-    title: 'Resize, WebP/JPEG quality, PNG for logos',
+    title: 'Resize, WebP/JPEG quality, PNG for logos, video caps',
   },
 ]
 

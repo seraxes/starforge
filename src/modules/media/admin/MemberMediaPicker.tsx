@@ -25,6 +25,11 @@ import {
   type ImageFrameShape,
 } from '../image-frame'
 import type { MediaCategoryNode } from '@/core/media/categories'
+import {
+  isAdminLibraryVideoFile,
+  mediaLibraryPreviewKind,
+  mediaVideoPosterSrc,
+} from '@/core/media/library-files'
 
 import {
   listMemberMediaAction,
@@ -39,15 +44,22 @@ import { ImageFrameEditor } from './ImageFrameEditor'
 import {
   MEDIA_IMAGE_ACCEPT,
   MEDIA_IMAGE_MIME,
+  MEDIA_VIDEO_ACCEPT,
   createFileDropHandlers,
-  firstAcceptedImageFile,
+  firstAcceptedMemberFile,
 } from './media-drop'
+
+/** Mime and filename from the upload or library row the member just picked. */
+export type MemberMediaPick = {
+  mimeType?: string | null
+  filename?: string | null
+}
 
 export type MemberMediaPickerProps = {
   label: string
   /** Current Payload Media id ('' = none). */
   value: string
-  onChange: (mediaId: string) => void
+  onChange: (mediaId: string, picked?: MemberMediaPick) => void
   /** Crop / focus for the visible area (optional — omit when no frame needed). */
   frame?: ImageFrame
   onFrameChange?: (frame: ImageFrame) => void
@@ -85,6 +97,11 @@ export type MemberMediaPickerProps = {
    * when only some of the member’s uploads may be picked (Chat drafts).
    */
   loadLibrary?: () => Promise<{ error?: string; docs?: ResolvedMedia[] }>
+  /**
+   * When true, this picker may upload and list one member video through the
+   * dedicated member video door. Default stays image-only.
+   */
+  acceptVideo?: boolean
 }
 
 function flattenFolderButtons(
@@ -141,6 +158,7 @@ export function MemberMediaPicker({
   onFrameRemove,
   libraryOwnerUserId,
   loadLibrary,
+  acceptVideo = false,
 }: MemberMediaPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const frameId = useId()
@@ -154,13 +172,23 @@ export function MemberMediaPicker({
   const [folderId, setFolderId] = useState('all')
   const [loading, startLoading] = useTransition()
   const organizerLibrary = Boolean(libraryOwnerUserId?.trim())
+  const videoAllowed = acceptVideo && !organizerLibrary
   const [editorOpen, setEditorOpen] = useState(false)
   const [portal, setPortal] = useState<HTMLElement | null>(null)
   const [dropTarget, setDropTarget] = useState<'actions' | 'library' | null>(null)
+  const [boundVideo, setBoundVideo] = useState(false)
 
   // Always the original file for framing — never the square centre-cropped thumbnail.
   const src = value ? mediaFrameSrc(value) : ''
-  const framing = Boolean(onFrameChange)
+  const selected = own.find((doc) => doc.id === value)
+  const selectedIsVideo =
+    Boolean(value) &&
+    (boundVideo ||
+      mediaLibraryPreviewKind(selected?.mimeType, selected?.filename) === 'video')
+  const framing = Boolean(onFrameChange) && !selectedIsVideo
+  const previewSrc = selectedIsVideo
+    ? selected?.sizes?.thumbnail || (value ? mediaVideoPosterSrc(value) : '')
+    : src
   const currentFrame = normalizeImageFrame(frame ?? DEFAULT_IMAGE_FRAME)
 
   const loadOwn = useCallback(() => {
@@ -179,14 +207,16 @@ export function MemberMediaPicker({
         return
       }
       // All of this member's uploads unless the consumer narrows the list.
-      const res = loadLibrary ? await loadLibrary() : await listMemberMediaAction()
+      const res = loadLibrary
+        ? await loadLibrary()
+        : await listMemberMediaAction({ includeVideo: videoAllowed })
       if (res.error) {
         setError(res.error)
         return
       }
       setOwn(res.docs ?? [])
     })
-  }, [folderId, libraryOwnerUserId, loadLibrary, organizerLibrary])
+  }, [folderId, libraryOwnerUserId, loadLibrary, organizerLibrary, videoAllowed])
 
   useEffect(() => {
     if (!libraryOpen) return
@@ -206,6 +236,11 @@ export function MemberMediaPicker({
   }, [folderId, libraryOpen, loadOwn, organizerLibrary])
 
   useEffect(() => {
+    if (!videoAllowed || !value || organizerLibrary) return
+    loadOwn()
+  }, [loadOwn, organizerLibrary, value, videoAllowed])
+
+  useEffect(() => {
     return subscribeFrameEditorClaim((openerId, phase) => {
       const frameAction = frameClaimAction({ id: frameId, kind: 'frame' }, openerId, phase)
       const libraryAction = frameClaimAction(
@@ -219,12 +254,14 @@ export function MemberMediaPicker({
     })
   }, [frameId, libraryId])
 
-  function selectMedia(mediaId: string) {
-    onChange(mediaId)
+  function selectMedia(mediaId: string, mimeType?: string | null, fileName?: string | null) {
+    onChange(mediaId, { mimeType, filename: fileName })
+    const video = mediaLibraryPreviewKind(mimeType, fileName) === 'video'
+    setBoundVideo(video)
     // Dialog-only editors commit on Apply. An early frame callback would save
     // the default crop before the Adjust popup.
-    if (framing && !dialogsOnly) onFrameChange?.(DEFAULT_IMAGE_FRAME)
-    if (framing && mediaId) {
+    if (framing && !dialogsOnly && !video) onFrameChange?.(DEFAULT_IMAGE_FRAME)
+    if (framing && mediaId && !video) {
       claimFrameEditor(frameId)
       return
     }
@@ -271,8 +308,13 @@ export function MemberMediaPicker({
 
   async function onFile(file: File | undefined) {
     if (!file) return
-    if (!MEDIA_IMAGE_MIME.has((file.type || '').toLowerCase())) {
-      setError('Use a PNG, JPEG, GIF, or WebP image.')
+    const video = videoAllowed && isAdminLibraryVideoFile(file.type, file.name)
+    if (!video && !MEDIA_IMAGE_MIME.has((file.type || '').toLowerCase())) {
+      setError(
+        videoAllowed
+          ? 'Use a PNG, JPEG, GIF, or WebP image, or an MP4, WebM, or MOV video.'
+          : 'Use a PNG, JPEG, GIF, or WebP image.',
+      )
       return
     }
     setError(null)
@@ -286,6 +328,23 @@ export function MemberMediaPicker({
         formData.set('libraryOwnerUserId', libraryOwnerUserId)
         if (folderId && folderId !== 'all') formData.set('category', folderId)
       }
+      if (video) {
+        const posted = await fetch('/api/media/video', {
+          method: 'POST',
+          body: formData,
+          credentials: 'same-origin',
+        })
+        const body = (await posted.json().catch(() => null)) as
+          | { ok?: boolean; error?: string; media?: ResolvedMedia }
+          | null
+        if (!posted.ok || !body?.ok || !body.media) {
+          setError(body?.error || 'Upload failed.')
+          return
+        }
+        selectMedia(body.media.id, body.media.mimeType, body.media.filename)
+        if (libraryOpen) loadOwn()
+        return
+      }
       const res = organizerLibrary
         ? await uploadOrganizerMediaAction({}, formData)
         : await uploadMemberMediaAction({}, formData)
@@ -293,7 +352,7 @@ export function MemberMediaPicker({
         setError(res.error || 'Upload failed.')
         return
       }
-      selectMedia(res.media.id)
+      selectMedia(res.media.id, res.media.mimeType, res.media.filename)
       if (libraryOpen) loadOwn()
     } finally {
       setUploading(false)
@@ -302,9 +361,13 @@ export function MemberMediaPicker({
   }
 
   function onDroppedFiles(files: FileList) {
-    const file = firstAcceptedImageFile(files, MEDIA_IMAGE_MIME)
+    const file = firstAcceptedMemberFile(files, videoAllowed)
     if (!file) {
-      setError('Use a PNG, JPEG, GIF, or WebP image.')
+      setError(
+        videoAllowed
+          ? 'Use a PNG, JPEG, GIF, or WebP image, or an MP4, WebM, or MOV video.'
+          : 'Use a PNG, JPEG, GIF, or WebP image.',
+      )
       return
     }
     void onFile(file)
@@ -367,7 +430,9 @@ export function MemberMediaPicker({
               <p className="settings-hint sf-member-media-library-hint">
                 {organizerLibrary
                   ? 'This organizer library. Pick a folder, then attach or upload an image.'
-                  : 'Your uploads from this site. Pick one to attach, or drop / upload a new image.'}
+                  : videoAllowed
+                    ? 'Your uploads from this site. Pick one to attach, or drop / upload a new image or video.'
+                    : 'Your uploads from this site. Pick one to attach, or drop / upload a new image.'}
               </p>
               {organizerLibrary ? (
                 <div className="sf-member-media-folders" role="list" aria-label="Library folders">
@@ -414,7 +479,7 @@ export function MemberMediaPicker({
                     type="button"
                     className={`sf-member-media-tile${doc.id === value ? ' is-selected' : ''}`}
                     disabled={busy}
-                    onClick={() => selectMedia(doc.id)}
+                    onClick={() => selectMedia(doc.id, doc.mimeType, doc.filename)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={doc.sizes?.thumbnail || doc.url} alt={doc.alt || ''} />
@@ -467,7 +532,7 @@ export function MemberMediaPicker({
     <input
       ref={fileRef}
       type="file"
-      accept={MEDIA_IMAGE_ACCEPT}
+      accept={videoAllowed ? `${MEDIA_IMAGE_ACCEPT},${MEDIA_VIDEO_ACCEPT}` : MEDIA_IMAGE_ACCEPT}
       className="sf-member-media-file"
       disabled={busy}
       onChange={(e) => void onFile(e.target.files?.[0])}
@@ -489,15 +554,15 @@ export function MemberMediaPicker({
       <span className="sf-member-media-label">{label}</span>
       {showPreview ? (
         <div className="sf-member-media-preview">
-          {src ? (
+          {previewSrc ? (
             framing ? (
               <FramedImage src={src} frame={currentFrame} shape={shape} alt="" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={src} alt="" />
+              <img src={previewSrc} alt="" />
             )
           ) : (
-            <span className="sf-member-media-empty">No image</span>
+            <span className="sf-member-media-empty">{videoAllowed ? 'No file' : 'No image'}</span>
           )}
         </div>
       ) : null}
@@ -514,7 +579,7 @@ export function MemberMediaPicker({
         <input
           ref={fileRef}
           type="file"
-          accept={MEDIA_IMAGE_ACCEPT}
+          accept={videoAllowed ? `${MEDIA_IMAGE_ACCEPT},${MEDIA_VIDEO_ACCEPT}` : MEDIA_IMAGE_ACCEPT}
           className="sf-member-media-file"
           disabled={busy}
           onChange={(e) => void onFile(e.target.files?.[0])}
@@ -554,6 +619,7 @@ export function MemberMediaPicker({
             disabled={busy}
             onClick={() => {
               onChange('')
+              setBoundVideo(false)
               onFrameChange?.(DEFAULT_IMAGE_FRAME)
             }}
           >
@@ -563,7 +629,9 @@ export function MemberMediaPicker({
       </div>
       <small className="field-hint">
         {hint ??
-          `Drop a PNG, JPEG, GIF or WebP (up to ${maxMb} MB), or choose from your library.${framing ? ' Use Adjust to set the visible area.' : ''}`}
+          (videoAllowed
+            ? `Drop a PNG, JPEG, GIF, WebP, or a short MP4, WebM, or MOV, or choose from your library.${framing ? ' Use Adjust to set the visible area.' : ''}`
+            : `Drop a PNG, JPEG, GIF or WebP (up to ${maxMb} MB), or choose from your library.${framing ? ' Use Adjust to set the visible area.' : ''}`)}
       </small>
       {error ? (
         <p className="admin-inline-error" role="alert">

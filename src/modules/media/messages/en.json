@@ -43,14 +43,15 @@
   "tagFilterEmpty": "No tags yet — create one under Tags.",
   "uploadNeedsFile": "Choose a file first.",
   "uploadNeedsLabel": "Add a short label for this file.",
-  "uploadIntro": "Drop an image, PDF, Word document, or text file, then add a label. Photos convert to WebP by default. Max edge {maxEdge}px (Media → Settings).",
+  "uploadIntro": "Drop an image, PDF, Word document, text file, or video, then add a label. Photos convert to WebP by default. Max edge {maxEdge}px (Media → Settings).",
   "dropTitle": "Drop a file here, or choose one",
-  "dropHint": "Images, PDF, Word, or plain text.",
+  "dropHint": "Images, PDF, Word, plain text, MP4, WebM, or MOV.",
   "chooseFile": "Choose file…",
   "changeFile": "Change file",
   "emptyUpload": "Upload above to add a file, or pick another folder.",
   "filePdf": "PDF",
   "fileDoc": "DOC",
   "fileText": "TXT",
+  "fileVideo": "VIDEO",
   "fileOther": "FILE"
 }

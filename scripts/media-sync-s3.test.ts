@@ -2,10 +2,14 @@
  * Local → S3 media sync planner unit tests.
  */
 import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import {
   collectPrivateKeysFromPlacements,
+  listLocalMediaKeys,
   mimeTypeForMediaKey,
   planMediaSyncKeys,
   resolveObjectAcl,
@@ -34,12 +38,44 @@ describe('planMediaSyncKeys', () => {
     assert.deepEqual(plan.upload, ['a.webp'])
     assert.deepEqual(plan.skip, ['z.webp'])
   })
+
+  it('uploads video delivery and poster keys on the same dry-run plan', () => {
+    const plan = planMediaSyncKeys(
+      [
+        'general/clip.mp4',
+        'general/_derivatives/clip-thumbnail.webp',
+        'logos/a.webp',
+      ],
+      ['logos/a.webp'],
+    )
+    assert.deepEqual(plan.upload, [
+      'general/_derivatives/clip-thumbnail.webp',
+      'general/clip.mp4',
+    ])
+    assert.deepEqual(plan.skip, ['logos/a.webp'])
+    assert.deepEqual(plan.bucketOnly, [])
+  })
+
+  it('skips video keys already in the bucket on the same apply plan', () => {
+    const plan = planMediaSyncKeys(
+      ['general/clip.mp4', 'general/_derivatives/clip-thumbnail.webp'],
+      ['general/clip.mp4', 'general/_derivatives/clip-thumbnail.webp'],
+    )
+    assert.deepEqual(plan.upload, [])
+    assert.deepEqual(plan.skip, [
+      'general/_derivatives/clip-thumbnail.webp',
+      'general/clip.mp4',
+    ])
+  })
 })
 
 describe('mimeTypeForMediaKey', () => {
   it('maps common media extensions', () => {
     assert.equal(mimeTypeForMediaKey('x/photo.webp'), 'image/webp')
     assert.equal(mimeTypeForMediaKey('x/doc.PDF'), 'application/pdf')
+    assert.equal(mimeTypeForMediaKey('x/clip.mp4'), 'video/mp4')
+    assert.equal(mimeTypeForMediaKey('x/clip.webm'), 'video/webm')
+    assert.equal(mimeTypeForMediaKey('x/clip.mov'), 'video/quicktime')
     assert.equal(mimeTypeForMediaKey('x/unknown.bin'), 'application/octet-stream')
   })
 })
@@ -74,5 +110,28 @@ describe('collectPrivateKeysFromPlacements', () => {
     assert.equal(keys.has('forms/a.pdf'), true)
     assert.equal(keys.has('forms/_derivatives/a-thumbnail.webp'), true)
     assert.equal(keys.has('logos/public.webp'), false)
+  })
+})
+
+describe('listLocalMediaKeys', () => {
+  it('includes video delivery and poster keys from disk', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'sf-media-sync-'))
+    try {
+      await mkdir(path.join(root, 'general', '_derivatives'), { recursive: true })
+      await writeFile(path.join(root, 'general', 'clip.mp4'), Buffer.from('mp4'))
+      await writeFile(
+        path.join(root, 'general', '_derivatives', 'clip-thumbnail.webp'),
+        Buffer.from('webp'),
+      )
+      await writeFile(path.join(root, 'logos.webp'), Buffer.from('img'))
+      const keys = await listLocalMediaKeys(root)
+      assert.deepEqual(keys, [
+        'general/_derivatives/clip-thumbnail.webp',
+        'general/clip.mp4',
+        'logos.webp',
+      ])
+    } finally {
+      await rm(root, { recursive: true, force: true }).catch(() => {})
+    }
   })
 })

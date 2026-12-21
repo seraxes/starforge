@@ -6,15 +6,20 @@ import { AdminConfirmDialog } from '@/components/admin/AdminConfirmDialog'
 import type { MediaSuggestionPatch } from '@/core/media/library-query'
 import {
   ADMIN_LIBRARY_ACCEPT,
+  ADMIN_LIBRARY_UPLOAD_ACCEPT,
   isAdminLibraryUploadAllowed,
+  isAdminLibraryVideoFile,
   mediaAdminFileHref,
   mediaLibraryPreviewKind,
+  mediaVideoPlaybackSrc,
   type MediaLibraryPreviewKind,
 } from '@/core/media/library-files'
 import { MEDIA_FOLDERS, MEDIA_PURPOSES } from '@/core/media/pipeline'
 import type { MediaTagOption, ResolvedMedia } from '@/core/media/resolve'
 
 import type { MediaStorageLocationKind } from '@/core/media/storage-location-label'
+
+import { MediaVideoPlayer } from '../MediaVideoPlayer'
 
 import { mediaStorageLocationLabel, type MediaLibraryChrome } from './media-chrome'
 
@@ -58,6 +63,7 @@ function badgeText(kind: MediaLibraryPreviewKind, chrome: MediaLibraryChrome): s
   if (kind === 'pdf') return chrome.filePdf
   if (kind === 'doc') return chrome.fileDoc
   if (kind === 'text') return chrome.fileText
+  if (kind === 'video') return chrome.fileVideo
   return chrome.fileOther
 }
 
@@ -190,6 +196,15 @@ export function MediaLightbox({
 
   const kind = mediaLibraryPreviewKind(doc.mimeType, doc.filename)
   const preview = kind === 'image' ? mediaLightboxSrc(doc) : ''
+  const videoSrc = kind === 'video' ? mediaVideoPlaybackSrc(doc.id) : ''
+  const videoPoster =
+    kind === 'video'
+      ? mediaAdminFileHref(doc, { inline: true }) ||
+        doc.sizes?.large ||
+        doc.sizes?.card ||
+        doc.sizes?.thumbnail ||
+        ''
+      : ''
   const folder = folderLabel(doc)
   const purpose = purposeLabel(doc.purpose)
   const dims = dimensions(doc)
@@ -258,7 +273,14 @@ export function MediaLightbox({
 
         <div className="sf-media-lightbox-body">
           <div className="sf-media-lightbox-preview">
-            {preview ? (
+            {videoSrc ? (
+              <MediaVideoPlayer
+                key={doc.id}
+                src={videoSrc}
+                poster={videoPoster}
+                title={doc.alt || doc.filename || 'Media'}
+              />
+            ) : preview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={preview} alt={doc.alt || doc.filename || 'Media'} />
             ) : (
@@ -317,6 +339,7 @@ export function MediaLightbox({
                 error={replaceError}
                 canChooseDecode={canChooseDecode}
                 canChooseResize={canChooseResize}
+                videoReplace={kind === 'video'}
                 onReplace={(file, flags) => onReplaceFile(doc.id, file, flags)}
               />
             ) : null}
@@ -631,6 +654,7 @@ function MediaReplaceEditor({
   error,
   canChooseDecode,
   canChooseResize,
+  videoReplace = false,
   onReplace,
 }: {
   chrome: MediaLibraryChrome
@@ -639,6 +663,7 @@ function MediaReplaceEditor({
   error?: string | null
   canChooseDecode: boolean
   canChooseResize: boolean
+  videoReplace?: boolean
   onReplace: (file: File, flags: { decodeToWebp: boolean; resize: boolean }) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -658,7 +683,12 @@ function MediaReplaceEditor({
           setHint(chrome.replaceNeedsFile)
           return
         }
-        if (!isAdminLibraryUploadAllowed(file.type, file.name, { documents: true })) {
+        if (videoReplace) {
+          if (!isAdminLibraryVideoFile(file.type, file.name)) {
+            setHint(chrome.fileTypeRejected)
+            return
+          }
+        } else if (!isAdminLibraryUploadAllowed(file.type, file.name, { documents: true })) {
           setHint(chrome.fileTypeRejected)
           return
         }
@@ -674,7 +704,7 @@ function MediaReplaceEditor({
         <input
           ref={inputRef}
           type="file"
-          accept={ADMIN_LIBRARY_ACCEPT}
+          accept={videoReplace ? ADMIN_LIBRARY_UPLOAD_ACCEPT : ADMIN_LIBRARY_ACCEPT}
           disabled={busy}
           className="sf-media-file-field-input"
           onChange={(e) => {
@@ -692,7 +722,7 @@ function MediaReplaceEditor({
         </button>
         {file ? <span className="layout-muted">{file.name}</span> : null}
       </div>
-      {image && (canChooseDecode || canChooseResize) ? (
+      {!videoReplace && image && (canChooseDecode || canChooseResize) ? (
         <div className="sf-media-file-field-options" role="group" aria-label="Encode options">
           {canChooseDecode ? (
             <label className="settings-flag">

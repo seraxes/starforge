@@ -95,12 +95,16 @@ export async function uploadMemberMediaAction(
 /** The signed-in member's own uploads (newest first). */
 export async function listMemberMediaAction(input?: {
   context?: string
+  includeVideo?: boolean
 }): Promise<{ error?: string; docs?: ResolvedMedia[] }> {
   const session = await getAppSession()
   const userId = session?.user?.id
   if (!userId) return { error: 'Sign in to view your images.' }
   try {
-    const docs = await listMemberMedia(userId, { context: input?.context })
+    const docs = await listMemberMedia(userId, {
+      context: input?.context,
+      includeVideo: input?.includeVideo === true,
+    })
     return { docs }
   } catch {
     return { error: 'Could not load your images.' }

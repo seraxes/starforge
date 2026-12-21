@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-28
+last_verified: 2026-12-21
 ---
 # Production environment checklist
 
@@ -45,6 +45,7 @@ Placeholder detection (`isPlaceholderSecret`): exact match of `.env.example` sec
 | `STARFORGE_REDIS_PREFIX` | Redis key prefix (default `sf:${NODE_ENV}`) | Lets staging + prod share one Redis. |
 | `STARFORGE_MEDIA_STORAGE` | unset/`local` = disk under `/media`; `s3` = Spaces/S3 | Incomplete `s3` refuses boot. |
 | `S3_REGION`, `S3_PUBLIC_BASE_URL`, `S3_FORCE_PATH_STYLE`, `S3_ACL` | S3 extras (region, CDN base, path style, ACL) | Optional when s3 selected. |
+| `FFMPEG_PATH` / `FFPROBE_PATH` | Optional ffmpeg / ffprobe binary or directory | Unset uses `ffmpeg` and `ffprobe` on the service user `PATH`. Missing binaries do not fail boot. Video upload is refused; image upload still stores. Media → Settings reports ready or missing. `npm install` does not download ffmpeg. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile (site key public; secret server-only) | Warn if only one half is set. |
 | `STARFORGE_MAIL_FROM` | Ops From override when Chrome From is empty | Optional. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | SMTP Mailer secrets | Warn when `SMTP_HOST` set but `SMTP_PORT` empty. Enable + provider under Site Chrome. |

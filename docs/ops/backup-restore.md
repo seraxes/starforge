@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-11-28
+last_verified: 2026-12-21
 ---
 # Backup and restore
 
@@ -17,7 +17,7 @@ Sources: `.env.example`, `src/core/media/storage/local.ts`, `src/core/media/stor
 
 ### Local → S3 backfill
 
-The app does not sync automatically when you flip storage. To copy blobs that already landed under `/media` into the bucket (same relative keys), set the `S3_*` credentials and run `npm run media:sync-s3` (dry-run) then `npm run media:sync-s3 -- --apply`. This works whether or not `STARFORGE_MEDIA_STORAGE=s3` is set yet. Optional `--delete-local` (with `--apply` only) removes each local file after a verified put — irreversible for those disk copies; keep a backup first. Bucket-only keys are reported and left alone.
+The app does not sync automatically when you flip storage. To copy blobs that already landed under `/media` into the bucket (same relative keys), set the `S3_*` credentials and run `npm run media:sync-s3` (dry-run) then `npm run media:sync-s3 -- --apply`. Video delivery `.mp4` keys and poster derivatives follow that same dry-run / apply path. This works whether or not `STARFORGE_MEDIA_STORAGE=s3` is set yet. Optional `--delete-local` (with `--apply` only) removes each local file after a verified put — irreversible for those disk copies; keep a backup first. Bucket-only keys are reported and left alone.
 | Content cache / rate-limit / BA secondary (optional) | Redis when `REDIS_URL` (+ optional `STARFORGE_CONTENT_CACHE=redis`) | Sessions stay in Postgres and may be mirrored to Redis. |
 | Env secrets | Process env / gitignored `.env.local` | Not in Postgres. Merchant gateway secrets: encrypted `sf_pay_merchant_credentials`. |
 

@@ -16,11 +16,11 @@ Shared **TipTap** content editor for module fields. Canonical storage is **sanit
 | `compact` | Shorter toolbar (H2–H3, lists, links; no media blocks by default) |
 | `email` | Transactional HTML for Email Manager — no video/gallery/callout/color; email allowlist via `sanitizeEmailHtml` |
 
-`product:pages` sanitizes body HTML with `sanitizeRichHtml` on save. Public render is `RichContent`. Old Lexical JSON still renders through `RichText` when `product:lexical-editor` is on.
+`product:pages` sanitizes body HTML with `sanitizeRichHtml` on save. Public render is `RichContent`. A Media video block plays through `MediaVideoPlayer` from `@/modules/media/api` against `/api/media/{id}`, with the poster thumbnail when present. A missing `mediaId` renders no player. Old Lexical JSON still renders through `RichText` when `product:lexical-editor` is on.
 
 ## Consumes
 
-- **`product:media`** (hard `requires`) — callers pass `MediaPicker` from `@/modules/media/api`; the editor file does not import the media module. Email Manager binds `preset="email"` with `MediaPicker`.
+- **`product:media`** (hard `requires`) — callers pass `MediaPicker` from `@/modules/media/api`; the editor file does not import the media module. `RichContent` imports `MediaVideoPlayer` from that same door for public Media video playback. Email Manager binds `preset="email"` with `MediaPicker`.
 
 ## Public door
 

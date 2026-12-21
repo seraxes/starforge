@@ -61,6 +61,9 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '12mb',
     },
+    // Dedicated video route bodies pass through proxy. Keep the 12 MB Server Action cap.
+    // 1024 MiB is the Media Settings video ceiling; leave multipart headroom.
+    proxyClientMaxBodySize: '1040mb',
   },
   // Route bookmarks: Core `/admin` (was `/app/admin`). Former `/cms` admin redirects here.
   async redirects() {

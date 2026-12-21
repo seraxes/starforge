@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { mediaLibraryPreviewKind } from '@/core/media/library-files'
 import { isPrivateFormMedia } from '@/core/media/privacy'
 import {
   findMediaById,
@@ -105,8 +106,9 @@ export async function GET(req: Request, ctx: Ctx) {
   }
 
   const variant = new URL(req.url).searchParams.get('variant')?.trim().toLowerCase() || ''
+  const video = mediaLibraryPreviewKind(doc.mimeType, doc.filename) === 'video'
 
-  if (variant === 'original') {
+  if (variant === 'original' || (!variant && video)) {
     const raw = (doc.url || '').trim()
     if (!raw) {
       return mediaNotFoundResponse()

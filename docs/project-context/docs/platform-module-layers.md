@@ -44,7 +44,7 @@ Rows in the placement guide below that still say **Modules** mean one of: base, 
 | **MapProvider** | **Core (port)** | Tiles/geocode adapters; Maps Module consumes |
 | **MediaStorage** (local → Spaces/S3) | **Core (port)** | Storage swap only — not a second media DB |
 | **MediaAnalysisPort** (OCR / vision hooks) | **Core (port)** | Pluggable analyzers; Media Module triggers; results on same Media rows |
-| **Media** (+ tags/categories, sharp/ffmpeg pipeline, library UI) | **Modules** | One Payload library; taxonomy/ACL same files; uses MediaStorage + optional MediaAnalysis |
+| **Media** (+ tags/categories, sharp/ffmpeg pipeline, library UI) | **Modules** | One media library; taxonomy/ACL same files; uses MediaStorage + optional MediaAnalysis. Video upload and playback belong here. Chat binds a `mediaId`. Plan: [media-video-plan](./media-video-plan.md) |
 | **Forms** (+ presets, conditional/math) | **Modules** | Shared intake; contact/survey/ticket/**event registration** presets |
 | **Posts / Search / taxonomy** | **Modules** | Content + findability; shared tags with Media |
 | **Profiles** | **Modules** | Generic profile/avatar/privacy; Hero adds vertical fields |

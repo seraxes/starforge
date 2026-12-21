@@ -54,6 +54,7 @@ type AssetRow = {
   filesize: number | string | null
   width: number | string | null
   height: number | string | null
+  duration_ms: number | string | null
   purpose: string | null
   folder: string | null
   private: boolean | null
@@ -73,6 +74,7 @@ const ASSET_SELECT = sql`
   a.filesize,
   a.width,
   a.height,
+  a.duration_ms,
   a.purpose,
   a.folder,
   a.private,
@@ -101,6 +103,7 @@ function mapAsset(row: AssetRow): MediaDoc {
     filesize: asInt(row.filesize),
     width: asInt(row.width),
     height: asInt(row.height),
+    durationMs: asInt(row.duration_ms),
     purpose: row.purpose,
     folder: row.folder,
     private: row.private === true,
@@ -169,6 +172,7 @@ export type MediaWriteFile = {
   filesize: number
   width: number | null
   height: number | null
+  durationMs?: number | null
   sizes: MediaSizesJson | null
 }
 
@@ -189,7 +193,7 @@ export async function insertMediaAsset(input: InsertMediaAssetInput): Promise<Me
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       INSERT INTO sf_media_assets (
-        id, alt, mime_type, filename, filesize, width, height,
+        id, alt, mime_type, filename, filesize, width, height, duration_ms,
         purpose, folder, private, category_id, url, path, sizes
       ) VALUES (
         ${id},
@@ -199,6 +203,7 @@ export async function insertMediaAsset(input: InsertMediaAssetInput): Promise<Me
         ${input.file.filesize},
         ${input.file.width},
         ${input.file.height},
+        ${input.file.durationMs ?? null},
         ${input.purpose},
         ${input.folder},
         ${input.isPrivate},
@@ -233,6 +238,7 @@ export async function replaceMediaAssetFile(
         filesize = ${file.filesize},
         width = ${file.width},
         height = ${file.height},
+        duration_ms = ${file.durationMs ?? null},
         url = ${file.url},
         path = ${file.path},
         sizes = ${sizes}::jsonb,

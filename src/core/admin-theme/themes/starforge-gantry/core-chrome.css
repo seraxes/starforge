@@ -5817,7 +5817,8 @@ body:has(.admin-shell) > main {
   overflow: hidden;
 }
 
-.admin-shell .sf-media-lightbox-preview img {
+.admin-shell .sf-media-lightbox-preview img,
+.admin-shell .sf-media-lightbox-preview video {
   display: block;
   max-width: 100%;
   max-height: min(70vh, 36rem);
