@@ -16,7 +16,7 @@ export default defineStarforgeModule({
   label: 'Media library',
   description:
     'Media library on sf_media_*: sharp WebP pipeline, MediaStorage (local or S3), media-tags, member upload ledger, and MediaAnalysisPort hooks. Required — Logo/Styles/Forms bind by mediaId.',
-  version: '0.3.1',
+  version: '0.4.0',
   i18n: {
     namespaces: ['product:media'],
   },

@@ -13,7 +13,7 @@ export default defineStarforgeModule({
   label: 'Rich editor',
   description:
     'Shared TipTap rich editor (sanitized HTML). Toggle in Site Settings → Modules. Bind into Events, Pages, Email Manager (preset=email), and other content fields. Optional Lexical: product:lexical-editor.',
-  version: '0.2.0',
+  version: '0.2.1',
   defaultEnabled: true,
   featureFlag: 'richEditor',
   requires: ['product:media'],
