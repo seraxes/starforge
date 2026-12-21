@@ -895,6 +895,8 @@ describe('install-update staged release', () => {
       mkdirSync(failedDir, { recursive: true })
       writeFileSync(path.join(target, 'src', 'app.ts'), 'export const live = "old"\n')
       writeFileSync(path.join(releaseDir, 'src', 'app.ts'), 'export const live = "new"\n')
+      writeFileSync(path.join(target, 'next.config.ts'), 'export default { live: "old" }\n')
+      writeFileSync(path.join(releaseDir, 'next.config.ts'), 'export default { live: "new" }\n')
       writeFileSync(path.join(target, 'starforge.modules.json'), '{"modules":["live"]}\n')
       writeFileSync(path.join(releaseDir, 'starforge.modules.json'), '{"modules":["release"]}\n')
       writeFileSync(path.join(failedDir, 'old-diagnosis.txt'), 'stale')
@@ -906,6 +908,8 @@ describe('install-update staged release', () => {
       })
 
       assert.equal(readFileSync(path.join(target, 'starforge.modules.json'), 'utf8'), '{"modules":["live"]}\n')
+      assert.match(readFileSync(path.join(target, 'next.config.ts'), 'utf8'), /new/)
+      assert.match(readFileSync(path.join(previousDir, 'next.config.ts'), 'utf8'), /old/)
       assert.equal(
         readFileSync(path.join(releaseDir, 'starforge.modules.json'), 'utf8'),
         '{"modules":["release"]}\n',

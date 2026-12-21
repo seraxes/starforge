@@ -21,6 +21,9 @@ import {
   withMissingPackTypecheckExcludes,
   withAllowImportingTsExtensions,
   applyMissingPackTypecheckExcludes,
+  applyMissingPackTranspilePackages,
+  missingTranspilePackages,
+  withMissingTranspilePackages,
   slimTsconfigPaths,
   slimTranspilePackages,
   stripOmittedOptionalRequires,
@@ -332,6 +335,51 @@ export const ALL_MODULE_MANIFESTS = [
 
   it('rewriteNextConfigTranspile fails when transpilePackages is missing', () => {
     assert.throws(() => rewriteNextConfigTranspile('export default {}'), /transpilePackages/)
+  })
+
+  it('success: adds Support to an older instance transpilePackages list', () => {
+    const input = `const nextConfig = {
+  transpilePackages: [
+    '@seraxes/module-consent',
+    '@seraxes/module-social',
+  ],
+}
+`
+    assert.deepEqual(missingTranspilePackages(input).includes('@seraxes/module-support'), true)
+    const out = withMissingTranspilePackages(input)
+    assert.ok(out.includes("'@seraxes/module-support'"))
+    assert.ok(out.includes("'@seraxes/module-social'"))
+    assert.deepEqual(missingTranspilePackages(out), [])
+  })
+
+  it('success: generate writes missing transpilePackages onto an older instance next.config', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-transpile-heal-'))
+    try {
+      writeFileSync(
+        path.join(root, 'next.config.ts'),
+        `const nextConfig = {\n  transpilePackages: [\n    '@seraxes/module-consent',\n  ],\n}\n`,
+      )
+      const added = applyMissingPackTranspilePackages(root)
+      assert.ok(added.includes('@seraxes/module-support'))
+      const written = readFileSync(path.join(root, 'next.config.ts'), 'utf8')
+      assert.ok(written.includes("'@seraxes/module-support'"))
+      assert.deepEqual(applyMissingPackTranspilePackages(root), [])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('failure: next.config without transpilePackages is refused', () => {
+    assert.throws(() => withMissingTranspilePackages('export default {}'), /transpilePackages/)
+  })
+
+  it('failure: generate refuses a tree with no next.config.ts', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-transpile-missing-'))
+    try {
+      assert.throws(() => applyMissingPackTranspilePackages(root), /next\.config\.ts is missing/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('stripOmittedOptionalRequires drops Social from Pages (success path)', () => {

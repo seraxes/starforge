@@ -439,7 +439,13 @@ export function getModuleManifest(id: string): StarforgeModuleManifest | undefin
 `
 }
 
-export function rewriteNextConfigTranspile(source: string): string {
+/** Consent plus every optional pack that ships TypeScript source. */
+export const REQUIRED_TRANSPILE_PACKAGES = [
+  '@seraxes/module-consent',
+  ...OMITTED_NPM_PACKAGE_NAMES,
+] as const
+
+function transpilePackagesSpan(source: string): { open: number; close: number } {
   const marker = 'transpilePackages:'
   const start = source.indexOf(marker)
   if (start < 0) {
@@ -450,14 +456,68 @@ export function rewriteNextConfigTranspile(source: string): string {
   if (open < 0 || close < 0) {
     throw new Error('[pack:core] next.config.ts transpilePackages array not found')
   }
-  const names = [
-    '@seraxes/module-consent',
-    ...OMITTED_NPM_PACKAGE_NAMES,
-  ]
+  return { open, close }
+}
+
+export function rewriteNextConfigTranspile(source: string): string {
+  const { close } = transpilePackagesSpan(source)
+  const start = source.indexOf('transpilePackages:')
+  const names = [...REQUIRED_TRANSPILE_PACKAGES]
   const replacement = `transpilePackages: [
 ${names.map((name) => `    '${name}',`).join('\n')}
   `
   return `${source.slice(0, start)}${replacement}${source.slice(close)}`
+}
+
+function listedTranspilePackages(source: string): string[] {
+  const { open, close } = transpilePackagesSpan(source)
+  const body = source.slice(open + 1, close)
+  const names: string[] = []
+  const quoted = /['"](@seraxes\/module-[^'"]+)['"]/g
+  let match: RegExpExecArray | null
+  while ((match = quoted.exec(body))) {
+    names.push(match[1])
+  }
+  return names
+}
+
+/**
+ * Packs a published Core `next.config.ts` must transpile.
+ * Core Update unpacks a new `next.config.ts` into `.release`, then the
+ * exchange leaves the instance file behind, so an older install can miss
+ * packs added after that install.
+ */
+export function missingTranspilePackages(source: string): string[] {
+  const listed = new Set(listedTranspilePackages(source))
+  return REQUIRED_TRANSPILE_PACKAGES.filter((name) => !listed.has(name))
+}
+
+export function withMissingTranspilePackages(source: string): string {
+  const missing = missingTranspilePackages(source)
+  if (missing.length === 0) return source
+  const { open, close } = transpilePackagesSpan(source)
+  const before = source.slice(0, close)
+  const trimmed = before.trimEnd()
+  const needsComma = !trimmed.endsWith('[') && !trimmed.endsWith(',')
+  const insertion = `${needsComma ? ',' : ''}\n${missing.map((name) => `    '${name}',`).join('\n')}\n  `
+  return `${before}${insertion}${source.slice(close)}`
+}
+
+/**
+ * Heal the instance `next.config.ts` before `next build`.
+ * Adds any `@seraxes/module-*` pack missing from `transpilePackages`.
+ * Returns the package names that were added.
+ */
+export function applyMissingPackTranspilePackages(root: string): string[] {
+  const nextPath = path.join(root, 'next.config.ts')
+  if (!existsSync(nextPath)) {
+    throw new Error('[modules:generate] next.config.ts is missing')
+  }
+  const current = readFileSync(nextPath, 'utf8')
+  const missing = missingTranspilePackages(current)
+  if (missing.length === 0) return []
+  writeFileSync(nextPath, withMissingTranspilePackages(current), 'utf8')
+  return missing
 }
 
 export function assertNoOmittedTrees(pathsPresent: string[]): string[] {

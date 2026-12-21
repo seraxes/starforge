@@ -20,6 +20,7 @@ import type { HeroManifest } from '../src/hero/types.ts'
 import { ALL_MODULE_MANIFESTS } from '../src/modules/manifest-index.ts'
 import { orderModuleBoot } from '../src/core/modules/boot-order.ts'
 import {
+  applyMissingPackTranspilePackages,
   applyMissingPackTypecheckExcludes,
   keepModulesWhosePackIsPresent,
 } from './lib/pack-core-package.mts'
@@ -437,6 +438,12 @@ async function main(): Promise<void> {
   if (excluded.length) {
     console.log(
       `[modules:generate] typecheck exclude for missing packs: ${excluded.join(', ')}`,
+    )
+  }
+  const transpiled = applyMissingPackTranspilePackages(ROOT)
+  if (transpiled.length) {
+    console.log(
+      `[modules:generate] transpilePackages added for packs: ${transpiled.join(', ')}`,
     )
   }
   const allowlisted = present.kept

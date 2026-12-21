@@ -124,6 +124,7 @@ export const FAILED_DIR_SUFFIX = '.failed'
  * Paths moved live ↔ `.previous` ↔ `.release` during the post-build switch.
  * media/ and .starforge/ stay in the live directory.
  * starforge.modules.json stays too, unless the caller sets `includeAllowlist`.
+ * next.config.ts moves with Core so transpilePackages stays current.
  */
 export const UPDATE_EXCHANGE_NAMES = [
   'src',
@@ -134,6 +135,7 @@ export const UPDATE_EXCHANGE_NAMES = [
   'npm-shrinkwrap.json',
   'node_modules',
   '.next',
+  'next.config.ts',
 ] as const
 
 export type UpdateExchangeName = (typeof UPDATE_EXCHANGE_NAMES)[number]
