@@ -447,12 +447,15 @@ function main(): void {
 
   normalizeShellScripts(stagingRoot)
   const tarball = npmPack(stagingRoot, version)
-  const publishState = tryPublish(stagingRoot)
 
   if (verify) {
     if (skipInstall) fail('--verify requires install (omit --skip-install)')
     verifyUnpack(tarball)
   }
+
+  // Publish only after the unpack build passes. A failed verify must not
+  // leave a broken version on the registry that a later fix cannot replace.
+  const publishState = tryPublish(stagingRoot)
 
   log(`done name=${CORE_PACKAGE_NAME} version=${version} publish=${publishState} tarball=${tarball}`)
 }

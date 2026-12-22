@@ -544,7 +544,7 @@ export function CreateStoryForm({
       setMusicPreviewMissing(true)
       return
     }
-    const playingConsoleLoop = hit.provider === 'console' && !result.url
+    const playingConsoleLoop = hit.provider === 'console' && result.ok && !result.url
     if (!playingConsoleLoop) {
       audio.src = src
       setPreviewingKey(key)
