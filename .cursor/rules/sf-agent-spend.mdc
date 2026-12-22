@@ -1,0 +1,27 @@
+---
+description: Keep agent work on the asked files and skip image, video, and wide searches unless this message asks
+alwaysApply: true
+---
+
+# Starforge — agent spend
+
+## Laws
+
+1. Never generate images or video unless the current message asks.
+2. Never start a wide token burn unless the current message asks. A wide burn is a whole-repo search, several subagents, or a long dump.
+3. Keep searches on the files the current message names.
+4. Browser checks use the running app.
+
+## Do
+
+- Read the named files and change those.
+- Open the app that is already running when a slice asks for a browser check.
+
+## Don’t
+
+- Generate an image or a video to illustrate a code change.
+- Search the whole repo, launch several subagents, or paste long file dumps when the message named the files.
+
+## Quick check
+
+If the message named the files, a search outside that list is the wrong spend.
