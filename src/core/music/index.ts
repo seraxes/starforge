@@ -9,6 +9,18 @@ import {
   listMusicProviders,
 } from './catalog'
 import { musicCatalogReady } from './resolve'
+import type {
+  MusicCatalogProvider,
+  MusicPreview,
+  MusicPreviewKind,
+  MusicPreviewResult,
+  MusicProviderId,
+  MusicProviderInfo,
+  MusicSearchInput,
+  MusicSearchResult,
+  MusicTrack,
+  MusicTrackResult,
+} from './types'
 
 export type {
   MusicCatalogProvider,
@@ -21,7 +33,7 @@ export type {
   MusicSearchResult,
   MusicTrack,
   MusicTrackResult,
-} from './types'
+}
 export { isMusicProviderId } from './types'
 export {
   consoleMusicReady,
