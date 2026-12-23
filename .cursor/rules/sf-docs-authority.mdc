@@ -14,6 +14,6 @@ alwaysApply: true
 
 ## Quick check
 
-If a plan, audit, or chat message disagrees with the live map, follow the live map. If a decision lives only in chat or a plan, it is not accepted yet.
+If a plan, audit, or chat disagrees with the live map, follow the live map. A decision only in chat or a plan is not accepted yet.
 
 Vocabulary: [glossary](../../docs/project-context/docs/glossary.md).

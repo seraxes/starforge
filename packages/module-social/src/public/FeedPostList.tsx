@@ -326,6 +326,9 @@ export async function FeedPostList({
             !post.groupModeratorHidden &&
             (!isAuthor || canModerateContent),
         )
+        const canHideGroupComment = Boolean(
+          isGroupModerator && post.groupId && post.audience === 'group',
+        )
         const commentsAllowed =
           pack.settings.allowComments && !post.groupHold
         const avatarSrc = personaMediaSrc(author?.avatarMediaId) || null
@@ -496,6 +499,7 @@ export async function FeedPostList({
                       reactions={[]}
                       viewerUserId={viewerId}
                       canModerate={canModerateContent}
+                      canHideGroupComment={canHideGroupComment}
                       mutedAuthorIds={mutedAuthorIds}
                       reactionKinds={pack.settings.enabledReactionKinds}
                       reactionIcons={reactionIcons}
@@ -673,6 +677,7 @@ export async function FeedPostList({
                   )}
                   viewerUserId={viewerId}
                   canModerate={canModerateContent}
+                  canHideGroupComment={canHideGroupComment}
                   mutedAuthorIds={mutedAuthorIds}
                   reactionKinds={pack.settings.enabledReactionKinds}
                   reactionIcons={reactionIcons}
@@ -707,6 +712,7 @@ export async function FeedPostList({
                 )}
                 viewerUserId={viewerId}
                 canModerate={canModerateContent}
+                canHideGroupComment={canHideGroupComment}
                 mutedAuthorIds={mutedAuthorIds}
                 reactionKinds={pack.settings.enabledReactionKinds}
                 reactionIcons={reactionIcons}

@@ -22,7 +22,7 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { memberOwnsMedia } from '@/modules/media/api.server'
 import { listPublicStickerAssets } from '@/modules/media/api.server'
 import { searchPublicPersonas } from '@/modules/profiles/api.server'
-import { sanitizeRichHtml } from '@/modules/rich-editor/api.server'
+import { sanitizedSocialPostBody } from './post-body'
 
 import {
   checkSocialHandleCheckRateLimit,
@@ -48,7 +48,6 @@ import {
   approveGroupJoinRequest,
   assignGroupRank,
   activateGroup,
-  createGroup,
   createGroupCategory,
   createGroupDraft,
   createGroupRank,
@@ -89,14 +88,11 @@ import {
   cancelPageHandlePending,
   checkPageHandleAvailability,
   claimPageHandle,
-  createPage,
   createPageDraft,
   createPageWallPostInDb,
   deletePage,
-  deletePageDraft,
   isUserPageAdmin,
   likePage,
-  listOwnPageDrafts,
   publishPage,
   rejectPageHandle,
   setPageCover,
@@ -127,7 +123,6 @@ import {
   closePoll,
   createCheckinPost,
   createPollPost,
-  editPollPost,
   votePoll,
 } from './polls-checkin-store'
 import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
@@ -209,7 +204,7 @@ export async function createTextPostAction(
   if (rateLimited) return { error: rateLimited }
 
   const rawBody = String(formData.get('body') ?? '')
-  const body = sanitizeRichHtml(rawBody).trim() || rawBody.trim()
+  const body = sanitizedSocialPostBody(rawBody)
 
   const audienceRaw = String(formData.get('audience') ?? 'friends').trim() || 'friends'
   if (!isPostAudience(audienceRaw) || !COMPOSER_AUDIENCES.includes(audienceRaw)) {
@@ -595,7 +590,7 @@ export async function editPostAction(
   const postId = String(formData.get('postId') ?? '').trim()
   if (!postId) return { error: 'Choose a post.' }
   const rawBody = String(formData.get('body') ?? '')
-  const body = sanitizeRichHtml(rawBody).trim() || rawBody.trim()
+  const body = sanitizedSocialPostBody(rawBody)
 
   const canManagePosts = await viewerMayModerateSocialContent(gate.userId)
   const { editPost } = await import('./posts-store')
@@ -745,7 +740,7 @@ export async function createSharePostAction(
   if (!sharedPostId) return { error: 'Choose a post to share.' }
 
   const rawBody = String(formData.get('body') ?? '')
-  const body = sanitizeRichHtml(rawBody).trim() || rawBody.trim()
+  const body = sanitizedSocialPostBody(rawBody)
   const audienceRaw = String(formData.get('audience') ?? 'friends').trim() || 'friends'
   if (!isPostAudience(audienceRaw) || !COMPOSER_AUDIENCES.includes(audienceRaw)) {
     return { error: 'Choose a valid audience.' }
@@ -785,60 +780,6 @@ export type SocialGroupActionState = {
   groupId?: string
   postId?: string
   slug?: string
-}
-
-/** Create a group from `/feed/groups`. */
-export async function createGroupAction(
-  _prev: SocialGroupActionState,
-  formData: FormData,
-): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMemberWrite()
-  if (!gate.ok) return { error: gate.error }
-
-  const name = String(formData.get('name') ?? '').trim()
-  const categoryId = String(formData.get('categoryId') ?? '').trim()
-  const description = String(formData.get('description') ?? '').trim()
-  const formDefinitionId = String(formData.get('formDefinitionId') ?? '').trim() || null
-  if (!name) return { error: 'Name your group.' }
-  if (!categoryId) return { error: 'Choose a category.' }
-
-  const { loadSocialModuleSettings } = await import('./settings')
-  const { actorMayCreateSocialEntity } = await import('./pack-settings')
-  const pack = await loadSocialModuleSettings()
-  const visibilityRaw =
-    String(formData.get('visibility') ?? '').trim() ||
-    pack.settings.defaultGroupJoinRule ||
-    'open'
-  const staff = await requireAdminArea('admin.social', 'manage')
-  const canCreate = actorMayCreateSocialEntity(
-    pack.settings.groupWhoCanCreate,
-    Boolean(staff?.user?.id),
-  )
-
-  const result = await createGroup(
-    {
-      name,
-      categoryId,
-      visibility: visibilityRaw,
-      ownerUserId: gate.userId,
-      description,
-      formDefinitionId,
-    },
-    { canCreate },
-  )
-  if (!result.ok) {
-    if (result.reason === 'slug_taken') return { error: 'That group URL is taken.' }
-    if (result.reason === 'not_found') return { error: 'Choose a valid category.' }
-    if (result.reason === 'banned') return { error: 'You cannot create a group while banned.' }
-    if (result.reason === 'disabled') return { error: 'Groups are turned off.' }
-    if (result.reason === 'not_allowed') {
-      return { error: 'Only staff can create groups.' }
-    }
-    return { error: 'Could not create the group.' }
-  }
-
-  revalidatePath('/feed/groups')
-  return { ok: true, groupId: result.group.id, slug: result.group.slug }
 }
 
 function groupWizardActionError(reason: string): string {
@@ -1271,7 +1212,7 @@ export async function createGroupWallPostAction(
   }
 
   const rawBody = String(formData.get('body') ?? '')
-  const body = sanitizeRichHtml(rawBody).trim() || rawBody.trim()
+  const body = sanitizedSocialPostBody(rawBody)
 
   const result = await createGroupWallPostInDb({
     authorUserId: gate.userId,
@@ -1933,51 +1874,6 @@ export type SocialPageHandleCheckState = {
   handle?: string
 }
 
-/** Create a page from `/feed/pages`. */
-export async function createPageAction(
-  _prev: SocialPageActionState,
-  formData: FormData,
-): Promise<SocialPageActionState> {
-  const gate = await requireSocialMemberWrite()
-  if (!gate.ok) return { error: gate.error }
-
-  const name = String(formData.get('name') ?? '').trim()
-  const description = String(formData.get('description') ?? '').trim()
-  if (!name) return { error: 'Name your page.' }
-
-  const { loadSocialModuleSettings } = await import('./settings')
-  const { actorMayCreateSocialEntity } = await import('./pack-settings')
-  const pack = await loadSocialModuleSettings()
-  const staff = await requireAdminArea('admin.social', 'manage')
-  const canCreate = actorMayCreateSocialEntity(
-    pack.settings.pageWhoCanCreate,
-    Boolean(staff?.user?.id),
-  )
-
-  // Member create never sets sitePageId — staff link CMS pages from the admin editor.
-  const result = await createPage(
-    {
-      name,
-      ownerUserId: gate.userId,
-      description,
-      sitePageId: null,
-    },
-    { canCreate },
-  )
-  if (!result.ok) {
-    if (result.reason === 'slug_taken') return { error: 'That page URL is taken.' }
-    if (result.reason === 'banned') return { error: 'You cannot create a page while banned.' }
-    if (result.reason === 'disabled') return { error: 'Pages are turned off.' }
-    if (result.reason === 'not_allowed') {
-      return { error: 'Only staff can create pages.' }
-    }
-    return { error: 'Could not create the page.' }
-  }
-
-  revalidatePath('/feed/pages')
-  return { ok: true, pageId: result.page.id, slug: result.page.slug }
-}
-
 function pageWizardActionError(reason: string): string {
   switch (reason) {
     case 'email_unverified':
@@ -2136,17 +2032,6 @@ export async function updatePageDraftAction(
   return { ok: true, pageId: result.page.id, slug: result.page.slug }
 }
 
-/** List own drafts — used by server components; thin wrapper for actions. */
-export async function listOwnPageDraftsAction(): Promise<
-  | { ok: true; drafts: Awaited<ReturnType<typeof listOwnPageDrafts>> }
-  | { ok: false; error: string }
-> {
-  const gate = await requireSocialMember()
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const drafts = await listOwnPageDrafts(gate.userId)
-  return { ok: true, drafts }
-}
-
 /** Owner or Social staff delete a page (draft or active). Member path does not audit. */
 export async function deleteSocialPageAction(
   _prev: SocialPageActionState,
@@ -2164,26 +2049,6 @@ export async function deleteSocialPageAction(
 
   revalidatePath('/feed/pages')
   revalidatePath(`/feed/p/${result.page.id}`)
-  revalidatePath(`/feed/p/${result.page.slug}`)
-  return { ok: true, pageId: result.page.id, slug: result.page.slug }
-}
-
-/** Delete own draft (owner or Social staff). Media files stay. */
-export async function deletePageDraftAction(
-  _prev: SocialPageActionState,
-  formData: FormData,
-): Promise<SocialPageActionState> {
-  const gate = await requireSocialMemberWrite()
-  if (!gate.ok) return { error: gate.error }
-
-  const pageId = String(formData.get('pageId') ?? '').trim()
-  if (!pageId) return { error: 'Missing page.' }
-
-  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
-  const result = await deletePageDraft(pageId, gate.userId, { staffOverride })
-  if (!result.ok) return { error: pageWizardActionError(result.reason) }
-
-  revalidatePath('/feed/pages')
   revalidatePath(`/feed/p/${result.page.slug}`)
   return { ok: true, pageId: result.page.id, slug: result.page.slug }
 }
@@ -2558,7 +2423,7 @@ export async function createPageWallPostAction(
   }
 
   const rawBody = String(formData.get('body') ?? '')
-  const body = sanitizeRichHtml(rawBody).trim() || rawBody.trim()
+  const body = sanitizedSocialPostBody(rawBody)
 
   const result = await createPageWallPostInDb({
     authorUserId: gate.userId,
@@ -4091,50 +3956,6 @@ export async function closePollAction(
       return { error: 'That poll is not available.' }
     }
     return { error: 'Could not close this poll.' }
-  }
-
-  revalidatePath('/feed')
-  revalidatePath('/feed/post')
-  return { ok: true }
-}
-
-/** Author edits an open poll. Closed polls are refused. */
-export async function editPollAction(
-  _prev: SocialPollActionState,
-  formData: FormData,
-): Promise<SocialPollActionState> {
-  const gate = await requireSocialMemberWrite()
-  if (!gate.ok) return { error: gate.error }
-
-  const postId = String(formData.get('postId') ?? '').trim()
-  if (!postId) return { error: 'Choose a poll.' }
-
-  const bodyRaw = formData.get('body')
-  const body =
-    bodyRaw == null ? undefined : sanitizeRichHtml(String(bodyRaw)).trim() || String(bodyRaw).trim()
-  const pollOptionsRaw = String(formData.get('pollOptions') ?? '').trim()
-  const options = pollOptionsRaw ? splitPollOptionInput(pollOptionsRaw) : undefined
-
-  const result = await editPollPost({
-    actorUserId: gate.userId,
-    postId,
-    body,
-    options,
-  })
-  if (!result.ok) {
-    if (result.reason === 'closed') {
-      return { error: 'A closed poll cannot be edited.' }
-    }
-    if (result.reason === 'not_author') return { error: 'Only the author can edit this poll.' }
-    if (result.reason === 'invalid') {
-      return {
-        error: `A poll needs ${POLL_OPTIONS_MIN}–${POLL_OPTIONS_MAX} distinct options.`,
-      }
-    }
-    if (result.reason === 'not_found' || result.reason === 'not_poll') {
-      return { error: 'That poll is not available.' }
-    }
-    return { error: 'Could not edit this poll.' }
   }
 
   revalidatePath('/feed')

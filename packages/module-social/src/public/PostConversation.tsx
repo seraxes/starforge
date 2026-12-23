@@ -568,6 +568,7 @@ function CommentRow({
   replyToName,
   viewerUserId,
   canModerate,
+  canHideGroupComment,
   mutedAuthorIds,
   reactionKinds,
   reactions,
@@ -589,6 +590,7 @@ function CommentRow({
   replyToName: string | null
   viewerUserId: string | null
   canModerate: boolean
+  canHideGroupComment: boolean
   mutedAuthorIds: ReadonlySet<string>
   reactionKinds: ReactionKind[]
   reactions: ConversationReaction[]
@@ -681,6 +683,7 @@ function CommentRow({
           viewerUserId={viewerUserId}
           canEdit={canEdit}
           canDelete={canDelete}
+          canHideGroupComment={canHideGroupComment && !isCommentAuthor}
           isMuted={mutedAuthorIds.has(comment.authorUserId)}
           enabledReportReasons={enabledReportReasons}
           onEdit={() => setEditing(true)}
@@ -710,6 +713,7 @@ function TopComment({
   byId,
   viewerUserId,
   canModerate,
+  canHideGroupComment,
   mutedAuthorIds,
   reactionKinds,
   reactions,
@@ -731,6 +735,7 @@ function TopComment({
   byId: Map<string, ConversationComment>
   viewerUserId: string | null
   canModerate: boolean
+  canHideGroupComment: boolean
   mutedAuthorIds: ReadonlySet<string>
   reactionKinds: ReactionKind[]
   reactions: ConversationReaction[]
@@ -765,6 +770,7 @@ function TopComment({
         replyToName={null}
         viewerUserId={viewerUserId}
         canModerate={canModerate}
+        canHideGroupComment={canHideGroupComment}
         mutedAuthorIds={mutedAuthorIds}
         reactionKinds={reactionKinds}
         reactions={reactions}
@@ -815,6 +821,7 @@ function TopComment({
                   replyToName={depth >= 2 ? parent?.authorName ?? null : null}
                   viewerUserId={viewerUserId}
                   canModerate={canModerate}
+                  canHideGroupComment={canHideGroupComment}
                   mutedAuthorIds={mutedAuthorIds}
                   reactionKinds={reactionKinds}
                   reactions={reactions}
@@ -873,6 +880,7 @@ export function PostConversation({
   reactions,
   viewerUserId,
   canModerate = false,
+  canHideGroupComment = false,
   mutedAuthorIds,
   reactionKinds,
   reactionIcons = null,
@@ -906,6 +914,8 @@ export function PostConversation({
   viewerUserId: string | null
   /** Social staff may edit/delete any comment. */
   canModerate?: boolean
+  /** Group moderator or Social staff — hide another member’s wall comment. */
+  canHideGroupComment?: boolean
   /** Authors this viewer muted (Mute / Unmute labels). */
   mutedAuthorIds?: ReadonlySet<string>
   reactionKinds: ReactionKind[]
@@ -1191,6 +1201,7 @@ export function PostConversation({
               byId={byId}
               viewerUserId={viewerUserId}
               canModerate={canModerate}
+              canHideGroupComment={canHideGroupComment}
               mutedAuthorIds={mutedAuthors}
               reactionKinds={reactionKinds}
               reactions={reactions}

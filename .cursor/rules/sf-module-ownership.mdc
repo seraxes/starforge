@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Starforge — module ownership
 
-**One engine per concern.** Every product capability has a single owning module (or Core port). New work calls that owner. It does not fork a second cart, form builder, media library, SMTP stack, profile store, or payment UI.
+**One engine per concern.** Every product capability has one owning module (or Core port). New work calls that owner. It does not fork a second cart, form builder, media library, SMTP stack, profile store, or payment UI.
 
 ## Laws
 

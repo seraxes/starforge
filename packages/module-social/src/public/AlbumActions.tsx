@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState, useState } from 'react'
+import { useTranslations } from 'next-intl'
 
 import { MemberMediaPicker } from '@/modules/media/api'
 
@@ -46,6 +47,7 @@ export function CreateAlbumForm({
   ownerType: AlbumOwnerType
   ownerId: string
 }) {
+  const t = useTranslations('product:social')
   const [state, action, pending] = useActionState(createAlbumAction, initial)
   const [coverMediaId, setCoverMediaId] = useState('')
   return (
@@ -54,24 +56,24 @@ export function CreateAlbumForm({
       <input type="hidden" name="ownerId" value={ownerId} />
       <input type="hidden" name="coverMediaId" value={coverMediaId} />
       <label className="settings-field">
-        <span>Album title</span>
+        <span>{t('albumTitle')}</span>
         <input type="text" name="title" maxLength={120} required disabled={pending} />
       </label>
       <div className="settings-field settings-field-wide">
-        <span>Cover (optional)</span>
+        <span>{t('albumCoverOptional')}</span>
         <MemberMediaPicker
-          label="Choose cover"
+          label={t('albumChooseCover')}
           value={coverMediaId}
           onChange={setCoverMediaId}
           context="social-album-cover"
           chrome="public"
           shape="wide"
           disabled={pending}
-          hint="File stays in Media."
+          hint={t('albumMediaHint')}
         />
       </div>
       <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={pending}>
-        {pending ? 'Creating…' : 'Create album'}
+        {pending ? t('albumCreating') : t('albumCreate')}
       </button>
       {state.error ? (
         <p className="admin-inline-error" role="alert">
@@ -83,6 +85,7 @@ export function CreateAlbumForm({
 }
 
 export function AddAlbumItemForm({ albumId }: { albumId: string }) {
+  const t = useTranslations('product:social')
   const [state, action, pending] = useActionState(addAlbumItemAction, initial)
   const [mediaId, setMediaId] = useState('')
   return (
@@ -90,10 +93,10 @@ export function AddAlbumItemForm({ albumId }: { albumId: string }) {
       <input type="hidden" name="albumId" value={albumId} />
       <input type="hidden" name="mediaId" value={mediaId} />
       <div className="settings-field settings-field-wide">
-        <span>Add photo or video</span>
+        <span>{t('albumAddMedia')}</span>
         <MemberMediaPicker
           key={mediaId || `empty-album-${albumId}`}
-          label="Choose file"
+          label={t('albumChooseFile')}
           value={mediaId}
           onChange={setMediaId}
           context="social-album-item"
@@ -101,11 +104,11 @@ export function AddAlbumItemForm({ albumId }: { albumId: string }) {
           shape="wide"
           disabled={pending}
           acceptVideo
-          hint="File stays in Media."
+          hint={t('albumMediaHint')}
         />
       </div>
       <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={pending || !mediaId}>
-        {pending ? 'Adding…' : 'Add to album'}
+        {pending ? t('albumAdding') : t('albumAdd')}
       </button>
       {state.error ? (
         <p className="admin-inline-error" role="alert">
@@ -123,6 +126,7 @@ function RemoveAlbumItemForm({
   albumId: string
   mediaId: string
 }) {
+  const t = useTranslations('product:social')
   const [state, action, pending] = useActionState(removeAlbumItemAction, initial)
   return (
     <form action={action} className="sf-social-album-item-remove">
@@ -133,7 +137,7 @@ function RemoveAlbumItemForm({
         className="sf-social-btn sf-social-btn-ghost"
         disabled={pending}
       >
-        {pending ? 'Removing…' : 'Remove'}
+        {pending ? t('removing') : t('remove')}
       </button>
       {state.error ? (
         <p className="admin-inline-error" role="alert">
@@ -145,6 +149,7 @@ function RemoveAlbumItemForm({
 }
 
 function DeleteAlbumForm({ albumId }: { albumId: string }) {
+  const t = useTranslations('product:social')
   const [state, action, pending] = useActionState(deleteAlbumAction, initial)
   return (
     <form action={action} className="sf-social-album-delete">
@@ -154,7 +159,7 @@ function DeleteAlbumForm({ albumId }: { albumId: string }) {
         className="sf-social-btn sf-social-btn-danger"
         disabled={pending}
       >
-        {pending ? 'Deleting…' : 'Delete album'}
+        {pending ? t('albumDeleting') : t('albumDelete')}
       </button>
       {state.error ? (
         <p className="admin-inline-error" role="alert">
@@ -174,8 +179,9 @@ export function AlbumList({
   itemsByAlbum: Map<string, AlbumItemRecord[]>
   canManage: boolean
 }) {
+  const t = useTranslations('product:social')
   if (albums.length === 0) {
-    return <p className="layout-muted">No albums yet.</p>
+    return <p className="layout-muted">{t('albumEmpty')}</p>
   }
   return (
     <ul className="sf-social-album-list">
@@ -185,10 +191,13 @@ export function AlbumList({
           <li key={album.id} className="sf-social-album">
             <h3 className="sf-social-section-heading">{album.title}</h3>
             {album.coverMediaId ? (
-              <AlbumThumb mediaId={album.coverMediaId} label={`${album.title} cover`} />
+              <AlbumThumb
+                mediaId={album.coverMediaId}
+                label={t('albumCoverAlt', { title: album.title })}
+              />
             ) : null}
             {items.length === 0 ? (
-              <p className="layout-muted">No files yet.</p>
+              <p className="layout-muted">{t('albumNoFiles')}</p>
             ) : (
               <ul className="sf-social-album-items">
                 {items.map((item) => (

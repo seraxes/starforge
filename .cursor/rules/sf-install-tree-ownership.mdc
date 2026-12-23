@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Starforge — install tree ownership
 
-**Locked.** After unpack, install, update, or core-update, the install directory is owned by the service user `starforge`. This is not optional and must not be “improved” by splitting ownership.
+**Locked.** After unpack, install, update, or core-update, the install directory is owned by `starforge`. Do not split ownership.
 
 ## Laws
 
@@ -25,7 +25,7 @@ alwaysApply: true
 - Leave unpacked files owned by root.
 - Chown only a subset of dirs to `starforge` while leaving `src/` or `scripts/` as root.
 - “Fix” EACCES by making one path writable while keeping the rest root-owned.
-- Delete, rename, or weaken this rule, or move it out of always-apply, without an accepted decision that supersedes it.
+- Delete, rename, weaken, or move this rule out of always-apply without an accepted decision.
 
 ## Quick check
 

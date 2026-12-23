@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Starforge — extend existing methods
 
-**Before building in an area, find and reuse that area’s current method.** Do not invent a parallel stack, storage shape, admin control, or resolve path for a job the repo already owns.
+**Before building in an area, reuse that area’s current method.** Do not invent a parallel stack, storage shape, admin control, or resolve path for a job the repo already owns.
 
 Cross-check placement (`sf-architecture`), ownership (`sf-module-ownership`), and the live map. If a plan only approximates an existing path, rewrite the plan before coding.
 

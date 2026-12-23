@@ -9,6 +9,7 @@ import {
   deleteCommentAction,
   deletePostAction,
   editPostAction,
+  hideGroupCommentAction,
   hideGroupWallPostAction,
   muteUserAction,
   reportCommentAction,
@@ -180,7 +181,7 @@ export function PostOptionsMenu({
         className="ghost sf-social-post-menu-toggle"
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Post options"
+        aria-label={t('postOptions')}
         onClick={() => {
           setOpen((value) => !value)
           setReportOpen(false)
@@ -234,7 +235,7 @@ export function PostOptionsMenu({
                         onEdit?.()
                       }}
                     >
-                      Edit post
+                      {t('editPost')}
                     </button>
                   </li>
                   <li role="none">
@@ -247,7 +248,7 @@ export function PostOptionsMenu({
                         setConfirm('delete')
                       }}
                     >
-                      {deletePending ? 'Deleting…' : 'Delete post'}
+                      {deletePending ? t('deleting') : t('deletePost')}
                     </button>
                   </li>
                 </>
@@ -285,7 +286,7 @@ export function PostOptionsMenu({
                         hide()
                       }}
                     >
-                      Hide this post
+                      {t('hideThisPost')}
                     </button>
                   </li>
                   <li role="none">
@@ -304,11 +305,11 @@ export function PostOptionsMenu({
                     >
                       {mutePending || unmutePending
                         ? isMuted
-                          ? 'Unmuting…'
-                          : 'Muting…'
+                          ? t('unmuting')
+                          : t('muting')
                         : isMuted
-                          ? `Unmute ${authorName}`
-                          : `Mute ${authorName}`}
+                          ? t('unmuteAuthor', { name: authorName })
+                          : t('muteAuthor', { name: authorName })}
                     </button>
                   </li>
                   <li role="none">
@@ -321,7 +322,7 @@ export function PostOptionsMenu({
                         setConfirm('block')
                       }}
                     >
-                      {blockPending ? 'Blocking…' : `Block ${authorName}`}
+                      {blockPending ? t('blocking') : t('blockAuthor', { name: authorName })}
                     </button>
                   </li>
                   {canReport ? (
@@ -369,10 +370,10 @@ export function PostOptionsMenu({
       ) : null}
       <SocialConfirmDialog
         open={confirm === 'delete'}
-        title="Delete post"
-        message="Delete this post?"
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('deletePost')}
+        message={t('deletePostMessage')}
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
         danger
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
@@ -386,10 +387,10 @@ export function PostOptionsMenu({
       />
       <SocialConfirmDialog
         open={confirm === 'block'}
-        title={`Block ${authorName}`}
-        message={`Block ${authorName}? You won’t see each other’s posts or comments.`}
-        confirmLabel="Block"
-        cancelLabel="Cancel"
+        title={t('blockAuthor', { name: authorName })}
+        message={t('blockAuthorMessage', { name: authorName })}
+        confirmLabel={t('block')}
+        cancelLabel={t('cancel')}
         danger
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
@@ -418,6 +419,7 @@ export function CommentOptionsMenu({
   viewerUserId,
   canEdit,
   canDelete,
+  canHideGroupComment = false,
   isMuted = false,
   enabledReportReasons = DEFAULT_REPORT_REASONS,
   onEdit,
@@ -429,6 +431,8 @@ export function CommentOptionsMenu({
   viewerUserId: string | null
   canEdit: boolean
   canDelete: boolean
+  /** Group moderator or Social staff — hide another member’s wall comment. */
+  canHideGroupComment?: boolean
   isMuted?: boolean
   /** Pack report reasons; spam / harassment follow the member report flow. */
   enabledReportReasons?: readonly string[]
@@ -464,6 +468,10 @@ export function CommentOptionsMenu({
     reportCommentAction,
     reportInitial,
   )
+  const [hideGroupState, hideGroupAction, hideGroupPending] = useActionState(
+    hideGroupCommentAction,
+    commentInitial,
+  )
   const [pending, startTransition] = useTransition()
 
   const isOwn = Boolean(viewerUserId) && viewerUserId === authorUserId
@@ -480,6 +488,7 @@ export function CommentOptionsMenu({
     mutePending ||
     unmutePending ||
     reportPending ||
+    hideGroupPending ||
     pending
 
   useEffect(() => {
@@ -512,7 +521,14 @@ export function CommentOptionsMenu({
     router.refresh()
   }, [reportState, router])
 
-  if (!canEdit && !canDelete && !showQuietTools) return null
+  useEffect(() => {
+    if (!hideGroupState.ok) return
+    setOpen(false)
+    setReportOpen(false)
+    router.refresh()
+  }, [hideGroupState, router])
+
+  if (!canEdit && !canDelete && !showQuietTools && !canHideGroupComment) return null
 
   return (
     <div className="sf-social-post-menu sf-social-comment-menu" ref={rootRef}>
@@ -521,7 +537,7 @@ export function CommentOptionsMenu({
         className="ghost sf-social-post-menu-toggle"
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Comment options"
+        aria-label={t('commentOptions')}
         onClick={() => {
           setOpen((value) => !value)
           setReportOpen(false)
@@ -575,7 +591,7 @@ export function CommentOptionsMenu({
                       onEdit?.()
                     }}
                   >
-                    Edit
+                    {t('edit')}
                   </button>
                 </li>
               ) : null}
@@ -590,7 +606,28 @@ export function CommentOptionsMenu({
                       setConfirm('delete')
                     }}
                   >
-                    {deletePending ? 'Deleting…' : 'Delete'}
+                    {deletePending ? t('deleting') : t('delete')}
+                  </button>
+                </li>
+              ) : null}
+              {canHideGroupComment ? (
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => {
+                      setOpen(false)
+                      const fd = new FormData()
+                      fd.set('commentId', commentId)
+                      startTransition(() => {
+                        void hideGroupAction(fd)
+                      })
+                    }}
+                  >
+                    {hideGroupPending
+                      ? t('hidingGroupComment')
+                      : t('hideGroupComment')}
                   </button>
                 </li>
               ) : null}
@@ -605,7 +642,7 @@ export function CommentOptionsMenu({
                         hide()
                       }}
                     >
-                      Hide
+                      {t('hide')}
                     </button>
                   </li>
                   <li role="none">
@@ -624,11 +661,11 @@ export function CommentOptionsMenu({
                     >
                       {mutePending || unmutePending
                         ? isMuted
-                          ? 'Unmuting…'
-                          : 'Muting…'
+                          ? t('unmuting')
+                          : t('muting')
                         : isMuted
-                          ? `Unmute ${authorName}`
-                          : `Mute ${authorName}`}
+                          ? t('unmuteAuthor', { name: authorName })
+                          : t('muteAuthor', { name: authorName })}
                     </button>
                   </li>
                   <li role="none">
@@ -641,7 +678,7 @@ export function CommentOptionsMenu({
                         setConfirm('block')
                       }}
                     >
-                      {blockPending ? 'Blocking…' : `Block ${authorName}`}
+                      {blockPending ? t('blocking') : t('blockAuthor', { name: authorName })}
                     </button>
                   </li>
                   {canReport ? (
@@ -682,12 +719,17 @@ export function CommentOptionsMenu({
           {reportState.error}
         </p>
       ) : null}
+      {hideGroupState.error ? (
+        <p className="admin-inline-error" role="alert">
+          {hideGroupState.error}
+        </p>
+      ) : null}
       <SocialConfirmDialog
         open={confirm === 'delete'}
-        title="Delete comment"
-        message="Delete this comment?"
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('deleteComment')}
+        message={t('deleteCommentMessage')}
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
         danger
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
@@ -701,10 +743,10 @@ export function CommentOptionsMenu({
       />
       <SocialConfirmDialog
         open={confirm === 'block'}
-        title={`Block ${authorName}`}
-        message={`Block ${authorName}? You won’t see each other’s posts or comments.`}
-        confirmLabel="Block"
-        cancelLabel="Cancel"
+        title={t('blockAuthor', { name: authorName })}
+        message={t('blockAuthorMessage', { name: authorName })}
+        confirmLabel={t('block')}
+        cancelLabel={t('cancel')}
         danger
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
@@ -730,6 +772,7 @@ export function PostEditForm({
   plainBody: string
   onCancel: () => void
 }) {
+  const t = useTranslations('product:social')
   const router = useRouter()
   const [editState, editAction, editPending] = useActionState(editPostAction, feedInitial)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
@@ -753,13 +796,13 @@ export function PostEditForm({
         maxLength={8000}
         defaultValue={plainBody}
         disabled={editPending}
-        aria-label="Edit post"
+        aria-label={t('editPost')}
         required
       />
       <div className="sf-social-post-edit-actions">
         <SocialEmojiInsertButton disabled={editPending} targetRef={bodyRef} />
         <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={editPending}>
-          {editPending ? 'Saving…' : 'Save'}
+          {editPending ? t('saving') : t('save')}
         </button>
         <button
           type="button"
@@ -767,7 +810,7 @@ export function PostEditForm({
           disabled={editPending}
           onClick={onCancel}
         >
-          Cancel
+          {t('cancel')}
         </button>
       </div>
       {editState.error ? (

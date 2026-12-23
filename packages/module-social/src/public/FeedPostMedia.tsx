@@ -61,6 +61,7 @@ type TheaterProps = {
   reactions: ConversationReaction[]
   viewerUserId: string | null
   canModerate: boolean
+  canHideGroupComment?: boolean
   mutedAuthorIds?: ReadonlySet<string>
   reactionKinds: ReactionKind[]
   reactionIcons: ReactionIcons | null
@@ -105,6 +106,7 @@ function SocialMediaTheater({
   reactions,
   viewerUserId,
   canModerate,
+  canHideGroupComment = false,
   mutedAuthorIds,
   reactionKinds,
   reactionIcons,
@@ -277,6 +279,7 @@ function SocialMediaTheater({
             reactions={reactions}
             viewerUserId={viewerUserId}
             canModerate={canModerate}
+            canHideGroupComment={canHideGroupComment}
             mutedAuthorIds={mutedAuthorIds}
             reactionKinds={reactionKinds}
             reactionIcons={reactionIcons}
@@ -327,6 +330,7 @@ export function FeedPostMedia({
   reactions,
   viewerUserId,
   canModerate = false,
+  canHideGroupComment = false,
   mutedAuthorIds,
   reactionKinds,
   reactionIcons = null,
@@ -362,6 +366,7 @@ export function FeedPostMedia({
   reactions: ConversationReaction[]
   viewerUserId: string | null
   canModerate?: boolean
+  canHideGroupComment?: boolean
   mutedAuthorIds?: ReadonlySet<string>
   reactionKinds: ReactionKind[]
   reactionIcons?: ReactionIcons | null
@@ -437,6 +442,7 @@ export function FeedPostMedia({
           reactions={reactions}
           viewerUserId={viewerUserId}
           canModerate={canModerate}
+          canHideGroupComment={canHideGroupComment}
           mutedAuthorIds={mutedAuthorIds}
           reactionKinds={reactionKinds}
           reactionIcons={reactionIcons}

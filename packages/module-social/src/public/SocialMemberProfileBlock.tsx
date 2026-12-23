@@ -7,7 +7,6 @@ import type { AppLocale } from '@/core/i18n'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { PublicProfile, type Persona } from '@/modules/profiles/api.server'
 
-import { reportMemberAction } from '../actions'
 import { findFollow } from '../follows-store'
 import { areBlocked } from '../friends-store'
 import { getMemberBannedAt, isMemberAccountHidden } from '../members-store'
@@ -16,12 +15,8 @@ import { countMutualFriendsBetween } from '../people-store'
 import { findOpenMemberReport } from '../reports-store'
 import { loadSocialModuleSettings } from '../settings'
 import { FollowButton, UnfollowButton } from './FollowActions'
+import { MemberReportForm } from './MemberReportForm'
 import { SocialMemberHeaderMenu } from './SocialMemberHeaderMenu'
-
-async function fileMemberReport(formData: FormData): Promise<void> {
-  'use server'
-  await reportMemberAction({}, formData)
-}
 
 type Props = {
   locale: string
@@ -81,6 +76,7 @@ export async function SocialMemberProfileBlock({
       ? await countMutualFriendsBetween(sessionUserId, ownerUserId)
       : 0
   const mutualLabel = formatMutualFriendCount(mutualFriendCount)
+  const tSocial = await getTranslations('product:social')
 
   const followControl = canOfferFollow ? (
     existingFollow ? (
@@ -99,7 +95,7 @@ export async function SocialMemberProfileBlock({
       className="sf-social-follow-btn"
       href={`${withLocalePrefix('/messages', locale as AppLocale)}?with=${encodeURIComponent(ownerUserId)}`}
     >
-      {(await getTranslations('product:social'))('memberMessage')}
+      {tSocial('memberMessage')}
     </a>
   ) : null
 
@@ -124,20 +120,7 @@ export async function SocialMemberProfileBlock({
           <summary className="sf-social-follow-btn">
             {openReport ? t('storyReportSent') : t('memberReport')}
           </summary>
-          <form action={fileMemberReport} className="sf-social-follow-action">
-            <input type="hidden" name="userId" value={ownerUserId} />
-            {reasons.map((row) => (
-              <button
-                key={row.reason}
-                type="submit"
-                name="reason"
-                value={row.reason}
-                className="sf-social-follow-btn"
-              >
-                {row.label}
-              </button>
-            ))}
-          </form>
+          <MemberReportForm userId={ownerUserId} reasons={reasons} />
         </details>
       ) : null
   }
@@ -154,7 +137,7 @@ export async function SocialMemberProfileBlock({
         }
         underName={
           mutualLabel ? (
-            <p className="sf-social-member-mutual layout-muted" aria-label="Mutual friends">
+            <p className="sf-social-member-mutual layout-muted" aria-label={tSocial('mutualFriendsAria')}>
               {mutualLabel}
             </p>
           ) : null

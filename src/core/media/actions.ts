@@ -22,6 +22,7 @@ import {
   addMediaAssetTag,
   getMediaAsset,
   isPrivateMemberMediaAsset,
+  listAssetPlacements,
   setMediaAssetCategory,
   setMediaAssetPurpose,
   updateMediaAssetDetails,
@@ -75,6 +76,12 @@ import {
 } from './resolve'
 import { getMediaPipelineRules, saveMediaPipelineRules } from './settings-store'
 import { getMediaStorageInfo } from './storage'
+import {
+  collectPrivateKeysFromPlacements,
+  localMediaRootExists,
+  mediaS3SyncSummary,
+  runMediaSyncS3,
+} from './sync-s3'
 import { createMediaTag, renameMediaTag } from './tag-store'
 
 export type MediaActionState = {
@@ -796,6 +803,42 @@ export async function saveMediaPipelineSettingsAction(
   revalidatePath('/admin/media')
   revalidatePath('/admin/media/settings')
   return { ok: true, message: 'Saved.' }
+}
+
+export async function syncLocalMediaToS3Action(
+  _prev: MediaActionState,
+  _formData: FormData,
+): Promise<MediaActionState> {
+  const admin = await requireAdminArea('admin.media', 'manage')
+  if (!admin) {
+    return { error: 'Sign in with Media manage access (Users → ACL) or as an app admin.' }
+  }
+
+  if (!(await localMediaRootExists())) {
+    return { error: 'Local media folder is missing.' }
+  }
+
+  let privateKeys = new Set<string>()
+  try {
+    privateKeys = collectPrivateKeysFromPlacements(await listAssetPlacements())
+  } catch {
+    // Sync can still upload; private ACL falls back to the forms/ prefix.
+  }
+
+  try {
+    const result = await runMediaSyncS3({
+      apply: true,
+      deleteLocal: false,
+      privateKeys,
+    })
+    const summary = mediaS3SyncSummary(result)
+    if (!summary.ok) return { error: summary.error }
+    revalidatePath('/admin/media')
+    revalidatePath('/admin/media/settings')
+    return { ok: true, message: summary.message }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Could not sync media to S3.' }
+  }
 }
 
 export type { MediaFolder, MediaPurpose, ResolvedMedia, MediaSuggestionPatch }

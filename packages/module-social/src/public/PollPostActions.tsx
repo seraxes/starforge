@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useActionState } from 'react'
+import { useTranslations } from 'next-intl'
 
 import {
   closePollAction,
@@ -27,6 +28,7 @@ export function PollPostActions({
   viewerOptionId?: string | null
   countsByOption?: Record<string, number>
 }) {
+  const t = useTranslations('product:social')
   const [voteState, voteAction, votePending] = useActionState(votePollAction, initial)
   const [closeState, closeAction, closePending] = useActionState(closePollAction, initial)
   const pending = votePending || closePending
@@ -41,7 +43,7 @@ export function PollPostActions({
               {closed ? (
                 <span>
                   {opt.label}
-                  {viewerOptionId === opt.id ? ' (your vote)' : ''}
+                  {viewerOptionId === opt.id ? ` ${t('pollYourVote')}` : ''}
                   {` · ${count}`}
                 </span>
               ) : (
@@ -66,12 +68,12 @@ export function PollPostActions({
         })}
       </ul>
       {closed ? (
-        <p className="settings-hint">Poll closed</p>
+        <p className="settings-hint">{t('pollClosed')}</p>
       ) : isAuthor ? (
         <form action={closeAction} className="admin-control-row">
           <input type="hidden" name="postId" value={postId} />
           <button type="submit" className="sf-social-btn" disabled={pending}>
-            Close poll
+            {t('pollClose')}
           </button>
         </form>
       ) : null}

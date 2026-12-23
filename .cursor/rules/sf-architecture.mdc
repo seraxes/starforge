@@ -15,7 +15,7 @@ Place every feature in one spot. **Base modules are not Core.**
 | **Hero** | Only one brand needs it. Calls `@/modules/<id>/api`. Does not fork a module. |
 | **Site pack** | Optional beside those tiers. Not Core, not a domain product. |
 
-Pack names and the placement guide: `docs/project-context/docs/platform-module-layers.md`. Live map: `docs/project-context/docs/architecture-current.md`.
+Pack names: `docs/project-context/docs/platform-module-layers.md`. Live map: `docs/project-context/docs/architecture-current.md`.
 
 ## Laws
 
@@ -25,7 +25,7 @@ Pack names and the placement guide: `docs/project-context/docs/platform-module-l
 4. Hero data goes in `extensions` jsonb or a Hero table. Brand columns do not land on `sf_events_*` or `sf_pay_*`.
 5. Site-wide vendor secrets stay in the env overlay. Per-merchant gateway keys stay in encrypted `sf_pay_merchant_credentials`.
 6. Do not move Forms, Email Manager, Payments, Media, Profiles, or the page editor into `src/core`. Do not vendor a CMS or add a second admin at `/cms`.
-7. Do not retag manifest `layer` in a feature slice. Boot order stays base, then site, then advanced. The old nickname “level-1 engines” means base modules, not Core.
+7. Do not retag manifest `layer` in a feature slice. Boot order stays base, then site, then advanced. “level-1 engines” means base modules, not Core.
 
 ## Quick check
 

@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { ensureDefaultUserGroupsSeeded, listUserGroups } from '@/core/acl'
 import { ffmpegReady, ffmpegReadyLabel } from '@/core/media/ffmpeg'
 import { loadMediaPipelineRules } from '@/core/media/settings-store'
+import { getMediaStorageInfo } from '@/core/media/storage'
 
 import { MediaAdminNav } from './media-admin-nav'
+import { MediaS3SyncPanel } from './media-s3-sync-panel'
 import { MediaSettingsForm } from './media-settings-form'
 
 export const metadata = {
@@ -19,6 +21,7 @@ export default async function MediaSettingsPage() {
   const loaded = await loadMediaPipelineRules()
   const ffmpegIsReady = await ffmpegReady()
   const ffmpegLabel = ffmpegReadyLabel(ffmpegIsReady)
+  const storage = getMediaStorageInfo()
   await ensureDefaultUserGroupsSeeded()
   const groups = (await listUserGroups()).map((g) => ({
     id: g.id,
@@ -51,6 +54,7 @@ export default async function MediaSettingsPage() {
           <code>FFMPEG_PATH</code>. Image and document upload stay available.
         </p>
       )}
+      <MediaS3SyncPanel storage={storage} />
       <MediaSettingsForm rules={loaded.rules} groups={groups} />
       <p className="admin-lede layout-muted">
         Original preprocess honors max W×H / quality immediately. Derivative size fields sync into
