@@ -60,11 +60,10 @@ import {
   AnnounceGroupPostButton,
   StickyGroupPostButton,
   AssignGroupRankForm,
-  CreateGroupRankForm,
   DeclineGroupInviteButton,
   DeleteGroupButton,
-  EditGroupRankForm,
   GroupDocumentsList,
+  GroupRankSettingsForm,
   GroupWallComposer,
   InviteToGroupForm,
   JoinGroupButton,
@@ -485,18 +484,8 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
                 {teamTools && (canEditGroupSettings || perms.canSetRank) ? (
                   <>
                     <h3 className="sf-social-section-heading">{t('groupToolsRanksTitle')}</h3>
-                    {canEditGroupSettings
-                      ? ranks.map((rank) => (
-                          <EditGroupRankForm
-                            key={rank.id}
-                            groupId={group.id}
-                            rank={rank}
-                            ranks={ranks}
-                          />
-                        ))
-                      : null}
                     {canEditGroupSettings ? (
-                      <CreateGroupRankForm groupId={group.id} ranks={ranks} />
+                      <GroupRankSettingsForm groupId={group.id} ranks={ranks} />
                     ) : null}
                     <AssignGroupRankForm
                       groupId={group.id}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { createGroupMemory } from './groups'
+import { normalizeGroupRankRecord } from './group-tools'
 import { canInteract, type CanInteractContext } from './interact'
 
 function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractContext {
@@ -455,6 +456,39 @@ describe('group team tools', () => {
       rankId: memberRank!.id,
     })
     assert.deepEqual(selfAssign, { ok: false, reason: 'self' })
+  })
+
+  it('keeps Recruit and Remove member split when both flags are stored (success path)', () => {
+    const now = new Date('2026-11-20T12:00:00.000Z')
+    const rank = normalizeGroupRankRecord({
+      id: 'rank-1',
+      groupId: 'group-1',
+      name: 'Veteran',
+      sortOrder: 2,
+      createdAt: now,
+      updatedAt: now,
+      canManageMembers: true,
+      canRecruit: true,
+      canRemoveMember: false,
+    })
+    assert.equal(rank.canRecruit, true)
+    assert.equal(rank.canRemoveMember, false)
+    assert.equal(rank.canManageMembers, true)
+  })
+
+  it('falls back to canManageMembers when the split flags are missing (failure path)', () => {
+    const now = new Date('2026-11-20T12:00:00.000Z')
+    const rank = normalizeGroupRankRecord({
+      id: 'rank-1',
+      groupId: 'group-1',
+      name: 'Sergeant',
+      sortOrder: 0,
+      createdAt: now,
+      updatedAt: now,
+      canManageMembers: true,
+    })
+    assert.equal(rank.canRecruit, true)
+    assert.equal(rank.canRemoveMember, true)
   })
 
   it('refuses transfer when the pair is blocked (blocked-user case)', () => {

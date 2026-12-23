@@ -30,6 +30,8 @@ import {
   type GroupVisibility,
 } from '../groups'
 import type { GroupRankRecord } from '../group-tools'
+import { rankDraftFromAclRecord } from '../group-rank-acl'
+import { GroupRankAclMatrix } from '../public/GroupRankAclMatrix'
 import { browserWizardStorage, clearWizardSession } from './persist'
 import {
   GROUP_WIZARD_DESCRIPTION_MAX,
@@ -261,34 +263,8 @@ function VisibilityStep({
 }
 
 function rankDraftFromRecord(rank: GroupRankRecord): GroupWizardRankDraft {
-  return {
-    id: rank.id,
-    name: rank.name,
-    seedId: rank.seedId,
-    canSetRank: rank.canSetRank,
-    assignableRankIds: rank.assignableRankIds,
-    canRecruit: rank.canRecruit,
-    canRemoveMember: rank.canRemoveMember,
-    canAnnounce: rank.canAnnounce,
-    canSetSticky: rank.canSetSticky,
-    canModerateGroup: rank.canModerateGroup,
-    canCreateAlbums: rank.canCreateAlbums,
-    canManageDocuments: rank.canManageDocuments,
-    canManageCalendar: rank.canManageCalendar,
-  }
+  return rankDraftFromAclRecord(rank)
 }
-
-const RANK_FLAG_KEYS = [
-  ['canSetRank', 'groupWizardRankFlagSetRank'],
-  ['canRecruit', 'groupWizardRankFlagRecruit'],
-  ['canRemoveMember', 'groupWizardRankFlagRemove'],
-  ['canAnnounce', 'groupWizardRankFlagAnnounce'],
-  ['canSetSticky', 'groupWizardRankFlagSticky'],
-  ['canModerateGroup', 'groupWizardRankFlagModerate'],
-  ['canCreateAlbums', 'groupWizardRankFlagAlbums'],
-  ['canManageDocuments', 'groupWizardRankFlagAssets'],
-  ['canManageCalendar', 'groupWizardRankFlagCalendar'],
-] as const
 
 function RankStep({
   values,
@@ -297,6 +273,12 @@ function RankStep({
 }: WizardStepComponentProps<GroupWizardValues>) {
   const t = useTranslations('product:social')
   const [error, setError] = useState<string | null>(null)
+  const ranks = React.useMemo(() => values.ranks ?? [], [values.ranks])
+  const ranksRef = React.useRef(ranks)
+
+  React.useEffect(() => {
+    ranksRef.current = ranks
+  }, [ranks])
 
   React.useEffect(() => {
     const id = (draftId ?? '').trim()
@@ -308,55 +290,26 @@ function RankStep({
         setError(result.error || t('groupWizardRanksSeedFailed'))
         return
       }
-      const ranks = Array.isArray(result.ranks)
+      const seeded = Array.isArray(result.ranks)
         ? (result.ranks as GroupRankRecord[]).map(rankDraftFromRecord)
         : []
-      if (ranks.length > 0) setValues({ ranks })
+      if (seeded.length > 0 && ranksRef.current.length === 0) {
+        setValues({ ranks: seeded })
+      }
     })
     return () => {
       cancelled = true
     }
   }, [draftId, setValues, t])
 
-  const ranks = values.ranks ?? []
-
   return (
     <div className="sf-social-wizard-step-body">
       <p className="sf-social-wizard-lede">{t('groupWizardRanksLede')}</p>
       <p className="layout-muted">{t('groupWizardRanksFounderHint')}</p>
-      {ranks.map((rank, index) => (
-        <fieldset key={rank.id} className="sf-social-wizard-rank-card">
-          <label className="settings-field">
-            <span>{t('groupWizardRankNameLabel')}</span>
-            <input
-              type="text"
-              maxLength={80}
-              value={rank.name}
-              onChange={(event) => {
-                const next = ranks.map((row, i) =>
-                  i === index ? { ...row, name: event.target.value } : row,
-                )
-                setValues({ ranks: next })
-              }}
-            />
-          </label>
-          {RANK_FLAG_KEYS.map(([key, labelKey]) => (
-            <label key={key} className="settings-field settings-flag">
-              <span>{t(labelKey)}</span>
-              <input
-                type="checkbox"
-                checked={Boolean(rank[key])}
-                onChange={(event) => {
-                  const next = ranks.map((row, i) =>
-                    i === index ? { ...row, [key]: event.target.checked } : row,
-                  )
-                  setValues({ ranks: next })
-                }}
-              />
-            </label>
-          ))}
-        </fieldset>
-      ))}
+      <GroupRankAclMatrix
+        ranks={ranks}
+        onChange={(next) => setValues({ ranks: next })}
+      />
       {error ? (
         <p className="sf-social-inline-error" role="alert">
           {error}

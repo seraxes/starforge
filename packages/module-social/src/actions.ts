@@ -129,6 +129,13 @@ import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
 import { splitPollOptionInput } from './stage'
 import { canInteract } from './interact'
 import {
+  groupRankDraftsReadyToSave,
+  isNewGroupRankId,
+  rankDraftFromAclRecord,
+  remapAssignableRankIds,
+  type GroupRankAclDraft,
+} from './group-rank-acl'
+import {
   acceptChallenge,
   createChallenge,
   declineChallenge,
@@ -1397,12 +1404,13 @@ export async function seedGroupRanksAction(
   return { ok: true, groupId: id, ranks: result.ranks }
 }
 
-/** Save rank names and flags from the wizard rank step. */
+/** Save rank names and flags from the wizard rank step or group tools matrix. */
 export async function saveGroupWizardRanksAction(
   groupId: string,
   ranks: Array<{
     id: string
     name: string
+    seedId?: string | null
     canSetRank?: boolean
     assignableRankIds?: string[]
     canRecruit?: boolean
@@ -1419,8 +1427,41 @@ export async function saveGroupWizardRanksAction(
   if (!gate.ok) return { error: gate.error }
   const id = groupId.trim()
   if (!id) return { error: 'Missing group.' }
+  const drafts = ranks.map((rank) => rankDraftFromAclRecord(rank))
+  if (!groupRankDraftsReadyToSave(drafts)) {
+    return { error: 'Name every rank.' }
+  }
   const staffOverride = await viewerMayModerateSocialContent(gate.userId)
-  for (const rank of ranks) {
+  const idMap = new Map<string, string>()
+  for (const [index, rank] of drafts.entries()) {
+    if (!isNewGroupRankId(rank.id)) continue
+    const created = await createGroupRank(
+      {
+        groupId: id,
+        actorUserId: gate.userId,
+        name: rank.name,
+        sortOrder: index,
+        canSetRank: rank.canSetRank,
+        assignableRankIds: rank.assignableRankIds.filter((rankId) => !isNewGroupRankId(rankId)),
+        canRecruit: rank.canRecruit,
+        canRemoveMember: rank.canRemoveMember,
+        canAnnounce: rank.canAnnounce,
+        canSetSticky: rank.canSetSticky,
+        canModerateGroup: rank.canModerateGroup,
+        canCreateAlbums: rank.canCreateAlbums,
+        canManageDocuments: rank.canManageDocuments,
+        canManageCalendar: rank.canManageCalendar,
+      },
+      { staffOverride },
+    )
+    if (!created.ok) {
+      if (created.reason === 'rank_cap') return { error: 'This group already has 10 ranks.' }
+      return { error: 'Could not save ranks.' }
+    }
+    idMap.set(rank.id, created.rank.id)
+  }
+  const savedRanks: GroupRankAclDraft[] = remapAssignableRankIds(drafts, idMap)
+  for (const rank of savedRanks) {
     const result = await updateGroupRank(
       {
         groupId: id,
@@ -1443,6 +1484,7 @@ export async function saveGroupWizardRanksAction(
     if (!result.ok) return { error: 'Could not save ranks.' }
   }
   revalidatePath('/feed/groups')
+  revalidatePath('/feed/g')
   return { ok: true, groupId: id }
 }
 

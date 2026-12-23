@@ -256,8 +256,10 @@ export function normalizeGroupRankRecord(
     },
 ): GroupRankRecord {
   const legacyManage = Boolean(row.canManageMembers)
-  const canRecruit = Boolean(row.canRecruit) || legacyManage
-  const canRemoveMember = Boolean(row.canRemoveMember) || legacyManage
+  const canRecruit =
+    row.canRecruit !== undefined ? Boolean(row.canRecruit) : legacyManage
+  const canRemoveMember =
+    row.canRemoveMember !== undefined ? Boolean(row.canRemoveMember) : legacyManage
   return {
     id: row.id,
     groupId: row.groupId,

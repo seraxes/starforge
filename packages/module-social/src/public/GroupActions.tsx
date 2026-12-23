@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useActionState, useEffect, useRef, useState } from 'react'
+import React, { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
@@ -14,7 +14,6 @@ import {
   approveGroupHoldAction,
   approveGroupJoinAction,
   assignGroupRankAction,
-  createGroupRankAction,
   createGroupWallPostAction,
   declineGroupInviteAction,
   declineGroupJoinAction,
@@ -28,26 +27,16 @@ import {
   restoreGroupModeratorHideAction,
   setGroupFormDefinitionAction,
   setGroupMemberRoleAction,
+  saveGroupWizardRanksAction,
   setGroupModerationAction,
   stickyGroupPostAction,
   transferGroupAction,
-  updateGroupRankAction,
   type SocialGroupActionState,
 } from '../actions'
 import type { GroupMemberRecord, GroupModeration, GroupVisibility } from '../groups'
+import { rankDraftFromAclRecord, type GroupRankAclDraft } from '../group-rank-acl'
 import type { GroupDocumentRecord, GroupRankRecord } from '../group-tools'
-
-const RANK_FLAG_FIELDS = [
-  ['canSetRank', 'groupWizardRankFlagSetRank'],
-  ['canRecruit', 'groupWizardRankFlagRecruit'],
-  ['canRemoveMember', 'groupWizardRankFlagRemove'],
-  ['canAnnounce', 'groupWizardRankFlagAnnounce'],
-  ['canSetSticky', 'groupWizardRankFlagSticky'],
-  ['canModerateGroup', 'groupWizardRankFlagModerate'],
-  ['canCreateAlbums', 'groupWizardRankFlagAlbums'],
-  ['canManageDocuments', 'groupWizardRankFlagAssets'],
-  ['canManageCalendar', 'groupWizardRankFlagCalendar'],
-] as const
+import { GroupRankAclMatrix } from './GroupRankAclMatrix'
 
 const initial: SocialGroupActionState = {}
 
@@ -339,50 +328,6 @@ export function GroupHoldActions({
   )
 }
 
-function RankFlagFields({
-  pending,
-  rank,
-  ranks,
-}: {
-  pending: boolean
-  rank?: GroupRankRecord
-  ranks: GroupRankRecord[]
-}) {
-  const t = useTranslations('product:social')
-  return (
-    <>
-      {RANK_FLAG_FIELDS.map(([key, labelKey]) => (
-        <label key={key} className="settings-field settings-flag">
-          <span>{t(labelKey)}</span>
-          <input
-            type="checkbox"
-            name={key}
-            defaultChecked={rank ? Boolean(rank[key]) : false}
-            disabled={pending}
-          />
-        </label>
-      ))}
-      {ranks.length > 0 ? (
-        <fieldset className="sf-social-group-rank-assignable">
-          <legend>{t('groupToolsAssignableRanks')}</legend>
-          {ranks.map((row) => (
-            <label key={row.id} className="settings-field settings-flag">
-              <span>{row.name}</span>
-              <input
-                type="checkbox"
-                name="assignableRankIds"
-                value={row.id}
-                defaultChecked={rank?.assignableRankIds.includes(row.id) ?? false}
-                disabled={pending}
-              />
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-    </>
-  )
-}
-
 export function RenameGroupForm({
   groupId,
   name,
@@ -468,81 +413,63 @@ export function SetGroupModerationForm({
   )
 }
 
-export function CreateGroupRankForm({
+export function GroupRankSettingsForm({
   groupId,
   ranks,
 }: {
   groupId: string
   ranks: GroupRankRecord[]
 }) {
-  const t = useTranslations('product:social')
-  const [state, action, pending] = useActionState(createGroupRankAction, initial)
-  return (
-    <form action={action} className="sf-social-create-rank">
-      <input type="hidden" name="groupId" value={groupId} />
-      <label className="settings-field">
-        <span>{t('groupWizardRankNameLabel')}</span>
-        <input type="text" name="name" maxLength={80} required disabled={pending} />
-      </label>
-      <RankFlagFields pending={pending} ranks={ranks} />
-      <button type="submit" className="sf-social-btn" disabled={pending}>
-        {pending ? t('groupToolsRankSaving') : t('groupToolsRankAdd')}
-      </button>
-      {state.error ? (
-        <p className="sf-social-inline-error" role="alert">
-          {state.error}
-        </p>
-      ) : null}
-    </form>
-  )
+  const rankStamp = ranks.map((rank) => `${rank.id}:${rank.name}:${String(rank.updatedAt)}`).join('|')
+  return <GroupRankSettingsFormInner key={rankStamp} groupId={groupId} ranks={ranks} />
 }
 
-export function EditGroupRankForm({
+function GroupRankSettingsFormInner({
   groupId,
-  rank,
   ranks,
 }: {
   groupId: string
-  rank: GroupRankRecord
   ranks: GroupRankRecord[]
 }) {
   const t = useTranslations('product:social')
   const router = useRouter()
-  const [state, action, pending] = useActionState(updateGroupRankAction, initial)
-  const [rankName, setRankName] = useState(rank.name)
-  useEffect(() => {
-    if (state.ok) router.refresh()
-  }, [state, router])
+  const [drafts, setDrafts] = useState<GroupRankAclDraft[]>(() =>
+    ranks.map(rankDraftFromAclRecord),
+  )
+  const [error, setError] = useState<string | null>(null)
+  const [pending, startTransition] = useTransition()
+
+  const save = () => {
+    setError(null)
+    startTransition(async () => {
+      const saved = await saveGroupWizardRanksAction(groupId, drafts)
+      if (!saved.ok) {
+        setError(saved.error || t('groupWizardRanksSaveFailed'))
+        return
+      }
+      router.refresh()
+    })
+  }
+
   return (
-    <form
-      key={`${rank.id}:${rank.name}:${String(rank.updatedAt)}`}
-      action={action}
-      className="sf-social-edit-rank sf-social-group-rank-card"
-    >
-      <input type="hidden" name="groupId" value={groupId} />
-      <input type="hidden" name="rankId" value={rank.id} />
-      <label className="settings-field">
-        <span>{t('groupWizardRankNameLabel')}</span>
-        <input
-          type="text"
-          name="name"
-          maxLength={80}
-          required
-          value={rankName}
-          onChange={(event) => setRankName(event.target.value)}
+    <div className="sf-social-group-rank-settings">
+      <GroupRankAclMatrix ranks={drafts} onChange={setDrafts} disabled={pending} />
+      <div className="sf-social-rank-acl-save">
+        <button
+          type="button"
+          className="sf-social-btn sf-social-btn-primary"
           disabled={pending}
-        />
-      </label>
-      <RankFlagFields pending={pending} rank={rank} ranks={ranks} />
-      <button type="submit" className="sf-social-btn" disabled={pending}>
-        {pending ? t('groupToolsRankSaving') : t('groupToolsRankSave')}
-      </button>
-      {state.error ? (
+          onClick={save}
+        >
+          {pending ? t('groupToolsRankSaving') : t('groupToolsRankSave')}
+        </button>
+      </div>
+      {error ? (
         <p className="sf-social-inline-error" role="alert">
-          {state.error}
+          {error}
         </p>
       ) : null}
-    </form>
+    </div>
   )
 }
 

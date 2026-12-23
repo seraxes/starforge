@@ -104,4 +104,17 @@ describe('social-entity-header module', () => {
     assert.equal(source.includes('FeedPostList'), false)
     assert.equal(source.includes('AlbumList'), false)
   })
+
+  it('loads through the host shim so Next can resolve next/headers — success', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const shim = readFileSync(
+      join(here, '../../../../src/modules/social/particles/social-entity-header-module.ts'),
+      'utf8',
+    )
+    assert.match(
+      shim,
+      /export \{ socialEntityHeaderModule \} from '@seraxes\/module-social\/particles\/social-entity-header-module'/,
+    )
+    assert.equal(shim.includes('new Function'), false)
+  })
 })
