@@ -22,7 +22,9 @@ const asyncEmpty = async () => null
 const asyncList = async () => []
 
 function mockNamed(specifier: string, options: { exports: Record<string, unknown> }) {
-  mock.module(specifier, options as unknown as Parameters<typeof mock.module>[1])
+  mock.module(specifier, {
+    namedExports: options.exports,
+  } as unknown as Parameters<typeof mock.module>[1])
 }
 
 mockNamed('@/modules/profiles/api.server', {

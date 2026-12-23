@@ -165,7 +165,9 @@ function writeApi(target: { deleted: unknown[]; updates: Array<{ status?: string
 }
 
 function mockNamed(specifier: string, exports: Record<string, unknown>) {
-  mock.module(specifier, { exports } as unknown as Parameters<typeof mock.module>[1])
+  mock.module(specifier, {
+    namedExports: exports,
+  } as unknown as Parameters<typeof mock.module>[1])
 }
 
 mockNamed('@/core/db', {

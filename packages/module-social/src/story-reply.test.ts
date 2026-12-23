@@ -41,7 +41,9 @@ const opened: Array<{ actorUserId: string; otherUserId: string }> = []
 const sent: Array<{ actorUserId: string; conversationId: string; body: string }> = []
 
 function mockNamed(specifier: string, exports: Record<string, unknown>) {
-  mock.module(specifier, { exports } as unknown as Parameters<typeof mock.module>[1])
+  mock.module(specifier, {
+    namedExports: exports,
+  } as unknown as Parameters<typeof mock.module>[1])
 }
 
 mockNamed('@/core/settings', {

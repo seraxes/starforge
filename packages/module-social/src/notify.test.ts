@@ -17,7 +17,9 @@ let doorMode: 'on' | 'off' | 'throw' = 'on'
 const recorded: Recorded[] = []
 
 function mockNamed(specifier: string, exports: Record<string, unknown>) {
-  mock.module(specifier, { exports } as unknown as Parameters<typeof mock.module>[1])
+  mock.module(specifier, {
+    namedExports: exports,
+  } as unknown as Parameters<typeof mock.module>[1])
 }
 
 mockNamed('./reactions-store', {
