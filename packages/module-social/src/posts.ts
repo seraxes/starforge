@@ -540,7 +540,7 @@ export function albumOwnerMediaAccess(
   return { audience: 'friends', groupId: null }
 }
 
-/** Stories are visible via canInteract — friends on the post ladder. */
+/** Stories are friends-only — same audience as canViewStory. */
 export function storyMediaAccess(): MediaAccessLevel {
   return { audience: 'friends', groupId: null }
 }

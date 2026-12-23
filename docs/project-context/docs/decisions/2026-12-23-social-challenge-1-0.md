@@ -20,11 +20,11 @@ last_verified: 2026-12-23
 - 1.0 multi-invite is part of the member flow. Do not close a second or later invite behind `social.challenge.multi`, `/plans`, or Subscriptions-off refuse in 1.0.
 - The entitlement key `social.challenge.multi` stays. The later premium slice links Subscriptions and closes the premium option.
 - Pack invite cap and the existing timing, like, no-share, and `social.sweep` rules stay.
-- Accept and entry submit are part of 1.0 even where the store still lacks those writes. Add them on the existing challenge store. Do not redesign the contest.
+- Accept and entry submit are in tree on the existing challenge store.
 - Composer Challenge chip ships. Watch chip stays out. `/feed/watch` stays the short-video layout already in tree.
-- Implementation order stays [social-gap-closure-plan](../social-gap-closure-plan.md) step 12. This decision does not mark that step done.
+- Implementation order stays [social-gap-closure-plan](../social-gap-closure-plan.md) step 12. That step is in tree.
 
-**Verification:** Until C9 lands: no Challenge member action in `packages/module-social/src/actions.ts`; `FeedComposer` has no Challenge or Watch instrument. After C9: a member can create a Challenge, invite, accept, and submit an entry from Social UI; `allowChallenge` off refuses create; a second invite is not refused for missing `social.challenge.multi`; Watch chip is still absent.
+**Verification:** A member can create a Challenge, invite, accept, and submit an entry from Social UI. `allowChallenge` off refuses create. A second invite is not refused for missing `social.challenge.multi`. Watch chip is still absent.
 
 **Files to update:**
 

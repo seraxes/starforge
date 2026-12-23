@@ -125,6 +125,8 @@ describe('social account doors', () => {
       postId: 'post-1',
       storyId: null,
       targetUserId: null,
+      groupId: null,
+      pageId: null,
       commentId: null,
       reporterUserId: 'alice',
       reason: 'spam',

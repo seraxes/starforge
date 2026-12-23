@@ -26,7 +26,27 @@ describe('Social P3 gap close', () => {
     assert.doesNotMatch(block, /await reportMemberAction\(\{\},\s*formData\)/)
   })
 
-  it('moves named member copy onto message packs and drops unused create actions', () => {
+  it('moves named member copy onto message packs (success path)', () => {
+    const album = readFileSync(
+      new URL('./public/AlbumActions.tsx', import.meta.url),
+      'utf8',
+    )
+    const poll = readFileSync(
+      new URL('./public/PollPostActions.tsx', import.meta.url),
+      'utf8',
+    )
+    const menu = readFileSync(
+      new URL('./public/SocialOptionsMenu.tsx', import.meta.url),
+      'utf8',
+    )
+    assert.match(album, /t\('albumTitle'\)/)
+    assert.match(poll, /t\('pollClose'\)/)
+    assert.match(menu, /t\('editPost'\)/)
+    assert.match(menu, /hideGroupCommentAction/)
+    assert.match(menu, /t\('hideThisPost'\)/)
+  })
+
+  it('keeps unused create actions and hardcoded English copy gone (failure path)', () => {
     const album = readFileSync(
       new URL('./public/AlbumActions.tsx', import.meta.url),
       'utf8',
@@ -40,16 +60,12 @@ describe('Social P3 gap close', () => {
       'utf8',
     )
     const actions = readFileSync(new URL('./actions.ts', import.meta.url), 'utf8')
-    assert.match(album, /t\('albumTitle'\)/)
-    assert.match(poll, /t\('pollClose'\)/)
-    assert.match(menu, /t\('editPost'\)/)
-    assert.match(menu, /hideGroupCommentAction/)
     assert.doesNotMatch(album, /Album title/)
     assert.doesNotMatch(poll, /Close poll/)
-    assert.match(menu, /t\('hideThisPost'\)/)
     assert.doesNotMatch(menu, />\s*Hide this post\s*</)
     assert.doesNotMatch(actions, /export async function createGroupAction/)
     assert.doesNotMatch(actions, /export async function createPageAction/)
     assert.doesNotMatch(actions, /export async function editPollAction/)
   })
 })
+

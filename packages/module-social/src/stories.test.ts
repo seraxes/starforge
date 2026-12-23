@@ -56,11 +56,42 @@ describe('stories visibility + viewers', () => {
 
     const beforeExpiry = new Date(created.story.expiresAt.getTime() - 1)
     assert.equal(
-      mem.canView('bob', created.story.id, interactOk(), beforeExpiry),
+      mem.canView('bob', created.story.id, interactOk(), beforeExpiry, {
+        areFriends: true,
+      }),
       true,
     )
     assert.equal(selectActiveStories([created.story], beforeExpiry).length, 1)
     assert.equal(mem.listActive(beforeExpiry).length, 1)
+  })
+
+  it('denies a non-friend who can interact (failure path)', () => {
+    const createdAt = new Date('2026-11-20T12:00:00.000Z')
+    const mem = createStoryMemory({
+      now: () => createdAt,
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-story-stranger',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    assert.equal(
+      mem.canView('carol', created.story.id, interactOk(), createdAt, {
+        areFriends: false,
+      }),
+      false,
+    )
+    assert.equal(
+      mem.canView('alice', created.story.id, interactOk(), createdAt),
+      true,
+    )
   })
 
   it('hides an expired story (failure path)', () => {
@@ -83,7 +114,9 @@ describe('stories visibility + viewers', () => {
     const afterExpiry = new Date(created.story.expiresAt.getTime())
     assert.equal(isStoryExpired(created.story, afterExpiry), true)
     assert.equal(
-      mem.canView('bob', created.story.id, interactOk(), afterExpiry),
+      mem.canView('bob', created.story.id, interactOk(), afterExpiry, {
+        areFriends: true,
+      }),
       false,
     )
     assert.equal(
@@ -123,6 +156,7 @@ describe('stories visibility + viewers', () => {
       storyId: created.story.id,
       userId: 'bob',
       interact: interactOk(),
+      areFriends: true,
     })
     assert.equal(okView.ok, true)
 
@@ -148,6 +182,7 @@ describe('stories visibility + viewers', () => {
       storyId: created.story.id,
       userId: 'dave',
       interact: blocked,
+      areFriends: true,
     })
     assert.equal(refused.ok, false)
     if (!refused.ok) assert.equal(refused.reason, 'blocked')
@@ -1056,7 +1091,9 @@ describe('story replies', () => {
     assert.equal(created.ok, true)
     if (!created.ok) return
     assert.equal(
-      mem.canView('bob', created.story.id, interactOk({ isBlocked: true }), createdAt),
+      mem.canView('bob', created.story.id, interactOk({ isBlocked: true }), createdAt, {
+        areFriends: true,
+      }),
       false,
     )
     assert.deepEqual(

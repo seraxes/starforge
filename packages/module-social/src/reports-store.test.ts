@@ -12,6 +12,8 @@ type ReportRow = {
   postId: string | null
   storyId: string | null
   targetUserId: string | null
+  groupId: string | null
+  pageId: string | null
   commentId: string | null
   reporterUserId: string
   reason: string
@@ -31,6 +33,10 @@ let lastHideTx: unknown = null
 let lastCommentHideTx: unknown = null
 let lastRemoveTx: unknown = null
 let lastBanTx: unknown = null
+let removeGroupCalls = 0
+let removePageCalls = 0
+let lastRemoveGroupTx: unknown = null
+let lastRemovePageTx: unknown = null
 
 function openPostReport(): ReportRow {
   return {
@@ -38,6 +44,8 @@ function openPostReport(): ReportRow {
     postId: 'post-1',
     storyId: null,
     targetUserId: null,
+    groupId: null,
+    pageId: null,
     commentId: null,
     reporterUserId: 'bob',
     reason: 'spam',
@@ -126,6 +134,36 @@ mockNamed('./members-store', {
   },
 })
 
+mockNamed('./groups-store', {
+  findGroup: async () => null,
+  deleteGroup: async (_input: unknown, extras?: { tx?: unknown }) => {
+    removeGroupCalls += 1
+    lastRemoveGroupTx = extras?.tx ?? null
+    return { ok: true, groupId: 'group-1' }
+  },
+})
+
+mockNamed('./pages-store', {
+  findPage: async () => null,
+  deletePage: async (_pageId: unknown, _actor: unknown, extras?: { tx?: unknown }) => {
+    removePageCalls += 1
+    lastRemovePageTx = extras?.tx ?? null
+    return { ok: true, page: { id: 'page-1' }, mode: 'active' }
+  },
+})
+
+mockNamed('./groups', {
+  groupVisibleToViewer: () => true,
+})
+
+mockNamed('./pages', {
+  pageVisibleToViewer: () => true,
+})
+
+mockNamed('./staff-grant', {
+  viewerMayModerateSocialContent: async () => false,
+})
+
 const { resolveReport } = await import('./reports-store')
 
 describe('report resolve store', () => {
@@ -140,6 +178,10 @@ describe('report resolve store', () => {
     lastCommentHideTx = null
     lastRemoveTx = null
     lastBanTx = null
+    removeGroupCalls = 0
+    removePageCalls = 0
+    lastRemoveGroupTx = null
+    lastRemovePageTx = null
   })
 
   it('staff-hides a post and closes the report together (success path)', async () => {
@@ -211,6 +253,46 @@ describe('report resolve store', () => {
     assert.equal(result.banUserId, 'alice')
     assert.equal(banCalls, 1)
     assert.ok(lastBanTx)
+    assert.equal(hideCalls, 0)
+    assert.equal(reportRow.status, 'hidden')
+  })
+
+  it('removes a group and closes the report together (success path)', async () => {
+    reportRow = {
+      ...openPostReport(),
+      id: 'rpt-group',
+      postId: null,
+      groupId: 'group-1',
+    }
+    const result = await resolveReport(
+      { actorUserId: 'mod', reportId: 'rpt-group', status: 'hidden' },
+      { canManageReports: true, canManagePosts: true },
+    )
+    assert.equal(result.ok, true)
+    if (!result.ok) return
+    assert.equal(result.removeGroupId, 'group-1')
+    assert.equal(removeGroupCalls, 1)
+    assert.ok(lastRemoveGroupTx)
+    assert.equal(hideCalls, 0)
+    assert.equal(reportRow.status, 'hidden')
+  })
+
+  it('removes a page and closes the report together (success path)', async () => {
+    reportRow = {
+      ...openPostReport(),
+      id: 'rpt-page',
+      postId: null,
+      pageId: 'page-1',
+    }
+    const result = await resolveReport(
+      { actorUserId: 'mod', reportId: 'rpt-page', status: 'hidden' },
+      { canManageReports: true, canManagePosts: true },
+    )
+    assert.equal(result.ok, true)
+    if (!result.ok) return
+    assert.equal(result.removePageId, 'page-1')
+    assert.equal(removePageCalls, 1)
+    assert.ok(lastRemovePageTx)
     assert.equal(hideCalls, 0)
     assert.equal(reportRow.status, 'hidden')
   })

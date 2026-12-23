@@ -79,7 +79,10 @@ import {
   sfSocialPagePublishEvents,
   sfSocialPages,
   sfSocialPosts,
+  sfSocialReports,
 } from '@/modules/social/schema'
+
+type SocialDbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 function mapPage(row: typeof sfSocialPages.$inferSelect): PageRecord {
   const status = row.status === 'draft' ? 'draft' : 'active'
@@ -1241,10 +1244,61 @@ export async function deletePageDraft(
  * pending/rejected, delete likes/admins/page; ledger stays. Draft: same as
  * deletePageDraft. Caller writes recordAdminAudit for staff only.
  */
+async function persistDeletePage(
+  tx: SocialDbTx,
+  page: PageRecord,
+  actorUserId: string,
+  mode: 'draft' | 'active',
+): Promise<void> {
+  const now = new Date()
+  if (mode === 'active') {
+    await tx
+      .update(sfSocialHandles)
+      .set({
+        status: 'retired',
+        decidedByUserId: actorUserId.trim(),
+        decidedAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(sfSocialHandles.kind, 'page'),
+          eq(sfSocialHandles.entityId, page.id),
+          eq(sfSocialHandles.status, 'active'),
+        ),
+      )
+  }
+  await tx
+    .delete(sfSocialHandles)
+    .where(
+      and(
+        eq(sfSocialHandles.kind, 'page'),
+        eq(sfSocialHandles.entityId, page.id),
+        inArray(sfSocialHandles.status, ['pending', 'rejected']),
+      ),
+    )
+  await tx
+    .delete(sfSocialPageLikes)
+    .where(eq(sfSocialPageLikes.pageId, page.id))
+  await tx
+    .delete(sfSocialPageAdmins)
+    .where(eq(sfSocialPageAdmins.pageId, page.id))
+  // Page reports have no keep rule (unlike post delete). Close open rows so
+  // the queue does not keep an open report for a missing page. Resolve still
+  // updates the same report id after this delete.
+  await tx
+    .update(sfSocialReports)
+    .set({ status: 'dismissed', updatedAt: now })
+    .where(
+      and(eq(sfSocialReports.pageId, page.id), eq(sfSocialReports.status, 'open')),
+    )
+  await tx.delete(sfSocialPages).where(eq(sfSocialPages.id, page.id))
+}
+
 export async function deletePage(
   pageId: string,
   actorUserId: string,
-  extras?: { staffOverride?: boolean },
+  extras?: { staffOverride?: boolean; tx?: SocialDbTx },
 ): Promise<
   | { ok: true; page: PageRecord; mode: 'draft' | 'active' }
   | { ok: false; reason: PageRefuseReason }
@@ -1252,44 +1306,16 @@ export async function deletePage(
   const page = await findPage(pageId)
   const decision = decideDeletePage(page, actorUserId, extras)
   if (!decision.ok) return decision
-  const now = new Date()
   try {
-    await db.transaction(async (tx) => {
-      if (decision.mode === 'active') {
-        await tx
-          .update(sfSocialHandles)
-          .set({
-            status: 'retired',
-            decidedByUserId: actorUserId.trim(),
-            decidedAt: now,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(sfSocialHandles.kind, 'page'),
-              eq(sfSocialHandles.entityId, decision.page.id),
-              eq(sfSocialHandles.status, 'active'),
-            ),
-          )
-      }
-      await tx
-        .delete(sfSocialHandles)
-        .where(
-          and(
-            eq(sfSocialHandles.kind, 'page'),
-            eq(sfSocialHandles.entityId, decision.page.id),
-            inArray(sfSocialHandles.status, ['pending', 'rejected']),
-          ),
-        )
-      await tx
-        .delete(sfSocialPageLikes)
-        .where(eq(sfSocialPageLikes.pageId, decision.page.id))
-      await tx
-        .delete(sfSocialPageAdmins)
-        .where(eq(sfSocialPageAdmins.pageId, decision.page.id))
-      await tx.delete(sfSocialPages).where(eq(sfSocialPages.id, decision.page.id))
-    })
+    if (extras?.tx) {
+      await persistDeletePage(extras.tx, decision.page, actorUserId, decision.mode)
+    } else {
+      await db.transaction(async (tx) => {
+        await persistDeletePage(tx, decision.page, actorUserId, decision.mode)
+      })
+    }
   } catch (error) {
+    if (extras?.tx) throw error
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_page|sf_social_handles|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }

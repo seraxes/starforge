@@ -10,7 +10,7 @@
  * Slice 7: second blocker column (blocked_by_other) for mutual block without erase.
  * Slice 7b: home feed SQL visibility predicate (no new tables).
  * Slice 8: comments (visual two-level replies); post delete cascades comments + likes.
- * Slice 9: reports (post, story, or member; one open per reporter and target).
+ * Slice 9: reports (post, story, member, group, or page; one open per reporter and target).
  * Slice 9b: member bannedAt; comment staff hide; report resolve (review queue).
  * Slice 10: member hiddenAt (account hide keeps rows; purge is Core retention only).
  * Slice 11: activity cards (publishActivity; unique sourceModule+sourceId+activityKind).
@@ -300,22 +300,26 @@ export const sfSocialMembers = pgTable(
 )
 
 /**
- * Abuse flag on a post (optional comment) or a story.
- * A row names a post or a story. commentId belongs to that post.
- * One open row per (reporterUserId, postId) and per (reporterUserId, storyId).
+ * Abuse flag on a post (optional comment), a story, a member, a group, or a page.
+ * A row names exactly one of those targets. commentId belongs to that post.
+ * One open row per reporter and target.
  * Post delete keeps report rows (queue shows the post as deleted).
- * Story delete closes open story reports.
+ * Story, group, and page delete close open reports on that target.
  */
 export const sfSocialReports = pgTable(
   'sf_social_reports',
   {
     id: text('id').primaryKey(),
-    /** Set for a post report. Null when the row is a story or member report. */
+    /** Set for a post report. Null when the row names another target. */
     postId: text('post_id'),
-    /** Set for a story report. Null when the row is a post or member report. */
+    /** Set for a story report. Null when the row names another target. */
     storyId: text('story_id'),
-    /** Set for a member report. Null when the row is a post or story report. */
+    /** Set for a member report. Null when the row names another target. */
     targetUserId: text('target_user_id'),
+    /** Set for a group report. Null when the row names another target. */
+    groupId: text('group_id'),
+    /** Set for a page report. Null when the row names another target. */
+    pageId: text('page_id'),
     /** Optional — comment under the same post. */
     commentId: text('comment_id'),
     reporterUserId: text('reporter_user_id').notNull(),
@@ -340,12 +344,20 @@ export const sfSocialReports = pgTable(
     uniqueIndex('sf_social_reports_open_reporter_target_uidx')
       .on(table.reporterUserId, table.targetUserId)
       .where(sql`${table.status} = 'open' AND ${table.targetUserId} IS NOT NULL`),
+    uniqueIndex('sf_social_reports_open_reporter_group_uidx')
+      .on(table.reporterUserId, table.groupId)
+      .where(sql`${table.status} = 'open' AND ${table.groupId} IS NOT NULL`),
+    uniqueIndex('sf_social_reports_open_reporter_page_uidx')
+      .on(table.reporterUserId, table.pageId)
+      .where(sql`${table.status} = 'open' AND ${table.pageId} IS NOT NULL`),
     check(
       'sf_social_reports_target_chk',
-      sql`num_nonnulls(${table.postId}, ${table.storyId}, ${table.targetUserId}) = 1`,
+      sql`num_nonnulls(${table.postId}, ${table.storyId}, ${table.targetUserId}, ${table.groupId}, ${table.pageId}) = 1`,
     ),
     index('sf_social_reports_post_idx').on(table.postId),
     index('sf_social_reports_story_idx').on(table.storyId),
+    index('sf_social_reports_group_idx').on(table.groupId),
+    index('sf_social_reports_page_idx').on(table.pageId),
     index('sf_social_reports_comment_idx').on(table.commentId),
     index('sf_social_reports_reporter_idx').on(table.reporterUserId),
     index('sf_social_reports_status_idx').on(table.status),

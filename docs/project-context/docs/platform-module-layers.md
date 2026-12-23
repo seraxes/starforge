@@ -94,6 +94,8 @@ The owner is the module you would delete to remove the concept. Laws: [sf-module
 | Who holds an item, and counted stock | **resources**. Replaces warehouse. No second stock pack. |
 | Checklist template and run | **inspection**. InspecTra and a PrimeOne vehicle check both use it. Not Fleet. |
 | Licensed catalog music search and preview | **Core MusicCatalogPort**. Social stores the chosen provider + track id on the story. Media does not keep vendor catalog files. |
+| Published-page findability (`/search`) | **search**. Title, slug, and meta of published pages. |
+| Social member search (`/feed` people, groups, post bodies) | **social**. Results stay on `/feed`. Not `product:search`. Decision: [2026-12-23-social-search-owner](./decisions/2026-12-23-social-search-owner.md). |
 
 Shipping math does not live in the cart. Subscription and ad business logic does not live inside payments. Do not rebuild Forms, Media, Email, or Profiles inside a commercial pack.
 

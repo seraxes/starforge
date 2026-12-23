@@ -162,6 +162,8 @@ describe('moderation', () => {
       postId: 'post-1',
       storyId: null,
       targetUserId: null,
+      groupId: null,
+      pageId: null,
       commentId: 'c-1',
       reporterUserId: 'bob',
       reason: 'harassment',
@@ -225,6 +227,44 @@ describe('moderation', () => {
     assert.equal(banMember.hidePost, false)
     assert.equal(banMember.removeStoryId, null)
     assert.equal(banMember.banUserId, 'alice')
+
+    const groupReport: ReportRecord = {
+      ...commentReport,
+      id: 'rpt-group',
+      postId: null,
+      storyId: null,
+      targetUserId: null,
+      groupId: 'group-1',
+      pageId: null,
+      commentId: null,
+    }
+    const removeGroup = decideResolveReport(
+      groupReport,
+      { actorUserId: 'mod', reportId: groupReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(removeGroup.ok, true)
+    if (!removeGroup.ok) return
+    assert.equal(removeGroup.removeGroupId, 'group-1')
+    assert.equal(removeGroup.removePageId, null)
+
+    const pageReport: ReportRecord = {
+      ...groupReport,
+      id: 'rpt-page',
+      groupId: null,
+      pageId: 'page-1',
+    }
+    const removePage = decideResolveReport(
+      pageReport,
+      { actorUserId: 'mod', reportId: pageReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(removePage.ok, true)
+    if (!removePage.ok) return
+    assert.equal(removePage.removePageId, 'page-1')
+    assert.equal(removePage.removeGroupId, null)
   })
 
   it('refuses resolve without reports manage (failure path)', () => {
@@ -234,6 +274,8 @@ describe('moderation', () => {
       postId: null,
       storyId: 'story-1',
       targetUserId: null,
+      groupId: null,
+      pageId: null,
       commentId: null,
       reporterUserId: 'bob',
       reason: 'spam',

@@ -60,6 +60,19 @@ export type PageRecord = {
   updatedAt: Date
 }
 
+/** Active pages are open. A draft opens for the owner or Social staff. */
+export function pageVisibleToViewer(
+  page: Pick<PageRecord, 'status' | 'ownerUserId'> | null | undefined,
+  viewerUserId: string | null | undefined,
+  staffOverride = false,
+): boolean {
+  if (!page) return false
+  if (page.status === 'active') return true
+  if (staffOverride) return true
+  const viewer = viewerUserId?.trim() || ''
+  return Boolean(viewer) && page.ownerUserId === viewer
+}
+
 export type PageAdminRecord = {
   id: string
   pageId: string

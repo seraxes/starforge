@@ -225,6 +225,8 @@
   "storyReportSent": "Reported",
   "storyReportBack": "Back",
   "memberReport": "Report member",
+  "groupReport": "Report group",
+  "pageReport": "Report page",
   "postReport": "Report post",
   "commentReport": "Report comment",
   "memberMessage": "Message",

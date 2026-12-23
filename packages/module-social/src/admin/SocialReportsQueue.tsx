@@ -13,6 +13,8 @@ export type SocialReportQueueRow = {
   postId: string | null
   storyId: string | null
   targetUserId?: string | null
+  groupId?: string | null
+  pageId?: string | null
   commentId: string | null
   reporterUserId: string
   reason: string
@@ -25,9 +27,13 @@ export type SocialReportQueueRow = {
 
 const initial: SocialModerationActionState = {}
 
-function reportActionKind(row: SocialReportQueueRow): 'post' | 'comment' | 'story' | 'member' {
+function reportActionKind(
+  row: SocialReportQueueRow,
+): 'post' | 'comment' | 'story' | 'member' | 'group' | 'page' {
   if (row.storyId) return 'story'
   if (row.targetUserId) return 'member'
+  if (row.groupId) return 'group'
+  if (row.pageId) return 'page'
   if (row.commentId) return 'comment'
   return 'post'
 }
@@ -39,11 +45,16 @@ function ReportRowActions({
 }: {
   reportId: string
   authorUserId: string | null
-  kind: 'post' | 'comment' | 'story' | 'member'
+  kind: 'post' | 'comment' | 'story' | 'member' | 'group' | 'page'
 }) {
   const [state, formAction, pending] = useActionState(resolveSocialReportAction, initial)
   const [banState, banAction, banPending] = useActionState(banSocialMemberAction, initial)
-  const resolveLabel = kind === 'story' ? 'Remove' : kind === 'member' ? 'Ban' : 'Hide'
+  const resolveLabel =
+    kind === 'story' || kind === 'group' || kind === 'page'
+      ? 'Remove'
+      : kind === 'member'
+        ? 'Ban'
+        : 'Hide'
 
   return (
     <div className="page-settings-actions">
@@ -107,9 +118,13 @@ export function SocialReportsQueue({ rows }: { rows: SocialReportQueueRow[] }) {
                 ? ' · story'
                 : row.targetUserId
                   ? ' · member'
-                  : row.commentId
-                    ? ' · comment'
-                    : ' · post'}
+                  : row.groupId
+                    ? ' · group'
+                    : row.pageId
+                      ? ' · page'
+                      : row.commentId
+                        ? ' · comment'
+                        : ' · post'}
             </h3>
           </div>
           <div className="page-settings-panel-body">
@@ -122,6 +137,16 @@ export function SocialReportsQueue({ rows }: { rows: SocialReportQueueRow[] }) {
               ) : row.targetUserId ? (
                 <>
                   Member <code>{row.targetUserId}</code>
+                </>
+              ) : row.groupId ? (
+                <>
+                  Group <code>{row.groupId}</code>
+                  {row.postDeleted ? ' (gone)' : null}
+                </>
+              ) : row.pageId ? (
+                <>
+                  Page <code>{row.pageId}</code>
+                  {row.postDeleted ? ' (gone)' : null}
                 </>
               ) : (
                 <>

@@ -12,6 +12,7 @@ import {
   mediaBindIsRestricted,
   mediaAccessLevelFromFacts,
   pickSocialMediaServeOwner,
+  storyMediaAccess,
   type BoundMediaOwner,
   type CanViewPostContext,
 } from './posts'
@@ -256,6 +257,50 @@ describe('mediaBindIsRestricted (A7 cache)', () => {
   })
 })
 
+describe('story file audience (D5 stories)', () => {
+  const storyBind: BoundMediaOwner = {
+    authorUserId: 'alice',
+    audience: storyMediaAccess().audience,
+  }
+
+  it('lets a friend load a story file (success path)', () => {
+    assert.equal(storyMediaAccess().audience, 'friends')
+    assert.equal(
+      canViewBoundMedia(
+        storyBind,
+        baseCtx({ viewerUserId: 'bob', areFriends: true }),
+      ),
+      true,
+    )
+    assert.deepEqual(
+      decideSocialBoundMediaServe({
+        socialEnabled: true,
+        binds: [storyBind],
+        ctx: baseCtx({ viewerUserId: 'bob', areFriends: true }),
+      }),
+      { allow: true, restricted: true },
+    )
+  })
+
+  it('denies a non-friend the story file (failure path)', () => {
+    assert.equal(
+      canViewBoundMedia(
+        storyBind,
+        baseCtx({ viewerUserId: 'carol', areFriends: false }),
+      ),
+      false,
+    )
+    assert.deepEqual(
+      decideSocialBoundMediaServe({
+        socialEnabled: true,
+        binds: [storyBind],
+        ctx: baseCtx({ viewerUserId: 'carol', areFriends: false }),
+      }),
+      { allow: false },
+    )
+  })
+})
+
 describe('pickSocialMediaServeOwner (D6 reuse)', () => {
   const publicPost: BoundMediaOwner = {
     authorUserId: 'alice',
@@ -273,6 +318,21 @@ describe('pickSocialMediaServeOwner (D6 reuse)', () => {
     const decision = decideSocialBoundMediaServe({
       socialEnabled: true,
       binds: [album, publicPost],
+      ctx: baseCtx({ viewerUserId: null }),
+    })
+    assert.deepEqual(decision, { allow: true, restricted: false })
+  })
+
+  it('keeps a public-post photo public when the same file is in a story (success path)', () => {
+    const story: BoundMediaOwner = {
+      authorUserId: 'alice',
+      audience: storyMediaAccess().audience,
+    }
+    const owning = pickSocialMediaServeOwner([story, publicPost])
+    assert.equal(owning?.audience, 'public')
+    const decision = decideSocialBoundMediaServe({
+      socialEnabled: true,
+      binds: [story, publicPost],
       ctx: baseCtx({ viewerUserId: null }),
     })
     assert.deepEqual(decision, { allow: true, restricted: false })

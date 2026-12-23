@@ -116,7 +116,10 @@ import {
   sfSocialPostMedia,
   sfSocialPosts,
   sfSocialReactions,
+  sfSocialReports,
 } from '@/modules/social/schema'
+
+type SocialDbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 function mapCategory(
   row: typeof sfSocialGroupCategories.$inferSelect,
@@ -2360,9 +2363,53 @@ export async function transferGroup(
   return decision
 }
 
+async function persistDeleteGroup(tx: SocialDbTx, gid: string): Promise<void> {
+  const wall = await tx
+    .select({ id: sfSocialPosts.id })
+    .from(sfSocialPosts)
+    .where(eq(sfSocialPosts.groupId, gid))
+  const postIds = wall.map((row) => row.id)
+  if (postIds.length > 0) {
+    await tx.delete(sfSocialComments).where(inArray(sfSocialComments.postId, postIds))
+    await tx
+      .delete(sfSocialReactions)
+      .where(
+        and(
+          eq(sfSocialReactions.targetType, 'post'),
+          inArray(sfSocialReactions.targetId, postIds),
+        ),
+      )
+    await tx
+      .delete(sfSocialPostMedia)
+      .where(inArray(sfSocialPostMedia.postId, postIds))
+    await tx
+      .delete(sfSocialActivities)
+      .where(inArray(sfSocialActivities.postId, postIds))
+    // Post report rows are kept (post delete rule).
+    await tx.delete(sfSocialPosts).where(inArray(sfSocialPosts.id, postIds))
+  }
+  await tx
+    .delete(sfSocialGroupDocuments)
+    .where(eq(sfSocialGroupDocuments.groupId, gid))
+  await tx.delete(sfSocialGroupRanks).where(eq(sfSocialGroupRanks.groupId, gid))
+  await tx
+    .delete(sfSocialGroupMembers)
+    .where(eq(sfSocialGroupMembers.groupId, gid))
+  // Group reports have no keep rule (unlike post delete). Close open rows so
+  // the queue does not keep an open report for a missing group. Resolve still
+  // updates the same report id after this delete.
+  await tx
+    .update(sfSocialReports)
+    .set({ status: 'dismissed', updatedAt: new Date() })
+    .where(
+      and(eq(sfSocialReports.groupId, gid), eq(sfSocialReports.status, 'open')),
+    )
+  await tx.delete(sfSocialGroups).where(eq(sfSocialGroups.id, gid))
+}
+
 export async function deleteGroup(
   input: DeleteGroupInput,
-  extras?: { staffOverride?: boolean },
+  extras?: { staffOverride?: boolean; tx?: SocialDbTx },
 ): Promise<GroupDeleteResult> {
   const [group, actorMembership] = await Promise.all([
     findGroup(input.groupId),
@@ -2374,41 +2421,15 @@ export async function deleteGroup(
   if (!decision.ok) return decision
   const gid = decision.groupId
   try {
-    await db.transaction(async (tx) => {
-      const wall = await tx
-        .select({ id: sfSocialPosts.id })
-        .from(sfSocialPosts)
-        .where(eq(sfSocialPosts.groupId, gid))
-      const postIds = wall.map((row) => row.id)
-      if (postIds.length > 0) {
-        await tx.delete(sfSocialComments).where(inArray(sfSocialComments.postId, postIds))
-        await tx
-          .delete(sfSocialReactions)
-          .where(
-            and(
-              eq(sfSocialReactions.targetType, 'post'),
-              inArray(sfSocialReactions.targetId, postIds),
-            ),
-          )
-        await tx
-          .delete(sfSocialPostMedia)
-          .where(inArray(sfSocialPostMedia.postId, postIds))
-        await tx
-          .delete(sfSocialActivities)
-          .where(inArray(sfSocialActivities.postId, postIds))
-        // Report rows are kept (post delete rule).
-        await tx.delete(sfSocialPosts).where(inArray(sfSocialPosts.id, postIds))
-      }
-      await tx
-        .delete(sfSocialGroupDocuments)
-        .where(eq(sfSocialGroupDocuments.groupId, gid))
-      await tx.delete(sfSocialGroupRanks).where(eq(sfSocialGroupRanks.groupId, gid))
-      await tx
-        .delete(sfSocialGroupMembers)
-        .where(eq(sfSocialGroupMembers.groupId, gid))
-      await tx.delete(sfSocialGroups).where(eq(sfSocialGroups.id, gid))
-    })
+    if (extras?.tx) {
+      await persistDeleteGroup(extras.tx, gid)
+    } else {
+      await db.transaction(async (tx) => {
+        await persistDeleteGroup(tx, gid)
+      })
+    }
   } catch (error) {
+    if (extras?.tx) throw error
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }

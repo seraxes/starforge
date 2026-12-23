@@ -90,6 +90,7 @@ export async function listSocialMediaBinds(
       .select({ authorUserId: sfSocialStories.authorUserId })
       .from(sfSocialStories)
       .where(eq(sfSocialStories.mediaId, id))
+    // Story files use the same friends audience as canViewStory.
     const storyLevel = storyMediaAccess()
     for (const row of storyRows) {
       binds.push({

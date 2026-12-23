@@ -1,6 +1,7 @@
 /**
  * product:social report persistence (sf_social_reports).
- * A row names a post (optional commentId on that post), a story, or a member.
+ * A row names a post (optional commentId on that post), a story, a member,
+ * a group, or a page.
  * One open row per reporter and target — second flag updates that row.
  */
 
@@ -12,16 +13,24 @@ import { db } from '@/core/db'
 import { sfUsers } from '@/core/db/schema'
 
 import { findComment, setCommentStaffHidden } from './comments-store'
+import { groupVisibleToViewer } from './groups'
+import { deleteGroup, findGroup } from './groups-store'
 import { banMember } from './members-store'
+import { pageVisibleToViewer } from './pages'
+import { deletePage, findPage } from './pages-store'
 import { canViewerSeePost, findPost, setPostStaffHidden } from './posts-store'
 import {
+  decideCreateGroupReport,
   decideCreateMemberReport,
+  decideCreatePageReport,
   decideCreateReport,
   decideCreateStoryReport,
   decideResolveReport,
   isReportReason,
   isReportStatus,
+  type CreateGroupReportInput,
   type CreateMemberReportInput,
+  type CreatePageReportInput,
   type CreateReportInput,
   type ReportMutationResult,
   type ReportRecord,
@@ -30,6 +39,7 @@ import {
   type ResolveReportInput,
 } from './reports'
 import { sfSocialReports } from '@/modules/social/schema'
+import { viewerMayModerateSocialContent } from './staff-grant'
 import { deleteStory, findStory, viewerCanSeeStory } from './stories-store'
 import { isStoryExpired } from './stories'
 
@@ -40,6 +50,8 @@ function mapRow(row: typeof sfSocialReports.$inferSelect): ReportRecord | null {
     postId: row.postId,
     storyId: row.storyId,
     targetUserId: row.targetUserId,
+    groupId: row.groupId,
+    pageId: row.pageId,
     commentId: row.commentId,
     reporterUserId: row.reporterUserId,
     reason: row.reason,
@@ -389,6 +401,200 @@ export async function createMemberReport(
   return stored ? { ok: true, report: stored } : { ok: true, report: next }
 }
 
+/** Open group report for this reporter, if one is still open. */
+export async function findOpenGroupReport(
+  reporterUserId: string,
+  groupId: string,
+): Promise<ReportRecord | null> {
+  const reporter = reporterUserId.trim()
+  const id = groupId.trim()
+  if (!reporter || !id) return null
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialReports)
+      .where(
+        and(
+          eq(sfSocialReports.reporterUserId, reporter),
+          eq(sfSocialReports.groupId, id),
+          eq(sfSocialReports.status, 'open'),
+        ),
+      )
+      .limit(1)
+    return rows[0] ? mapRow(rows[0]) : null
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) return null
+    throw error
+  }
+}
+
+/**
+ * Create or update an open group report.
+ * Missing group → no_group. Owner → self. Cannot open → cannot_view.
+ */
+export async function createGroupReport(
+  input: CreateGroupReportInput,
+): Promise<ReportMutationResult> {
+  const reporter = input.reporterUserId.trim()
+  const groupId = (input.groupId ?? '').trim()
+  if (!reporter) return { ok: false, reason: 'invalid' }
+  if (!groupId) return { ok: false, reason: 'no_group' }
+
+  const group = await findGroup(groupId)
+  if (!group) return { ok: false, reason: 'no_group' }
+
+  const staff = await viewerMayModerateSocialContent(reporter)
+  const canView = groupVisibleToViewer(group, reporter, staff)
+  const { loadSocialModuleSettings } = await import('./settings')
+  const pack = await loadSocialModuleSettings()
+  const currentOpen = await findOpenGroupReport(reporter, groupId)
+  const decision = decideCreateGroupReport(
+    currentOpen,
+    input,
+    { canView, ownerUserId: group.ownerUserId },
+    { enabledReasons: pack.settings.enabledReportReasons },
+  )
+  if (!decision.ok) return { ok: false, reason: decision.reason }
+  if (decision.write === 'noop') return { ok: true, report: decision.report }
+
+  const next = decision.report
+  try {
+    if (decision.write === 'insert') {
+      await db.insert(sfSocialReports).values({
+        id: next.id,
+        postId: null,
+        storyId: null,
+        targetUserId: null,
+        groupId: next.groupId,
+        pageId: null,
+        commentId: null,
+        reporterUserId: next.reporterUserId,
+        reason: next.reason,
+        note: next.note,
+        status: next.status,
+        createdAt: next.createdAt,
+        updatedAt: next.updatedAt,
+      })
+    } else {
+      await db
+        .update(sfSocialReports)
+        .set({
+          reason: next.reason,
+          note: next.note,
+          updatedAt: next.updatedAt,
+        })
+        .where(eq(sfSocialReports.id, next.id))
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  const stored = await findReport(next.id)
+  return stored ? { ok: true, report: stored } : { ok: true, report: next }
+}
+
+/** Open page report for this reporter, if one is still open. */
+export async function findOpenPageReport(
+  reporterUserId: string,
+  pageId: string,
+): Promise<ReportRecord | null> {
+  const reporter = reporterUserId.trim()
+  const id = pageId.trim()
+  if (!reporter || !id) return null
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialReports)
+      .where(
+        and(
+          eq(sfSocialReports.reporterUserId, reporter),
+          eq(sfSocialReports.pageId, id),
+          eq(sfSocialReports.status, 'open'),
+        ),
+      )
+      .limit(1)
+    return rows[0] ? mapRow(rows[0]) : null
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) return null
+    throw error
+  }
+}
+
+/**
+ * Create or update an open page report.
+ * Missing page → no_page. Owner → self. Cannot open → cannot_view.
+ */
+export async function createPageReport(
+  input: CreatePageReportInput,
+): Promise<ReportMutationResult> {
+  const reporter = input.reporterUserId.trim()
+  const pageId = (input.pageId ?? '').trim()
+  if (!reporter) return { ok: false, reason: 'invalid' }
+  if (!pageId) return { ok: false, reason: 'no_page' }
+
+  const page = await findPage(pageId)
+  if (!page) return { ok: false, reason: 'no_page' }
+
+  const staff = await viewerMayModerateSocialContent(reporter)
+  const canView = pageVisibleToViewer(page, reporter, staff)
+  const { loadSocialModuleSettings } = await import('./settings')
+  const pack = await loadSocialModuleSettings()
+  const currentOpen = await findOpenPageReport(reporter, pageId)
+  const decision = decideCreatePageReport(
+    currentOpen,
+    input,
+    { canView, ownerUserId: page.ownerUserId },
+    { enabledReasons: pack.settings.enabledReportReasons },
+  )
+  if (!decision.ok) return { ok: false, reason: decision.reason }
+  if (decision.write === 'noop') return { ok: true, report: decision.report }
+
+  const next = decision.report
+  try {
+    if (decision.write === 'insert') {
+      await db.insert(sfSocialReports).values({
+        id: next.id,
+        postId: null,
+        storyId: null,
+        targetUserId: null,
+        groupId: null,
+        pageId: next.pageId,
+        commentId: null,
+        reporterUserId: next.reporterUserId,
+        reason: next.reason,
+        note: next.note,
+        status: next.status,
+        createdAt: next.createdAt,
+        updatedAt: next.updatedAt,
+      })
+    } else {
+      await db
+        .update(sfSocialReports)
+        .set({
+          reason: next.reason,
+          note: next.note,
+          updatedAt: next.updatedAt,
+        })
+        .where(eq(sfSocialReports.id, next.id))
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reports|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  const stored = await findReport(next.id)
+  return stored ? { ok: true, report: stored } : { ok: true, report: next }
+}
+
 /** Open report rows for one post (auto-hide threshold). */
 export async function countOpenReportsForPost(postId: string): Promise<number> {
   const id = postId.trim()
@@ -444,8 +650,9 @@ class ResolveContentError extends Error {
 
 /**
  * Resolve an open report. Requires social.reports manage.
- * status hidden → staff-hides a post or comment, deletes a story, or bans a member,
- * and closes the report in one transaction. A failed content write rolls back the resolve.
+ * status hidden → staff-hides a post or comment, deletes a story, group, or page,
+ * or bans a member, and closes the report in one transaction. A failed content
+ * write rolls back the resolve.
  */
 export async function resolveReport(
   input: ResolveReportInput,
@@ -499,6 +706,21 @@ export async function resolveReport(
           { canManageReports: gates.canManageReports, tx },
         )
         if (!banned.ok) throw new ResolveContentError(contentRefuseReason(banned.reason))
+      } else if (decision.removeGroupId) {
+        const removed = await deleteGroup(
+          {
+            actorUserId: input.actorUserId,
+            groupId: decision.removeGroupId,
+          },
+          { staffOverride: true, tx },
+        )
+        if (!removed.ok) throw new ResolveContentError(contentRefuseReason(removed.reason))
+      } else if (decision.removePageId) {
+        const removed = await deletePage(decision.removePageId, input.actorUserId, {
+          staffOverride: true,
+          tx,
+        })
+        if (!removed.ok) throw new ResolveContentError(contentRefuseReason(removed.reason))
       }
 
       await tx
@@ -528,5 +750,7 @@ export async function resolveReport(
     hideCommentId: decision.hideCommentId,
     removeStoryId: decision.removeStoryId,
     banUserId: decision.banUserId,
+    removeGroupId: decision.removeGroupId,
+    removePageId: decision.removePageId,
   }
 }

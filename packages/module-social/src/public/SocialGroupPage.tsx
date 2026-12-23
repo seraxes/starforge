@@ -49,6 +49,7 @@ import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
+import { EntityReportControl } from './EntityReportControl'
 import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { SocialGroupHeader } from './SocialGroupHeader'
@@ -406,6 +407,13 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
         ) : null}
 
         {canLeaveGroup ? <LeaveGroupButton groupId={group.id} /> : null}
+
+        <EntityReportControl
+          kind="group"
+          targetId={group.id}
+          ownerUserId={group.ownerUserId}
+          viewerUserId={userId}
+        />
 
         {activeTab === 'about' ? (
           <section className="sf-social-entity-about" aria-label="About">

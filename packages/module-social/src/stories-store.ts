@@ -12,12 +12,13 @@ import { getReadyMusicProvider } from '@/core/music'
 import { findMediaById, memberOwnsMedia } from '@/modules/media/api.server'
 import { getPersonas } from '@/modules/profiles/api.server'
 
-import { areBlocked } from './friends-store'
+import { areBlocked, areFriends } from './friends-store'
 import type { CanInteractContext } from './interact'
 import { decideMentionNotifications } from './mentions-tags-saves'
 import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
 import { storyLifetimeMs } from './pack-settings'
 import { loadSocialModuleSettings } from './settings'
+import { viewerMayModerateSocialContent } from './staff-grant'
 import {
   STORY_TTL_MS,
   canViewStory,
@@ -169,15 +170,30 @@ export async function findStory(storyId: string): Promise<StoryRecord | null> {
   }
 }
 
-/** Active story the viewer may see. Expired, missing, and blocked return null. */
+/** Active story the viewer may see. Expired, missing, blocked, and non-friend return null. */
 export async function viewerCanSeeStory(
   viewerUserId: string,
   storyId: string,
 ): Promise<StoryRecord | null> {
   const story = await findStory(storyId)
   if (!story) return null
-  const interact = await interactBetween(viewerUserId, story.authorUserId)
-  if (!canViewStory(viewerUserId, story, { now: new Date(), interact })) return null
+  const viewer = viewerUserId.trim()
+  const author = story.authorUserId.trim()
+  const interact = await interactBetween(viewer, author)
+  const [friends, staff] = await Promise.all([
+    viewer && author && viewer !== author ? areFriends(viewer, author) : Promise.resolve(false),
+    viewer ? viewerMayModerateSocialContent(viewer) : Promise.resolve(false),
+  ])
+  if (
+    !canViewStory(viewer, story, {
+      now: new Date(),
+      interact,
+      areFriends: friends,
+      canManagePosts: staff,
+    })
+  ) {
+    return null
+  }
   return story
 }
 
@@ -432,11 +448,17 @@ export async function recordStoryView(
   if (!userId) return { ok: false, reason: 'invalid' }
 
   const interact = await interactBetween(userId, story.authorUserId)
+  const [friends, staff] = await Promise.all([
+    userId !== story.authorUserId ? areFriends(userId, story.authorUserId) : Promise.resolve(false),
+    viewerMayModerateSocialContent(userId),
+  ])
   const current = await findStoryView(story.id, userId)
   const decision = decideRecordStoryView(story, current, {
     storyId: story.id,
     userId,
     interact,
+    areFriends: friends,
+    canManagePosts: staff,
   })
   if (!decision.ok) return decision
 

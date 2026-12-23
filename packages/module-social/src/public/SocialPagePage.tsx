@@ -39,6 +39,7 @@ import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
+import { EntityReportControl } from './EntityReportControl'
 import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
@@ -257,6 +258,13 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
       <FeedTabs locale={locale} active="pages" {...tabFlags} />
       <div className="sf-social-feed-column">
         {header}
+
+        <EntityReportControl
+          kind="page"
+          targetId={page.id}
+          ownerUserId={page.ownerUserId}
+          viewerUserId={userId}
+        />
 
         {checklistItems.length > 0 ? (
           <PageSetupChecklist

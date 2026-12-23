@@ -4,7 +4,9 @@ import { describe, it } from 'node:test'
 import { createCommentMemory } from './comments'
 import {
   createReportMemory,
+  decideCreateGroupReport,
   decideCreateMemberReport,
+  decideCreatePageReport,
   decideCreateReport,
   decideCreateStoryReport,
   decideResolveReport,
@@ -363,6 +365,8 @@ describe('reports', () => {
       postId: null,
       storyId: 'story-1',
       targetUserId: null,
+      groupId: null,
+      pageId: null,
       commentId: null,
       reporterUserId: 'bob',
       reason: 'spam',
@@ -412,5 +416,153 @@ describe('reports', () => {
       { targetExists: false },
     )
     assert.deepEqual(unknown, { ok: false, reason: 'no_member' })
+  })
+
+  it('files one open group report and a second flag updates it (success path)', () => {
+    const first = decideCreateGroupReport(
+      null,
+      { reporterUserId: 'bob', groupId: 'group-1', reason: 'spam' },
+      { canView: true, ownerUserId: 'alice' },
+      { newId: () => 'group-rpt-1', now: new Date('2026-12-23T21:00:00.000Z') },
+    )
+    assert.equal(first.ok, true)
+    if (!first.ok) return
+    assert.equal(first.write, 'insert')
+    assert.equal(first.report.groupId, 'group-1')
+    assert.equal(first.report.postId, null)
+    assert.equal(first.report.pageId, null)
+    assert.equal(first.report.status, 'open')
+
+    const second = decideCreateGroupReport(
+      first.report,
+      { reporterUserId: 'bob', groupId: 'group-1', reason: 'harassment' },
+      { canView: true, ownerUserId: 'alice' },
+      { newId: () => 'group-rpt-2', now: new Date('2026-12-23T21:05:00.000Z') },
+    )
+    assert.equal(second.ok, true)
+    if (!second.ok) return
+    assert.equal(second.write, 'update')
+    assert.equal(second.report.id, 'group-rpt-1')
+    assert.equal(second.report.reason, 'harassment')
+  })
+
+  it('refuses a self, missing, or unviewable group report (failure path)', () => {
+    const own = decideCreateGroupReport(
+      null,
+      { reporterUserId: 'alice', groupId: 'group-1', reason: 'spam' },
+      { canView: true, ownerUserId: 'alice' },
+    )
+    assert.deepEqual(own, { ok: false, reason: 'self' })
+
+    const missing = decideCreateGroupReport(
+      null,
+      { reporterUserId: 'bob', groupId: '  ', reason: 'spam' },
+      { canView: true, ownerUserId: 'alice' },
+    )
+    assert.deepEqual(missing, { ok: false, reason: 'no_group' })
+
+    const hidden = decideCreateGroupReport(
+      null,
+      { reporterUserId: 'bob', groupId: 'group-draft', reason: 'spam' },
+      { canView: false, ownerUserId: 'alice' },
+    )
+    assert.deepEqual(hidden, { ok: false, reason: 'cannot_view' })
+  })
+
+  it('files one open page report and a second flag updates it (success path)', () => {
+    const first = decideCreatePageReport(
+      null,
+      { reporterUserId: 'bob', pageId: 'page-1', reason: 'spam' },
+      { canView: true, ownerUserId: 'alice' },
+      { newId: () => 'page-rpt-1', now: new Date('2026-12-23T21:10:00.000Z') },
+    )
+    assert.equal(first.ok, true)
+    if (!first.ok) return
+    assert.equal(first.write, 'insert')
+    assert.equal(first.report.pageId, 'page-1')
+    assert.equal(first.report.postId, null)
+    assert.equal(first.report.groupId, null)
+
+    const second = decideCreatePageReport(
+      first.report,
+      { reporterUserId: 'bob', pageId: 'page-1', reason: 'harassment' },
+      { canView: true, ownerUserId: 'alice' },
+      { newId: () => 'page-rpt-2' },
+    )
+    assert.equal(second.ok, true)
+    if (!second.ok) return
+    assert.equal(second.write, 'update')
+    assert.equal(second.report.id, 'page-rpt-1')
+    assert.equal(second.report.reason, 'harassment')
+  })
+
+  it('refuses a self, missing, or unviewable page report (failure path)', () => {
+    const own = decideCreatePageReport(
+      null,
+      { reporterUserId: 'alice', pageId: 'page-1', reason: 'spam' },
+      { canView: true, ownerUserId: 'alice' },
+    )
+    assert.deepEqual(own, { ok: false, reason: 'self' })
+
+    const missing = decideCreatePageReport(
+      null,
+      { reporterUserId: 'bob', pageId: '', reason: 'spam' },
+      { canView: true, ownerUserId: 'alice' },
+    )
+    assert.deepEqual(missing, { ok: false, reason: 'no_page' })
+
+    const hidden = decideCreatePageReport(
+      null,
+      { reporterUserId: 'bob', pageId: 'page-draft', reason: 'spam' },
+      { canView: false, ownerUserId: 'alice' },
+    )
+    assert.deepEqual(hidden, { ok: false, reason: 'cannot_view' })
+  })
+
+  it('resolves Remove on a group or page report (success path)', () => {
+    const now = new Date('2026-12-23T21:20:00.000Z')
+    const groupReport: ReportRecord = {
+      id: 'group-rpt-hide',
+      postId: null,
+      storyId: null,
+      targetUserId: null,
+      groupId: 'group-1',
+      pageId: null,
+      commentId: null,
+      reporterUserId: 'bob',
+      reason: 'spam',
+      note: null,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    }
+    const removeGroup = decideResolveReport(
+      groupReport,
+      { actorUserId: 'mod', reportId: groupReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(removeGroup.ok, true)
+    if (!removeGroup.ok) return
+    assert.equal(removeGroup.removeGroupId, 'group-1')
+    assert.equal(removeGroup.removePageId, null)
+    assert.equal(removeGroup.hidePost, false)
+
+    const pageReport: ReportRecord = {
+      ...groupReport,
+      id: 'page-rpt-hide',
+      groupId: null,
+      pageId: 'page-1',
+    }
+    const removePage = decideResolveReport(
+      pageReport,
+      { actorUserId: 'mod', reportId: pageReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(removePage.ok, true)
+    if (!removePage.ok) return
+    assert.equal(removePage.removePageId, 'page-1')
+    assert.equal(removePage.removeGroupId, null)
   })
 })

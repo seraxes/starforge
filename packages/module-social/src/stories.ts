@@ -943,6 +943,13 @@ export type RecordStoryViewInput = {
   storyId: string
   userId: string
   interact: CanInteractContext
+  /** Accepted friendship with the author. Required for a non-author viewer. */
+  areFriends?: boolean
+  /**
+   * Social staff private-read. Block and hidden still deny via interact.
+   * Additive; members without the grant stay friends-only.
+   */
+  canManagePosts?: boolean
 }
 
 /** createdAt + lifetime. Default is 24 hours (`STORY_TTL_MS`). */
@@ -959,7 +966,9 @@ export function isStoryExpired(story: StoryRecord, now: Date): boolean {
 
 /**
  * Read check for one story. Author always sees their own while it is active.
- * Others need canInteract with the author. Expired stories are hidden for everyone.
+ * Others need canInteract with the author and friendship (Facebook default).
+ * Social staff with canManagePosts may read after the same interact gate.
+ * Expired stories are hidden for everyone.
  */
 export function canViewStory(
   viewerUserId: string,
@@ -967,6 +976,8 @@ export function canViewStory(
   ctx: {
     now: Date
     interact: CanInteractContext
+    areFriends?: boolean
+    canManagePosts?: boolean
   },
 ): boolean {
   if (isStoryExpired(story, ctx.now)) return false
@@ -974,7 +985,9 @@ export function canViewStory(
   const author = story.authorUserId.trim()
   if (!viewer || !author) return false
   if (viewer === author) return true
-  return canInteract(viewer, author, ctx.interact)
+  if (!canInteract(viewer, author, ctx.interact)) return false
+  if (ctx.canManagePosts === true) return true
+  return ctx.areFriends === true
 }
 
 export type StoryReplyRefuseReason =
@@ -1209,7 +1222,14 @@ export function decideRecordStoryView(
       if (input.interact.isBlocked) return { ok: false, reason: 'blocked' }
       return { ok: false, reason: 'cannot_interact' }
     }
-    if (!canViewStory(userId, story, { now, interact: input.interact })) {
+    if (
+      !canViewStory(userId, story, {
+        now,
+        interact: input.interact,
+        areFriends: input.areFriends,
+        canManagePosts: input.canManagePosts,
+      })
+    ) {
       return { ok: false, reason: 'cannot_view' }
     }
   }
@@ -1376,6 +1396,7 @@ export function createStoryMemory(opts?: {
     storyId: string,
     interact: CanInteractContext,
     now?: Date,
+    access?: { areFriends?: boolean; canManagePosts?: boolean },
   ) => boolean
 } {
   const bag: StoryBag = {
@@ -1414,12 +1435,14 @@ export function createStoryMemory(opts?: {
       if (!story) return []
       return listStoryViewerIds(story, [...bag.views.values()], resolveInteract)
     },
-    canView: (viewerUserId, storyId, interact, at) => {
+    canView: (viewerUserId, storyId, interact, at, access) => {
       const story = bag.stories.get(storyId.trim())
       if (!story) return false
       return canViewStory(viewerUserId, story, {
         now: at ?? now(),
         interact,
+        areFriends: access?.areFriends,
+        canManagePosts: access?.canManagePosts,
       })
     },
   }

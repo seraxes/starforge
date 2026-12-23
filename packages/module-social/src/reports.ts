@@ -1,14 +1,16 @@
 /**
- * product:social reports — abuse flags on a post (optional comment), a story, or a member.
+ * product:social reports — abuse flags on a post (optional comment), a story,
+ * a member, a group, or a page.
  *
- * A row names exactly one of a post, a story, or a member. commentId is optional
- * and must belong to that post.
- * One open row per (reporterUserId, postId), per (reporterUserId, storyId), and
- * per (reporterUserId, targetUserId).
+ * A row names exactly one of those targets. commentId is optional and must
+ * belong to that post.
+ * One open row per reporter and target.
  * Create on a post requires canViewPost. Create on a story requires canViewStory.
  * A member report refuses self and an unknown member.
- * Groups and pages have no Report control. Resolve sets status hidden | dismissed.
- * hidden staff-hides a post or comment, deletes a story, or bans a member.
+ * A group or page report requires the viewer can open that surface, and refuses
+ * the owner. Resolve sets status hidden | dismissed.
+ * hidden staff-hides a post or comment, deletes a story, group, or page, or
+ * bans a member.
  * DB persistence lives in reports-store.ts.
  */
 
@@ -31,6 +33,10 @@ export type ReportRecord = {
   storyId: string | null
   /** Reported member. Null on post and story rows. */
   targetUserId: string | null
+  /** Reported group. Null on other targets. */
+  groupId: string | null
+  /** Reported page. Null on other targets. */
+  pageId: string | null
   commentId: string | null
   reporterUserId: string
   reason: ReportReason
@@ -45,6 +51,8 @@ export type ReportRefuseReason =
   | 'no_post'
   | 'no_story'
   | 'no_member'
+  | 'no_group'
+  | 'no_page'
   | 'self'
   | 'invalid_reason'
   | 'cannot_view'
@@ -166,6 +174,9 @@ export function decideCreateReport(
         reason: reasonRaw,
         note: noteRaw,
         storyId: currentOpen.storyId ?? null,
+        targetUserId: currentOpen.targetUserId ?? null,
+        groupId: currentOpen.groupId ?? null,
+        pageId: currentOpen.pageId ?? null,
         updatedAt: now,
       },
     }
@@ -179,6 +190,8 @@ export function decideCreateReport(
       postId,
       storyId: null,
       targetUserId: null,
+      groupId: null,
+      pageId: null,
       commentId,
       reporterUserId,
       reason: reasonRaw,
@@ -269,6 +282,8 @@ export function decideCreateStoryReport(
       postId: null,
       storyId,
       targetUserId: null,
+      groupId: null,
+      pageId: null,
       commentId: null,
       reporterUserId,
       reason: reasonRaw,
@@ -353,6 +368,182 @@ export function decideCreateMemberReport(
       postId: null,
       storyId: null,
       targetUserId,
+      groupId: null,
+      pageId: null,
+      commentId: null,
+      reporterUserId,
+      reason: reasonRaw,
+      note: noteRaw,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    },
+  }
+}
+
+export type CreateGroupReportInput = {
+  reporterUserId: string
+  groupId?: string | null
+  reason?: string
+  note?: string | null
+}
+
+/**
+ * Open report on a group. One open row per reporter and group.
+ * Missing group → no_group. Owner → self. Cannot open → cannot_view.
+ */
+export function decideCreateGroupReport(
+  currentOpen: ReportRecord | null,
+  input: CreateGroupReportInput,
+  gates: { canView: boolean; ownerUserId: string },
+  opts?: {
+    now?: Date
+    newId?: () => string
+    enabledReasons?: readonly string[]
+  },
+): ReportDecision {
+  const reporterUserId = input.reporterUserId.trim()
+  const groupId = (input.groupId ?? '').trim()
+  if (!reporterUserId) return { ok: false, reason: 'invalid' }
+  if (!groupId) return { ok: false, reason: 'no_group' }
+
+  const reasonRaw = (input.reason ?? 'other').trim() || 'other'
+  if (!isReportReason(reasonRaw)) return { ok: false, reason: 'invalid_reason' }
+  if (
+    opts?.enabledReasons &&
+    !(opts.enabledReasons as readonly string[]).includes(reasonRaw)
+  ) {
+    return { ok: false, reason: 'invalid_reason' }
+  }
+
+  const owner = gates.ownerUserId.trim()
+  if (owner && reporterUserId === owner) return { ok: false, reason: 'self' }
+  if (!gates.canView) return { ok: false, reason: 'cannot_view' }
+
+  const noteRaw = input.note?.trim() || null
+  const now = opts?.now ?? new Date()
+  const newId = opts?.newId ?? (() => crypto.randomUUID())
+
+  if (currentOpen) {
+    if (
+      currentOpen.reporterUserId !== reporterUserId ||
+      currentOpen.groupId !== groupId ||
+      currentOpen.status !== 'open'
+    ) {
+      return { ok: false, reason: 'invalid' }
+    }
+    if (currentOpen.reason === reasonRaw && currentOpen.note === noteRaw) {
+      return { ok: true, write: 'noop', report: currentOpen }
+    }
+    return {
+      ok: true,
+      write: 'update',
+      report: {
+        ...currentOpen,
+        reason: reasonRaw,
+        note: noteRaw,
+        updatedAt: now,
+      },
+    }
+  }
+
+  return {
+    ok: true,
+    write: 'insert',
+    report: {
+      id: newId(),
+      postId: null,
+      storyId: null,
+      targetUserId: null,
+      groupId,
+      pageId: null,
+      commentId: null,
+      reporterUserId,
+      reason: reasonRaw,
+      note: noteRaw,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    },
+  }
+}
+
+export type CreatePageReportInput = {
+  reporterUserId: string
+  pageId?: string | null
+  reason?: string
+  note?: string | null
+}
+
+/**
+ * Open report on a page. One open row per reporter and page.
+ * Missing page → no_page. Owner → self. Cannot open → cannot_view.
+ */
+export function decideCreatePageReport(
+  currentOpen: ReportRecord | null,
+  input: CreatePageReportInput,
+  gates: { canView: boolean; ownerUserId: string },
+  opts?: {
+    now?: Date
+    newId?: () => string
+    enabledReasons?: readonly string[]
+  },
+): ReportDecision {
+  const reporterUserId = input.reporterUserId.trim()
+  const pageId = (input.pageId ?? '').trim()
+  if (!reporterUserId) return { ok: false, reason: 'invalid' }
+  if (!pageId) return { ok: false, reason: 'no_page' }
+
+  const reasonRaw = (input.reason ?? 'other').trim() || 'other'
+  if (!isReportReason(reasonRaw)) return { ok: false, reason: 'invalid_reason' }
+  if (
+    opts?.enabledReasons &&
+    !(opts.enabledReasons as readonly string[]).includes(reasonRaw)
+  ) {
+    return { ok: false, reason: 'invalid_reason' }
+  }
+
+  const owner = gates.ownerUserId.trim()
+  if (owner && reporterUserId === owner) return { ok: false, reason: 'self' }
+  if (!gates.canView) return { ok: false, reason: 'cannot_view' }
+
+  const noteRaw = input.note?.trim() || null
+  const now = opts?.now ?? new Date()
+  const newId = opts?.newId ?? (() => crypto.randomUUID())
+
+  if (currentOpen) {
+    if (
+      currentOpen.reporterUserId !== reporterUserId ||
+      currentOpen.pageId !== pageId ||
+      currentOpen.status !== 'open'
+    ) {
+      return { ok: false, reason: 'invalid' }
+    }
+    if (currentOpen.reason === reasonRaw && currentOpen.note === noteRaw) {
+      return { ok: true, write: 'noop', report: currentOpen }
+    }
+    return {
+      ok: true,
+      write: 'update',
+      report: {
+        ...currentOpen,
+        reason: reasonRaw,
+        note: noteRaw,
+        updatedAt: now,
+      },
+    }
+  }
+
+  return {
+    ok: true,
+    write: 'insert',
+    report: {
+      id: newId(),
+      postId: null,
+      storyId: null,
+      targetUserId: null,
+      groupId: null,
+      pageId,
       commentId: null,
       reporterUserId,
       reason: reasonRaw,
@@ -405,6 +596,10 @@ export type ResolveReportDecision =
       removeStoryId: string | null
       /** When status is hidden on a member report — set bannedAt. */
       banUserId: string | null
+      /** When status is hidden on a group report — delete that group. */
+      removeGroupId: string | null
+      /** When status is hidden on a page report — delete that page. */
+      removePageId: string | null
     }
   | { ok: false; reason: ReportRefuseReason }
 
@@ -416,13 +611,16 @@ function resolveWithoutContent(report: ReportRecord): ResolveReportDecision {
     hideCommentId: null,
     removeStoryId: null,
     banUserId: null,
+    removeGroupId: null,
+    removePageId: null,
   }
 }
 
 /**
  * Resolve an open report (review queue).
  * Requires social.reports manage. Status must be hidden or dismissed.
- * hidden → caller also staff-hides a post or comment, deletes a story, or bans a member.
+ * hidden → caller also staff-hides a post or comment, deletes a story, group,
+ * or page, or bans a member.
  */
 export function decideResolveReport(
   current: ReportRecord | null,
@@ -462,6 +660,8 @@ export function decideResolveReport(
       hideCommentId: current.commentId,
       removeStoryId: null,
       banUserId: null,
+      removeGroupId: null,
+      removePageId: null,
     }
   }
   if (current.postId) {
@@ -472,6 +672,8 @@ export function decideResolveReport(
       hideCommentId: null,
       removeStoryId: null,
       banUserId: null,
+      removeGroupId: null,
+      removePageId: null,
     }
   }
   if (current.storyId) {
@@ -482,6 +684,8 @@ export function decideResolveReport(
       hideCommentId: null,
       removeStoryId: current.storyId,
       banUserId: null,
+      removeGroupId: null,
+      removePageId: null,
     }
   }
   if (current.targetUserId) {
@@ -492,6 +696,32 @@ export function decideResolveReport(
       hideCommentId: null,
       removeStoryId: null,
       banUserId: current.targetUserId,
+      removeGroupId: null,
+      removePageId: null,
+    }
+  }
+  if (current.groupId) {
+    return {
+      ok: true,
+      report,
+      hidePost: false,
+      hideCommentId: null,
+      removeStoryId: null,
+      banUserId: null,
+      removeGroupId: current.groupId,
+      removePageId: null,
+    }
+  }
+  if (current.pageId) {
+    return {
+      ok: true,
+      report,
+      hidePost: false,
+      hideCommentId: null,
+      removeStoryId: null,
+      banUserId: null,
+      removeGroupId: null,
+      removePageId: current.pageId,
     }
   }
   return { ok: false, reason: 'invalid' }

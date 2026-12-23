@@ -16,13 +16,13 @@ last_verified: 2026-12-23
 
 **Consequences:**
 
-- Decided, not implemented. Challenge backend is in tree (`createChallenge`, `inviteToChallengeNotifying`, `createChallengeInDb`, `inviteToChallengeInDb`, `sf_social_challenges` / entries / likes). `packages/module-social/src/actions.ts` has no Challenge member action. `FeedComposer` instruments are photo, link, vote, and place.
+- Challenge member flow is in tree. Backend (`createChallenge`, `inviteToChallengeNotifying`, `createChallengeInDb`, `inviteToChallengeInDb`, `sf_social_challenges` / entries / likes) plus member actions and UI: create, invite, accept, decline, submit, like, and open. `FeedComposer` ships the Challenge chip, gated by `allowChallenge`. The Watch chip stays out.
 - Story replies and story reactions: [2026-12-23-social-chat-story-replies](./2026-12-23-social-chat-story-replies.md). Social calls Chat through `optionalRequires` `product:chat` and `loadModuleDoor('chat-api-server')`. Chat off hides the reply box and keeps reactions.
 - Challenges 1.0 member scope, including leaving paid multi-invite open until after 1.0: [2026-12-23-social-challenge-1-0](./2026-12-23-social-challenge-1-0.md).
 - Watch chip stays out of the composer. `/feed/watch` stays the short-video layout already in tree.
-- Implementation order lives in [social-gap-closure-plan](../social-gap-closure-plan.md) steps 11 and 12. This decision does not mark those steps done.
+- Implementation order lives in [social-gap-closure-plan](../social-gap-closure-plan.md) steps 11 and 12. Those steps are in tree.
 
-**Verification:** Until Challenge UI matches: no `createChallengeAction` (or sibling) in `packages/module-social/src/actions.ts`; `FeedComposer` has no Challenge or Watch instrument. After Challenge implementation: a member can create and run a Challenge from Social UI. Story replies and reactions: [2026-12-23-social-chat-story-replies](./2026-12-23-social-chat-story-replies.md).
+**Verification:** `packages/module-social/src/actions.ts` exports Challenge member actions. `FeedComposer` has a Challenge instrument and no Watch instrument. A member can create and run a Challenge from Social UI. Story replies and reactions: [2026-12-23-social-chat-story-replies](./2026-12-23-social-chat-story-replies.md).
 
 **Files to update:**
 

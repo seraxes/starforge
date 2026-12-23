@@ -139,7 +139,9 @@ import { setChallengeLikeInDb, findChallengeById } from './challenge-store'
 import { areFriends } from './friends-store'
 import { createStory, deleteStory, recordStoryView } from './stories-store'
 import {
+  createGroupReport,
   createMemberReport,
+  createPageReport,
   createReport,
   createStoryReport,
   resolveReport,
@@ -3655,6 +3657,82 @@ export async function reportMemberAction(
   }
 
   revalidatePath('/feed/u')
+  revalidatePath('/admin/social')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+export type SocialGroupReportActionState = {
+  error?: string
+  ok?: boolean
+}
+
+/** File a group report from the group surface. A second flag updates the open row. */
+export async function reportGroupAction(
+  _prev: SocialGroupReportActionState,
+  formData: FormData,
+): Promise<SocialGroupReportActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  const reason = String(formData.get('reason') ?? '').trim()
+  const note = String(formData.get('note') ?? '')
+  if (!groupId) return { error: 'That group is not available.' }
+
+  const result = await createGroupReport({
+    reporterUserId: gate.userId,
+    groupId,
+    reason,
+    note,
+  })
+  if (!result.ok) {
+    if (result.reason === 'no_group') return { error: 'That group is not available.' }
+    if (result.reason === 'cannot_view') return { error: 'You cannot report this group.' }
+    if (result.reason === 'self') return { error: 'You cannot report your own group.' }
+    if (result.reason === 'invalid_reason') return { error: 'That report reason is off.' }
+    return { error: 'Could not report this group.' }
+  }
+
+  revalidatePath('/feed/g')
+  revalidatePath('/admin/social')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+export type SocialPageReportActionState = {
+  error?: string
+  ok?: boolean
+}
+
+/** File a page report from the page surface. A second flag updates the open row. */
+export async function reportPageAction(
+  _prev: SocialPageReportActionState,
+  formData: FormData,
+): Promise<SocialPageReportActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const pageId = String(formData.get('pageId') ?? '').trim()
+  const reason = String(formData.get('reason') ?? '').trim()
+  const note = String(formData.get('note') ?? '')
+  if (!pageId) return { error: 'That page is not available.' }
+
+  const result = await createPageReport({
+    reporterUserId: gate.userId,
+    pageId,
+    reason,
+    note,
+  })
+  if (!result.ok) {
+    if (result.reason === 'no_page') return { error: 'That page is not available.' }
+    if (result.reason === 'cannot_view') return { error: 'You cannot report this page.' }
+    if (result.reason === 'self') return { error: 'You cannot report your own page.' }
+    if (result.reason === 'invalid_reason') return { error: 'That report reason is off.' }
+    return { error: 'Could not report this page.' }
+  }
+
+  revalidatePath('/feed/p')
   revalidatePath('/admin/social')
   refreshCurrentRoute()
   return { ok: true }
