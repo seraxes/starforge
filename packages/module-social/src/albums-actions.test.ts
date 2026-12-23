@@ -156,12 +156,16 @@ mockNamed('./staff-grant', {
   },
 })
 
-const settings = await import('@/core/settings')
+const { DEFAULT_SITE_SETTINGS } = await import('@/core/settings/defaults')
+const { MODULE_IDS } = await import('@/core/settings/module-toggles')
+const { isCatalogModuleEnabled } = await import('@/core/settings/module-catalog')
 mockNamed('@/core/settings', {
   exports: {
-    ...settings,
+    DEFAULT_SITE_SETTINGS,
+    MODULE_IDS,
+    isCatalogModuleEnabled,
     getSiteSettings: async () => ({
-      ...settings.DEFAULT_SITE_SETTINGS,
+      ...DEFAULT_SITE_SETTINGS,
       moduleToggles: { 'product:social': true },
     }),
   },
