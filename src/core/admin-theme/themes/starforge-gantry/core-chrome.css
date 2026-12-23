@@ -6583,8 +6583,16 @@ body:has(.admin-shell) > main {
   font-size: 0.9rem;
 }
 
+.admin-shell .sf-rich-editor-html-bar .gantry-toolbar-btn {
+  flex: 0 0 auto;
+}
+
 .admin-shell .sf-rich-editor-cm {
-  min-height: 220px;
+  min-height: 160px;
+}
+
+.admin-shell .sf-rich-editor-html-window .sf-rich-editor-cm {
+  min-height: 0;
 }
 
 .admin-shell .sf-rich-editor-fallback textarea {

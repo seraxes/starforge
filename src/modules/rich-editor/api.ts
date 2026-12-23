@@ -4,6 +4,7 @@
  *   import { RichEditor, RichContent, sanitizeRichHtml, sanitizeEmailHtml } from '@/modules/rich-editor/api'
  *
  * Presets: `full` | `compact` | `email` (Email Manager HTML bodies).
+ * HTML source is resizable and can open in a window. Pages pass `htmlFillWindow`.
  * Pass `MediaPicker` from `@/modules/media/api` for image, gallery, and video-from-media.
  * Emoji insert (text fields): `EmojiInsertButton`, `insertTextAtCaret`, `insertTextIntoValue`.
  * Server-only gate (`isRichEditorEnabled`) and server sanitize → `@/modules/rich-editor/api.server`

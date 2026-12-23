@@ -209,6 +209,84 @@
   border-left-color: #2f9e64;
 }
 
+/* —— HTML source pane (resize + detach window) —— */
+.sf-rich-editor-html {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.sf-rich-editor-html-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.sf-rich-editor-html-bar .sf-rich-editor-html-hint {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
+.sf-rich-editor-html-detached {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.sf-rich-editor-cm {
+  min-height: 160px;
+}
+
+.sf-rich-editor-cm .sf-code-mirror,
+.sf-rich-editor-cm .cm-editor,
+.sf-rich-editor-cm .cm-scroller {
+  height: 100%;
+}
+
+.sf-rich-editor-cm .cm-scroller {
+  overflow-x: hidden;
+}
+
+.sf-rich-editor-cm .cm-content,
+.sf-rich-editor-cm .cm-line {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.sf-rich-editor-cm-fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.sf-rich-editor-html-layer {
+  z-index: 90;
+}
+
+.sf-rich-editor-html-window {
+  max-height: none;
+  height: min(86vh, 720px);
+  min-height: 280px;
+}
+
+.sf-rich-editor-html-window.is-resizing,
+.sf-rich-editor-html-window[style*='height'] {
+  min-height: 280px;
+}
+
+.sf-rich-editor-html-window-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* —— Emoji insert (public composers + later TipTap toolbar) —— */
 .sf-emoji-insert {
   position: relative;

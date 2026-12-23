@@ -1,16 +1,14 @@
 'use client'
 
-import { html } from '@codemirror/lang-html'
 import { EditorContent, useEditor } from '@tiptap/react'
-import CodeMirror from '@uiw/react-codemirror'
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react'
-
-import { starforgeAdminCmTheme } from '@/components/admin/starforge-admin-cm-theme'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { CalloutInsertDialog } from './CalloutInsertDialog'
 import { createRichEditorExtensions, type RichEditorPreset } from './extensions'
 import { LinkInsertDialog } from './LinkInsertDialog'
 import { parseVideoInput, richMediaVideoBind } from './nodes/video'
+import { htmlSourceMatchesDocument, pickHtmlSourceView } from './html-source-format'
+import { RichEditorHtmlSource } from './RichEditorHtmlSource'
 import { sanitizeEmailHtml, sanitizeRichHtml } from './sanitize'
 
 function sanitizeEditorHtml(preset: RichEditorPreset, raw: string | null | undefined): string {
@@ -63,6 +61,11 @@ export type RichEditorProps = {
    * Pass `MediaPicker` from `@/modules/media/api`. Those inserts stay off when omitted.
    */
   MediaPicker?: React.ComponentType<RichEditorMediaPickerProps>
+  /**
+   * HTML source fills the remaining window (pages editor). Resize and Open in window
+   * stay on for every HTML view.
+   */
+  htmlFillWindow?: boolean
 }
 
 type EditorMode = 'visual' | 'html'
@@ -121,6 +124,7 @@ export function RichEditor({
   label,
   allowImages,
   MediaPicker: MediaPickerComponent,
+  htmlFillWindow = false,
 }: RichEditorProps) {
   const labelId = useId()
   const imagesEnabled =
@@ -135,11 +139,16 @@ export function RichEditor({
   const [videoError, setVideoError] = useState<string | null>(null)
   const [calloutDialogOpen, setCalloutDialogOpen] = useState(false)
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
-  const cmExtensions = useMemo(() => [html(), ...starforgeAdminCmTheme], [])
+  const emittedRef = useRef(sanitizeEditorHtml(preset, value ?? defaultValue))
+  const htmlValueRef = useRef(htmlValue)
+  useEffect(() => {
+    htmlValueRef.current = htmlValue
+  }, [htmlValue])
 
   const emit = useCallback(
     (next: string) => {
       const safe = sanitizeEditorHtml(preset, next)
+      emittedRef.current = safe
       setHtmlValue(safe)
       onChange?.(safe)
     },
@@ -158,7 +167,13 @@ export function RichEditor({
       },
     },
     onUpdate: ({ editor: ed }) => {
-      emit(ed.getHTML())
+      const next = ed.getHTML()
+      const source = sanitizeEditorHtml(preset, htmlValueRef.current)
+      const visual = sanitizeEditorHtml(preset, next)
+      // TipTap parse/serialize drops Enter between tags. Keep the stored source
+      // when the visual document is otherwise the same.
+      if (htmlSourceMatchesDocument(source, visual)) return
+      emit(next)
     },
   })
 
@@ -170,15 +185,19 @@ export function RichEditor({
   useEffect(() => {
     if (value === undefined || !editor) return
     const safe = sanitizeEditorHtml(preset, value)
-    if (safe === editor.getHTML()) return
+    if (safe === emittedRef.current) return
+    emittedRef.current = safe
     editor.commands.setContent(safe || '', { emitUpdate: false })
     setHtmlValue(safe)
   }, [value, editor, preset])
 
   const switchToHtml = () => {
     if (editor) {
-      const current = sanitizeEditorHtml(preset, editor.getHTML())
-      setHtmlValue(current)
+      const visual = sanitizeEditorHtml(preset, editor.getHTML())
+      const source = sanitizeEditorHtml(preset, htmlValue)
+      const next = pickHtmlSourceView(source, visual)
+      emittedRef.current = next
+      setHtmlValue(next)
     }
     setMode('html')
     setPickerMode(null)
@@ -610,33 +629,22 @@ export function RichEditor({
           <EditorContent editor={editor} className="sf-rich-editor-surface" />
         </>
       ) : (
-        <div className="sf-rich-editor-html">
-          <p className="sf-rich-editor-html-hint layout-muted">
-            {preset === 'email'
+        <RichEditorHtmlSource
+          value={htmlValue}
+          disabled={disabled}
+          fillWindow={htmlFillWindow}
+          hint={
+            preset === 'email'
               ? 'Edit email-safe HTML only (no scripts, embeds, or web-only blocks). Switch back to Visual to parse.'
-              : 'Edit sanitized HTML. Switch back to Visual to parse into the editor. Scripts are stripped on save.'}
-          </p>
-          <div className="sf-code-field-panel sf-code-field-panel-dark sf-rich-editor-cm">
-            <CodeMirror
-              value={htmlValue}
-              height="220px"
-              theme="none"
-              extensions={cmExtensions}
-              editable={!disabled}
-              onChange={(next) => {
-                setHtmlValue(next)
-                onChange?.(sanitizeEditorHtml(preset, next))
-              }}
-              basicSetup={{
-                lineNumbers: true,
-                foldGutter: true,
-                highlightActiveLine: true,
-                bracketMatching: true,
-              }}
-              className="sf-code-mirror"
-            />
-          </div>
-        </div>
+              : 'Edit sanitized HTML. Switch back to Visual to parse into the editor. Scripts are stripped on save.'
+          }
+          onChange={(next) => {
+            setHtmlValue(next)
+            const safe = sanitizeEditorHtml(preset, next)
+            emittedRef.current = safe
+            onChange?.(safe)
+          }}
+        />
       )}
 
       {name ? (

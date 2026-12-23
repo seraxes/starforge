@@ -455,6 +455,7 @@ export function PageEditor({
                 }}
                 preset="full"
                 disabled={pending}
+                htmlFillWindow
                 MediaPicker={MediaPicker}
               />
               <span className="settings-hint">
