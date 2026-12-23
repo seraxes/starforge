@@ -932,6 +932,13 @@
       "when": 1797883000000,
       "tag": "0133_social_group_page_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798068193142,
+      "tag": "0134_schema_snapshot_sync",
+      "breakpoints": true
     }
   ]
 }

@@ -33,16 +33,18 @@ describe('getEnvEditorFilePath', () => {
 
 describe('getEnvEditorWriteMode', () => {
   it('pass: unset production is writable', () => {
-    const previousNode = process.env.NODE_ENV
-    const previousEditor = process.env.STARFORGE_ENV_EDITOR
-    process.env.NODE_ENV = 'production'
-    delete process.env.STARFORGE_ENV_EDITOR
+    const env = process.env as { NODE_ENV?: string; STARFORGE_ENV_EDITOR?: string }
+    const previousNode = env.NODE_ENV
+    const previousEditor = env.STARFORGE_ENV_EDITOR
+    env.NODE_ENV = 'production'
+    delete env.STARFORGE_ENV_EDITOR
     try {
       assert.equal(getEnvEditorWriteMode(), 'write')
     } finally {
-      process.env.NODE_ENV = previousNode
-      if (previousEditor === undefined) delete process.env.STARFORGE_ENV_EDITOR
-      else process.env.STARFORGE_ENV_EDITOR = previousEditor
+      if (previousNode === undefined) delete env.NODE_ENV
+      else env.NODE_ENV = previousNode
+      if (previousEditor === undefined) delete env.STARFORGE_ENV_EDITOR
+      else env.STARFORGE_ENV_EDITOR = previousEditor
     }
   })
 

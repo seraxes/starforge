@@ -66,7 +66,11 @@ const memberAlbum: AlbumRecord = {
 const asyncEmpty = async () => null
 const asyncList = async () => []
 
-mock.module('@/modules/profiles/api.server', {
+function mockNamed(specifier: string, options: { exports: Record<string, unknown> }) {
+  mock.module(specifier, options as unknown as Parameters<typeof mock.module>[1])
+}
+
+mockNamed('@/modules/profiles/api.server', {
   exports: {
     ensureProfile: asyncEmpty,
     listProfileDirectory: asyncList,
@@ -105,7 +109,7 @@ mock.module('@/modules/profiles/api.server', {
   },
 })
 
-mock.module('./stories-store', {
+mockNamed('./stories-store', {
   exports: {
     findStory: asyncEmpty,
     viewerCanSeeStory: async () => false,
@@ -121,7 +125,7 @@ mock.module('./stories-store', {
   },
 })
 
-mock.module('./api.server', {
+mockNamed('./api.server', {
   exports: {
     acceptChallenge: asyncEmpty,
     createChallenge: asyncEmpty,
@@ -131,27 +135,27 @@ mock.module('./api.server', {
   },
 })
 
-mock.module('@/core/auth/session', {
+mockNamed('@/core/auth/session', {
   exports: {
     getAppSession: async () => ({ user: { id: actorUserId } }),
   },
 })
 
-mock.module('next/headers', {
+mockNamed('next/headers', {
   exports: {
     headers: async () => new Headers(),
     cookies: async () => ({ get: () => undefined }),
   },
 })
 
-mock.module('./staff-grant', {
+mockNamed('./staff-grant', {
   exports: {
     viewerMayModerateSocialContent: async () => false,
   },
 })
 
 const settings = await import('@/core/settings')
-mock.module('@/core/settings', {
+mockNamed('@/core/settings', {
   exports: {
     ...settings,
     getSiteSettings: async () => ({
@@ -161,7 +165,7 @@ mock.module('@/core/settings', {
   },
 })
 
-mock.module('@/modules/media/api.server', {
+mockNamed('@/modules/media/api.server', {
   exports: {
     memberOwnsMedia: async () => true,
     listPublicStickerAssets: asyncList,
@@ -211,7 +215,7 @@ const categoryRecord: GroupCategoryRecord = {
 }
 
 const groupsStore = await import('./groups-store')
-mock.module('./groups-store', {
+mockNamed('./groups-store', {
   exports: {
     ...groupsStore,
     isUserActiveGroupMember: async (input: { userId: string; groupId: string }) => {
@@ -229,7 +233,7 @@ mock.module('./groups-store', {
 })
 
 const pagesStore = await import('./pages-store')
-mock.module('./pages-store', {
+mockNamed('./pages-store', {
   exports: {
     ...pagesStore,
     isUserPageAdmin: async (input: { userId: string; pageId: string }) => {
@@ -240,7 +244,7 @@ mock.module('./pages-store', {
 })
 
 const albumsStore = await import('./albums-store')
-mock.module('./albums-store', {
+mockNamed('./albums-store', {
   exports: {
     ...albumsStore,
     findAlbum: async (albumId: string) => {

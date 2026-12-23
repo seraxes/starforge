@@ -50,6 +50,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm run check:tests
       - run: npm run check:migrations
       - run: npm run test:unit
@@ -64,6 +65,7 @@ jobs:
           node-version: '24.22.1'
           cache: npm
       - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm run check:tests
       - run: npm run check:migrations
       - run: npm run test:unit

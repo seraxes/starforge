@@ -472,11 +472,19 @@ export async function clearReaction(input: {
 }
 
 /** Reactions on the posts and comments currently on a feed page. */
+export type FeedReactionRecord = ReactionRecord & {
+  targetType: 'post' | 'comment'
+}
+
+function isFeedReaction(row: ReactionRecord): row is FeedReactionRecord {
+  return row.targetType === 'post' || row.targetType === 'comment'
+}
+
 export async function listFeedReactions(
   postIds: string[],
   commentIds: string[],
   viewerUserId: string | null = null,
-): Promise<ReactionRecord[]> {
+): Promise<FeedReactionRecord[]> {
   const posts = [...new Set(postIds.map((id) => id.trim()).filter(Boolean))]
   const comments = [...new Set(commentIds.map((id) => id.trim()).filter(Boolean))]
   const clauses = []
@@ -505,7 +513,7 @@ export async function listFeedReactions(
     })
     const { loadBlockedAndHiddenMemberIds } = await import('./posts-store')
     const lists = await loadBlockedAndHiddenMemberIds(viewerUserId)
-    return filterReactionsForViewer(mapped, viewerUserId, lists)
+    return filterReactionsForViewer(mapped, viewerUserId, lists).filter(isFeedReaction)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_reactions|does not exist|relation/i.test(msg)) return []

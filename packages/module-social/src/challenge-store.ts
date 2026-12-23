@@ -224,7 +224,10 @@ async function refuseChallengeMedia(input: {
   actorUserId: string
   mediaId: string
   audience: PostAudience
-}): Promise<ChallengeEntryWriteDecision | { ok: true; mimeType: string | null }> {
+}): Promise<
+  | Extract<ChallengeEntryWriteDecision, { ok: false }>
+  | { ok: true; mimeType: string | null }
+> {
   if (!(await memberOwnsMedia(input.actorUserId, input.mediaId))) {
     return { ok: false, reason: 'unknown_media' }
   }
