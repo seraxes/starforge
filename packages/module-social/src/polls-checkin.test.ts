@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { canInteract, type CanInteractContext } from './interact'
-import { createPollsCheckinMemory } from './polls-checkin'
+import {
+  createPollsCheckinMemory,
+  selectPollResultsForViewer,
+} from './polls-checkin'
 
 function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractContext {
   return {
@@ -172,5 +175,101 @@ describe('polls and check-in', () => {
     })
     assert.deepEqual(blockedVote, { ok: false, reason: 'blocked' })
     assert.equal(voteRefused.ok, false)
+  })
+
+  it('shows vote counts and the viewer own vote (success path)', () => {
+    const polls = mem()
+    const created = polls.createPoll({
+      authorUserId: 'alice',
+      options: ['Pizza', 'Sushi'],
+      audience: 'public',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const pizza = created.post.pollOptions[0]!.id
+    const sushi = created.post.pollOptions[1]!.id
+
+    const bob = polls.vote({
+      userId: 'bob',
+      postId: created.post.id,
+      optionId: pizza,
+      canView: true,
+      interact: interactOk(),
+    })
+    assert.equal(bob.ok, true)
+    const carol = polls.vote({
+      userId: 'carol',
+      postId: created.post.id,
+      optionId: sushi,
+      canView: true,
+      interact: interactOk(),
+    })
+    assert.equal(carol.ok, true)
+
+    const results = selectPollResultsForViewer({
+      canView: true,
+      votes: polls.listVotes(created.post.id),
+      viewerUserId: 'bob',
+    })
+    assert.equal(results.viewerOptionId, pizza)
+    assert.equal(results.countsByOption[pizza], 1)
+    assert.equal(results.countsByOption[sushi], 1)
+    assert.equal(results.votes.length, 2)
+    assert.equal(polls.getVote(created.post.id, 'bob')?.optionId, pizza)
+  })
+
+  it('omits vote rows when the viewer cannot see the post, and a closed poll refuses a new vote (failure path)', () => {
+    const polls = mem()
+    const created = polls.createPoll({
+      authorUserId: 'alice',
+      options: ['Yes', 'No'],
+      audience: 'only_me',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const yes = created.post.pollOptions[0]!.id
+
+    const voted = polls.vote({
+      userId: 'alice',
+      postId: created.post.id,
+      optionId: yes,
+      canView: true,
+      interact: interactOk(),
+    })
+    assert.equal(voted.ok, true)
+
+    const hidden = selectPollResultsForViewer({
+      canView: false,
+      votes: polls.listVotes(created.post.id),
+      viewerUserId: 'bob',
+    })
+    assert.deepEqual(hidden.votes, [])
+    assert.deepEqual(hidden.countsByOption, {})
+    assert.equal(hidden.viewerOptionId, null)
+
+    const cannotView = polls.vote({
+      userId: 'bob',
+      postId: created.post.id,
+      optionId: yes,
+      canView: false,
+      interact: interactOk(),
+    })
+    assert.deepEqual(cannotView, { ok: false, reason: 'cannot_view' })
+    assert.equal(polls.getVote(created.post.id, 'bob'), null)
+
+    const closed = polls.closePoll({
+      actorUserId: 'alice',
+      postId: created.post.id,
+    })
+    assert.equal(closed.ok, true)
+    const closedVote = polls.vote({
+      userId: 'alice',
+      postId: created.post.id,
+      optionId: created.post.pollOptions[1]!.id,
+      canView: true,
+      interact: interactOk(),
+    })
+    assert.deepEqual(closedVote, { ok: false, reason: 'closed' })
+    assert.equal(polls.getVote(created.post.id, 'alice')?.optionId, yes)
   })
 })

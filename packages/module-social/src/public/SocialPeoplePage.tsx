@@ -13,6 +13,8 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
+import { feedOlderHref, readFeedCursor } from '../feed'
+import { listOwnBlockedUserIds } from '../friends-store'
 import { formatMutualFriendCount } from '../people'
 import { memberFeedHref } from '../posts'
 import {
@@ -24,12 +26,20 @@ import {
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
-import { IncomingRequestActions, RequestFriendButton } from './PeopleActions'
+import {
+  IncomingRequestActions,
+  RequestFriendButton,
+  UnblockUserButton,
+} from './PeopleActions'
 import { SocialGuestGate } from './SocialGuestGate'
 
-type Args = { params: Promise<{ locale: string }> }
+type Args = {
+  params: Promise<{ locale: string }>
+  searchParams: Promise<{ before?: string; beforeId?: string }>
+}
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { locale: localeParam } = await params
@@ -50,8 +60,8 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 }
 
 /** People directory — `/feed/people`. Omits hidden and blocked members. */
-export default async function SocialPeoplePage({ params }: Args) {
-  const { locale: localeParam } = await params
+export default async function SocialPeoplePage({ params, searchParams }: Args) {
+  const [{ locale: localeParam }, query] = await Promise.all([params, searchParams])
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
@@ -95,16 +105,27 @@ export default async function SocialPeoplePage({ params }: Args) {
     )
   }
 
-  const [people, incoming, suggestions, t] = await Promise.all([
-    listPeopleDirectory(userId),
+  const pageSize = 100
+  const peopleCursor = readFeedCursor(query.before, query.beforeId)
+  const [people, incoming, suggestions, blockedIds, t] = await Promise.all([
+    listPeopleDirectory(userId, { limit: pageSize, cursor: peopleCursor }),
     listIncomingFriendRequests(userId),
     listPeopleSuggestions(userId),
+    listOwnBlockedUserIds(userId),
     getTranslations('product:social'),
   ])
+  const lastPerson = people.at(-1)
+  const olderHref = feedOlderHref(
+    nextPath,
+    lastPerson ? { createdAt: lastPerson.createdAt, id: lastPerson.userId } : undefined,
+    pageSize,
+    people.length,
+  )
   const personaIds = [
     ...people.map((p) => p.userId),
     ...incoming.map((r) => r.requesterId),
     ...suggestions.map((s) => s.userId),
+    ...blockedIds,
   ]
   const [personas, incomingMutuals] = await Promise.all([
     getPersonas(personaIds, viewer),
@@ -123,6 +144,8 @@ export default async function SocialPeoplePage({ params }: Args) {
     <div className="sf-social-feed-page sf-social-people-page">
       <FeedTabs locale={locale} active="people" {...tabFlags} />
       <div className="sf-social-feed-column">
+        {!peopleCursor ? (
+        <>
         <section className="sf-social-people-requests" aria-label={t('friendRequestsAriaLabel')}>
           <h2 className="sf-social-section-heading">{t('friendRequests')}</h2>
           {incoming.length === 0 ? (
@@ -217,6 +240,8 @@ export default async function SocialPeoplePage({ params }: Args) {
             </ul>
           </section>
         ) : null}
+        </>
+        ) : null}
 
         <section className="sf-social-people-directory" aria-label={t('peopleDirectory')}>
           <h2 className="sf-social-section-heading">{t('peopleDirectory')}</h2>
@@ -260,7 +285,53 @@ export default async function SocialPeoplePage({ params }: Args) {
               })}
             </ul>
           )}
+          {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlder')} /> : null}
         </section>
+
+        {!peopleCursor ? (
+        <section className="sf-social-people-blocked" aria-label={t('blockedMembersAriaLabel')}>
+          <h2 className="sf-social-section-heading">{t('blockedMembers')}</h2>
+          {blockedIds.length === 0 ? (
+            <p className="layout-muted">{t('emptyNoBlockedMembers')}</p>
+          ) : (
+            <ul className="sf-social-people-list">
+              {blockedIds.map((blockedUserId) => {
+                const persona = personas.get(blockedUserId)
+                const name =
+                  persona?.displayName?.trim() ||
+                  (persona?.handle ? `@${persona.handle}` : blockedUserId)
+                const handle = persona?.handle?.trim() || ''
+                const href = handle
+                  ? withLocalePrefix(memberFeedHref(handle), locale)
+                  : withLocalePrefix('/feed', locale)
+                const avatar = personaMediaSrc(persona?.avatarMediaId)
+                return (
+                  <li key={blockedUserId} className="sf-social-people-item">
+                    <Link href={href} className="sf-social-people-link">
+                      {avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatar}
+                          alt=""
+                          className="sf-social-people-avatar"
+                          width={40}
+                          height={40}
+                        />
+                      ) : (
+                        <span className="sf-social-people-avatar sf-social-people-avatar-empty" />
+                      )}
+                      <span className="sf-social-people-copy">
+                        <span className="sf-social-people-name">{name}</span>
+                      </span>
+                    </Link>
+                    <UnblockUserButton userId={blockedUserId} />
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+        ) : null}
       </div>
     </div>
   )

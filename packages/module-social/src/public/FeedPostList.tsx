@@ -11,7 +11,11 @@ import { isEmojiInsertEnabled } from '@/modules/rich-editor/api.server'
 import type { Persona } from '@/modules/profiles/api'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
+import { listChallengeCardsForPosts } from '../challenge-store'
 import { listCommentsForPosts } from '../comments-store'
+import { listAcceptedFriends } from '../feed-store'
+import { listSavedPostIdsForPosts } from '../mentions-tags-saves-store'
+import { listFeedPollResultsForViewer } from '../polls-checkin-store'
 import { listMutedAuthorIdsForViewer } from '../quiet-store'
 import { listModeratorGroupIds } from '../groups-store'
 import {
@@ -21,9 +25,9 @@ import {
 } from '../posts'
 import { resolveReactionIconImageUrls } from '../reaction-icons-resolve'
 import { listFeedReactions } from '../reactions-store'
-import type { ShareCard } from '../share-links'
-import { getShareCard, listShareEngagementByTargetIds } from '../share-links-store'
+import { listShareCards, listShareEngagementByTargetIds } from '../share-links-store'
 import { loadSocialModuleSettings } from '../settings'
+import { ChallengePostActions } from './ChallengePostActions'
 import { FeedPostMedia } from './FeedPostMedia'
 import { QuietPostShell } from './QuietPostShell'
 import { PollPostActions } from './PollPostActions'
@@ -135,7 +139,10 @@ export async function FeedPostList({
   const session = await getAppSession()
   const sessionUserId = session?.user?.id ? String(session.user.id).trim() : ''
   const viewerId = viewerUserId?.trim() || sessionUserId || null
-  const storedComments = await listCommentsForPosts(items.map((item) => item.post.id))
+  const storedComments = await listCommentsForPosts(
+    items.map((item) => item.post.id),
+    viewerId,
+  )
   const visibleComments = storedComments.filter(
     (comment) =>
       (!comment.staffHidden && !comment.groupModeratorHidden) ||
@@ -144,6 +151,7 @@ export async function FeedPostList({
   const reactionRows = await listFeedReactions(
     items.map((item) => item.post.id),
     visibleComments.map((comment) => comment.id),
+    viewerId,
   )
   const viewer = await getAccessViewer()
   const canModerateContent = Boolean(
@@ -157,6 +165,14 @@ export async function FeedPostList({
   const moderatorGroupIds = viewerId
     ? new Set(await listModeratorGroupIds(viewerId))
     : new Set<string>()
+  const resolvedSavedPostIds =
+    savedPostIds ??
+    (showSave && viewerId
+      ? await listSavedPostIdsForPosts(
+          viewerId,
+          items.map((item) => item.post.id),
+        )
+      : undefined)
   const engagementShareTargetIds = [
     ...new Set(
       items.map((item) =>
@@ -166,18 +182,59 @@ export async function FeedPostList({
       ),
     ),
   ]
-  const shareEngagementRows = await listShareEngagementByTargetIds(engagementShareTargetIds)
+  const shareEngagementRows = await listShareEngagementByTargetIds(
+    engagementShareTargetIds,
+    viewerId,
+  )
+  const pollResultsByPostId = await listFeedPollResultsForViewer(
+    items.map((item) => item.post),
+    viewerId,
+  )
+  const challengePostIds = items
+    .filter((item) => item.post.kind === 'challenge')
+    .map((item) => item.post.id)
+  const challengeCards = await listChallengeCardsForPosts(challengePostIds)
+  const challengeCreatorIds = [
+    ...new Set(
+      [...challengeCards.values()].map((card) => card.challenge.creatorUserId),
+    ),
+  ]
+  const challengeFriendsByCreator = new Map<
+    string,
+    Awaited<ReturnType<typeof listAcceptedFriends>>
+  >()
+  if (viewerId && challengeCreatorIds.length > 0) {
+    await Promise.all(
+      challengeCreatorIds.map(async (creatorId) => {
+        challengeFriendsByCreator.set(
+          creatorId,
+          await listAcceptedFriends(creatorId, 100),
+        )
+      }),
+    )
+  }
   const shareCountByTarget = new Map<string, number>()
   const sharersByTarget = new Map<string, ConversationSharer[]>()
   for (const row of shareEngagementRows) {
     shareCountByTarget.set(row.targetPostId, (shareCountByTarget.get(row.targetPostId) ?? 0) + 1)
   }
+  const challengePersonaIds = [
+    ...new Set([
+      ...[...challengeCards.values()].flatMap((card) =>
+        card.entries.map((entry) => entry.userId),
+      ),
+      ...[...challengeFriendsByCreator.values()].flatMap((rows) =>
+        rows.map((row) => row.userId),
+      ),
+    ]),
+  ]
   const commentAuthors = await getPersonas(
     [
       ...new Set([
         ...visibleComments.map((comment) => comment.authorUserId),
         ...reactionRows.map((row) => row.actorUserId),
         ...shareEngagementRows.map((row) => row.authorUserId),
+        ...challengePersonaIds,
       ]),
     ],
     viewer,
@@ -203,13 +260,9 @@ export async function FeedPostList({
     })
     sharersByTarget.set(row.targetPostId, list)
   }
-  const shareCards = new Map<string, ShareCard>()
-  await Promise.all(
-    items.map(async (item) => {
-      if (item.post.kind !== 'share') return
-      const resolved = await getShareCard(viewerId, item.post.id)
-      if (resolved) shareCards.set(item.post.id, resolved)
-    }),
+  const shareCards = await listShareCards(
+    viewerId,
+    items.filter((item) => item.post.kind === 'share').map((item) => item.post.id),
   )
   const shareTargetAuthorIds = [
     ...new Set(
@@ -264,6 +317,14 @@ export async function FeedPostList({
         const isGroupModerator = Boolean(
           canModerateContent ||
             (post.groupId && moderatorGroupIds.has(post.groupId)),
+        )
+        const canHideGroupWall = Boolean(
+          isGroupModerator &&
+            post.groupId &&
+            post.audience === 'group' &&
+            !post.groupHold &&
+            !post.groupModeratorHidden &&
+            (!isAuthor || canModerateContent),
         )
         const commentsAllowed =
           pack.settings.allowComments && !post.groupHold
@@ -328,10 +389,12 @@ export async function FeedPostList({
                 {showSave ? (
                   <SavePostActions
                     postId={post.id}
-                    saved={Boolean(savedPostIds?.has(post.id))}
+                    saved={Boolean(resolvedSavedPostIds?.has(post.id))}
                   />
                 ) : null}
-                {(isAuthor || canModerateContent) && !post.groupHold ? (
+                {(isAuthor || canModerateContent) &&
+                !post.groupHold &&
+                !post.groupModeratorHidden ? (
                   <PostAudienceControl
                     postId={post.id}
                     audience={post.audience}
@@ -481,13 +544,94 @@ export async function FeedPostList({
                   ) : null}
                 </p>
               ) : null}
+              {post.kind === 'challenge' ? (
+                (() => {
+                  const card = challengeCards.get(post.id)
+                  if (!card) return null
+                  const viewerEntry =
+                    card.entries.find((entry) => entry.userId === viewerId) ?? null
+                  const likeCounts = new Map<string, number>()
+                  for (const like of card.likes) {
+                    likeCounts.set(like.entryId, (likeCounts.get(like.entryId) ?? 0) + 1)
+                  }
+                  const viewerLike =
+                    card.likes.find((like) => like.actorUserId === viewerId) ?? null
+                  const invitedIds = new Set(card.entries.map((entry) => entry.userId))
+                  const canInvite = Boolean(
+                    viewerId &&
+                      !card.challenge.lockedAt &&
+                      (viewerId === card.challenge.creatorUserId || canModerateContent),
+                  )
+                  const friends = (
+                    challengeFriendsByCreator.get(card.challenge.creatorUserId) ?? []
+                  )
+                    .filter((row) => !invitedIds.has(row.userId))
+                    .map((row) => ({
+                      userId: row.userId,
+                      name: authorLabel(
+                        commentAuthors.get(row.userId) ?? null,
+                        row.userId,
+                      ),
+                    }))
+                  const now = Date.now()
+                  const open = !card.challenge.lockedAt && now < card.challenge.endsAt.getTime()
+                  return (
+                    <ChallengePostActions
+                      challengeId={card.challenge.id}
+                      entries={card.entries.map((entry) => ({
+                        id: entry.id,
+                        userId: entry.userId,
+                        name: authorLabel(
+                          commentAuthors.get(entry.userId) ?? null,
+                          entry.userId,
+                        ),
+                        status: entry.status,
+                        mediaId: entry.mediaId,
+                        likeCount: likeCounts.get(entry.id) ?? 0,
+                        isCreator: entry.isCreator,
+                      }))}
+                      friends={friends}
+                      viewerEntryStatus={viewerEntry?.status ?? null}
+                      canInvite={canInvite}
+                      canAccept={Boolean(
+                        viewerEntry?.status === 'invited' &&
+                          open &&
+                          (!viewerEntry.acceptDeadlineAt ||
+                            now <= viewerEntry.acceptDeadlineAt.getTime()),
+                      )}
+                      canDecline={Boolean(viewerEntry?.status === 'invited' && open)}
+                      canSubmit={Boolean(
+                        viewerEntry?.status === 'accepted' &&
+                          open &&
+                          (!viewerEntry.uploadDeadlineAt ||
+                            now <= viewerEntry.uploadDeadlineAt.getTime()),
+                      )}
+                      canLike={Boolean(
+                        viewerId &&
+                          open &&
+                          !card.entries.some((entry) => entry.userId === viewerId),
+                      )}
+                      viewerLikeEntryId={viewerLike?.entryId ?? null}
+                      locked={!open}
+                      allowPostVideo={pack.settings.allowPostVideo}
+                    />
+                  )
+                })()
+              ) : null}
               {post.kind === 'poll' && post.pollOptions.length > 0 ? (
                 <PollPostActions
                   postId={post.id}
                   options={post.pollOptions}
                   closed={Boolean(post.pollClosedAt)}
-                  isAuthor={Boolean(viewerUserId && viewerUserId === post.authorUserId)}
-                  viewerOptionId={pollVotesByPostId?.get(post.id) ?? null}
+                  isAuthor={Boolean(viewerId && viewerId === post.authorUserId)}
+                  viewerOptionId={
+                    pollResultsByPostId.get(post.id)?.viewerOptionId ??
+                    pollVotesByPostId?.get(post.id) ??
+                    null
+                  }
+                  countsByOption={
+                    pollResultsByPostId.get(post.id)?.countsByOption ?? {}
+                  }
                 />
               ) : null}
               {post.kind === 'checkin' && post.placeLabel ? (
@@ -577,6 +721,7 @@ export async function FeedPostList({
                 commentLengthLimit={pack.settings.commentLengthLimit}
                 showShare={showShare}
                 commentsExpanded={commentsExpanded}
+                enabledReportReasons={pack.settings.enabledReportReasons}
               />
             </div>
           </>
@@ -589,7 +734,9 @@ export async function FeedPostList({
             authorUserId={post.authorUserId}
             authorName={name}
             canModerate={canModerateContent}
+            canHideGroupWall={canHideGroupWall}
             isMuted={mutedAuthorIds.has(post.authorUserId)}
+            enabledReportReasons={pack.settings.enabledReportReasons}
           >
             {card}
           </PostManageProvider>

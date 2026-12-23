@@ -133,6 +133,7 @@ export function isFollowingFeedCandidate(
   followeeIds: ReadonlySet<string>,
 ): boolean {
   if (post.pageId) return false
+  if (post.groupHold || post.groupModeratorHidden) return false
   if (post.audience !== 'public') return false
   return followeeIds.has(post.authorUserId)
 }

@@ -6,8 +6,11 @@ import { useTranslations } from 'next-intl'
 
 import {
   acceptFriendAction,
+  cancelFriendAction,
   declineFriendAction,
   requestFriendAction,
+  unblockUserAction,
+  unfriendAction,
   type SocialPeopleActionState,
 } from '../actions'
 import type { PeopleFriendButtonStatus } from '../people'
@@ -34,17 +37,23 @@ export function RequestFriendButton({
 
   if (status === 'friends') {
     return (
-      <p className="sf-social-people-action sf-social-people-status layout-muted">
-        {t('friendsAlready')}
-      </p>
+      <div className="sf-social-people-actions">
+        <p className="sf-social-people-action sf-social-people-status layout-muted">
+          {t('friendsAlready')}
+        </p>
+        <UnfriendButton userId={userId} />
+      </div>
     )
   }
 
   if (status === 'outgoing' || state.ok) {
     return (
-      <p className="sf-social-people-action sf-social-people-status layout-muted">
-        {t('friendRequestSent')}
-      </p>
+      <div className="sf-social-people-actions">
+        <p className="sf-social-people-action sf-social-people-status layout-muted">
+          {t('friendRequestSent')}
+        </p>
+        <CancelFriendRequestButton userId={userId} />
+      </div>
     )
   }
 
@@ -105,5 +114,77 @@ export function IncomingRequestActions({ userId }: { userId: string }) {
         </p>
       ) : null}
     </div>
+  )
+}
+
+export function CancelFriendRequestButton({ userId }: { userId: string }) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
+  const [state, action, pending] = useActionState(cancelFriendAction, initial)
+
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state.ok, router])
+
+  return (
+    <form action={action} className="sf-social-people-action">
+      <input type="hidden" name="userId" value={userId} />
+      <button type="submit" className="sf-social-people-btn" disabled={pending}>
+        {pending ? t('cancellingFriendRequest') : t('cancelFriendRequest')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function UnfriendButton({ userId }: { userId: string }) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
+  const [state, action, pending] = useActionState(unfriendAction, initial)
+
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state.ok, router])
+
+  return (
+    <form action={action} className="sf-social-people-action">
+      <input type="hidden" name="userId" value={userId} />
+      <button type="submit" className="sf-social-people-btn" disabled={pending}>
+        {pending ? t('unfriending') : t('unfriend')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function UnblockUserButton({ userId }: { userId: string }) {
+  const t = useTranslations('product:social')
+  const router = useRouter()
+  const [state, action, pending] = useActionState(unblockUserAction, initial)
+
+  useEffect(() => {
+    if (state.ok) router.refresh()
+  }, [state.ok, router])
+
+  return (
+    <form action={action} className="sf-social-people-action">
+      <input type="hidden" name="userId" value={userId} />
+      <button type="submit" className="sf-social-people-btn" disabled={pending}>
+        {pending ? t('unblockingUser') : t('unblockUser')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
   )
 }

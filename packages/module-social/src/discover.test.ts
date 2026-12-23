@@ -97,4 +97,28 @@ describe('discover', () => {
       false,
     )
   })
+
+  it('omits group-held and group-moderator-hidden posts from Discover (failure path)', () => {
+    const publicPost = makePost('alice', 'public', 'visible')
+    const held: PostRecord = {
+      ...makePost('alice', 'public', 'held'),
+      groupHold: true,
+    }
+    const rejected: PostRecord = {
+      ...makePost('alice', 'public', 'rejected'),
+      groupModeratorHidden: true,
+    }
+
+    assert.equal(isDiscoverFeedCandidate(publicPost), true)
+    assert.equal(isDiscoverFeedCandidate(held), false)
+    assert.equal(isDiscoverFeedCandidate(rejected), false)
+
+    const feed = selectDiscoverFeedPage(
+      [held, rejected, publicPost],
+      () => viewCtx({ viewerUserId: 'bob' }),
+      50,
+    )
+    assert.equal(feed.length, 1)
+    assert.equal(feed[0]!.id, publicPost.id)
+  })
 })

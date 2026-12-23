@@ -1,7 +1,7 @@
 /**
  * Linux installer configure step rules (I3).
  *
- * After core unpack + /etc/starforge/starforge.env (I2):
+ * After core unpack + `<install>/.env` (I2):
  * 1. Module wizard for optional packs only — default pack stays locked.
  * 2. modules:sync with STARFORGE_MODULE_SOURCE=registry (Consent stays file:).
  * 3. Export the env file for db:migrate, starter, and build (NEXT_PUBLIC_APP_URL at build).

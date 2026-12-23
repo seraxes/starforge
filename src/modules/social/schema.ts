@@ -111,7 +111,7 @@ export const sfSocialPosts = pgTable(
     audience: text('audience').notNull().default('friends'),
     /** Set when audience is group (or a group-wall post). */
     groupId: text('group_id'),
-    /** Set for a social-page post (likers + page admins). */
+    /** Set for a social-page post (likers, page admins, or Social staff). */
     pageId: text('page_id'),
     /** Share target post id (kind=share). Plain text — no FK. */
     sharedPostId: text('shared_post_id'),
@@ -211,7 +211,7 @@ export const sfSocialReactions = pgTable(
   {
     id: text('id').primaryKey(),
     actorUserId: text('actor_user_id').notNull(),
-    /** post (comment later) */
+    /** post | comment | story */
     targetType: text('target_type').notNull(),
     targetId: text('target_id').notNull(),
     /** Catalog kind; enabled set defaults to like only */
@@ -304,6 +304,7 @@ export const sfSocialMembers = pgTable(
  * A row names a post or a story. commentId belongs to that post.
  * One open row per (reporterUserId, postId) and per (reporterUserId, storyId).
  * Post delete keeps report rows (queue shows the post as deleted).
+ * Story delete closes open story reports.
  */
 export const sfSocialReports = pgTable(
   'sf_social_reports',

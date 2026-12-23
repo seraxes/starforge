@@ -76,6 +76,20 @@ describe('install-service systemd unit uses absolute Node path', () => {
     assert.equal(planned.plan.workingDirectory, ABS_INSTALL)
     assert.ok(planned.plan.unitText.includes(`User=${STARFORGE_SERVICE_USER}`))
     assert.ok(planned.plan.unitText.includes('Environment=NODE_ENV=production'))
+    assert.ok(
+      planned.plan.unitText.includes(`EnvironmentFile=${path.join(ABS_INSTALL, '.env')}`),
+    )
+    assert.ok(
+      planned.plan.unitText.includes(
+        `Environment=STARFORGE_ENV_FILE=${path.join(ABS_INSTALL, '.env')}`,
+      ),
+    )
+    assert.equal(planned.plan.unitText.includes('/etc/starforge/starforge.env'), false)
+    assert.ok(
+      planned.plan.unitText.includes(
+        `ExecStartPre=+${ABS_NODE} ${path.join(ABS_INSTALL, 'scripts', 'env-file-guard.mts')}`,
+      ),
+    )
     assert.ok(planned.plan.unitText.includes('Restart=on-failure'))
     assert.ok(planned.plan.unitText.includes('-H 127.0.0.1'))
     assert.ok(planned.plan.unitText.includes('-p 3000'))

@@ -133,4 +133,39 @@ describe('follows', () => {
     assert.equal(mem.get('bob', 'alice'), null)
     assert.deepEqual(mem.listFolloweeIds('bob'), [])
   })
+
+  it('omits group-held and group-moderator-hidden posts from Following (failure path)', () => {
+    const mem = createFollowMemory({
+      now: () => new Date('2026-11-20T19:00:00.000Z'),
+      newId: () => 'id-1',
+    })
+    const followed = mem.follow({
+      followerUserId: 'bob',
+      followeeUserId: 'alice',
+      interact: interactOk(),
+    })
+    assert.equal(followed.ok, true)
+
+    const publicPost = makePost('alice', 'public', 'visible')
+    const held: PostRecord = {
+      ...makePost('alice', 'public', 'held'),
+      groupHold: true,
+    }
+    const rejected: PostRecord = {
+      ...makePost('alice', 'public', 'rejected'),
+      groupModeratorHidden: true,
+    }
+
+    assert.equal(isFollowingFeedCandidate(publicPost, new Set(['alice'])), true)
+    assert.equal(isFollowingFeedCandidate(held, new Set(['alice'])), false)
+    assert.equal(isFollowingFeedCandidate(rejected, new Set(['alice'])), false)
+
+    const feed = mem.followingFeed(
+      [held, rejected, publicPost],
+      'bob',
+      () => viewCtx({ viewerUserId: 'bob' }),
+    )
+    assert.equal(feed.length, 1)
+    assert.equal(feed[0]!.id, publicPost.id)
+  })
 })

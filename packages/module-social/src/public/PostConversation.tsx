@@ -583,6 +583,7 @@ function CommentRow({
   onReply,
   commentLengthLimit,
   postAuthorUserId,
+  enabledReportReasons,
 }: {
   comment: ConversationComment
   replyToName: string | null
@@ -603,6 +604,7 @@ function CommentRow({
   onReply: () => void
   commentLengthLimit: number
   postAuthorUserId: string
+  enabledReportReasons?: readonly string[]
 }) {
   const [editing, setEditing] = useState(false)
   const isCommentAuthor = Boolean(viewerUserId) && comment.authorUserId === viewerUserId
@@ -673,12 +675,14 @@ function CommentRow({
       {showOptions ? (
         <CommentOptionsMenu
           commentId={comment.id}
+          postId={comment.postId}
           authorUserId={comment.authorUserId}
           authorName={comment.authorName}
           viewerUserId={viewerUserId}
           canEdit={canEdit}
           canDelete={canDelete}
           isMuted={mutedAuthorIds.has(comment.authorUserId)}
+          enabledReportReasons={enabledReportReasons}
           onEdit={() => setEditing(true)}
         />
       ) : null}
@@ -720,6 +724,7 @@ function TopComment({
   allowReplies,
   commentLengthLimit,
   postAuthorUserId,
+  enabledReportReasons,
 }: {
   comment: ConversationComment
   descendants: ConversationComment[]
@@ -740,6 +745,7 @@ function TopComment({
   allowReplies: boolean
   commentLengthLimit: number
   postAuthorUserId: string
+  enabledReportReasons?: readonly string[]
 }) {
   const [repliesOpen, setRepliesOpen] = useState(false)
   const [replyingTo, setReplyingTo] = useState<string | null>(null)
@@ -774,6 +780,7 @@ function TopComment({
         onReply={() => replyTarget(comment.id)}
         commentLengthLimit={commentLengthLimit}
         postAuthorUserId={postAuthorUserId}
+        enabledReportReasons={enabledReportReasons}
       />
       {replyingTo === comment.id ? (
         <CommentForm
@@ -823,6 +830,7 @@ function TopComment({
                   onReply={() => replyTarget(reply.id)}
                   commentLengthLimit={commentLengthLimit}
                   postAuthorUserId={postAuthorUserId}
+                  enabledReportReasons={enabledReportReasons}
                 />
                 {replyingTo === reply.id ? (
                   <CommentForm
@@ -879,6 +887,7 @@ export function PostConversation({
   commentLengthLimit,
   showShare = false,
   commentsExpanded = false,
+  enabledReportReasons,
 }: {
   postId: string
   postKind: string
@@ -919,6 +928,7 @@ export function PostConversation({
   showShare?: boolean
   /** Permalink opens the full thread. The feed keeps a short preview. */
   commentsExpanded?: boolean
+  enabledReportReasons?: readonly string[]
 }) {
   const [threadOpen, setThreadOpen] = useState(commentsExpanded)
   const [shareOpen, setShareOpen] = useState(false)
@@ -1195,6 +1205,7 @@ export function PostConversation({
               allowReplies={allowComments}
               commentLengthLimit={commentLengthLimit}
               postAuthorUserId={postAuthorUserId}
+              enabledReportReasons={enabledReportReasons}
             />
           ))}
         </ul>

@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-12-02
+last_verified: 2026-12-23
 ---
 # product:social — standing brief (for second opinion)
 
@@ -12,7 +12,7 @@ last_verified: 2026-12-02
 
 ## One-line verdict
 
-**Social’s planned MVP is largely implemented in-tree** (slices 1–22 + admin panels + composer stage), **default-off**, with **unit tests registered**. Enablement blockers on the live map are **Done**. The live map’s **Active** lane is **Social polish and complete**; **Next** is Marketplace. Ads stays parked. Treat Social as an **in-scope advanced pack to finish**, not as production-polish complete yet.
+**Social’s planned MVP is largely implemented in-tree** (slices 1–22 + admin panels + composer stage), **default-off**, with **unit tests registered**. Media serve A1, A7, and D6 are in tree. Social write rate limits (E1) cover member writes through the shared write gate. Challenges member UI is **decided, not implemented**. Story replies through Chat and story reactions in Social are in tree ([2026-12-23-social-chat-story-replies](./decisions/2026-12-23-social-chat-story-replies.md)). Cutover blockers are the remaining P0 and P1 items in [social-gap-closure-plan](./social-gap-closure-plan.md). Treat Social as an **in-scope advanced pack to finish**, not as production-polish complete.
 
 ---
 
@@ -20,12 +20,12 @@ last_verified: 2026-12-02
 
 | Source | What it says |
 | --- | --- |
-| **Live map** (`architecture-current`) | **Active:** Social polish and complete. **Next after Social:** Marketplace. Ads parked until after Marketplace (and other major advanced modules). |
-| **Accepted decisions (2026-11-22)** | Launch scope includes Social; continue Social work; no Payments/Maps hard requires; comments/reports stay in Social; media access + staff private-read are accepted policy with Open work where code lags. |
+| **Live map** (`architecture-current`) | **Active:** Social gap close ([social-gap-closure-plan](./social-gap-closure-plan.md)). P0 and P1 block cutover. Chat slices 1–8 and Notifications are in tree. |
+| **Accepted decisions** | Launch scope includes Social; comments/reports stay in Social. [2026-12-23-social-media-access](./decisions/2026-12-23-social-media-access.md) serve law for A1, A7, and D6 is in tree; D5 album/story audience alignment stays open. [2026-12-23-social-1-0-scope](./decisions/2026-12-23-social-1-0-scope.md) is accepted; the matching code is decided, not implemented. [2026-12-23-social-challenge-1-0](./decisions/2026-12-23-social-challenge-1-0.md) sets the full Challenge member flow for 1.0 and leaves premium close until after 1.0. |
 | **`social-feed-plan.md` header** | May still say parked historically. Plan is the build spec; the live map wins. |
-| **Code + pack README** | Slices **1–22** documented as shipped. `defaultEnabled: false`. Full `sf_social_*` schema present. |
+| **Code + pack README** | Slices **1–22** documented as shipped. `defaultEnabled: false`. Full `sf_social_*` schema present. Unit tests live mainly in `packages/module-social/src`. |
 
-**Implication for a second opinion:** The code already exists. Enablement blockers (media access, rate limits, staff private-read) are closed on the live map. Event/page conversation UI is shipped. Remaining work is polish / Open work leftovers (`form` optionalRequires, UX) before Airsoft Nexus turns Social on.
+**Implication for a second opinion:** The code already exists. Attach refuse is in tree. Media serve A1, A7, and D6 are in tree. Rate limits are reopened. Staff private-read is in `canViewPost`, except page posts. Chat, Search, and Notifications packs are in the tree. Remaining cutover work is the gap-closure P0/P1 list.
 
 ---
 
@@ -48,7 +48,7 @@ last_verified: 2026-12-02
 | Hero extras | `extensions` jsonb on posts/albums/etc. — not new `sf_social_*` columns |
 
 **Hard `requires`:** profiles, media, rich-editor, forms, email-manager.  
-**`optionalRequires`:** `product:subscriptions`, `product:events`, and particle id `form` (keep-or-drop still Open work).
+**`optionalRequires`:** `form`, `product:subscriptions`, `product:events`, `product:pages`, `product:notifications`, `product:chat` (`src/modules/social/manifest.ts`). Keep-or-drop of `form` is still Open work.
 
 ---
 
@@ -58,10 +58,10 @@ Owner README lists slices **1–22** as done. Summary:
 
 ### Core social graph and feed
 
-- Friends: request / accept / decline / cancel / unfriend / block; one row per unordered pair; dual blockers (`blockedBy` / `blockedByOther`).
+- Friends: store request / accept / decline / cancel / unfriend / block; one row per unordered pair; dual blockers (`blockedBy` / `blockedByOther`). Member UI: request, accept, decline, cancel, unfriend, block, and unblock. People lists members the viewer blocked so they can clear their own block.
 - Posts: audiences `only_me` | `group` | `friends` | `public`; `canViewPost` as sole post read check; permalink + reserved handles.
 - Home feed: SQL visibility predicate matched to `canViewPost`, then paginate (parity tests in `feed-query.test.ts`).
-- Composer stage (first pass): in-place feed card; instruments photo / link / vote / place; one block at a time; Challenge and Watch chips **still later**.
+- Composer stage (first pass): in-place feed card; instruments photo / link / vote / place; one block at a time. Challenge chip is in 1.0 scope — decided, not implemented. Watch chip stays out.
 - Media binds: ≤10 images or one video, not both; files stay in Media.
 - Reactions: catalog `like|love|haha|wow|sad|angry`; unique `(actor, targetType, targetId)`; comments when pack switch on; `canInteract` write gate.
 - Comments: two reply levels; author edit/delete; staff hide; cascade on post delete.
@@ -69,7 +69,7 @@ Owner README lists slices **1–22** as done. Summary:
 
 ### Trust / account
 
-- Reports on posts (optional comment); review queue; resolve hide/dismiss; auto-hide threshold.
+- Reports: store can file a post (optional comment), a story, or a member. Story and member rows have null `postId`. Member UI files story and member reports. Post/comment report has backend and no member UI. Review queue; resolve hide/dismiss; auto-hide threshold. Hide on a story or member report currently changes no content.
 - Social ban via `sf_social_members.bannedAt` (not a Core role).
 - Account doors: `exportOwnSocialRecord` / `hideOwnedSocialContent` / `purgeOwnSocialRecord` on `social-api-server`.
 - Core retention already lists those door methods (`account-retention-store.ts`).
@@ -80,10 +80,10 @@ Owner README lists slices **1–22** as done. Summary:
 - Team tools: ranks, Media documents, announcements, Forms `formDefinitionId`.
 - Pages: admins, likes, wall, `verifiedAt`, optional `sitePageId`, particle.
 - Events calendar tab on group/page when Events is on (`hostModule = product:social` via Events door — no second calendar inside Social).
-- Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job. Editor slices for text, effects, tags, and an AI label, plus Lottie stickers (public Media JSON, purpose sticker): [social-story-editor-action-plan](./social-story-editor-action-plan.md). Music stays frozen on the story button. Catalog search and preview are Core `MusicCatalogPort` ([2026-12-21-music-catalog-port](./decisions/2026-12-21-music-catalog-port.md)).
-- Albums: member / group / page; Media binds.
+- Stories: lifetime from pack settings (default 24h), views, sweep expiry on same job. Reply field and reaction row are on the frame. Replies go through Chat; reactions write Social rows. Chat off hides the reply box. Editor slices: [social-story-editor-action-plan](./social-story-editor-action-plan.md). Catalog search and preview are Core `MusicCatalogPort` ([2026-12-21-music-catalog-port](./decisions/2026-12-21-music-catalog-port.md)).
+- Albums: member / group / page; Media binds. Group/page create and add swap `(userId, ownerId)` into `isUserActiveGroupMember` / `isUserPageAdmin` (D1).
 - Member header particle: `social-header` renders cover, name, follow, and a section menu for the route member. Albums and the stream stay on `/feed/[handle]` until later slices. [social-member-profile-action-plan](./social-member-profile-action-plan.md). M1–H1 done. H2 next: `social-intro`. The stream is the people view. Menu items scroll. They do not open a full-width view.
-- Challenges: timing rules, multi-invite entitlement `social.challenge.multi`, challenge likes table (not reactions), `social.sweep`.
+- Challenges: backend timing rules, multi-invite entitlement `social.challenge.multi`, challenge likes table (not reactions), `social.sweep`. No member actions or UI. In 1.0 scope with the full member flow — decided, not implemented. Premium close with subscription linking is after 1.0 ([2026-12-23-social-challenge-1-0](./decisions/2026-12-23-social-challenge-1-0.md)).
 
 ### Admin (EasySocial-style pack switches)
 
@@ -96,9 +96,13 @@ Owner README lists slices **1–22** as done. Summary:
 - `publishActivity` on the Social door (off → no write; errors soft-fail).
 - Events and Pages call it through `loadModuleDoor('social-api-server')` after a successful publish (`event.published` / `page.published`). Pack switches default on.
 
-### Slice 23 (explicitly later)
+### Packs that used to be “later”
 
-- Gamification `recordAction`, Search index, Notifications triggers, Chat story replies — only when those packs exist.
+- Chat, Search, and Notifications packs are in the tree. They are not absent and not parked.
+- Story replies go through Chat (`optionalRequires` `product:chat`, `loadModuleDoor('chat-api-server')`). Chat off hides the reply box and keeps reactions.
+- Comment, reaction, and mention notifications (D3) are in tree. Friend-request mail already called the Notifications door; those writes now do the same when that pack is on. Pack off leaves the Social write saved.
+- Search: Social already searches people, groups, and post bodies on `/feed`. Whether that stays Social search or moves to the Search pack is open.
+- Gamification `recordAction` stays later.
 
 ---
 
@@ -114,8 +118,8 @@ User / media / group / page ids are **plain text** (no cross-pack FKs). Unique k
 
 ## Tests and gates
 
-- **~35** `*.test.ts` files under `src/modules/social`.
-- Registered in `package.json` `test:unit` (door through media-admin-settings, plus boot).
+- Unit tests are mainly `packages/module-social/src/*.test.ts`. Host-only: `src/modules/social/messages-parity.test.ts`.
+- Registered in `package.json` `test:unit`.
 - Slice rule: touching manifest / schema / public door → `npm run check:atomic`.
 - Default off: routes/particles/sweep do nothing when Social is disabled.
 
@@ -139,17 +143,17 @@ Social owns the comments engine, likes, and reports. No `product:comments` / `pr
 | --- | --- |
 | Events / Pages → `publishActivity` | **Done** — callers via `loadModuleDoor('social-api-server')` |
 | Events host calendar on group/page | Social lists/links via Events door; host fields exist on Events |
-| Subscriptions entitlement `social.challenge.multi` | Gate exists; depends on Subscriptions being on |
+| Subscriptions entitlement `social.challenge.multi` | Gate exists. 1.0 leaves premium multi-invite open; subscription linking that closes it is after 1.0 |
 | Core retention hide/purge | Doors registered on Core side |
-| Media access — attach (refuse wider-audience bind) | Done (`audience_too_wide` on create / set audience) |
-| Media access — serve (`/api/media/[id]` honors owning audience) | Done; routes call Social `decideSocialMediaServeAccess` before redirect/bytes |
-| Staff private-read | Accepted policy; `canViewPost` does not grant it yet |
+| Media access — attach (refuse wider-audience bind) | In tree (`audience_too_wide` on create / set audience). Photo reuse (D6) is in tree |
+| Media access — serve (`/api/media/[id]` honors owning audience) | In tree for A1, A7, and D6. Social off loads unbound and visible public-post files; private binds 404. Thrown gate 404s. Missing door 404s Social-upload contexts only. Held/hidden/page-only files a viewer may read are restricted. D5 album/story audience stays open |
+| Staff private-read | In `canViewPost`, including page posts. Block and author-hidden still deny |
 | Payments charge from Social | Not a Social dependency; no Social cart |
-| Notifications / Search / Gamification / Chat | Slice 23 — packs absent or parked |
+| Notifications / Search / Chat | Packs in the tree. Story replies through Chat and comment/reaction/mention notifications are unfinished. Search owner is open |
 
 ### 4. Product polish leftovers (not new slices, but unfinished UX)
 
-- Composer: Challenge instrument and Watch chip not in the stage pass.
+- Composer: Challenge instrument is in 1.0 scope — decided, not implemented. Watch chip stays out.
 - `/feed/requests` is still a stub that redirects to People.
 - Schema comment still says reaction `targetType` “comment later” in places while comment reactions are already implemented — doc drift.
 - Manifest `optionalRequires` includes `'form'` (suspicious next to `product:forms` in `requires`).
@@ -162,7 +166,7 @@ Social is one of the largest packs. Hard `requires` are Profiles, Media, Rich ed
 
 ### 6. What Social deliberately does not own
 
-Per plan / README: points/badges, support tickets, chat (its own pack after Marketplace — [chat-pack-plan](./chat-pack-plan.md), [chat-build-spec](./chat-build-spec.md); do not scaffold), notification bell, Profiles field schema, Email templates, Payments cart, Maps rooms, Hero airsoft columns. Keep those out. Live video stays in Social; there is no `product:stream`.
+Per plan / README: points/badges, support tickets, chat (own pack, slices 1–8 in tree — [chat-pack-plan](./chat-pack-plan.md), [chat-build-spec](./chat-build-spec.md)), notification bell (Notifications pack in tree), Profiles field schema, Email templates, Payments cart, Maps rooms, Hero airsoft columns. Keep those out of Social. Live video stays in Social; there is no `product:stream`.
 
 ---
 
@@ -182,10 +186,14 @@ Per plan / README: points/badges, support tickets, chat (its own pack after Mark
 
 ---
 
-## Remaining questions (post 2026-11-22 decisions)
+## Remaining cutover blockers
 
-1. Priority among Open work: `'form'` optionalRequires keep/drop, composer Challenge/Watch chips, remaining UX polish before cutover.
-2. Any slice-22+ surface that should stay switch-off forever for ASN (short-video Watch, Discover, Challenges)?
+P0 and P1 from the 2026-12-23 audit still open or decided-not-implemented: C9. A1, A2, A3, A4, A5, A6, A7, B1, B2, B3, C1, D1, D2, D3, D4, and D6 are in tree. Order: [social-gap-closure-plan](./social-gap-closure-plan.md).
+
+## Open questions (not decided)
+
+1. Search: Social’s own search or the Search pack.
+2. `'form'` optionalRequires keep/drop (still open on the live map).
 3. Admin / manager permission matrices (deferred; do not invent in Social).
 
 ---
@@ -195,6 +203,7 @@ Per plan / README: points/badges, support tickets, chat (its own pack after Mark
 | Path | Role |
 | --- | --- |
 | [architecture-current.md](./architecture-current.md) | Live queue (wins) |
+| [social-gap-closure-plan.md](./social-gap-closure-plan.md) | 2026-12-23 audit gap close |
 | [social-feed-plan.md](./social-feed-plan.md) | Slice build plan (parked header) |
 | [platform-module-layers.md](./platform-module-layers.md) | Advanced placement |
 | [core-finish-instructions.md](../../archive/core-finish-instructions.md) | `product:comments` / `product:reports` rows |
@@ -210,4 +219,4 @@ Per plan / README: points/badges, support tickets, chat (its own pack after Mark
 - Does not ask another agent to implement anything.
 - Does not change the live map or queue.
 - Does not declare Social “production ready.”
-- Does not start Marketplace, Ads, Chat, Stream, or Notifications (queue lives on the live map).
+- Does not start Marketplace, Ads, Chat, Stream, or Notifications (queue lives on the live map). Chat and Notifications packs are already in the tree.

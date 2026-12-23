@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { createCommentMemory, decideCreateComment, decideDeleteComment } from './comments'
+import {
+  createCommentMemory,
+  decideCreateComment,
+  decideDeleteComment,
+  decideEditComment,
+  filterCommentsForViewer,
+  type CommentRecord,
+} from './comments'
 import { type CanInteractContext } from './interact'
 import {
   canViewPost,
@@ -9,6 +16,7 @@ import {
   type CanViewPostContext,
   type PostRecord,
 } from './posts'
+import { decideSocialNotify } from './notify-decide'
 import { createReactionMemory } from './reactions'
 
 function interactCtx(
@@ -186,6 +194,17 @@ describe('comments', () => {
     assert.equal(decided.comment.parentCommentId, third.comment.id)
   })
 
+  it('notifies the post author after a comment on another member’s post (success path)', () => {
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'bob', userId: 'alice', canInteract: true }),
+      true,
+    )
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'alice', userId: 'alice', canInteract: true }),
+      false,
+    )
+  })
+
   it('refuses a comment when the pair is blocked via canInteract (blocked-user case)', () => {
     const post = publicPost()
     const comments = createCommentMemory()
@@ -198,6 +217,10 @@ describe('comments', () => {
       },
     )
     assert.deepEqual(result, { ok: false, reason: 'cannot_interact' })
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'bob', userId: 'alice', canInteract: false }),
+      false,
+    )
   })
 
   it('lets the author or staff edit/delete a comment; parent delete removes the reply', () => {
@@ -410,5 +433,112 @@ describe('comments', () => {
       canViewPost(hidden.post, viewCtx({ viewerUserId: 'alice' })),
       true,
     )
+  })
+})
+
+function commentRow(
+  overrides: Partial<CommentRecord> & Pick<CommentRecord, 'id' | 'authorUserId'>,
+): CommentRecord {
+  const now = new Date('2026-11-19T20:01:00.000Z')
+  return {
+    postId: 'post-1',
+    body: 'hello',
+    parentCommentId: null,
+    staffHidden: false,
+    groupModeratorHidden: false,
+    editedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  }
+}
+
+describe('comment list for a viewer', () => {
+  it('keeps a friends-only comment from a friend (success path)', () => {
+    const post = publicPost()
+    const friendPost: PostRecord = { ...post, audience: 'friends' }
+    assert.equal(
+      canViewPost(friendPost, viewCtx({ viewerUserId: 'bob', areFriends: true })),
+      true,
+    )
+    const kept = filterCommentsForViewer(
+      [commentRow({ id: 'c-friend', authorUserId: 'alice' })],
+      'bob',
+      { blockedPeerIds: new Set(), hiddenAuthorIds: new Set() },
+    )
+    assert.deepEqual(
+      kept.map((row) => row.id),
+      ['c-friend'],
+    )
+  })
+
+  it('omits a blocked or hidden comment author (failure path)', () => {
+    const rows = [
+      commentRow({ id: 'c-blocked', authorUserId: 'alice' }),
+      commentRow({ id: 'c-hidden', authorUserId: 'dana' }),
+      commentRow({ id: 'c-ok', authorUserId: 'carol' }),
+    ]
+    const kept = filterCommentsForViewer(rows, 'bob', {
+      blockedPeerIds: new Set(['alice']),
+      hiddenAuthorIds: new Set(['dana']),
+    })
+    assert.deepEqual(
+      kept.map((row) => row.id),
+      ['c-ok'],
+    )
+  })
+})
+
+describe('comment write check', () => {
+  it('lets the author edit a clean comment (success path)', () => {
+    const current = commentRow({ id: 'c-1', authorUserId: 'bob' })
+    const edited = decideEditComment(
+      current,
+      { actorUserId: 'bob', commentId: 'c-1', body: 'updated' },
+      { commentLengthLimit: 20, blockedWords: ['spam'] },
+    )
+    assert.equal(edited.ok, true)
+    if (!edited.ok) return
+    assert.equal(edited.comment.body, 'updated')
+  })
+
+  it('refuses an over-length comment edit (failure path)', () => {
+    const current = commentRow({ id: 'c-1', authorUserId: 'bob' })
+    const edited = decideEditComment(
+      current,
+      { actorUserId: 'bob', commentId: 'c-1', body: 'this comment is too long' },
+      { commentLengthLimit: 10 },
+    )
+    assert.deepEqual(edited, { ok: false, reason: 'too_long' })
+  })
+
+  it('refuses a blocked word on comment edit (failure path)', () => {
+    const current = commentRow({ id: 'c-1', authorUserId: 'bob' })
+    const edited = decideEditComment(
+      current,
+      { actorUserId: 'bob', commentId: 'c-1', body: 'please spam this' },
+      { blockedWords: ['spam'] },
+    )
+    assert.deepEqual(edited, { ok: false, reason: 'blocked_word' })
+  })
+
+  it('refuses a banned actor on comment edit (failure path)', () => {
+    const current = commentRow({ id: 'c-1', authorUserId: 'bob' })
+    const edited = decideEditComment(
+      current,
+      { actorUserId: 'bob', commentId: 'c-1', body: 'updated' },
+      { actorBannedAt: new Date('2026-12-01T00:00:00.000Z') },
+    )
+    assert.deepEqual(edited, { ok: false, reason: 'banned' })
+  })
+
+  it('lets a banned author still delete their comment (success path)', () => {
+    const current = commentRow({ id: 'c-1', authorUserId: 'bob' })
+    const deleted = decideDeleteComment(
+      current,
+      { actorUserId: 'bob', commentId: 'c-1' },
+      [],
+    )
+    assert.equal(deleted.ok, true)
   })
 })

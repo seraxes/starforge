@@ -16,10 +16,12 @@ import {
   assignGroupRankAction,
   createGroupRankAction,
   createGroupWallPostAction,
+  declineGroupInviteAction,
   declineGroupJoinAction,
   deleteGroupAction,
   inviteToGroupAction,
   joinGroupAction,
+  leaveGroupAction,
   rejectGroupHoldAction,
   removeGroupMemberAction,
   renameGroupAction,
@@ -85,6 +87,42 @@ export function AcceptGroupInviteButton({ groupId }: { groupId: string }) {
       <input type="hidden" name="groupId" value={groupId} />
       <button type="submit" className="sf-social-btn sf-social-btn-primary" disabled={pending}>
         {pending ? t('acceptingInvite') : t('acceptInvite')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function DeclineGroupInviteButton({ groupId }: { groupId: string }) {
+  const t = useTranslations('product:social')
+  const [state, action, pending] = useActionState(declineGroupInviteAction, initial)
+  return (
+    <form action={action} className="sf-social-decline-invite">
+      <input type="hidden" name="groupId" value={groupId} />
+      <button type="submit" className="sf-social-btn" disabled={pending}>
+        {pending ? t('decliningInvite') : t('declineInvite')}
+      </button>
+      {state.error ? (
+        <p className="sf-social-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+export function LeaveGroupButton({ groupId }: { groupId: string }) {
+  const t = useTranslations('product:social')
+  const [state, action, pending] = useActionState(leaveGroupAction, initial)
+  return (
+    <form action={action} className="sf-social-leave-group">
+      <input type="hidden" name="groupId" value={groupId} />
+      <button type="submit" className="sf-social-btn" disabled={pending}>
+        {pending ? t('leavingGroup') : t('leaveGroup')}
       </button>
       {state.error ? (
         <p className="sf-social-inline-error" role="alert">

@@ -14,8 +14,9 @@ import { canInteract, type CanInteractContext } from './interact'
 import { areBlocked } from './friends-store'
 import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
 import { canViewerSeePost, findPost } from './posts-store'
-import { DEFAULT_ENABLED_REACTION_KINDS, decideClearReaction, decideCommentLike, decidePostLike, isReactionKind, isReactionTargetType, type ReactionMutationResult, type ReactionRecord, type ReactionRefuseReason, type ReactionTargetType, type SetCommentLikeInput, type SetPostLikeInput } from './reactions'
+import { DEFAULT_ENABLED_REACTION_KINDS, decideClearReaction, decideCommentLike, decidePostLike, decideStoryLike, filterReactionsForViewer, isReactionKind, isReactionTargetType, type ReactionMutationResult, type ReactionRecord, type ReactionRefuseReason, type ReactionTargetType, type SetCommentLikeInput, type SetPostLikeInput, type SetStoryLikeInput } from './reactions'
 import { loadSocialModuleSettings } from './settings'
+import { findStory, viewerCanSeeStory } from './stories-store'
 import { sfSocialComments, sfSocialReactions } from '@/modules/social/schema'
 
 function mapRow(row: typeof sfSocialReactions.$inferSelect): ReactionRecord | null {
@@ -177,9 +178,17 @@ export async function likePost(
   }
 
   const stored = await findReaction(actor, 'post', postId)
-  return stored
-    ? { ok: true, reaction: stored }
-    : { ok: true, reaction: next }
+  const reaction = stored ?? next
+  if (decision.write === 'insert') {
+    const { notifySocialMember } = await import('./notify')
+    await notifySocialMember({
+      actorUserId: actor,
+      userId: post.authorUserId,
+      kind: 'reaction',
+      sourceId: reaction.id,
+    })
+  }
+  return { ok: true, reaction }
 }
 
 /**
@@ -276,7 +285,94 @@ export async function likeComment(
   }
 
   const stored = await findReaction(actor, 'comment', commentId)
-  return stored ? { ok: true, reaction: stored } : { ok: true, reaction: next }
+  const reaction = stored ?? next
+  if (decision.write === 'insert') {
+    const { notifySocialMember } = await import('./notify')
+    await notifySocialMember({
+      actorUserId: actor,
+      userId: commentAuthor,
+      kind: 'reaction',
+      sourceId: reaction.id,
+    })
+  }
+  return { ok: true, reaction }
+}
+
+/**
+ * React to a story. Refuses when the viewer cannot see the story, the pair
+ * cannot interact, the kind is disabled, or reactions on stories are off.
+ */
+export async function likeStory(
+  input: SetStoryLikeInput,
+): Promise<ReactionMutationResult> {
+  const actor = input.actorUserId.trim()
+  const storyId = input.storyId.trim()
+  if (!actor || !storyId) return { ok: false, reason: 'invalid' }
+
+  const story = await findStory(storyId)
+  if (!story) return { ok: false, reason: 'cannot_view' }
+
+  const [visible, interactOk, pack] = await Promise.all([
+    viewerCanSeeStory(actor, storyId),
+    canActorInteractWith(actor, story.authorUserId),
+    loadSocialModuleSettings().catch(() => null),
+  ])
+
+  const current = await findReaction(actor, 'story', storyId)
+  const decision = decideStoryLike(
+    current,
+    input,
+    {
+      canView: Boolean(visible),
+      canInteract: interactOk,
+      reactionsOnStories: pack?.settings.allowReactionsOnStories === true,
+    },
+    { enabledKinds: pack?.settings.enabledReactionKinds ?? DEFAULT_ENABLED_REACTION_KINDS },
+  )
+  if (!decision.ok) return { ok: false, reason: decision.reason }
+  if (decision.write === 'noop') return { ok: true, reaction: decision.reaction }
+
+  const next = decision.reaction
+  try {
+    await db
+      .insert(sfSocialReactions)
+      .values({
+        id: next.id,
+        actorUserId: next.actorUserId,
+        targetType: next.targetType,
+        targetId: next.targetId,
+        kind: next.kind,
+        createdAt: next.createdAt,
+        updatedAt: next.updatedAt,
+      })
+      .onConflictDoUpdate({
+        target: [
+          sfSocialReactions.actorUserId,
+          sfSocialReactions.targetType,
+          sfSocialReactions.targetId,
+        ],
+        set: { kind: next.kind, updatedAt: next.updatedAt },
+      })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reactions|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  const stored = await findReaction(actor, 'story', storyId)
+  const reaction = stored ?? next
+  if (decision.write === 'insert') {
+    const { notifySocialMember } = await import('./notify')
+    await notifySocialMember({
+      actorUserId: actor,
+      userId: story.authorUserId,
+      kind: 'reaction',
+      sourceId: reaction.id,
+    })
+  }
+  return { ok: true, reaction }
 }
 
 export type ClearReactionResult =
@@ -284,7 +380,7 @@ export type ClearReactionResult =
   | { ok: false; reason: ReactionRefuseReason }
 
 /**
- * Take the viewer's reaction off a post or comment.
+ * Take the viewer's reaction off a post, comment, or story.
  * Clicking the active Like control sends this. Setting the same kind still noops.
  */
 export async function clearReaction(input: {
@@ -308,6 +404,14 @@ export async function clearReaction(input: {
     ;[canView, interactOk] = await Promise.all([
       canViewerSeePost(actor, post),
       canActorInteractWith(actor, post.authorUserId),
+    ])
+  } else if (targetType === 'story') {
+    const story = await findStory(targetId)
+    if (!story) return { ok: false, reason: 'cannot_view' }
+    const visible = await viewerCanSeeStory(actor, targetId)
+    ;[canView, interactOk] = await Promise.all([
+      Promise.resolve(Boolean(visible)),
+      canActorInteractWith(actor, story.authorUserId),
     ])
   } else {
     let commentAuthor = ''
@@ -371,6 +475,7 @@ export async function clearReaction(input: {
 export async function listFeedReactions(
   postIds: string[],
   commentIds: string[],
+  viewerUserId: string | null = null,
 ): Promise<ReactionRecord[]> {
   const posts = [...new Set(postIds.map((id) => id.trim()).filter(Boolean))]
   const comments = [...new Set(commentIds.map((id) => id.trim()).filter(Boolean))]
@@ -394,9 +499,42 @@ export async function listFeedReactions(
 
   try {
     const rows = await db.select().from(sfSocialReactions).where(where)
+    const mapped = rows.flatMap((row) => {
+      const reaction = mapRow(row)
+      return reaction ? [reaction] : []
+    })
+    const { loadBlockedAndHiddenMemberIds } = await import('./posts-store')
+    const lists = await loadBlockedAndHiddenMemberIds(viewerUserId)
+    return filterReactionsForViewer(mapped, viewerUserId, lists)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_reactions|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
+}
+
+/** The viewer's own reactions on the stories currently in the tray. */
+export async function listViewerStoryReactions(
+  actorUserId: string,
+  storyIds: string[],
+): Promise<ReactionRecord[]> {
+  const actor = actorUserId.trim()
+  const ids = [...new Set(storyIds.map((id) => id.trim()).filter(Boolean))]
+  if (!actor || ids.length === 0) return []
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialReactions)
+      .where(
+        and(
+          eq(sfSocialReactions.actorUserId, actor),
+          eq(sfSocialReactions.targetType, 'story'),
+          inArray(sfSocialReactions.targetId, ids),
+        ),
+      )
     return rows.flatMap((row) => {
-      const mapped = mapRow(row)
-      return mapped ? [mapped] : []
+      const reaction = mapRow(row)
+      return reaction ? [reaction] : []
     })
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)

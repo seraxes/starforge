@@ -10,6 +10,7 @@ import {
   commitStoryLayerText,
   createStoryMemory,
   decideStoryMentions,
+  decideStoryReply,
   isStoryExpired,
   listStoryViewerIds,
   mapStoredStoryBackground,
@@ -986,5 +987,88 @@ describe('stories visibility + viewers', () => {
     assert.equal(xOut.ok, false)
     if (!xOut.ok) assert.equal(xOut.reason, 'invalid_media_frame')
     assert.equal(mem.getStory('story-frame-bad-1'), null)
+  })
+})
+
+describe('story replies', () => {
+  it('accepts a reply when Chat is on and the pair can interact (success path)', () => {
+    const createdAt = new Date('2026-11-20T12:00:00.000Z')
+    const mem = createStoryMemory({
+      now: () => createdAt,
+      newId: () => 'story-reply-1',
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-story-reply',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const decision = decideStoryReply({
+      actorUserId: 'bob',
+      story: created.story,
+      body: 'Nice shot',
+      canView: true,
+      canInteract: true,
+      chatEnabled: true,
+    })
+    assert.deepEqual(decision, {
+      ok: true,
+      otherUserId: 'alice',
+      body: 'Nice shot',
+    })
+  })
+
+  it('refuses a reply when Chat is off (failure path)', () => {
+    const createdAt = new Date('2026-11-20T12:00:00.000Z')
+    const mem = createStoryMemory({
+      now: () => createdAt,
+      newId: () => 'story-reply-off',
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-story-reply-off',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.deepEqual(
+      decideStoryReply({
+        actorUserId: 'bob',
+        story: created.story,
+        body: 'Nice shot',
+        canView: true,
+        canInteract: true,
+        chatEnabled: false,
+      }),
+      { ok: false, reason: 'chat_off' },
+    )
+  })
+
+  it('refuses a reply when the pair is blocked (failure path)', () => {
+    const createdAt = new Date('2026-11-20T12:00:00.000Z')
+    const mem = createStoryMemory({
+      now: () => createdAt,
+      newId: () => 'story-reply-blocked',
+    })
+    const created = mem.create({
+      authorUserId: 'alice',
+      mediaId: 'media-story-reply-blocked',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    assert.equal(
+      mem.canView('bob', created.story.id, interactOk({ isBlocked: true }), createdAt),
+      false,
+    )
+    assert.deepEqual(
+      decideStoryReply({
+        actorUserId: 'bob',
+        story: created.story,
+        body: 'Nice shot',
+        canView: false,
+        canInteract: false,
+        chatEnabled: true,
+      }),
+      { ok: false, reason: 'cannot_view' },
+    )
   })
 })

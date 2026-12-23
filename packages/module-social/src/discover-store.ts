@@ -1,13 +1,16 @@
 /**
  * product:social discover persistence — public post list for /feed/discover.
  *
- * SQL filters audience=public + block/hidden/staff-hide, then LIMIT.
+ * SQL filters audience=public + block/hidden/staff-hide + group hold/hide, then LIMIT.
  * Friends-only posts are never selected (named failure: absent from discover).
  */
 
 import 'server-only'
 
 import { and, desc, eq, isNull, ne, notInArray, sql } from 'drizzle-orm'
+
+import type { HomeFeedCursor } from './feed'
+import { createdAtIdCursorSql } from './feed-cursor-sql'
 
 import { db } from '@/core/db'
 
@@ -23,12 +26,13 @@ import { sfSocialPosts } from '@/modules/social/schema'
 
 /**
  * Discover: personal public posts the viewer may read.
- * Omits friends-only, page walls, staff-hidden, blocked peers, hidden authors,
- * muted authors, and viewer-hidden posts.
+ * Omits friends-only, page walls, staff-hidden, pending-review, group-held,
+ * group-moderator-hidden, blocked peers, hidden authors, muted authors, and
+ * viewer-hidden posts.
  */
 export async function listDiscoverFeedPosts(
   viewerUserId: string | null,
-  opts?: { limit?: number },
+  opts?: { limit?: number; cursor?: HomeFeedCursor | null },
 ): Promise<PostRecord[]> {
   const viewer = viewerUserId?.trim() || null
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
@@ -74,13 +78,16 @@ export async function listDiscoverFeedPosts(
           isNull(sfSocialPosts.pageId),
           eq(sfSocialPosts.staffHidden, false),
           eq(sfSocialPosts.pendingReview, false),
+          eq(sfSocialPosts.groupHold, false),
+          eq(sfSocialPosts.groupModeratorHidden, false),
           authorNotBlocked,
           authorNotHidden,
           authorNotMuted,
           postNotHidden,
+          createdAtIdCursorSql(sfSocialPosts.createdAt, sfSocialPosts.id, opts?.cursor),
         ),
       )
-      .orderBy(desc(sfSocialPosts.createdAt))
+      .orderBy(desc(sfSocialPosts.createdAt), desc(sfSocialPosts.id))
       .limit(limit)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)

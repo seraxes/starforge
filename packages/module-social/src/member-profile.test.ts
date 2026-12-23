@@ -100,6 +100,7 @@ const composerOn = {
   allowLink: false,
   allowPoll: false,
   allowCheckin: false,
+  allowChallenge: false,
 }
 
 const composerOff = {
@@ -108,6 +109,7 @@ const composerOff = {
   allowLink: false,
   allowPoll: false,
   allowCheckin: false,
+  allowChallenge: false,
 }
 
 describe('memberPageShowsComposer', () => {
@@ -125,6 +127,14 @@ describe('memberPageShowsComposer', () => {
         sessionUserId: 'alice',
         ownerUserId: 'alice',
         settings: { ...composerOff, allowMedia: true },
+      }),
+      true,
+    )
+    assert.equal(
+      memberPageShowsComposer({
+        sessionUserId: 'alice',
+        ownerUserId: 'alice',
+        settings: { ...composerOff, allowChallenge: true },
       }),
       true,
     )

@@ -8,8 +8,11 @@ import {
   muteUserAction,
   previewStoryMusicAction,
   recordStoryViewAction,
+  replyToStoryAction,
   reportStoryAction,
+  setReactionAction,
   type SocialQuietActionState,
+  type SocialStoryReplyActionState,
   type SocialStoryReportActionState,
 } from '../actions'
 import {
@@ -28,6 +31,8 @@ import { StoryLayersPaint } from './StoryLayers'
 import { StoryStickersPaint } from './StoryStickers'
 import { StoryTagsPaint } from './StoryTags'
 import { StoryCover, type StoryTrayBubble, type StoryTrayCreate } from './StoryTray'
+
+const EMPTY_STORY_REACTIONS: Readonly<Record<string, ReactionKind>> = {}
 
 /**
  * Full-screen story viewer. Desktop matches Facebook: dark stage, story list
@@ -50,6 +55,9 @@ export function StoryScreen({
   onDeleted,
   replyPlaceholder = 'Send message…',
   reactionsLabel = 'Reactions',
+  chatEnabled = false,
+  allowStoryReactions = false,
+  viewerStoryReactions = EMPTY_STORY_REACTIONS,
   muteLabel = 'Mute',
   unmuteLabel = 'Unmute',
   pauseLabel = 'Pause',
@@ -91,9 +99,15 @@ export function StoryScreen({
   deleteStoryLabel?: string
   deleteStoryMessage?: string
   onDeleted?: () => void
-  /** Shown in the reply field. Sending waits until chat exists. */
+  /** Shown in the reply field. Hidden when Chat is off. */
   replyPlaceholder?: string
   reactionsLabel?: string
+  /** Chat pack on — otherwise the reply box stays hidden. */
+  chatEnabled?: boolean
+  /** Pack allowReactionsOnStories. */
+  allowStoryReactions?: boolean
+  /** Viewer's saved reaction kind per story id. */
+  viewerStoryReactions?: Readonly<Record<string, ReactionKind>>
   muteLabel?: string
   unmuteLabel?: string
   pauseLabel?: string
@@ -146,7 +160,17 @@ export function StoryScreen({
   const menuRootRef = useRef<HTMLDivElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuListRef = useRef<HTMLUListElement>(null)
-  const [pickedByStory, setPickedByStory] = useState<Record<string, ReactionKind>>({})
+  const [pickOverride, setPickOverride] = useState<Record<string, ReactionKind | ''>>({})
+  const replyInitial: SocialStoryReplyActionState = {}
+  const [replyNonce, setReplyNonce] = useState(0)
+  const [replyState, replyAction, replyPending] = useActionState(
+    async (prev: SocialStoryReplyActionState, formData: FormData) => {
+      const result = await replyToStoryAction(prev, formData)
+      if (result.ok) setReplyNonce((n) => n + 1)
+      return result
+    },
+    replyInitial,
+  )
   const index = items.findIndex((item) => item.storyId === storyId)
   const current = index >= 0 ? items[index] : null
   const musicSrc =
@@ -309,7 +333,9 @@ export function StoryScreen({
   const story = current
   const icons = reactionIcons ?? DEFAULT_REACTION_ICONS
   const colors = reactionIconColors ?? DEFAULT_REACTION_ICON_COLORS
-  const picked = pickedByStory[story.storyId] ?? null
+  const picked = Object.prototype.hasOwnProperty.call(pickOverride, story.storyId)
+    ? pickOverride[story.storyId] || null
+    : (viewerStoryReactions[story.storyId] ?? null)
   const isVideo = Boolean(story.mimeType?.startsWith('video/'))
   const hasMusic = Boolean(story.musicProvider?.trim() && story.musicTrackId?.trim())
   const soundOnForStory = soundStoryId === story.storyId && soundOn
@@ -671,20 +697,31 @@ export function StoryScreen({
             </header>
             </div>
             <footer className="sf-social-story-screen-dock">
-              <form
-                className="sf-social-story-screen-reply"
-                onSubmit={(event) => event.preventDefault()}
-              >
-                <input
-                  type="text"
-                  name="storyReply"
-                  placeholder={replyPlaceholder}
-                  aria-label={replyPlaceholder}
-                  autoComplete="off"
-                  onFocus={() => setReplyPaused(true)}
-                  onBlur={() => setReplyPaused(false)}
-                />
-              </form>
+              {chatEnabled && viewerUserId && story.authorUserId !== viewerUserId ? (
+                <form
+                  key={`${story.storyId}:${replyNonce}`}
+                  className="sf-social-story-screen-reply"
+                  action={replyAction}
+                >
+                  <input type="hidden" name="storyId" value={story.storyId} />
+                  <input
+                    type="text"
+                    name="storyReply"
+                    placeholder={replyPlaceholder}
+                    aria-label={replyPlaceholder}
+                    autoComplete="off"
+                    disabled={replyPending}
+                    onFocus={() => setReplyPaused(true)}
+                    onBlur={() => setReplyPaused(false)}
+                  />
+                  {replyState.error ? (
+                    <p className="admin-inline-error" role="alert">
+                      {replyState.error}
+                    </p>
+                  ) : null}
+                </form>
+              ) : null}
+              {allowStoryReactions && viewerUserId ? (
               <div className="sf-social-story-screen-reactions" role="group" aria-label={reactionsLabel}>
                 {REACTION_KINDS.map((kind) => (
                   <button
@@ -697,14 +734,23 @@ export function StoryScreen({
                     }
                     aria-label={kind}
                     aria-pressed={picked === kind}
-                    onClick={() =>
-                      setPickedByStory((prevPicks) => {
-                        const nextPicks = { ...prevPicks }
-                        if (nextPicks[current.storyId] === kind) delete nextPicks[current.storyId]
-                        else nextPicks[current.storyId] = kind
-                        return nextPicks
+                    onClick={() => {
+                      const removing = picked === kind
+                      const fd = new FormData()
+                      fd.set('targetType', 'story')
+                      fd.set('targetId', story.storyId)
+                      if (removing) fd.set('remove', '1')
+                      else fd.set('kind', kind)
+                      startTransition(() => {
+                        void setReactionAction({}, fd).then((result) => {
+                          if (result.error) return
+                          setPickOverride((prevPicks) => ({
+                            ...prevPicks,
+                            [story.storyId]: removing ? '' : kind,
+                          }))
+                        })
                       })
-                    }
+                    }}
                   >
                     <i
                       className={`sf-social-reaction-glyph ${icons[kind]}`}
@@ -714,6 +760,7 @@ export function StoryScreen({
                   </button>
                 ))}
               </div>
+              ) : null}
               <button
                 type="button"
                 className="sf-social-story-screen-tool sf-social-story-screen-share"

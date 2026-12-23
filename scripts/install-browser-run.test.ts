@@ -550,7 +550,7 @@ describe('install-browser gated submit + runner', () => {
     assert.match(res.body, /admin-inline-ok/)
     assert.match(res.body, new RegExp(generated))
     assert.doesNotMatch(res.body, new RegExp(`name="${INSTALL_FORM_FIELD_ID.ownerPassword}"`))
-    assert.equal(ENV_FILE_MODE, 0o640)
+    assert.equal(ENV_FILE_MODE, 0o600)
   })
 })
 

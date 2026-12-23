@@ -35,6 +35,7 @@ export type PeopleDirectoryItem = {
   avatarMediaId: string
   /** Accepted friends and pending outgoing requests are not a fresh Add friend. */
   friendStatus: PeopleFriendButtonStatus
+  createdAt: Date
 }
 
 export type PeopleSuggestionItem = PeopleDirectoryItem & {
@@ -127,17 +128,17 @@ export async function listIncomingFriendRequests(
  */
 export async function listPeopleDirectory(
   viewerUserId: string,
-  options?: { q?: string; limit?: number },
+  options?: {
+    q?: string
+    limit?: number
+    cursor?: { createdAt: Date; id: string } | null
+  },
 ): Promise<PeopleDirectoryItem[]> {
   const viewer = viewerUserId.trim()
   if (!viewer) return []
+  const limit = Math.min(Math.max(1, Math.floor(options?.limit ?? 100)), 100)
 
-  const [directory, blockedIds, socialHidden, acceptedIds, outgoingIds] = await Promise.all([
-    listProfileDirectory({
-      q: options?.q,
-      status: 'active',
-      limit: options?.limit ?? 100,
-    }),
+  const [blockedIds, socialHidden, acceptedIds, outgoingIds] = await Promise.all([
     listBlockedPeerIds(viewer),
     listSocialHiddenUserIds(),
     listAcceptedFriendIdsLocal(viewer),
@@ -147,26 +148,42 @@ export async function listPeopleDirectory(
   const outgoing = new Set(outgoingIds)
 
   const out: PeopleDirectoryItem[] = []
-  for (const row of directory) {
-    const userId = row.userId.trim()
-    if (
-      !isPeopleDirectoryCandidate(userId, viewer, {
-        isHidden: row.status === 'hidden' || socialHidden.has(userId),
-        isBlocked: blockedIds.has(userId),
-      })
-    ) {
-      continue
-    }
-    out.push({
-      userId,
-      handle: row.handle,
-      displayName: row.displayName || row.userName || userId,
-      avatarMediaId: row.avatarMediaId,
-      friendStatus: peopleFriendButtonStatus({
-        isFriend: accepted.has(userId),
-        hasOutgoingRequest: outgoing.has(userId),
-      }),
+  let cursor = options?.cursor ?? null
+  const batch = Math.min(Math.max(limit, 1), 100)
+  while (out.length < limit) {
+    const directory = await listProfileDirectory({
+      q: options?.q,
+      status: 'active',
+      limit: batch,
+      cursor,
     })
+    if (directory.length === 0) break
+    for (const row of directory) {
+      const userId = row.userId.trim()
+      if (
+        !isPeopleDirectoryCandidate(userId, viewer, {
+          isHidden: row.status === 'hidden' || socialHidden.has(userId),
+          isBlocked: blockedIds.has(userId),
+        })
+      ) {
+        continue
+      }
+      out.push({
+        userId,
+        handle: row.handle,
+        displayName: row.displayName || row.userName || userId,
+        avatarMediaId: row.avatarMediaId,
+        friendStatus: peopleFriendButtonStatus({
+          isFriend: accepted.has(userId),
+          hasOutgoingRequest: outgoing.has(userId),
+        }),
+        createdAt: row.createdAt,
+      })
+      if (out.length >= limit) break
+    }
+    const last = directory[directory.length - 1]!
+    cursor = { createdAt: last.createdAt, id: last.userId }
+    if (directory.length < batch) break
   }
   return out
 }
@@ -260,6 +277,7 @@ export async function listPeopleSuggestions(
       displayName: row.displayName || row.userName || userId,
       avatarMediaId: row.avatarMediaId,
       friendStatus: peopleFriendButtonStatus({ isFriend, hasOutgoingRequest }),
+      createdAt: row.createdAt,
     }
     directoryById.set(userId, item)
     ranked.push({

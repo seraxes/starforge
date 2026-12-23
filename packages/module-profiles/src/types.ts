@@ -180,4 +180,5 @@ export type ProfileDirectoryRow = {
   /** 0–100, share of optional fields filled in. */
   completeness: number
   updatedAt: Date | null
+  createdAt: Date
 }

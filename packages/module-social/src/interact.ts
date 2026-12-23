@@ -44,3 +44,24 @@ export function canInteract(
   if (isSocialBanned(ctx.actorBannedAt) || isSocialBanned(ctx.otherBannedAt)) return false
   return true
 }
+
+/**
+ * Author of a comment, reaction, or share is listed only when the viewer is
+ * that member, or the member is neither blocked nor account-hidden.
+ */
+export function engagementAuthorVisibleToViewer(
+  authorUserId: string,
+  viewerUserId: string | null,
+  lists: {
+    blockedPeerIds?: ReadonlySet<string>
+    hiddenAuthorIds?: ReadonlySet<string>
+  } = {},
+): boolean {
+  const author = authorUserId.trim()
+  if (!author) return false
+  const viewer = viewerUserId?.trim() || null
+  if (viewer && viewer === author) return true
+  if (lists.hiddenAuthorIds?.has(author)) return false
+  if (viewer && lists.blockedPeerIds?.has(author)) return false
+  return true
+}

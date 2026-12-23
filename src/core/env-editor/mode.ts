@@ -1,15 +1,14 @@
 /**
  * Write vs read-only policy for the Environment editor.
- * Production defaults to read-only; ops can force write with STARFORGE_ENV_EDITOR=write.
+ * Unset STARFORGE_ENV_EDITOR allows writes after the developer-admin unlock.
+ * `off` or `readonly` forces read-only.
  */
 
 export type EnvEditorWriteMode = 'write' | 'readonly'
 
 export function getEnvEditorWriteMode(): EnvEditorWriteMode {
   const override = (process.env.STARFORGE_ENV_EDITOR ?? '').trim().toLowerCase()
-  if (override === 'write') return 'write'
   if (override === 'off' || override === 'readonly') return 'readonly'
-  if (process.env.NODE_ENV === 'production') return 'readonly'
   return 'write'
 }
 

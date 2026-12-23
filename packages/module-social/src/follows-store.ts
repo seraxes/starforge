@@ -9,6 +9,9 @@ import 'server-only'
 
 import { and, desc, eq, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm'
 
+import type { HomeFeedCursor } from './feed'
+import { createdAtIdCursorSql } from './feed-cursor-sql'
+
 import { db } from '@/core/db'
 
 import { areBlocked } from './friends-store'
@@ -196,11 +199,12 @@ export async function unfollowUser(
 
 /**
  * Following tab: public posts from people the viewer follows.
- * SQL filters audience + followees + block/hidden, then LIMIT (no short page).
+ * SQL filters audience + followees + block/hidden + group hold/hide, then LIMIT
+ * (no short page).
  */
 export async function listFollowingFeedPosts(
   viewerUserId: string,
-  opts?: { limit?: number },
+  opts?: { limit?: number; cursor?: HomeFeedCursor | null },
 ): Promise<PostRecord[]> {
   const viewer = viewerUserId.trim()
   if (!viewer) return []
@@ -257,12 +261,15 @@ export async function listFollowingFeedPosts(
           isNull(sfSocialPosts.pageId),
           eq(sfSocialPosts.staffHidden, false),
           eq(sfSocialPosts.pendingReview, false),
+          eq(sfSocialPosts.groupHold, false),
+          eq(sfSocialPosts.groupModeratorHidden, false),
           authorNotBlocked,
           authorNotHidden,
           postNotHidden,
+          createdAtIdCursorSql(sfSocialPosts.createdAt, sfSocialPosts.id, opts?.cursor),
         ),
       )
-      .orderBy(desc(sfSocialPosts.createdAt))
+      .orderBy(desc(sfSocialPosts.createdAt), desc(sfSocialPosts.id))
       .limit(limit)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)

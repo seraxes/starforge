@@ -10,6 +10,9 @@ import 'server-only'
 
 import { and, desc, eq, inArray } from 'drizzle-orm'
 
+import type { HomeFeedCursor } from './feed'
+import { createdAtIdCursorSql } from './feed-cursor-sql'
+
 import type { AccessViewer } from '@/core/acl'
 import { db } from '@/core/db'
 import { getPersonaByHandle } from '@/modules/profiles/api.server'
@@ -36,6 +39,7 @@ import {
 import { toPostRecord, type PostRecord } from './posts'
 import {
   canViewerSeePost,
+  filterPostsForEngagementViewer,
   findPost,
   hydratePostsMedia,
 } from './posts-store'
@@ -82,6 +86,27 @@ export async function findSave(
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_saves|does not exist|relation/i.test(msg)) return null
+    throw error
+  }
+}
+
+/** Saved post ids for this viewer among the given posts. */
+export async function listSavedPostIdsForPosts(
+  userId: string,
+  postIds: readonly string[],
+): Promise<Set<string>> {
+  const uid = userId.trim()
+  const ids = [...new Set(postIds.map((id) => id.trim()).filter(Boolean))]
+  if (!uid || ids.length === 0) return new Set()
+  try {
+    const rows = await db
+      .select({ postId: sfSocialSaves.postId })
+      .from(sfSocialSaves)
+      .where(and(eq(sfSocialSaves.userId, uid), inArray(sfSocialSaves.postId, ids)))
+    return new Set(rows.map((row) => row.postId))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_saves|does not exist|relation/i.test(msg)) return new Set()
     throw error
   }
 }
@@ -254,6 +279,20 @@ export async function syncPostMentionsFromBody(
   }
 
   const rows = buildMentionRows(pid, resolved)
+  const previousMentioned = new Set<string>()
+  try {
+    const existing = await db
+      .select({ mentionedUserId: sfSocialMentions.mentionedUserId })
+      .from(sfSocialMentions)
+      .where(eq(sfSocialMentions.postId, pid))
+    for (const row of existing) {
+      const id = row.mentionedUserId.trim()
+      if (id) previousMentioned.add(id)
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (!/sf_social_mentions|does not exist|relation/i.test(msg)) throw error
+  }
   try {
     await db.transaction(async (tx) => {
       await tx.delete(sfSocialMentions).where(eq(sfSocialMentions.postId, pid))
@@ -295,9 +334,17 @@ export async function syncPostMentionsFromBody(
       },
   )
 
+  const { notifySocialMember } = await import('./notify')
   for (const userId of notifyDecision.notifyUserIds) {
+    if (previousMentioned.has(userId)) continue
     try {
       await opts?.onNotify?.(userId)
+      await notifySocialMember({
+        actorUserId: author,
+        userId,
+        kind: 'mention',
+        sourceId: pid,
+      })
     } catch {
       // Soft-fail — mention write must not depend on notify.
     }
@@ -324,16 +371,17 @@ export async function syncPostMentionsAndTags(
 
 /**
  * Tag feed: posts with this hashtag the viewer may read.
- * Loads by tag, then canViewPost per row until the page is full.
+ * Loads by tag, then canViewPost in a batch until the page is full.
  */
 export async function listTagFeedPosts(
   viewerUserId: string | null,
   tag: string,
-  opts?: { limit?: number },
+  opts?: { limit?: number; cursor?: HomeFeedCursor | null },
 ): Promise<PostRecord[]> {
   const normalized = normalizeTag(tag)
   if (!normalized) return []
   const capped = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
+  const batch = Math.min(Math.max(capped, 1), 100)
 
   try {
     const tagRows = await db
@@ -343,29 +391,115 @@ export async function listTagFeedPosts(
     const postIds = [...new Set(tagRows.map((r) => r.postId))]
     if (postIds.length === 0) return []
 
-    const rows = await db
-      .select()
-      .from(sfSocialPosts)
-      .where(inArray(sfSocialPosts.id, postIds))
-      .orderBy(desc(sfSocialPosts.createdAt))
-      .limit(capped * 3)
-
-    const posts = rows
-      .map((row) => toPostRecord(row))
-      .filter((p): p is PostRecord => Boolean(p))
-    const hydrated = await hydratePostsMedia(posts)
-
     const visible: PostRecord[] = []
-    for (const post of hydrated) {
-      if (await canViewerSeePost(viewerUserId, post)) {
+    let cursor = opts?.cursor ?? null
+    while (visible.length < capped) {
+      const rows = await db
+        .select()
+        .from(sfSocialPosts)
+        .where(
+          and(
+            inArray(sfSocialPosts.id, postIds),
+            createdAtIdCursorSql(sfSocialPosts.createdAt, sfSocialPosts.id, cursor),
+          ),
+        )
+        .orderBy(desc(sfSocialPosts.createdAt), desc(sfSocialPosts.id))
+        .limit(batch)
+
+      const posts = rows
+        .map((row) => toPostRecord(row))
+        .filter((p): p is PostRecord => Boolean(p))
+      if (posts.length === 0) break
+      const kept = await filterPostsForEngagementViewer(viewerUserId, posts)
+      for (const post of kept) {
         visible.push(post)
         if (visible.length >= capped) break
       }
+      const last = posts[posts.length - 1]!
+      cursor = { createdAt: last.createdAt, id: last.id }
+      if (posts.length < batch) break
     }
-    return visible
+    return hydratePostsMedia(visible)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
+}
+
+export type SavedFeedPage = {
+  posts: PostRecord[]
+  nextCursor: HomeFeedCursor | null
+}
+
+/**
+ * Saved feed: posts this member saved and may still read.
+ * Cursor is the save time + post id (saved order, not post createdAt).
+ */
+export async function listSavedFeedPage(
+  userId: string,
+  opts?: { limit?: number; cursor?: HomeFeedCursor | null },
+): Promise<SavedFeedPage> {
+  const viewer = userId.trim()
+  if (!viewer) return { posts: [], nextCursor: null }
+  const capped = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
+  const batch = Math.min(Math.max(capped, 1), 100)
+
+  try {
+    const visible: PostRecord[] = []
+    let nextCursor: HomeFeedCursor | null = null
+    let cursor = opts?.cursor ?? null
+    while (visible.length < capped) {
+      const saveRows = await db
+        .select()
+        .from(sfSocialSaves)
+        .where(
+          and(
+            eq(sfSocialSaves.userId, viewer),
+            createdAtIdCursorSql(sfSocialSaves.createdAt, sfSocialSaves.postId, cursor),
+          ),
+        )
+        .orderBy(desc(sfSocialSaves.createdAt), desc(sfSocialSaves.postId))
+        .limit(batch)
+      if (saveRows.length === 0) break
+
+      const postIds = saveRows.map((r) => r.postId)
+      const rows = await db
+        .select()
+        .from(sfSocialPosts)
+        .where(inArray(sfSocialPosts.id, postIds))
+      const byId = new Map(
+        rows
+          .map((row) => toPostRecord(row))
+          .filter((p): p is PostRecord => Boolean(p))
+          .map((p) => [p.id, p]),
+      )
+      const ordered: PostRecord[] = []
+      for (const save of saveRows) {
+        const post = byId.get(save.postId)
+        if (post) ordered.push(post)
+      }
+      const kept = await filterPostsForEngagementViewer(viewer, ordered)
+      const keptIds = new Set(kept.map((post) => post.id))
+      for (const save of saveRows) {
+        if (!keptIds.has(save.postId)) continue
+        const post = byId.get(save.postId)
+        if (!post) continue
+        visible.push(post)
+        nextCursor = { createdAt: save.createdAt, id: save.postId }
+        if (visible.length >= capped) break
+      }
+      const lastSave = saveRows[saveRows.length - 1]!
+      cursor = { createdAt: lastSave.createdAt, id: lastSave.postId }
+      if (saveRows.length < batch) break
+    }
+    return {
+      posts: await hydratePostsMedia(visible),
+      nextCursor: visible.length === capped ? nextCursor : null,
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_|does not exist|relation/i.test(msg)) return { posts: [], nextCursor: null }
     throw error
   }
 }
@@ -375,52 +509,8 @@ export async function listTagFeedPosts(
  */
 export async function listSavedFeedPosts(
   userId: string,
-  opts?: { limit?: number },
+  opts?: { limit?: number; cursor?: HomeFeedCursor | null },
 ): Promise<PostRecord[]> {
-  const viewer = userId.trim()
-  if (!viewer) return []
-  const capped = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
-
-  try {
-    const saveRows = await db
-      .select()
-      .from(sfSocialSaves)
-      .where(eq(sfSocialSaves.userId, viewer))
-      .orderBy(desc(sfSocialSaves.createdAt))
-      .limit(capped * 3)
-
-    const postIds = saveRows.map((r) => r.postId)
-    if (postIds.length === 0) return []
-
-    const rows = await db
-      .select()
-      .from(sfSocialPosts)
-      .where(inArray(sfSocialPosts.id, postIds))
-
-    const byId = new Map(
-      rows
-        .map((row) => toPostRecord(row))
-        .filter((p): p is PostRecord => Boolean(p))
-        .map((p) => [p.id, p]),
-    )
-    const ordered: PostRecord[] = []
-    for (const save of saveRows) {
-      const post = byId.get(save.postId)
-      if (post) ordered.push(post)
-    }
-    const hydrated = await hydratePostsMedia(ordered)
-
-    const visible: PostRecord[] = []
-    for (const post of hydrated) {
-      if (await canViewerSeePost(viewer, post)) {
-        visible.push(post)
-        if (visible.length >= capped) break
-      }
-    }
-    return visible
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    if (/sf_social_|does not exist|relation/i.test(msg)) return []
-    throw error
-  }
+  const page = await listSavedFeedPage(userId, opts)
+  return page.posts
 }

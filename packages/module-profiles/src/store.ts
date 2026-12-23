@@ -4,7 +4,7 @@
 
 import 'server-only'
 
-import { and, desc, eq, ilike, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
 
 import { db, sfUsers } from '@/core/db'
 
@@ -430,6 +430,7 @@ export async function listProfileDirectory(options?: {
   q?: string
   status?: 'all' | 'none' | ProfileStatus
   limit?: number
+  cursor?: { createdAt: Date; id: string } | null
 }): Promise<ProfileDirectoryRow[]> {
   const limit = Math.min(Math.max(options?.limit ?? 200, 1), 500)
   const q = (options?.q ?? '').trim().slice(0, 100)
@@ -449,6 +450,16 @@ export async function listProfileDirectory(options?: {
   }
   if (status === 'none') conditions.push(isNull(sfProfiles.userId))
   else if (status !== 'all') conditions.push(eq(sfProfiles.status, status))
+  const cursorId = options?.cursor?.id.trim() ?? ''
+  const cursorAt = options?.cursor?.createdAt
+  if (cursorId && cursorAt && !Number.isNaN(cursorAt.getTime())) {
+    conditions.push(
+      or(
+        lt(sfUsers.createdAt, cursorAt),
+        and(eq(sfUsers.createdAt, cursorAt), lt(sfUsers.id, cursorId)),
+      ),
+    )
+  }
 
   const rows = await db
     .select({
@@ -457,12 +468,13 @@ export async function listProfileDirectory(options?: {
       userName: sfUsers.name,
       role: sfUsers.role,
       banned: sfUsers.banned,
+      createdAt: sfUsers.createdAt,
       profile: sfProfiles,
     })
     .from(sfUsers)
     .leftJoin(sfProfiles, eq(sfProfiles.userId, sfUsers.id))
     .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(sfUsers.createdAt))
+    .orderBy(desc(sfUsers.createdAt), desc(sfUsers.id))
     .limit(limit)
 
   return rows.map((row) => {
@@ -480,6 +492,7 @@ export async function listProfileDirectory(options?: {
       avatarMediaId: profile?.avatarMediaId ?? '',
       completeness: profile ? profileCompleteness(profile) : 0,
       updatedAt: profile?.updatedAt ?? null,
+      createdAt: row.createdAt,
     }
   })
 }

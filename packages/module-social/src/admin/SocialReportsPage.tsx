@@ -34,11 +34,11 @@ export default async function SocialReportsPage() {
         reason: report.reason,
         note: report.note,
         createdAt: report.createdAt.toISOString(),
-        postDeleted: report.storyId ? !story : !post,
+        postDeleted: report.storyId ? !story : report.postId ? !post : false,
         postBodyPreview: post
           ? post.body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
           : null,
-        authorUserId: post?.authorUserId ?? story?.authorUserId ?? null,
+        authorUserId: post?.authorUserId ?? story?.authorUserId ?? report.targetUserId ?? null,
       }
     }),
   )
@@ -48,8 +48,9 @@ export default async function SocialReportsPage() {
       <SocialAdminNav active="reports" />
       <h2>Reports</h2>
       <p className="lede admin-lede">
-        Open abuse flags on posts (optional comment). Hide closes the report and staff-hides the
-        content; Dismiss closes without hide. Module on/off:{' '}
+        Open abuse flags on posts, comments, stories, and members. Hide staff-hides a post or
+        comment; Remove deletes a story; Ban sets the Social ban. Each of those closes the report
+        in the same write. Dismiss closes without changing content. Module on/off:{' '}
         <Link href="/admin/settings">Settings → Modules</Link>.
       </p>
 

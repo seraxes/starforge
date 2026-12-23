@@ -740,11 +740,11 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     key: 'STARFORGE_ENV_EDITOR',
     label: 'STARFORGE_ENV_EDITOR',
     description:
-      'write = allow saves in production; off/readonly = force read-only; unset = write only outside production.',
+      'off/readonly = force read-only; unset or write = allow saves after the developer-admin unlock.',
     secret: false,
     kind: 'enum',
     options: [
-      { value: '', label: '(unset — prod read-only)' },
+      { value: '', label: '(unset — writable after unlock)' },
       { value: 'write', label: 'write' },
       { value: 'off', label: 'off' },
       { value: 'readonly', label: 'readonly' },

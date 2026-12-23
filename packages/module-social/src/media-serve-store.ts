@@ -17,11 +17,11 @@ import { areBlocked, areFriends } from './friends-store'
 import { isMemberAccountHidden } from './members-store'
 import {
   albumOwnerMediaAccess,
-  canViewBoundMedia,
+  decideSocialBoundMediaServe,
   groupDocumentMediaAccess,
   isPostAudience,
-  mediaBindIsRestricted,
   narrowerBoundMediaOwner,
+  pickSocialMediaServeOwner,
   storyMediaAccess,
   type BoundMediaOwner,
   type CanViewPostContext,
@@ -42,14 +42,13 @@ export type SocialMediaServeDecision =
   | { allow: false }
 
 /**
- * Load Social binds for one media id and return the narrowest owning audience
- * (with owner facts for canViewBoundMedia). Null when unbound.
+ * Load every Social bind for one media id. Empty when unbound.
  */
-export async function findNarrowestSocialMediaBind(
+export async function listSocialMediaBinds(
   mediaId: string,
-): Promise<BoundMediaOwner | null> {
+): Promise<BoundMediaOwner[]> {
   const id = mediaId.trim()
-  if (!id) return null
+  if (!id) return []
 
   const binds: BoundMediaOwner[] = []
 
@@ -176,6 +175,17 @@ export async function findNarrowestSocialMediaBind(
     if (!/sf_social_album|does not exist|relation/i.test(msg)) throw error
   }
 
+  return binds
+}
+
+/**
+ * Load Social binds for one media id and return the narrowest owning audience
+ * (with owner facts for canViewBoundMedia). Null when unbound.
+ */
+export async function findNarrowestSocialMediaBind(
+  mediaId: string,
+): Promise<BoundMediaOwner | null> {
+  const binds = await listSocialMediaBinds(mediaId)
   if (binds.length === 0) return null
   return binds.reduce((acc, bind) => narrowerBoundMediaOwner(acc, bind))
 }
@@ -210,27 +220,22 @@ async function resolveServeViewContext(
       ? Promise.resolve(false)
       : isMemberAccountHidden(author),
     viewer && groupId
-      ? isUserActiveGroupMember(viewer, groupId)
+      ? isUserActiveGroupMember({ userId: viewer, groupId })
       : Promise.resolve(false),
     viewer && groupId
       ? isUserGroupModerator(viewer, groupId)
       : Promise.resolve(false),
     viewer && pageId ? isUserPageLiker(viewer, pageId) : Promise.resolve(false),
-    viewer && pageId ? isUserPageAdmin(viewer, pageId) : Promise.resolve(false),
+    viewer && pageId
+      ? isUserPageAdmin({ userId: viewer, pageId })
+      : Promise.resolve(false),
     viewer ? viewerMayModerateSocialContent(viewer) : Promise.resolve(false),
   ])
 
-  let guestCanReadPublic = true
-  if (!viewer) {
-    try {
-      const { loadSocialModuleSettings } = await import('./settings')
-      const { effectiveGuestCanReadPublic } = await import('./pack-settings')
-      const pack = await loadSocialModuleSettings()
-      guestCanReadPublic = effectiveGuestCanReadPublic(pack.settings)
-    } catch {
-      guestCanReadPublic = true
-    }
-  }
+  const { loadSocialModuleSettings } = await import('./settings')
+  const { effectiveGuestCanReadPublic } = await import('./pack-settings')
+  const pack = await loadSocialModuleSettings()
+  const guestCanReadPublic = effectiveGuestCanReadPublic(pack.settings)
 
   return {
     viewerUserId: viewer,
@@ -247,8 +252,9 @@ async function resolveServeViewContext(
 }
 
 /**
- * Serve gate for a media id. Unbound / Social off → allow unrestricted.
- * Bound non-public → allow only when canViewBoundMedia passes; never public cache.
+ * Serve gate for a media id. Looks up binds first. Unbound files load.
+ * Social off allows only a visible public post. Bound files follow
+ * canViewBoundMedia; unrestricted only when a signed-out guest could see them.
  */
 export async function decideSocialMediaServeAccess(input: {
   mediaId: string
@@ -257,29 +263,49 @@ export async function decideSocialMediaServeAccess(input: {
   const mediaId = input.mediaId.trim()
   if (!mediaId) return { allow: false }
 
-  try {
-    const settings = await getSiteSettings()
-    if (!isCatalogModuleEnabled(settings, MODULE_IDS.social)) {
-      return { allow: true, restricted: false }
-    }
-  } catch {
+  const binds = await listSocialMediaBinds(mediaId)
+  if (binds.length === 0) {
     return { allow: true, restricted: false }
   }
 
-  const owning = await findNarrowestSocialMediaBind(mediaId)
+  let socialEnabled = false
+  try {
+    const settings = await getSiteSettings()
+    socialEnabled = isCatalogModuleEnabled(settings, MODULE_IDS.social)
+  } catch {
+    return { allow: false }
+  }
+
+  const owning = pickSocialMediaServeOwner(binds)
   if (!owning) {
     return { allow: true, restricted: false }
   }
 
-  const restricted = mediaBindIsRestricted({
-    audience: owning.audience,
-    groupId: owning.groupId,
-  })
-  const ctx = await resolveServeViewContext(input.viewerUserId, owning)
-  if (!canViewBoundMedia(owning, ctx)) {
-    return { allow: false }
+  if (!socialEnabled) {
+    const authorHidden =
+      owning.authorUserId.trim() === (input.viewerUserId?.trim() || '')
+        ? false
+        : await isMemberAccountHidden(owning.authorUserId)
+    return decideSocialBoundMediaServe({
+      socialEnabled: false,
+      binds,
+      ctx: {
+        viewerUserId: input.viewerUserId?.trim() || null,
+        areFriends: false,
+        isBlocked: false,
+        authorHidden,
+        isGroupMember: false,
+        isPageLiker: false,
+        isPageAdmin: false,
+        canManagePosts: false,
+      },
+    })
   }
-  return restricted
-    ? { allow: true, restricted: true }
-    : { allow: true, restricted: false }
+
+  const ctx = await resolveServeViewContext(input.viewerUserId, owning)
+  return decideSocialBoundMediaServe({
+    socialEnabled: true,
+    binds,
+    ctx,
+  })
 }

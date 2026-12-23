@@ -17,6 +17,51 @@ describe('friendships', () => {
     assert.equal(graph.get('alice', 'bob'), null)
   })
 
+  it('cancels an outgoing friend request (success path)', () => {
+    const graph = createFriendshipMemory()
+    assert.equal(graph.request('alice', 'bob').ok, true)
+    assert.equal(graph.get('alice', 'bob')?.status, 'pending')
+
+    const result = graph.cancel('alice', 'bob')
+    assert.deepEqual(result, { ok: true, friendship: null })
+    assert.equal(graph.get('alice', 'bob'), null)
+  })
+
+  it('clears the actor’s own block (success path)', () => {
+    const graph = createFriendshipMemory()
+    assert.equal(graph.block('alice', 'bob').ok, true)
+    assert.equal(graph.get('alice', 'bob')?.blockedBy, 'alice')
+
+    const result = graph.unblock('alice', 'bob')
+    assert.deepEqual(result, { ok: true, friendship: null })
+    assert.equal(graph.get('alice', 'bob'), null)
+  })
+
+  it('refuses unfriend of a blocked pair (failure path)', () => {
+    const graph = createFriendshipMemory()
+    assert.equal(graph.request('alice', 'bob').ok, true)
+    assert.equal(graph.accept('bob', 'alice').ok, true)
+    assert.equal(graph.block('alice', 'bob').ok, true)
+    assert.equal(graph.get('alice', 'bob')?.status, 'blocked')
+
+    const result = graph.unfriend('alice', 'bob')
+    assert.deepEqual(result, { ok: false, reason: 'blocked' })
+    assert.equal(graph.get('alice', 'bob')?.status, 'blocked')
+    assert.equal(graph.get('alice', 'bob')?.blockedBy, 'alice')
+  })
+
+  it('refuses unblock of the other side’s block (failure path)', () => {
+    const graph = createFriendshipMemory()
+    assert.equal(graph.block('alice', 'bob').ok, true)
+    assert.equal(graph.get('alice', 'bob')?.blockedBy, 'alice')
+
+    const result = graph.unblock('bob', 'alice')
+    assert.deepEqual(result, { ok: false, reason: 'not_blocker' })
+    assert.equal(graph.get('alice', 'bob')?.status, 'blocked')
+    assert.equal(graph.get('alice', 'bob')?.blockedBy, 'alice')
+    assert.equal(graph.get('alice', 'bob')?.blockedByOther, null)
+  })
+
   it('refuses a second accept on an already accepted pair (failure path)', () => {
     const graph = createFriendshipMemory()
     assert.equal(graph.request('alice', 'bob').ok, true)

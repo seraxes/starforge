@@ -8,6 +8,7 @@
  * Create on a post requires canViewPost. Create on a story requires canViewStory.
  * A member report refuses self and an unknown member.
  * Groups and pages have no Report control. Resolve sets status hidden | dismissed.
+ * hidden staff-hides a post or comment, deletes a story, or bans a member.
  * DB persistence lives in reports-store.ts.
  */
 
@@ -400,13 +401,28 @@ export type ResolveReportDecision =
       hidePost: boolean
       /** When status is hidden and the report names a comment. */
       hideCommentId: string | null
+      /** When status is hidden on a story report — delete that story. */
+      removeStoryId: string | null
+      /** When status is hidden on a member report — set bannedAt. */
+      banUserId: string | null
     }
   | { ok: false; reason: ReportRefuseReason }
+
+function resolveWithoutContent(report: ReportRecord): ResolveReportDecision {
+  return {
+    ok: true,
+    report,
+    hidePost: false,
+    hideCommentId: null,
+    removeStoryId: null,
+    banUserId: null,
+  }
+}
 
 /**
  * Resolve an open report (review queue).
  * Requires social.reports manage. Status must be hidden or dismissed.
- * hidden → caller also staff-hides the post or the named comment.
+ * hidden → caller also staff-hides a post or comment, deletes a story, or bans a member.
  */
 export function decideResolveReport(
   current: ReportRecord | null,
@@ -434,14 +450,51 @@ export function decideResolveReport(
     updatedAt: now,
   }
 
-  if (statusRaw === 'dismissed' || !current.postId) {
-    return { ok: true, report, hidePost: false, hideCommentId: null }
+  if (statusRaw === 'dismissed') {
+    return resolveWithoutContent(report)
   }
 
   if (current.commentId) {
-    return { ok: true, report, hidePost: false, hideCommentId: current.commentId }
+    return {
+      ok: true,
+      report,
+      hidePost: false,
+      hideCommentId: current.commentId,
+      removeStoryId: null,
+      banUserId: null,
+    }
   }
-  return { ok: true, report, hidePost: true, hideCommentId: null }
+  if (current.postId) {
+    return {
+      ok: true,
+      report,
+      hidePost: true,
+      hideCommentId: null,
+      removeStoryId: null,
+      banUserId: null,
+    }
+  }
+  if (current.storyId) {
+    return {
+      ok: true,
+      report,
+      hidePost: false,
+      hideCommentId: null,
+      removeStoryId: current.storyId,
+      banUserId: null,
+    }
+  }
+  if (current.targetUserId) {
+    return {
+      ok: true,
+      report,
+      hidePost: false,
+      hideCommentId: null,
+      removeStoryId: null,
+      banUserId: current.targetUserId,
+    }
+  }
+  return { ok: false, reason: 'invalid' }
 }
 
 /** In-memory reports with the same one-open-per-reporter-per-post rule. */

@@ -23,7 +23,7 @@ import path from 'node:path'
 
 import {
   CORE_PACKAGE_NAME,
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   ENV_FILE_MODE,
   GITHUB_PACKAGES_REGISTRY,
@@ -49,6 +49,7 @@ import {
   type InstallSecrets,
   type StarforgeEnvValues,
 } from './install-core.mts'
+import { guardEnvFile } from './env-file-guard.mts'
 import {
   buildAllowlistForSelection,
   planBaseStarterStep,
@@ -348,7 +349,7 @@ export async function runInstallBrowser(
   const progress = createProgressTracker(input.onProgress)
   const { noteSecret, beginStep, finishOpen, failOpen, attempt } = progress
   const rootDir = path.resolve(input.rootDir)
-  const envFilePath = input.envFilePath ?? DEFAULT_ENV_FILE_PATH
+  const envFilePath = input.envFilePath ?? defaultEnvFilePath(rootDir)
   const npmAuthFilePath = input.npmAuthFilePath ?? DEFAULT_NPM_AUTH_FILE_PATH
   const values = input.values
 
@@ -806,7 +807,7 @@ export async function runInstallBrowser(
   }
 }
 
-export { NPM_AUTH_FILE_MODE, ENV_FILE_MODE, DEFAULT_ENV_FILE_PATH, DEFAULT_NPM_AUTH_FILE_PATH }
+export { NPM_AUTH_FILE_MODE, ENV_FILE_MODE, defaultEnvFilePath, DEFAULT_NPM_AUTH_FILE_PATH }
 
 export type InstallCommandCapture = {
   ok: boolean
@@ -1172,8 +1173,12 @@ export function createLiveInstallBrowserHost(opts?: {
         // Non-posix.
       }
       if (process.platform !== 'win32') {
-        await runCapture('chown', [`root:${STARFORGE_SERVICE_USER}`, envFilePath])
+        await runCapture('chown', [
+          `${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`,
+          envFilePath,
+        ])
       }
+      guardEnvFile({ envFilePath })
     },
     writeAllowlist: ({ rootDir, allowlist }) => {
       const allowlistPath = path.join(rootDir, 'starforge.modules.json')

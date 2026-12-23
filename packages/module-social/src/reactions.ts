@@ -10,7 +10,11 @@
  * kinds are on. `like` cannot be turned off. A disabled kind is refused.
  */
 
-import { canInteract, type CanInteractContext } from './interact'
+import {
+  canInteract,
+  engagementAuthorVisibleToViewer,
+  type CanInteractContext,
+} from './interact'
 import { canViewPost, type CanViewPostContext, type PostRecord } from './posts'
 
 export const REACTION_KINDS = [
@@ -56,7 +60,7 @@ export type ReactionIconMediaIds = Record<ReactionKind, string>
 /** Resolved public URLs for kinds that use a Media image. */
 export type ReactionIconImageUrls = Partial<Record<ReactionKind, string>>
 
-export const REACTION_TARGET_TYPES = ['post', 'comment'] as const
+export const REACTION_TARGET_TYPES = ['post', 'comment', 'story'] as const
 export type ReactionTargetType = (typeof REACTION_TARGET_TYPES)[number]
 
 export type ReactionRecord = {
@@ -67,6 +71,20 @@ export type ReactionRecord = {
   kind: ReactionKind
   createdAt: Date
   updatedAt: Date
+}
+
+/** Drop reactions whose actor is blocked or hidden for this viewer. */
+export function filterReactionsForViewer(
+  reactions: readonly ReactionRecord[],
+  viewerUserId: string | null,
+  lists: {
+    blockedPeerIds?: ReadonlySet<string>
+    hiddenAuthorIds?: ReadonlySet<string>
+  } = {},
+): ReactionRecord[] {
+  return reactions.filter((reaction) =>
+    engagementAuthorVisibleToViewer(reaction.actorUserId, viewerUserId, lists),
+  )
 }
 
 export type ReactionRefuseReason =
@@ -98,6 +116,13 @@ export type SetPostLikeInput = {
 export type SetCommentLikeInput = {
   actorUserId: string
   commentId: string
+  /** Must be an enabled catalog kind. Unknown → invalid_kind; disabled → disabled_kind. */
+  kind: string
+}
+
+export type SetStoryLikeInput = {
+  actorUserId: string
+  storyId: string
   /** Must be an enabled catalog kind. Unknown → invalid_kind; disabled → disabled_kind. */
   kind: string
 }
@@ -389,6 +414,74 @@ export function decideCommentLike(
       actorUserId,
       targetType: 'comment',
       targetId: commentId,
+      kind: kindRaw,
+      createdAt: now,
+      updatedAt: now,
+    },
+  }
+}
+
+/**
+ * Decide a reaction on a story. Same unique row as a post reaction.
+ * Pack switch off → disabled_kind.
+ */
+export function decideStoryLike(
+  current: ReactionRecord | null,
+  input: SetStoryLikeInput,
+  gates: { canView: boolean; canInteract: boolean; reactionsOnStories: boolean },
+  opts?: {
+    now?: Date
+    newId?: () => string
+    enabledKinds?: readonly string[]
+  },
+): ReactionDecision {
+  const actorUserId = input.actorUserId.trim()
+  const storyId = input.storyId.trim()
+  if (!actorUserId || !storyId) return { ok: false, reason: 'invalid' }
+  if (!gates.reactionsOnStories) return { ok: false, reason: 'disabled_kind' }
+
+  const kindRaw = (input.kind ?? '').trim()
+  if (!isReactionKind(kindRaw)) return { ok: false, reason: 'invalid_kind' }
+
+  const enabled = normalizeEnabledReactionKinds(
+    opts?.enabledKinds ?? DEFAULT_ENABLED_REACTION_KINDS,
+  )
+  if (!isReactionKindEnabled(kindRaw, enabled)) {
+    return { ok: false, reason: 'disabled_kind' }
+  }
+
+  if (!gates.canView) return { ok: false, reason: 'cannot_view' }
+  if (!gates.canInteract) return { ok: false, reason: 'cannot_interact' }
+
+  const now = opts?.now ?? new Date()
+  const newId = opts?.newId ?? (() => crypto.randomUUID())
+
+  if (current) {
+    if (
+      current.actorUserId !== actorUserId ||
+      current.targetType !== 'story' ||
+      current.targetId !== storyId
+    ) {
+      return { ok: false, reason: 'invalid' }
+    }
+    if (current.kind === kindRaw) {
+      return { ok: true, write: 'noop', reaction: current }
+    }
+    return {
+      ok: true,
+      write: 'update',
+      reaction: { ...current, kind: kindRaw, updatedAt: now },
+    }
+  }
+
+  return {
+    ok: true,
+    write: 'insert',
+    reaction: {
+      id: newId(),
+      actorUserId,
+      targetType: 'story',
+      targetId: storyId,
       kind: kindRaw,
       createdAt: now,
       updatedAt: now,

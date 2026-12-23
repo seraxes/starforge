@@ -18,12 +18,14 @@ export function PollPostActions({
   closed,
   isAuthor,
   viewerOptionId,
+  countsByOption,
 }: {
   postId: string
   options: PollOption[]
   closed: boolean
   isAuthor: boolean
   viewerOptionId?: string | null
+  countsByOption?: Record<string, number>
 }) {
   const [voteState, voteAction, votePending] = useActionState(votePollAction, initial)
   const [closeState, closeAction, closePending] = useActionState(closePollAction, initial)
@@ -32,29 +34,36 @@ export function PollPostActions({
   return (
     <div className="sf-social-poll">
       <ul className="sf-social-poll-options">
-        {options.map((opt) => (
-          <li key={opt.id} className="admin-control-row sf-social-poll-option">
-            {closed ? (
-              <span>
-                {opt.label}
-                {viewerOptionId === opt.id ? ' (your vote)' : ''}
-              </span>
-            ) : (
-              <form action={voteAction}>
-                <input type="hidden" name="postId" value={postId} />
-                <input type="hidden" name="optionId" value={opt.id} />
-                <button
-                  type="submit"
-                  className="sf-social-btn"
-                  disabled={pending}
-                  aria-pressed={viewerOptionId === opt.id}
-                >
-                  {viewerOptionId === opt.id ? `✓ ${opt.label}` : opt.label}
-                </button>
-              </form>
-            )}
-          </li>
-        ))}
+        {options.map((opt) => {
+          const count = countsByOption?.[opt.id] ?? 0
+          return (
+            <li key={opt.id} className="admin-control-row sf-social-poll-option">
+              {closed ? (
+                <span>
+                  {opt.label}
+                  {viewerOptionId === opt.id ? ' (your vote)' : ''}
+                  {` · ${count}`}
+                </span>
+              ) : (
+                <>
+                  <form action={voteAction}>
+                    <input type="hidden" name="postId" value={postId} />
+                    <input type="hidden" name="optionId" value={opt.id} />
+                    <button
+                      type="submit"
+                      className="sf-social-btn"
+                      disabled={pending}
+                      aria-pressed={viewerOptionId === opt.id}
+                    >
+                      {viewerOptionId === opt.id ? `✓ ${opt.label}` : opt.label}
+                    </button>
+                  </form>
+                  <span className="layout-muted">{count}</span>
+                </>
+              )}
+            </li>
+          )
+        })}
       </ul>
       {closed ? (
         <p className="settings-hint">Poll closed</p>

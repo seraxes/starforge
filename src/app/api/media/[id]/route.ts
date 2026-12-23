@@ -75,7 +75,9 @@ function redirectToMediaUrl(
  *
  * Form respondent attachments (folder=forms / private) are not public —
  * use `/api/admin/form-attachments/[id]` from Core admin.
- * Social-bound non-public files 404 for viewers canViewBoundMedia denies.
+ * Social-bound files 404 for viewers canViewBoundMedia denies. Unbound files
+ * load. Social off still loads a visible public-post file. A missing Social
+ * door 404s a Social-upload owner context. A thrown serve gate 404s.
  * Chat-bound files 404 outside the member window. An unbound `chat-draft`
  * file is served only to the member who uploaded it. A missing Chat door
  * 404s a chat-draft file. A file that is neither continues to the Social

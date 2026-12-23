@@ -3,7 +3,8 @@
  *
  * Files stay in product:media; Social only stores mediaId binds. A multi-image
  * post is not an album. Adding an item refuses an unknown mediaId.
- * Viewing a member album calls canInteract — it does not re-derive the block rule.
+ * Viewing a member album is friends-only. canInteract still applies the block /
+ * hidden / banned rule; friendship is required on top of that.
  */
 
 import { canInteract, isSocialBanned, type CanInteractContext } from './interact'
@@ -54,6 +55,14 @@ export type AlbumItemMutationResult =
   | { ok: true; item: AlbumItemRecord; write: 'insert' | 'update' }
   | { ok: false; reason: AlbumRefuseReason }
 
+export type AlbumDeleteResult =
+  | { ok: true; albumId: string }
+  | { ok: false; reason: AlbumRefuseReason }
+
+export type AlbumItemRemoveResult =
+  | { ok: true; item: AlbumItemRecord }
+  | { ok: false; reason: AlbumRefuseReason }
+
 export type CreateAlbumInput = {
   title: string
   ownerType: AlbumOwnerType
@@ -91,9 +100,35 @@ export type CanViewAlbumContext = {
   viewerUserId: string
   /** For ownerType user — interact with the album owner. */
   interact?: CanInteractContext
+  /** For ownerType user — accepted friendship with the album owner. */
+  areFriends?: boolean
+  /**
+   * Social staff private-read. Block and hidden still deny via interact.
+   * Additive; members without the grant stay friends-only.
+   */
+  canManagePosts?: boolean
   isGroupMember?: boolean
   isPageLiker?: boolean
   isPageAdmin?: boolean
+}
+
+export type RemoveAlbumItemInput = {
+  albumId: string
+  mediaId: string
+  actorUserId: string
+  isGroupMember?: boolean
+  isPageAdmin?: boolean
+  canCreateGroupAlbum?: boolean
+  staffOverride?: boolean
+}
+
+export type DeleteAlbumInput = {
+  albumId: string
+  actorUserId: string
+  isGroupMember?: boolean
+  isPageAdmin?: boolean
+  canCreateGroupAlbum?: boolean
+  staffOverride?: boolean
 }
 
 export function isAlbumOwnerType(value: unknown): value is AlbumOwnerType {
@@ -118,7 +153,10 @@ export function canManageAlbumOwner(
   const actor = actorUserId.trim()
   const owner = ownerId.trim()
   if (!actor || !owner) return false
-  if (ownerType === 'user') return actor === owner
+  if (ownerType === 'user') {
+    if (ctx.staffOverride) return true
+    return actor === owner
+  }
   if (ownerType === 'group') {
     if (ctx.staffOverride) return true
     if (ctx.isGroupMember !== true) return false
@@ -130,7 +168,8 @@ export function canManageAlbumOwner(
 
 /**
  * Read check for one album.
- * Member albums: owner always; others need canInteract with the owner.
+ * Member albums: owner always; others need canInteract and friendship.
+ * Social staff with canManagePosts may read after the same interact gate.
  * Group albums: active members. Page albums: likers and page admins.
  */
 export function canViewAlbum(
@@ -143,7 +182,9 @@ export function canViewAlbum(
   if (album.ownerType === 'user') {
     if (viewer === album.ownerId) return true
     if (!ctx.interact) return false
-    return canInteract(viewer, album.ownerId, ctx.interact)
+    if (!canInteract(viewer, album.ownerId, ctx.interact)) return false
+    if (ctx.canManagePosts === true) return true
+    return ctx.areFriends === true
   }
   if (album.ownerType === 'group') return ctx.isGroupMember === true
   if (album.ownerType === 'page') {
@@ -308,6 +349,67 @@ export function decideAddAlbumItem(
   }
 }
 
+/**
+ * Remove one media bind from an album. The Media file stays.
+ * Banned actors may still remove, matching post delete.
+ */
+export function decideRemoveAlbumItem(
+  album: AlbumRecord | null,
+  current: AlbumItemRecord | null,
+  input: RemoveAlbumItemInput,
+): AlbumItemRemoveResult {
+  if (!album || album.id.trim() !== input.albumId.trim()) {
+    return { ok: false, reason: 'not_found' }
+  }
+  const actorUserId = input.actorUserId.trim()
+  const mediaId = input.mediaId.trim()
+  if (!actorUserId || !mediaId) return { ok: false, reason: 'invalid' }
+  if (
+    !current ||
+    current.albumId !== album.id ||
+    current.mediaId !== mediaId
+  ) {
+    return { ok: false, reason: 'not_found' }
+  }
+  if (
+    !canManageAlbumOwner(album.ownerType, album.ownerId, actorUserId, {
+      isGroupMember: input.isGroupMember,
+      isPageAdmin: input.isPageAdmin,
+      canCreateGroupAlbum: input.canCreateGroupAlbum,
+      staffOverride: input.staffOverride,
+    })
+  ) {
+    return { ok: false, reason: 'not_allowed' }
+  }
+  return { ok: true, item: current }
+}
+
+/**
+ * Delete an album. Items are the store’s job. The Media file stays.
+ * Banned actors may still delete, matching post delete.
+ */
+export function decideDeleteAlbum(
+  album: AlbumRecord | null,
+  input: DeleteAlbumInput,
+): AlbumDeleteResult {
+  if (!album || album.id.trim() !== input.albumId.trim()) {
+    return { ok: false, reason: 'not_found' }
+  }
+  const actorUserId = input.actorUserId.trim()
+  if (!actorUserId) return { ok: false, reason: 'invalid' }
+  if (
+    !canManageAlbumOwner(album.ownerType, album.ownerId, actorUserId, {
+      isGroupMember: input.isGroupMember,
+      isPageAdmin: input.isPageAdmin,
+      canCreateGroupAlbum: input.canCreateGroupAlbum,
+      staffOverride: input.staffOverride,
+    })
+  ) {
+    return { ok: false, reason: 'not_allowed' }
+  }
+  return { ok: true, albumId: album.id }
+}
+
 /** Albums for one owner, newest first. */
 export function selectAlbumsForOwner(
   albums: readonly AlbumRecord[],
@@ -379,6 +481,39 @@ export function applyAddAlbumItem(
   return decision
 }
 
+export function applyRemoveAlbumItem(
+  bag: AlbumBag,
+  input: RemoveAlbumItemInput,
+): AlbumItemRemoveResult {
+  const album = bag.albums.get(input.albumId.trim()) ?? null
+  const mediaId = input.mediaId.trim()
+  const current =
+    album && mediaId
+      ? bag.items.get(itemKey(album.id, mediaId)) ?? null
+      : null
+  const decision = decideRemoveAlbumItem(album, current, input)
+  if (!decision.ok) return decision
+  bag.items.delete(itemKey(decision.item.albumId, decision.item.mediaId))
+  if (album && album.coverMediaId === decision.item.mediaId) {
+    bag.albums.set(album.id, { ...album, coverMediaId: null })
+  }
+  return decision
+}
+
+export function applyDeleteAlbum(
+  bag: AlbumBag,
+  input: DeleteAlbumInput,
+): AlbumDeleteResult {
+  const album = bag.albums.get(input.albumId.trim()) ?? null
+  const decision = decideDeleteAlbum(album, input)
+  if (!decision.ok) return decision
+  bag.albums.delete(decision.albumId)
+  for (const [key, item] of bag.items) {
+    if (item.albumId === decision.albumId) bag.items.delete(key)
+  }
+  return decision
+}
+
 /** In-memory albums for unit tests — same unique item rules as the DB. */
 export function createAlbumMemory(opts?: {
   now?: () => Date
@@ -388,6 +523,8 @@ export function createAlbumMemory(opts?: {
   bag: AlbumBag
   create: (input: CreateAlbumInput) => AlbumMutationResult
   addItem: (input: AddAlbumItemInput) => AlbumItemMutationResult
+  removeItem: (input: RemoveAlbumItemInput) => AlbumItemRemoveResult
+  deleteAlbum: (input: DeleteAlbumInput) => AlbumDeleteResult
   getAlbum: (albumId: string) => AlbumRecord | null
   getItem: (albumId: string, mediaId: string) => AlbumItemRecord | null
   listForOwner: (ownerType: AlbumOwnerType, ownerId: string) => AlbumRecord[]
@@ -413,6 +550,8 @@ export function createAlbumMemory(opts?: {
       applyCreateAlbum(bag, input, { now: now(), newId, resolveMedia }),
     addItem: (input) =>
       applyAddAlbumItem(bag, input, { now: now(), newId, resolveMedia }),
+    removeItem: (input) => applyRemoveAlbumItem(bag, input),
+    deleteAlbum: (input) => applyDeleteAlbum(bag, input),
     getAlbum: (albumId) => bag.albums.get(albumId.trim()) ?? null,
     getItem: (albumId, mediaId) =>
       bag.items.get(itemKey(albumId.trim(), mediaId.trim())) ?? null,

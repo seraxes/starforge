@@ -117,6 +117,35 @@ describe('respondMediaFile Range serve', () => {
     })
   })
 
+  it('uses public cache only when the allow is unrestricted', async () => {
+    await withStoredFile(async (key) => {
+      const open = await respondMediaFile({
+        access: { kind: 'allow', restricted: false, chatAllow: false },
+        storage: localMediaStorage,
+        key,
+        mimeType: 'application/octet-stream',
+        filename: 'clip.bin',
+        rangeHeader: null,
+      })
+      assert.equal(open.status, 200)
+      assert.equal(
+        open.headers.get('Cache-Control'),
+        'public, max-age=31536000, immutable',
+      )
+
+      const held = await respondMediaFile({
+        access: { kind: 'allow', restricted: true, chatAllow: false },
+        storage: localMediaStorage,
+        key,
+        mimeType: 'application/octet-stream',
+        filename: 'clip.bin',
+        rangeHeader: null,
+      })
+      assert.equal(held.status, 200)
+      assert.equal(held.headers.get('Cache-Control'), 'private, no-store')
+    })
+  })
+
   it('404s a denied gate even when Range is present', async () => {
     const res = await respondMediaFile({
       access: { kind: 'deny' },

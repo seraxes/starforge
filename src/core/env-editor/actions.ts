@@ -88,28 +88,39 @@ export async function saveEnvEditorAction(
     values[field.key] = raw
   }
 
-  const result = await saveEnvOverlay({ values })
+  let result
+  try {
+    result = await saveEnvOverlay({ values })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'write failed'
+    return { error: `Could not write the Environment file: ${detail}` }
+  }
   if (!result.ok) {
     return { error: result.error }
   }
 
   const saved = environmentSaveAudit()
-  await recordAdminAudit({
-    actorId: gate.userId,
-    action: saved.action,
-    target: saved.target,
-  })
+  try {
+    await recordAdminAudit({
+      actorId: gate.userId,
+      action: saved.action,
+      target: saved.target,
+    })
+  } catch {
+    // File write already succeeded. Audit must not take the save down.
+  }
 
   revalidatePath('/admin/site-chrome/environment')
   revalidatePath('/admin/site-chrome')
 
   const count = result.changedKeys.length
+  const fileName = result.overlayPath.split(/[/\\]/).pop() || '.env'
   return {
     ok: true,
     changedKeys: result.changedKeys,
     message:
       count === 0
         ? 'No changes written. Restart is still required only after a real write.'
-        : `Wrote ${count} key${count === 1 ? '' : 's'} to .env.local. Restart next dev / the Node process for Next to reload env (including NEXT_PUBLIC_*).`,
+        : `Wrote ${count} key${count === 1 ? '' : 's'} to ${fileName}. Restart next dev / the Node process for Next to reload env (including NEXT_PUBLIC_*).`,
   }
 }

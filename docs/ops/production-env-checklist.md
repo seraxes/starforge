@@ -50,7 +50,7 @@ Placeholder detection (`isPlaceholderSecret`): exact match of `.env.example` sec
 | `STARFORGE_MAIL_FROM` | Ops From override when Chrome From is empty | Optional. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | SMTP Mailer secrets | Warn when `SMTP_HOST` set but `SMTP_PORT` empty. Enable + provider under Site Chrome. |
 | `RESEND_API_KEY` | Resend Mailer provider | Optional alternative to SMTP. |
-| `STARFORGE_ENV_EDITOR` | `write` / `off` / `readonly`; unset = write only outside production | Prefer files/ops over a writable UI in production. |
+| `STARFORGE_ENV_EDITOR` | `write` / `off` / `readonly`; unset = writable after developer-admin unlock | Live file is `<install>/.env`. `off` or `readonly` blocks Chrome → Environment saves. |
 | `STARFORGE_CSP_MODE` / `STARFORGE_CSP_REPORT_URI` | CSP enforce / report-only / off + optional report URI | Optional (`.env.example`). |
 | `STARFORGE_MODULE_SOURCE` / `NODE_AUTH_TOKEN` / `SF_MODULES` | Module install source / registry token / allowlist override | Ops/build; not boot-hard errors in validate. |
 | `STARFORGE_ADMIN_THEME` | Admin theme id (default `starforge-gantry`) | Optional. |

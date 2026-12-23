@@ -12,6 +12,7 @@ import { db } from '@/core/db'
 import { sfUsers } from '@/core/db/schema'
 
 import { findComment, setCommentStaffHidden } from './comments-store'
+import { banMember } from './members-store'
 import { canViewerSeePost, findPost, setPostStaffHidden } from './posts-store'
 import {
   decideCreateMemberReport,
@@ -24,11 +25,12 @@ import {
   type CreateReportInput,
   type ReportMutationResult,
   type ReportRecord,
+  type ReportRefuseReason,
   type ResolveReportDecision,
   type ResolveReportInput,
 } from './reports'
 import { sfSocialReports } from '@/modules/social/schema'
-import { findStory, viewerCanSeeStory } from './stories-store'
+import { deleteStory, findStory, viewerCanSeeStory } from './stories-store'
 import { isStoryExpired } from './stories'
 
 function mapRow(row: typeof sfSocialReports.$inferSelect): ReportRecord | null {
@@ -426,9 +428,24 @@ export async function listOpenReports(opts?: {
   }
 }
 
+function contentRefuseReason(reason: string): ReportRefuseReason {
+  if (reason === 'cannot_manage' || reason === 'not_author') return 'cannot_manage'
+  if (reason === 'not_found') return 'not_found'
+  return 'invalid'
+}
+
+class ResolveContentError extends Error {
+  readonly reason: ReportRefuseReason
+  constructor(reason: ReportRefuseReason) {
+    super(reason)
+    this.reason = reason
+  }
+}
+
 /**
  * Resolve an open report. Requires social.reports manage.
- * status hidden → also staff-hides the post or named comment (social.posts manage).
+ * status hidden → staff-hides a post or comment, deletes a story, or bans a member,
+ * and closes the report in one transaction. A failed content write rolls back the resolve.
  */
 export async function resolveReport(
   input: ResolveReportInput,
@@ -441,41 +458,66 @@ export async function resolveReport(
   if (!decision.ok) return decision
 
   const next = decision.report
+  const canManagePosts = gates.canManagePosts ?? gates.canManageReports
   try {
-    await db
-      .update(sfSocialReports)
-      .set({
-        status: next.status,
-        updatedAt: next.updatedAt,
-      })
-      .where(eq(sfSocialReports.id, next.id))
+    await db.transaction(async (tx) => {
+      if (decision.hidePost && next.postId) {
+        const hidden = await setPostStaffHidden(
+          {
+            actorUserId: input.actorUserId,
+            postId: next.postId,
+            staffHidden: true,
+          },
+          { canManagePosts, tx },
+        )
+        if (!hidden.ok) throw new ResolveContentError(contentRefuseReason(hidden.reason))
+      } else if (decision.hideCommentId) {
+        const hidden = await setCommentStaffHidden(
+          {
+            actorUserId: input.actorUserId,
+            commentId: decision.hideCommentId,
+            staffHidden: true,
+          },
+          { canManagePosts, tx },
+        )
+        if (!hidden.ok) throw new ResolveContentError(contentRefuseReason(hidden.reason))
+      } else if (decision.removeStoryId) {
+        const removed = await deleteStory(
+          {
+            actorUserId: input.actorUserId,
+            storyId: decision.removeStoryId,
+          },
+          { canManagePosts, tx },
+        )
+        if (!removed.ok) throw new ResolveContentError(contentRefuseReason(removed.reason))
+      } else if (decision.banUserId) {
+        const banned = await banMember(
+          {
+            actorUserId: input.actorUserId,
+            userId: decision.banUserId,
+          },
+          { canManageReports: gates.canManageReports, tx },
+        )
+        if (!banned.ok) throw new ResolveContentError(contentRefuseReason(banned.reason))
+      }
+
+      await tx
+        .update(sfSocialReports)
+        .set({
+          status: next.status,
+          updatedAt: next.updatedAt,
+        })
+        .where(eq(sfSocialReports.id, next.id))
+    })
   } catch (error) {
+    if (error instanceof ResolveContentError) {
+      return { ok: false, reason: error.reason }
+    }
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_reports|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }
     }
     throw error
-  }
-
-  const canManagePosts = gates.canManagePosts ?? gates.canManageReports
-  if (decision.hidePost && next.postId) {
-    await setPostStaffHidden(
-      {
-        actorUserId: input.actorUserId,
-        postId: next.postId,
-        staffHidden: true,
-      },
-      { canManagePosts },
-    )
-  } else if (decision.hideCommentId) {
-    await setCommentStaffHidden(
-      {
-        actorUserId: input.actorUserId,
-        commentId: decision.hideCommentId,
-        staffHidden: true,
-      },
-      { canManagePosts },
-    )
   }
 
   const stored = await findReport(next.id)
@@ -484,5 +526,7 @@ export async function resolveReport(
     report: stored ?? next,
     hidePost: decision.hidePost,
     hideCommentId: decision.hideCommentId,
+    removeStoryId: decision.removeStoryId,
+    banUserId: decision.banUserId,
   }
 }

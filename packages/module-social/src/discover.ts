@@ -12,9 +12,11 @@ import { matchesFeedQuietExclusion } from './quiet'
 /**
  * Candidate for Discover: personal public post (not a page wall).
  * Friends-only / only_me / group are never candidates.
+ * Group-held and group-moderator-hidden posts stay off Discover.
  */
 export function isDiscoverFeedCandidate(post: PostRecord): boolean {
   if (post.pageId) return false
+  if (post.groupHold || post.groupModeratorHidden) return false
   return post.audience === 'public'
 }
 

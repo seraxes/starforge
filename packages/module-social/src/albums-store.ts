@@ -14,17 +14,23 @@ import {
   canViewAlbum,
   decideAddAlbumItem,
   decideCreateAlbum,
+  decideDeleteAlbum,
+  decideRemoveAlbumItem,
   selectAlbumItems,
   selectAlbumsForOwner,
   type AddAlbumItemInput,
+  type AlbumDeleteResult,
   type AlbumItemMutationResult,
   type AlbumItemRecord,
+  type AlbumItemRemoveResult,
   type AlbumMutationResult,
   type AlbumOwnerType,
   type AlbumRecord,
   type CreateAlbumInput,
+  type DeleteAlbumInput,
+  type RemoveAlbumItemInput,
 } from './albums'
-import { areBlocked } from './friends-store'
+import { areBlocked, areFriends } from './friends-store'
 import { actorMayCreateGroupAlbum } from './group-tools'
 import { groupHref } from './groups'
 import {
@@ -40,6 +46,7 @@ import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
 import { pageHref } from './pages'
 import { findPage, isUserPageAdmin, isUserPageLiker } from './pages-store'
 import { memberFeedHref } from './posts'
+import { viewerMayModerateSocialContent } from './staff-grant'
 import { sfSocialAlbumItems, sfSocialAlbums } from '@/modules/social/schema'
 
 function mapAlbum(row: typeof sfSocialAlbums.$inferSelect): AlbumRecord {
@@ -123,7 +130,7 @@ export async function findAlbumItem(
   }
 }
 
-async function groupAlbumWriteFlags(
+export async function groupAlbumWriteFlags(
   ownerId: string,
   actorUserId: string,
   staffOverride?: boolean,
@@ -133,7 +140,10 @@ async function groupAlbumWriteFlags(
   staffOverride: boolean
 }> {
   const staff = Boolean(staffOverride)
-  const isGroupMember = await isUserActiveGroupMember(ownerId, actorUserId)
+  const isGroupMember = await isUserActiveGroupMember({
+    userId: actorUserId,
+    groupId: ownerId,
+  })
   if (staff) {
     return { isGroupMember: true, canCreateGroupAlbum: true, staffOverride: true }
   }
@@ -318,6 +328,126 @@ export async function addAlbumItem(
   return decision
 }
 
+async function albumWriteFlags(
+  album: AlbumRecord,
+  actorUserId: string,
+  staffOverride?: boolean,
+): Promise<{
+  isGroupMember?: boolean
+  isPageAdmin?: boolean
+  canCreateGroupAlbum?: boolean
+  staffOverride: boolean
+}> {
+  const staff = Boolean(staffOverride)
+  if (album.ownerType === 'group') {
+    const flags = await groupAlbumWriteFlags(album.ownerId, actorUserId, staff)
+    return {
+      isGroupMember: flags.isGroupMember,
+      canCreateGroupAlbum: flags.canCreateGroupAlbum,
+      staffOverride: flags.staffOverride,
+    }
+  }
+  if (album.ownerType === 'page') {
+    const isPageAdmin = staff
+      ? true
+      : await isUserPageAdmin({ userId: actorUserId, pageId: album.ownerId })
+    return { isPageAdmin, staffOverride: staff }
+  }
+  return { staffOverride: staff }
+}
+
+export async function removeAlbumItem(
+  input: RemoveAlbumItemInput,
+): Promise<AlbumItemRemoveResult> {
+  const actorUserId = input.actorUserId.trim()
+  const albumId = input.albumId.trim()
+  const mediaId = input.mediaId.trim()
+  if (!actorUserId || !albumId || !mediaId) {
+    return { ok: false, reason: 'invalid' }
+  }
+
+  const album = await findAlbum(albumId)
+  const current = await findAlbumItem(albumId, mediaId)
+  const flags = album
+    ? await albumWriteFlags(album, actorUserId, input.staffOverride)
+    : { staffOverride: Boolean(input.staffOverride) }
+  const decision = decideRemoveAlbumItem(album, current, {
+    ...input,
+    albumId,
+    mediaId,
+    actorUserId,
+    isGroupMember: flags.isGroupMember ?? input.isGroupMember,
+    isPageAdmin: flags.isPageAdmin ?? input.isPageAdmin,
+    canCreateGroupAlbum: flags.canCreateGroupAlbum ?? input.canCreateGroupAlbum,
+    staffOverride: flags.staffOverride,
+  })
+  if (!decision.ok) return decision
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(sfSocialAlbumItems)
+        .where(eq(sfSocialAlbumItems.id, decision.item.id))
+      if (album?.coverMediaId === decision.item.mediaId) {
+        await tx
+          .update(sfSocialAlbums)
+          .set({ coverMediaId: null, updatedAt: new Date() })
+          .where(eq(sfSocialAlbums.id, album.id))
+      }
+    })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_album|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  return decision
+}
+
+export async function deleteAlbum(
+  input: DeleteAlbumInput,
+): Promise<AlbumDeleteResult> {
+  const actorUserId = input.actorUserId.trim()
+  const albumId = input.albumId.trim()
+  if (!actorUserId || !albumId) return { ok: false, reason: 'invalid' }
+
+  const album = await findAlbum(albumId)
+  const flags = album
+    ? await albumWriteFlags(album, actorUserId, input.staffOverride)
+    : { staffOverride: Boolean(input.staffOverride) }
+  const decision = decideDeleteAlbum(album, {
+    ...input,
+    albumId,
+    actorUserId,
+    isGroupMember: flags.isGroupMember ?? input.isGroupMember,
+    isPageAdmin: flags.isPageAdmin ?? input.isPageAdmin,
+    canCreateGroupAlbum: flags.canCreateGroupAlbum ?? input.canCreateGroupAlbum,
+    staffOverride: flags.staffOverride,
+  })
+  if (!decision.ok) return decision
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(sfSocialAlbumItems)
+        .where(eq(sfSocialAlbumItems.albumId, decision.albumId))
+      await tx
+        .delete(sfSocialAlbums)
+        .where(eq(sfSocialAlbums.id, decision.albumId))
+    })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_album|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+
+  return decision
+}
+
 export async function listAlbumsForOwner(
   ownerType: AlbumOwnerType,
   ownerId: string,
@@ -401,16 +531,27 @@ async function albumVisibleToViewer(
 
   if (album.ownerType === 'user') {
     if (viewer === album.ownerId) return true
-    const [blocked, actorHidden, otherHidden, actorBannedAt, otherBannedAt] =
-      await Promise.all([
-        areBlocked(viewer, album.ownerId),
-        isMemberAccountHidden(viewer),
-        isMemberAccountHidden(album.ownerId),
-        getMemberBannedAt(viewer),
-        getMemberBannedAt(album.ownerId),
-      ])
+    const [
+      blocked,
+      friends,
+      actorHidden,
+      otherHidden,
+      actorBannedAt,
+      otherBannedAt,
+      staff,
+    ] = await Promise.all([
+      areBlocked(viewer, album.ownerId),
+      areFriends(viewer, album.ownerId),
+      isMemberAccountHidden(viewer),
+      isMemberAccountHidden(album.ownerId),
+      getMemberBannedAt(viewer),
+      getMemberBannedAt(album.ownerId),
+      viewerMayModerateSocialContent(viewer),
+    ])
     return canViewAlbum(album, {
       viewerUserId: viewer,
+      areFriends: friends,
+      canManagePosts: staff,
       interact: {
         isBlocked: blocked,
         actorHidden,
@@ -422,14 +563,17 @@ async function albumVisibleToViewer(
   }
 
   if (album.ownerType === 'group') {
-    const isGroupMember = await isUserActiveGroupMember(viewer, album.ownerId)
+    const isGroupMember = await isUserActiveGroupMember({
+      userId: viewer,
+      groupId: album.ownerId,
+    })
     return canViewAlbum(album, { viewerUserId: viewer, isGroupMember })
   }
 
   if (album.ownerType === 'page') {
     const [isPageLiker, isPageAdmin] = await Promise.all([
       isUserPageLiker(viewer, album.ownerId),
-      isUserPageAdmin(viewer, album.ownerId),
+      isUserPageAdmin({ userId: viewer, pageId: album.ownerId }),
     ])
     return canViewAlbum(album, {
       viewerUserId: viewer,

@@ -1,7 +1,7 @@
 /**
  * Shared env + npm-token loader for install update and modules apply.
  *
- * Reads /etc/starforge/starforge.env and the npm auth file the same way for
+ * Reads `<install>/.env` and the npm auth file the same way for
  * both paths. Forces STARFORGE_MODULE_SOURCE=registry and strips seeding flags.
  */
 
@@ -81,7 +81,7 @@ export function loadEnvForNpmFromFiles(opts: {
 }
 
 /**
- * Load /etc/starforge/starforge.env for reset-admin (no npm token required).
+ * Load `<install>/.env` for reset-admin (no npm token required).
  * Strips seeding flags. Does not require NODE_AUTH_TOKEN.
  */
 export function loadStarforgeEnvFile(opts: {

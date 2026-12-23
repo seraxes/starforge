@@ -12,18 +12,21 @@ import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
 
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { pageHref } from '../pages'
 import { listPagesDirectory } from '../pages-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { actorMayCreateSocialEntity, socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { pageWizardNewHref } from '../wizard/paths'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedTabs } from './FeedTabs'
 import { PageAvatar } from './PageAvatar'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 
 type Args = {
   params: Promise<{ locale: string }>
+  searchParams: Promise<{ before?: string; beforeId?: string }>
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
@@ -50,8 +53,8 @@ function pageCoverMediaSrc(coverMediaId: string | null | undefined): string {
 }
 
 /** Pages directory — `/feed/pages`. */
-export default async function SocialPagesPage({ params }: Args) {
-  const { locale: localeParam } = await params
+export default async function SocialPagesPage({ params, searchParams }: Args) {
+  const [{ locale: localeParam }, query] = await Promise.all([params, searchParams])
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
@@ -77,8 +80,14 @@ export default async function SocialPagesPage({ params }: Args) {
     packSettings: pack.settings,
   })
 
+  const pageSize = 50
+  const directoryCursor = readFeedCursor(query.before, query.beforeId)
   const [directory, staff, t] = await Promise.all([
-    listPagesDirectory({ viewerUserId: userId || null }),
+    listPagesDirectory({
+      viewerUserId: userId || null,
+      limit: pageSize,
+      cursor: directoryCursor,
+    }),
     userId ? requireAdminArea('admin.social', 'manage') : Promise.resolve(null),
     getTranslations('product:social'),
   ])
@@ -89,6 +98,8 @@ export default async function SocialPagesPage({ params }: Args) {
       Boolean(staff?.user?.id),
     )
   const tabFlags = socialPublicNavFlags(pack.settings)
+  const lastPage = directory.at(-1)?.page
+  const olderHref = feedOlderHref(nextPath, lastPage, pageSize, directory.length)
 
   return (
     <div className="sf-social-feed-page sf-social-pages-page">
@@ -169,6 +180,7 @@ export default async function SocialPagesPage({ params }: Args) {
               })}
             </ul>
           )}
+          {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlder')} /> : null}
         </section>
       </div>
     </div>

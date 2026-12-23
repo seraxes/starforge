@@ -119,6 +119,35 @@ export function pollVotePairKey(postId: string, userId: string): string {
   return `${postId.trim()}\0${userId.trim()}`
 }
 
+export type PollResultsForViewer = {
+  votes: PollVoteRecord[]
+  countsByOption: Record<string, number>
+  viewerOptionId: string | null
+}
+
+/**
+ * Counts and the viewer's option for a poll card.
+ * canView false → no vote rows (cannot_view).
+ */
+export function selectPollResultsForViewer(input: {
+  canView: boolean
+  votes: readonly PollVoteRecord[]
+  viewerUserId: string | null
+}): PollResultsForViewer {
+  if (!input.canView) {
+    return { votes: [], countsByOption: {}, viewerOptionId: null }
+  }
+  const votes = [...input.votes]
+  const countsByOption: Record<string, number> = {}
+  const viewer = input.viewerUserId?.trim() || ''
+  let viewerOptionId: string | null = null
+  for (const vote of votes) {
+    countsByOption[vote.optionId] = (countsByOption[vote.optionId] ?? 0) + 1
+    if (viewer && vote.userId === viewer) viewerOptionId = vote.optionId
+  }
+  return { votes, countsByOption, viewerOptionId }
+}
+
 function resolveAudience(
   raw: PostAudience | string | undefined,
   groupId: string | null,
@@ -519,6 +548,7 @@ export function createPollsCheckinMemory(opts?: {
   createCheckin: (input: CreateCheckinPostInput) => PollCheckinMutationResult
   getPost: (postId: string) => PostRecord | null
   getVote: (postId: string, userId: string) => PollVoteRecord | null
+  listVotes: (postId: string) => PollVoteRecord[]
 } {
   const bag: PollCheckinBag = {
     posts: new Map(),
@@ -538,5 +568,9 @@ export function createPollsCheckinMemory(opts?: {
     getPost: (postId) => bag.posts.get(postId.trim()) ?? null,
     getVote: (postId, userId) =>
       bag.votes.get(pollVotePairKey(postId, userId)) ?? null,
+    listVotes: (postId) => {
+      const pid = postId.trim()
+      return [...bag.votes.values()].filter((vote) => vote.postId === pid)
+    },
   }
 }

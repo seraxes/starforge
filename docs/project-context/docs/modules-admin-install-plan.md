@@ -43,7 +43,7 @@ The check result also stores the `@seraxes/core` version on the same `stable` co
 | Shows | Installed `@seraxes/core` version and the `stable` version |
 | Update | Yes, when `stable` is newer |
 | Remove | No |
-| Apply | The existing `install.sh update` plan: download that `@seraxes/core` package before stop, keep `/etc/starforge/starforge.env` and `media/`, keep `starforge.modules.json`, then `db:migrate`, build, restart. No `modules:sync` of optional packs. No seed. No second owner. No git clone and no git pull |
+| Apply | The existing `install.sh update` plan: download that `@seraxes/core` package before stop, keep `<install>/.env` and `media/`, keep `starforge.modules.json`, then `db:migrate`, build, restart. No `modules:sync` of optional packs. No seed. No second owner. No git clone and no git pull |
 
 A pack Update does not update Core. A later gate may refuse a pack Update when the installed Core is older than the Core version on `stable`. That gate is not part of M1–M6.
 

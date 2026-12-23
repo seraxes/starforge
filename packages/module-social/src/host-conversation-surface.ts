@@ -137,7 +137,7 @@ export async function loadHostConversationSurface(
       pack.settings.reactionIconMediaIds,
     )
 
-    const storedComments = await listCommentsForPost(post.id)
+    const storedComments = await listCommentsForPost(post.id, viewerUserId)
     const visibleComments = storedComments.filter((comment) =>
       canViewComment(comment, {
         viewerUserId,
@@ -147,6 +147,7 @@ export async function loadHostConversationSurface(
     const reactionRows = await listFeedReactions(
       [post.id],
       visibleComments.map((comment) => comment.id),
+      viewerUserId,
     )
     const personas = await getPersonas(
       [

@@ -46,8 +46,9 @@ export default async function AdminEnvironmentPage() {
     <section className="admin-section">
       <h2>Environment</h2>
       <p className="lede admin-lede">
-        Joomla-style env overlay for local/ops — writes <code>.env.local</code> (gitignored), not
-        Chrome / Settings / Postgres. Captcha and mail <em>policy</em> stay under{' '}
+        Writes the Environment file for this process: live installs use <code>.env</code> in the
+        Starforge directory; local <code>next dev</code> uses <code>.env.local</code>. Secrets stay
+        out of Chrome / Settings / Postgres. Captcha and mail <em>policy</em> stay under{' '}
         <Link href="/admin/site-chrome">Chrome</Link>; secret <em>values</em> live here.
         Restart the Node process after writes so Next reloads env.
       </p>

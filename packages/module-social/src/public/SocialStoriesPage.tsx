@@ -19,6 +19,7 @@ import { listMutedAuthorIdsForViewer } from '../quiet-store'
 import { loadSocialModuleSettings } from '../settings'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { arrangeStoryTray } from '../story-tray'
+import { listViewerStoryReactions } from '../reactions-store'
 import { listStoryTray, listStoryViewersForAuthor } from '../stories-store'
 import { DeleteStoryButton } from './StoryActions'
 import { FeedTabs } from './FeedTabs'
@@ -103,6 +104,12 @@ export default async function SocialStoriesPage({ params }: Args) {
     getTranslations('product:social'),
   ])
   const tray = await listStoryTray(userId, friendIds)
+  const storyReactions = await listViewerStoryReactions(
+    userId,
+    tray.map((row) => row.story.id),
+  )
+  const viewerStoryReactions: Record<string, (typeof storyReactions)[number]['kind']> = {}
+  for (const row of storyReactions) viewerStoryReactions[row.targetId] = row.kind
   const ownStories = tray.filter((row) => row.story.authorUserId === userId)
   const friendsStories = tray.filter((row) => row.story.authorUserId !== userId)
 
@@ -174,6 +181,9 @@ export default async function SocialStoriesPage({ params }: Args) {
             deleteStoryMessage={t('deleteStoryConfirm')}
             replyPlaceholder={t('storyReplyPlaceholder')}
             reactionsLabel={t('storyReactionsLabel')}
+            chatEnabled={isCatalogModuleEnabled(settings, MODULE_IDS.chat)}
+            allowStoryReactions={pack.settings.allowReactionsOnStories}
+            viewerStoryReactions={viewerStoryReactions}
             muteLabel={t('storyMute')}
             unmuteLabel={t('storyUnmute')}
             pauseLabel={t('storyPause')}

@@ -35,8 +35,11 @@ import {
   acceptFriendship,
   areBlocked,
   blockUser,
+  cancelFriendship,
   declineFriendship,
   requestFriendshipNotifying,
+  unblockUser,
+  unfriend,
 } from './friends-store'
 import {
   acceptGroupInvite,
@@ -53,12 +56,14 @@ import {
   seedDefaultGroupRanks,
   stickyGroupPost,
   updateGroupRank,
+  declineGroupInvite,
   declineGroupJoinRequest,
   deleteGroup,
   inviteToGroupNotifying,
   isUserActiveGroupMember,
   isUserGroupModerator,
   joinGroup,
+  leaveGroup,
   listOwnedGroups,
   removeGroupMember,
   renameGroup,
@@ -106,7 +111,13 @@ import {
   rejectPendingPost,
   setPostStaffHidden,
 } from './posts-store'
-import { addAlbumItem, createAlbum, findAlbum } from './albums-store'
+import {
+  addAlbumItem,
+  createAlbum,
+  deleteAlbum,
+  findAlbum,
+  removeAlbumItem,
+} from './albums-store'
 import { isAlbumOwnerType } from './albums'
 import { createLinkPost, createSharePost } from './share-links-store'
 import { followUser, unfollowUser } from './follows-store'
@@ -122,8 +133,22 @@ import {
 import { POLL_OPTIONS_MAX, POLL_OPTIONS_MIN } from './polls-checkin'
 import { splitPollOptionInput } from './stage'
 import { canInteract } from './interact'
+import {
+  acceptChallenge,
+  createChallenge,
+  declineChallenge,
+  inviteToChallengeNotifying,
+  submitChallengeEntry,
+} from './api.server'
+import { setChallengeLikeInDb, findChallengeById } from './challenge-store'
+import { areFriends } from './friends-store'
 import { createStory, deleteStory, recordStoryView } from './stories-store'
-import { createMemberReport, createStoryReport, resolveReport } from './reports-store'
+import {
+  createMemberReport,
+  createReport,
+  createStoryReport,
+  resolveReport,
+} from './reports-store'
 import {
   normalizeMediaIds,
   POST_MEDIA_IMAGE_MAX,
@@ -200,6 +225,45 @@ export async function createTextPostAction(
     }
   }
 
+  const challengeLengthRaw = String(formData.get('challengeLengthDays') ?? '').trim()
+  if (challengeLengthRaw) {
+    if (audienceRaw === 'group') {
+      return { error: 'A challenge uses a personal audience.' }
+    }
+    const lengthDays = Number(challengeLengthRaw)
+    const acceptWindowHours = Number(
+      String(formData.get('challengeAcceptWindowHours') ?? '').trim(),
+    )
+    const mediaId = String(formData.get('challengeMediaId') ?? '').trim() || null
+    const created = await createChallenge({
+      creatorUserId: userId,
+      body,
+      audience: audienceRaw,
+      mediaId,
+      lengthDays,
+      acceptWindowHours,
+    })
+    if (!created.ok) {
+      if (created.reason === 'disabled') {
+        return { error: 'Challenges are turned off in Social settings.' }
+      }
+      if (created.reason === 'invalid_timing') {
+        return { error: 'That challenge length does not cover the accept window.' }
+      }
+      if (created.reason === 'banned') return { error: 'You cannot post while banned.' }
+      if (created.reason === 'unknown_media') {
+        return { error: 'Choose media you uploaded yourself.' }
+      }
+      if (created.reason === 'audience_too_wide') {
+        return { error: 'That file cannot be attached to a wider audience.' }
+      }
+      return { error: 'Could not create the challenge.' }
+    }
+    revalidateComposerPath('/feed')
+    revalidateComposerPath(`/feed/post/${created.post.id}`)
+    return { ok: true, postId: created.post.id }
+  }
+
   const linkUrl = String(formData.get('linkUrl') ?? '').trim()
   if (linkUrl) {
     const linkResult = await createLinkPost({
@@ -217,6 +281,7 @@ export async function createTextPostAction(
       if (linkResult.reason === 'invalid_audience') return { error: 'Choose a valid audience.' }
       if (linkResult.reason === 'group_required') return { error: 'Choose a group you own.' }
       if (linkResult.reason === 'banned') return { error: 'You cannot post while banned.' }
+      if (linkResult.reason === 'blocked_word') return { error: 'That post is not allowed.' }
       return { error: 'Could not create the link post.' }
     }
     revalidateComposerPath('/feed')
@@ -330,12 +395,201 @@ export async function createTextPostAction(
   return { ok: true, postId: result.post.id }
 }
 
+export type SocialChallengeActionState = {
+  error?: string
+  ok?: boolean
+}
+
+async function loadChallengeInteract(
+  actorUserId: string,
+  otherUserId: string,
+) {
+  const { areBlocked } = await import('./friends-store')
+  const { getMemberBannedAt, isMemberAccountHidden } = await import('./members-store')
+  const actor = actorUserId.trim()
+  const other = otherUserId.trim()
+  const [isBlocked, actorBannedAt, otherBannedAt, actorHidden, otherHidden] =
+    await Promise.all([
+      actor && other && actor !== other ? areBlocked(actor, other) : Promise.resolve(false),
+      getMemberBannedAt(actor),
+      getMemberBannedAt(other),
+      isMemberAccountHidden(actor),
+      isMemberAccountHidden(other),
+    ])
+  return {
+    isBlocked,
+    actorHidden,
+    otherHidden,
+    actorBannedAt,
+    otherBannedAt,
+  }
+}
+
+function challengeActionError(reason: string): string {
+  if (reason === 'disabled') return 'Challenges are turned off in Social settings.'
+  if (reason === 'not_found' || reason === 'cannot_view') {
+    return 'That challenge is not available.'
+  }
+  if (reason === 'not_friends') return 'Invite an accepted friend.'
+  if (reason === 'blocked' || reason === 'cannot_interact') {
+    return 'You cannot do that on this challenge.'
+  }
+  if (reason === 'already_invited') return 'That friend is already on this challenge.'
+  if (reason === 'invite_cap') return 'This challenge is at the invite cap.'
+  if (reason === 'locked') return 'This challenge is closed for that action.'
+  if (reason === 'not_invited') return 'You do not have an open invite on this challenge.'
+  if (reason === 'not_accepted') return 'Accept the challenge before you submit an entry.'
+  if (reason === 'unknown_media') return 'Choose media you uploaded yourself.'
+  if (reason === 'audience_too_wide') {
+    return 'That file cannot be attached to a wider audience.'
+  }
+  if (reason === 'entrant_cannot_like') return 'Entrants cannot like this challenge.'
+  if (reason === 'banned') return 'You cannot do that while banned.'
+  return 'Could not update the challenge.'
+}
+
+/** Creator, or Social staff, invites an accepted friend. 1.0 allows more than one. */
+export async function inviteToChallengeAction(
+  _prev: SocialChallengeActionState,
+  formData: FormData,
+): Promise<SocialChallengeActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const challengeId = String(formData.get('challengeId') ?? '').trim()
+  const inviteeUserId = String(formData.get('inviteeUserId') ?? '').trim()
+  if (!challengeId || !inviteeUserId) return { error: 'Choose a friend to invite.' }
+
+  const challenge = await findChallengeById(challengeId)
+  if (!challenge) return { error: 'That challenge is not available.' }
+  const canManagePosts = await viewerMayModerateSocialContent(gate.userId)
+  const friends = await areFriends(challenge.creatorUserId, inviteeUserId)
+  const interact = await loadChallengeInteract(challenge.creatorUserId, inviteeUserId)
+  const result = await inviteToChallengeNotifying({
+    challengeId,
+    actorUserId: gate.userId,
+    inviteeUserId,
+    areFriends: friends,
+    interact,
+    canManagePosts,
+  })
+  if (!result.ok) return { error: challengeActionError(result.reason) }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/post')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+/** Challenged friend accepts an invite. */
+export async function acceptChallengeAction(
+  _prev: SocialChallengeActionState,
+  formData: FormData,
+): Promise<SocialChallengeActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const challengeId = String(formData.get('challengeId') ?? '').trim()
+  if (!challengeId) return { error: 'Choose a challenge.' }
+  const result = await acceptChallenge({
+    challengeId,
+    actorUserId: gate.userId,
+  })
+  if (!result.ok) return { error: challengeActionError(result.reason) }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/post')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+/** Challenged friend declines an invite. */
+export async function declineChallengeAction(
+  _prev: SocialChallengeActionState,
+  formData: FormData,
+): Promise<SocialChallengeActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const challengeId = String(formData.get('challengeId') ?? '').trim()
+  if (!challengeId) return { error: 'Choose a challenge.' }
+  const result = await declineChallenge({
+    challengeId,
+    actorUserId: gate.userId,
+  })
+  if (!result.ok) return { error: challengeActionError(result.reason) }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/post')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+/** Accepted entrant submits entry media. */
+export async function submitChallengeEntryAction(
+  _prev: SocialChallengeActionState,
+  formData: FormData,
+): Promise<SocialChallengeActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const challengeId = String(formData.get('challengeId') ?? '').trim()
+  const mediaId = String(formData.get('mediaId') ?? '').trim()
+  if (!challengeId) return { error: 'Choose a challenge.' }
+  if (!mediaId) return { error: 'Add a photo or video for your entry.' }
+  const result = await submitChallengeEntry({
+    challengeId,
+    actorUserId: gate.userId,
+    mediaId,
+  })
+  if (!result.ok) return { error: challengeActionError(result.reason) }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/post')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+/** Spectator like on a challenge entry. Entrants are refused. */
+export async function likeChallengeEntryAction(
+  _prev: SocialChallengeActionState,
+  formData: FormData,
+): Promise<SocialChallengeActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const challengeId = String(formData.get('challengeId') ?? '').trim()
+  const entryId = String(formData.get('entryId') ?? '').trim()
+  if (!challengeId || !entryId) return { error: 'Choose a challenge entry.' }
+
+  const challenge = await findChallengeById(challengeId)
+  if (!challenge) return { error: 'That challenge is not available.' }
+  const { findPost, canViewerSeePost } = await import('./posts-store')
+  const post = await findPost(challenge.postId)
+  if (!post || !(await canViewerSeePost(gate.userId, post))) {
+    return { error: 'That challenge is not available.' }
+  }
+  const interact = await loadChallengeInteract(gate.userId, challenge.creatorUserId)
+  const result = await setChallengeLikeInDb({
+    challengeId,
+    actorUserId: gate.userId,
+    entryId,
+    interact,
+  })
+  if (!result.ok) return { error: challengeActionError(result.reason) }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/post')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
 /** Author or Social staff (admin / dev) edits a post body. */
 export async function editPostAction(
   _prev: SocialFeedActionState,
   formData: FormData,
 ): Promise<SocialFeedActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -358,6 +612,8 @@ export async function editPostAction(
     if (result.reason === 'empty_body') return { error: 'Write something first.' }
     if (result.reason === 'poll_closed') return { error: 'That poll is closed.' }
     if (result.reason === 'not_found') return { error: 'That post is no longer there.' }
+    if (result.reason === 'banned') return { error: 'You cannot post while banned.' }
+    if (result.reason === 'blocked_word') return { error: 'That post is not allowed.' }
     return { error: 'Could not save the post.' }
   }
 
@@ -371,7 +627,7 @@ export async function deletePostAction(
   _prev: SocialFeedActionState,
   formData: FormData,
 ): Promise<SocialFeedActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -407,7 +663,7 @@ export async function setPostAudienceAction(
   _prev: SocialFeedActionState,
   formData: FormData,
 ): Promise<SocialFeedActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -456,6 +712,9 @@ export async function setPostAudienceAction(
     }
     if (result.reason === 'group_hold') {
       return { error: 'This post is waiting for group approval. Audience cannot change yet.' }
+    }
+    if (result.reason === 'group_moderator_hidden') {
+      return { error: 'This post was hidden by a group moderator. Audience cannot change.' }
     }
     return { error: 'Could not update who can see this.' }
   }
@@ -512,6 +771,7 @@ export async function createSharePostAction(
       return { error: 'That share would show the post to more people than the original allows.' }
     }
     if (result.reason === 'banned') return { error: 'You cannot share while banned.' }
+    if (result.reason === 'blocked_word') return { error: 'That post is not allowed.' }
     return { error: 'Could not share the post.' }
   }
 
@@ -532,10 +792,8 @@ export async function createGroupAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const name = String(formData.get('name') ?? '').trim()
   const categoryId = String(formData.get('categoryId') ?? '').trim()
@@ -615,11 +873,7 @@ async function groupDraftWriteGate(): Promise<
   | { ok: true; userId: string }
   | { ok: false; error: string }
 > {
-  const gate = await requireSocialMember()
-  if (!gate.ok) return { ok: false, error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { ok: false, error: rateLimited }
-  return { ok: true, userId: gate.userId }
+  return requireSocialMemberWrite()
 }
 
 /** Create a group draft (wizard). Verified email + pack caps required. */
@@ -756,7 +1010,7 @@ export async function setGroupCoverAction(
   _prev: SocialFeedActionState,
   formData: FormData,
 ): Promise<SocialFeedActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -796,7 +1050,7 @@ export async function joinGroupAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -822,7 +1076,7 @@ export async function acceptGroupInviteAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -831,7 +1085,59 @@ export async function acceptGroupInviteAction(
   const result = await acceptGroupInvite(groupId, gate.userId)
   if (!result.ok) {
     if (result.reason === 'not_invited') return { error: 'No invite to accept.' }
+    if (result.reason === 'banned') return { error: 'You cannot join while banned.' }
+    if (result.reason === 'member_cap') return { error: 'This group is full.' }
     return { error: 'Could not accept the invite.' }
+  }
+
+  revalidatePath('/feed/groups')
+  revalidatePath('/feed/g')
+  return { ok: true, groupId }
+}
+
+/** Leave a group. Owner must transfer or delete first. Banned members may still leave. */
+export async function leaveGroupAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+
+  const result = await leaveGroup(groupId, gate.userId)
+  if (!result.ok) {
+    if (result.reason === 'not_member') return { error: 'You are not a member of this group.' }
+    if (result.reason === 'protected_member') {
+      return { error: 'Transfer or delete the group before leaving.' }
+    }
+    if (result.reason === 'not_found') return { error: 'Group not found.' }
+    return { error: 'Could not leave the group.' }
+  }
+
+  revalidatePath('/feed/groups')
+  revalidatePath('/feed/g')
+  return { ok: true, groupId }
+}
+
+/** Invitee declines a group invite. Missing invite is refused. */
+export async function declineGroupInviteAction(
+  _prev: SocialGroupActionState,
+  formData: FormData,
+): Promise<SocialGroupActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const groupId = String(formData.get('groupId') ?? '').trim()
+  if (!groupId) return { error: 'Missing group.' }
+
+  const result = await declineGroupInvite(groupId, gate.userId)
+  if (!result.ok) {
+    if (result.reason === 'not_invited') return { error: 'No invite to decline.' }
+    if (result.reason === 'already_member') return { error: 'You are already a member.' }
+    if (result.reason === 'not_found') return { error: 'Group not found.' }
+    return { error: 'Could not decline the invite.' }
   }
 
   revalidatePath('/feed/groups')
@@ -844,7 +1150,7 @@ export async function approveGroupJoinAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -882,7 +1188,7 @@ export async function declineGroupJoinAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -919,10 +1225,8 @@ export async function inviteToGroupAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   const inviteeUserId = String(formData.get('inviteeUserId') ?? '').trim()
@@ -957,14 +1261,12 @@ export async function createGroupWallPostAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   if (!groupId) return { error: 'Missing group.' }
-  if (!(await isUserActiveGroupMember(gate.userId, groupId))) {
+  if (!(await isUserActiveGroupMember({ userId: gate.userId, groupId }))) {
     return { error: 'Join the group to post on the wall.' }
   }
 
@@ -979,6 +1281,7 @@ export async function createGroupWallPostAction(
   if (!result.ok) {
     if (result.reason === 'empty_body') return { error: 'Write something before posting.' }
     if (result.reason === 'banned') return { error: 'You cannot post while banned.' }
+    if (result.reason === 'blocked_word') return { error: 'That post is not allowed.' }
     if (result.reason === 'disabled_kind') {
       return { error: 'That post type is turned off in Social settings.' }
     }
@@ -1008,10 +1311,8 @@ export async function approveGroupHoldAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
   const postId = String(formData.get('postId') ?? '').trim()
   if (!postId) return { error: 'Choose a post.' }
   const { gates } = await groupHoldGates(gate.userId, postId)
@@ -1036,10 +1337,8 @@ export async function rejectGroupHoldAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
   const postId = String(formData.get('postId') ?? '').trim()
   if (!postId) return { error: 'Choose a post.' }
   const { gates } = await groupHoldGates(gate.userId, postId)
@@ -1064,10 +1363,8 @@ export async function hideGroupWallPostAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
   const postId = String(formData.get('postId') ?? '').trim()
   if (!postId) return { error: 'Choose a post.' }
   const { gates } = await groupHoldGates(gate.userId, postId)
@@ -1092,10 +1389,8 @@ export async function restoreGroupModeratorHideAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
   const postId = String(formData.get('postId') ?? '').trim()
   if (!postId) return { error: 'Choose a post.' }
   const { gates } = await groupHoldGates(gate.userId, postId)
@@ -1141,7 +1436,7 @@ function rankFlagsFromForm(formData: FormData) {
 export async function seedGroupRanksAction(
   groupId: string,
 ): Promise<SocialGroupActionState & { ranks?: unknown }> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
   const id = groupId.trim()
   if (!id) return { error: 'Missing group.' }
@@ -1177,7 +1472,7 @@ export async function saveGroupWizardRanksAction(
     canManageCalendar?: boolean
   }>,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
   const id = groupId.trim()
   if (!id) return { error: 'Missing group.' }
@@ -1213,10 +1508,8 @@ export async function renameGroupAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   const name = String(formData.get('name') ?? '').trim()
@@ -1243,10 +1536,8 @@ export async function setGroupModerationAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   const moderation = String(formData.get('moderation') ?? '').trim()
@@ -1275,10 +1566,8 @@ export async function updateGroupRankAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   const rankId = String(formData.get('rankId') ?? '').trim()
@@ -1315,7 +1604,7 @@ export async function createGroupRankAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1349,7 +1638,7 @@ export async function assignGroupRankAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1383,7 +1672,7 @@ export async function setGroupMemberRoleAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1413,7 +1702,7 @@ export async function removeGroupMemberAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1446,7 +1735,7 @@ export async function addGroupDocumentAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1481,7 +1770,7 @@ export async function stickyGroupPostAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1506,7 +1795,7 @@ export async function announceGroupPostAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1538,10 +1827,8 @@ export async function setGroupFormDefinitionAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
   const formDefinitionId = String(formData.get('formDefinitionId') ?? '').trim() || null
@@ -1571,7 +1858,7 @@ export async function transferGroupAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1605,7 +1892,7 @@ export async function deleteGroupAction(
   _prev: SocialGroupActionState,
   formData: FormData,
 ): Promise<SocialGroupActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const groupId = String(formData.get('groupId') ?? '').trim()
@@ -1651,10 +1938,8 @@ export async function createPageAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const name = String(formData.get('name') ?? '').trim()
   const description = String(formData.get('description') ?? '').trim()
@@ -1743,10 +2028,8 @@ export async function createPageDraftAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const session = await getAppSession()
   const sessionVerified = Boolean(
@@ -1805,10 +2088,8 @@ export async function updatePageDraftAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   if (!pageId) return { error: 'Missing page.' }
@@ -1871,10 +2152,8 @@ export async function deleteSocialPageAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   if (!pageId) return { error: 'Missing page.' }
@@ -1894,7 +2173,7 @@ export async function deletePageDraftAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
@@ -1914,10 +2193,8 @@ export async function publishPageAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   if (!pageId) return { error: 'Missing page.' }
@@ -1989,10 +2266,8 @@ export async function claimPageHandleAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   const handle = String(formData.get('handle') ?? '')
@@ -2051,7 +2326,7 @@ export async function cancelPageHandlePendingAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
@@ -2078,10 +2353,8 @@ export async function updatePageSettingsAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   if (!pageId) return { error: 'Missing page.' }
@@ -2152,7 +2425,7 @@ export async function setPageCoverAction(
   _prev: SocialFeedActionState,
   formData: FormData,
 ): Promise<SocialFeedActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
@@ -2192,7 +2465,7 @@ export async function likePageAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
@@ -2220,7 +2493,7 @@ export async function unlikePageAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
@@ -2243,7 +2516,7 @@ export async function addPageAdminAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
@@ -2275,14 +2548,12 @@ export async function createPageWallPostAction(
   _prev: SocialPageActionState,
   formData: FormData,
 ): Promise<SocialPageActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const pageId = String(formData.get('pageId') ?? '').trim()
   if (!pageId) return { error: 'Missing page.' }
-  if (!(await isUserPageAdmin(gate.userId, pageId))) {
+  if (!(await isUserPageAdmin({ userId: gate.userId, pageId }))) {
     return { error: 'Only page admins can post on the wall.' }
   }
 
@@ -2297,6 +2568,7 @@ export async function createPageWallPostAction(
   if (!result.ok) {
     if (result.reason === 'empty_body') return { error: 'Write something before posting.' }
     if (result.reason === 'banned') return { error: 'You cannot post while banned.' }
+    if (result.reason === 'blocked_word') return { error: 'That post is not allowed.' }
     if (result.reason === 'disabled_kind') {
       return { error: 'That post type is turned off in Social settings.' }
     }
@@ -2319,10 +2591,8 @@ export async function createStoryAction(
   _prev: SocialStoryActionState,
   formData: FormData,
 ): Promise<SocialStoryActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const mediaId = String(formData.get('mediaId') ?? '').trim()
   const background = String(formData.get('background') ?? '').trim()
@@ -2579,7 +2849,7 @@ export async function deleteStoryAction(
   _prev: SocialStoryActionState,
   formData: FormData,
 ): Promise<SocialStoryActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const storyId = String(formData.get('storyId') ?? '').trim()
@@ -2606,7 +2876,7 @@ export async function recordStoryViewAction(
   _prev: SocialStoryActionState,
   formData: FormData,
 ): Promise<SocialStoryActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const storyId = String(formData.get('storyId') ?? '').trim()
@@ -2657,10 +2927,8 @@ export async function createAlbumAction(
   _prev: SocialAlbumActionState,
   formData: FormData,
 ): Promise<SocialAlbumActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const title = String(formData.get('title') ?? '').trim()
   const ownerTypeRaw = String(formData.get('ownerType') ?? '').trim()
@@ -2673,10 +2941,16 @@ export async function createAlbumAction(
   let isPageAdmin = false
   const staffOverride = await viewerMayModerateSocialContent(gate.userId)
   if (ownerTypeRaw === 'group') {
-    isGroupMember = await isUserActiveGroupMember(ownerId, gate.userId)
+    isGroupMember = await isUserActiveGroupMember({
+      userId: gate.userId,
+      groupId: ownerId,
+    })
     if (!isGroupMember && !staffOverride) return { error: 'Join the group to create an album.' }
   } else if (ownerTypeRaw === 'page') {
-    isPageAdmin = await isUserPageAdmin(ownerId, gate.userId)
+    isPageAdmin = await isUserPageAdmin({
+      userId: gate.userId,
+      pageId: ownerId,
+    })
     if (!isPageAdmin) return { error: 'Only page admins can create albums.' }
   } else if (ownerId !== gate.userId) {
     return { error: 'You can only create albums on your own profile.' }
@@ -2712,10 +2986,8 @@ export async function addAlbumItemAction(
   _prev: SocialAlbumActionState,
   formData: FormData,
 ): Promise<SocialAlbumActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const albumId = String(formData.get('albumId') ?? '').trim()
   const mediaId = String(formData.get('mediaId') ?? '').trim()
@@ -2731,17 +3003,25 @@ export async function addAlbumItemAction(
   let isGroupMember = false
   let isPageAdmin = false
   if (album.ownerType === 'group') {
-    isGroupMember = await isUserActiveGroupMember(album.ownerId, gate.userId)
+    isGroupMember = await isUserActiveGroupMember({
+      userId: gate.userId,
+      groupId: album.ownerId,
+    })
   } else if (album.ownerType === 'page') {
-    isPageAdmin = await isUserPageAdmin(album.ownerId, gate.userId)
+    isPageAdmin = await isUserPageAdmin({
+      userId: gate.userId,
+      pageId: album.ownerId,
+    })
   }
 
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
   const result = await addAlbumItem({
     albumId,
     mediaId,
     actorUserId: gate.userId,
     isGroupMember,
     isPageAdmin,
+    staffOverride,
   })
   if (!result.ok) {
     if (result.reason === 'banned') return { error: 'You cannot add to albums while banned.' }
@@ -2755,9 +3035,83 @@ export async function addAlbumItemAction(
   return { ok: true, albumId, itemId: result.item.id }
 }
 
+/** Remove one Media bind from an album. The file stays in Media. */
+export async function removeAlbumItemAction(
+  _prev: SocialAlbumActionState,
+  formData: FormData,
+): Promise<SocialAlbumActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const albumId = String(formData.get('albumId') ?? '').trim()
+  const mediaId = String(formData.get('mediaId') ?? '').trim()
+  if (!albumId) return { error: 'Choose an album.' }
+  if (!mediaId) return { error: 'Choose a file.' }
+
+  const album = await findAlbum(albumId)
+  if (!album) return { error: 'Album not found.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await removeAlbumItem({
+    albumId,
+    mediaId,
+    actorUserId: gate.userId,
+    staffOverride,
+  })
+  if (!result.ok) {
+    if (result.reason === 'not_allowed') return { error: 'You cannot change this album.' }
+    if (result.reason === 'not_found') return { error: 'That file is not in this album.' }
+    return { error: 'Could not remove that file.' }
+  }
+
+  revalidateAlbumOwnerPaths(album.ownerType, album.ownerId)
+  return { ok: true, albumId, itemId: result.item.id }
+}
+
+/** Delete an album and its item binds. Media files stay. */
+export async function deleteAlbumAction(
+  _prev: SocialAlbumActionState,
+  formData: FormData,
+): Promise<SocialAlbumActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const albumId = String(formData.get('albumId') ?? '').trim()
+  if (!albumId) return { error: 'Choose an album.' }
+
+  const album = await findAlbum(albumId)
+  if (!album) return { error: 'Album not found.' }
+
+  const staffOverride = await viewerMayModerateSocialContent(gate.userId)
+  const result = await deleteAlbum({
+    albumId,
+    actorUserId: gate.userId,
+    staffOverride,
+  })
+  if (!result.ok) {
+    if (result.reason === 'not_allowed') return { error: 'You cannot delete this album.' }
+    if (result.reason === 'not_found') return { error: 'Album not found.' }
+    return { error: 'Could not delete the album.' }
+  }
+
+  revalidateAlbumOwnerPaths(album.ownerType, album.ownerId)
+  return { ok: true, albumId }
+}
+
 export type SocialPeopleActionState = {
   error?: string
   ok?: boolean
+}
+
+/** Member write: signed-in Social member, then the shared write limiter. Staff are not exempt. */
+async function requireSocialMemberWrite(): Promise<
+  { ok: true; userId: string } | { ok: false; error: string }
+> {
+  const gate = await requireSocialMember()
+  if (!gate.ok) return gate
+  const rateLimited = await socialWriteRateLimited(gate.userId)
+  if (rateLimited) return { ok: false, error: rateLimited }
+  return gate
 }
 
 async function requireSocialMember(): Promise<
@@ -2832,10 +3186,8 @@ export async function createCommentAction(
   _prev: SocialCommentActionState,
   formData: FormData,
 ): Promise<SocialCommentActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const postId = String(formData.get('postId') ?? '').trim()
   const parentCommentId = String(formData.get('parentCommentId') ?? '').trim() || null
@@ -2873,7 +3225,7 @@ export async function editCommentAction(
   _prev: SocialCommentActionState,
   formData: FormData,
 ): Promise<SocialCommentActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const commentId = String(formData.get('commentId') ?? '').trim()
@@ -2891,6 +3243,9 @@ export async function editCommentAction(
     if (result.reason === 'empty_body') return { error: 'Write a comment first.' }
     if (result.reason === 'not_author') return { error: 'You can only edit your own comments.' }
     if (result.reason === 'not_found') return { error: 'That comment is no longer there.' }
+    if (result.reason === 'banned') return { error: 'You cannot comment while banned.' }
+    if (result.reason === 'too_long') return { error: 'That comment is too long.' }
+    if (result.reason === 'blocked_word') return { error: 'That comment is not allowed.' }
     return { error: 'Could not save the comment.' }
   }
 
@@ -2907,7 +3262,7 @@ export async function deleteCommentAction(
   _prev: SocialCommentActionState,
   formData: FormData,
 ): Promise<SocialCommentActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const commentId = String(formData.get('commentId') ?? '').trim()
@@ -2941,7 +3296,7 @@ export async function hideGroupCommentAction(
   _prev: SocialCommentActionState,
   formData: FormData,
 ): Promise<SocialCommentActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
   const commentId = String(formData.get('commentId') ?? '').trim()
   if (!commentId) return { error: 'Choose a comment.' }
@@ -2968,22 +3323,23 @@ export async function hideGroupCommentAction(
   return { ok: true, commentId }
 }
 
-/** Set the viewer's reaction on a post or a comment. One row per person per target. */
+/** Set the viewer's reaction on a post, a comment, or a story. One row per person per target. */
 export async function setReactionAction(
   _prev: SocialCommentActionState,
   formData: FormData,
 ): Promise<SocialCommentActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const targetType = String(formData.get('targetType') ?? '').trim()
   const targetId = String(formData.get('targetId') ?? '').trim()
   const kind = String(formData.get('kind') ?? '').trim()
   const remove = String(formData.get('remove') ?? '').trim() === '1'
-  if (!targetId || (targetType !== 'post' && targetType !== 'comment')) {
-    return { error: 'Choose a post or a comment.' }
+  if (
+    !targetId ||
+    (targetType !== 'post' && targetType !== 'comment' && targetType !== 'story')
+  ) {
+    return { error: 'Choose a post, a comment, or a story.' }
   }
 
   if (remove) {
@@ -3001,8 +3357,9 @@ export async function setReactionAction(
     }
     revalidatePath('/feed')
     revalidatePath('/feed/post')
+    revalidatePath('/feed/stories')
     if (targetType === 'post') await revalidateHostConversationPath(targetId)
-    else {
+    else if (targetType === 'comment') {
       const { findComment } = await import('./comments-store')
       const comment = await findComment(targetId)
       if (comment) await revalidateHostConversationPath(comment.postId)
@@ -3010,11 +3367,13 @@ export async function setReactionAction(
     return { ok: true, commentId: `${targetType}:${targetId}:clear` }
   }
 
-  const { likeComment, likePost } = await import('./reactions-store')
+  const { likeComment, likePost, likeStory } = await import('./reactions-store')
   const result =
     targetType === 'comment'
       ? await likeComment({ actorUserId: gate.userId, commentId: targetId, kind })
-      : await likePost({ actorUserId: gate.userId, postId: targetId, kind })
+      : targetType === 'story'
+        ? await likeStory({ actorUserId: gate.userId, storyId: targetId, kind })
+        : await likePost({ actorUserId: gate.userId, postId: targetId, kind })
   if (!result.ok) {
     if (result.reason === 'disabled_kind') return { error: 'That reaction is turned off.' }
     if (result.reason === 'invalid_kind') return { error: 'Choose a reaction.' }
@@ -3026,8 +3385,9 @@ export async function setReactionAction(
 
   revalidatePath('/feed')
   revalidatePath('/feed/post')
+  revalidatePath('/feed/stories')
   if (targetType === 'post') await revalidateHostConversationPath(targetId)
-  else {
+  else if (targetType === 'comment') {
     const { findComment } = await import('./comments-store')
     const comment = await findComment(targetId)
     if (comment) await revalidateHostConversationPath(comment.postId)
@@ -3035,15 +3395,57 @@ export async function setReactionAction(
   return { ok: true, commentId: `${targetType}:${targetId}:${result.reaction.kind}` }
 }
 
+export type SocialStoryReplyActionState = {
+  error?: string
+  ok?: boolean
+  storyId?: string
+}
+
+/** Send a story reply through Chat. Does not store a Social comment. */
+export async function replyToStoryAction(
+  _prev: SocialStoryReplyActionState,
+  formData: FormData,
+): Promise<SocialStoryReplyActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const storyId = String(formData.get('storyId') ?? '').trim()
+  const body = String(formData.get('storyReply') ?? '')
+  if (!storyId) return { error: 'That story is not available.' }
+
+  const { replyToStory } = await import('./story-reply-store')
+  const result = await replyToStory({
+    actorUserId: gate.userId,
+    storyId,
+    body,
+  })
+  if (!result.ok) {
+    if (result.reason === 'empty') return { error: 'Write a reply.' }
+    if (result.reason === 'self') return { error: 'You cannot reply to your own story.' }
+    if (result.reason === 'chat_off') return { error: 'Chat is off.' }
+    if (
+      result.reason === 'cannot_view' ||
+      result.reason === 'cannot_interact' ||
+      result.reason === 'refused'
+    ) {
+      return { error: 'You cannot reply to that story.' }
+    }
+    return { error: 'Could not send the reply.' }
+  }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/stories')
+  revalidatePath('/messages')
+  return { ok: true, storyId }
+}
+
 /** Send a friend request from /feed/people. Mail failure does not roll back. */
 export async function requestFriendAction(
   _prev: SocialPeopleActionState,
   formData: FormData,
 ): Promise<SocialPeopleActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const otherId = String(formData.get('userId') ?? '').trim()
   if (!otherId) return { error: 'Choose a member.' }
@@ -3071,7 +3473,7 @@ export async function acceptFriendAction(
   _prev: SocialPeopleActionState,
   formData: FormData,
 ): Promise<SocialPeopleActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const otherId = String(formData.get('userId') ?? '').trim()
@@ -3094,7 +3496,7 @@ export async function declineFriendAction(
   _prev: SocialPeopleActionState,
   formData: FormData,
 ): Promise<SocialPeopleActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const otherId = String(formData.get('userId') ?? '').trim()
@@ -3111,12 +3513,85 @@ export async function declineFriendAction(
   return { ok: true }
 }
 
+/** Cancel an outgoing friend request. */
+export async function cancelFriendAction(
+  _prev: SocialPeopleActionState,
+  formData: FormData,
+): Promise<SocialPeopleActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const otherId = String(formData.get('userId') ?? '').trim()
+  if (!otherId) return { error: 'Choose a member.' }
+
+  const result = await cancelFriendship(gate.userId, otherId)
+  if (!result.ok) {
+    if (result.reason === 'blocked') return { error: 'You cannot cancel this request.' }
+    if (result.reason === 'not_requester') return { error: 'You cannot cancel this request.' }
+    return { error: 'Could not cancel the request.' }
+  }
+
+  revalidatePath('/feed/people')
+  revalidatePath('/feed/requests')
+  revalidatePath('/feed')
+  return { ok: true }
+}
+
+/** Unfriend an accepted pair. A blocked pair stays refused. */
+export async function unfriendAction(
+  _prev: SocialPeopleActionState,
+  formData: FormData,
+): Promise<SocialPeopleActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const otherId = String(formData.get('userId') ?? '').trim()
+  if (!otherId) return { error: 'Choose a member.' }
+
+  const result = await unfriend(gate.userId, otherId)
+  if (!result.ok) {
+    if (result.reason === 'blocked') return { error: 'You cannot unfriend this member.' }
+    if (result.reason === 'not_friends') return { error: 'You are not friends with this member.' }
+    return { error: 'Could not unfriend this member.' }
+  }
+
+  revalidatePath('/feed/people')
+  revalidatePath('/feed')
+  return { ok: true }
+}
+
+/** Clear only this member’s own block. Banned members may still unblock. */
+export async function unblockUserAction(
+  _prev: SocialPeopleActionState,
+  formData: FormData,
+): Promise<SocialPeopleActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const otherId = String(formData.get('userId') ?? '').trim()
+  if (!otherId) return { error: 'Choose a member.' }
+  if (otherId === gate.userId) return { error: 'You cannot unblock yourself.' }
+
+  const result = await unblockUser(gate.userId, otherId)
+  if (!result.ok) {
+    if (result.reason === 'not_blocker') return { error: 'You cannot unblock this member.' }
+    return { error: 'Could not unblock this member.' }
+  }
+
+  revalidatePath('/feed')
+  revalidatePath('/feed/people')
+  revalidatePath('/feed/following')
+  revalidatePath('/feed/post')
+  revalidatePath('/feed/u')
+  return { ok: true }
+}
+
 /** Block a member from a post/comment ··· menu. */
 export async function blockUserAction(
   _prev: SocialPeopleActionState,
   formData: FormData,
 ): Promise<SocialPeopleActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const otherId = String(formData.get('userId') ?? '').trim()
@@ -3147,7 +3622,7 @@ export async function hidePostAction(
   _prev: SocialQuietActionState,
   formData: FormData,
 ): Promise<SocialQuietActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -3171,7 +3646,7 @@ export async function unhidePostAction(
   _prev: SocialQuietActionState,
   formData: FormData,
 ): Promise<SocialQuietActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -3194,7 +3669,7 @@ export async function muteUserAction(
   _prev: SocialQuietActionState,
   formData: FormData,
 ): Promise<SocialQuietActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const otherId = String(formData.get('userId') ?? '').trim()
@@ -3224,7 +3699,7 @@ export async function unmuteUserAction(
   _prev: SocialQuietActionState,
   formData: FormData,
 ): Promise<SocialQuietActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const otherId = String(formData.get('userId') ?? '').trim()
@@ -3254,7 +3729,7 @@ export async function reportStoryAction(
   _prev: SocialStoryReportActionState,
   formData: FormData,
 ): Promise<SocialStoryReportActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const storyId = String(formData.get('storyId') ?? '').trim()
@@ -3293,10 +3768,8 @@ export async function reportMemberAction(
   _prev: SocialMemberReportActionState,
   formData: FormData,
 ): Promise<SocialMemberReportActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const targetUserId = String(formData.get('userId') ?? '').trim()
   const reason = String(formData.get('reason') ?? '').trim()
@@ -3317,6 +3790,85 @@ export async function reportMemberAction(
   }
 
   revalidatePath('/feed/u')
+  revalidatePath('/admin/social')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+export type SocialPostReportActionState = {
+  error?: string
+  ok?: boolean
+}
+
+function reportRefuseError(
+  reason: string,
+  target: 'post' | 'comment',
+): string {
+  if (reason === 'no_post') return 'That post is not available.'
+  if (reason === 'cannot_view') {
+    return target === 'comment'
+      ? 'You cannot report this comment.'
+      : 'You cannot report this post.'
+  }
+  if (reason === 'comment_not_found') return 'That comment is not available.'
+  if (reason === 'invalid_reason') return 'That report reason is off.'
+  return target === 'comment'
+    ? 'Could not report this comment.'
+    : 'Could not report this post.'
+}
+
+/** File a post report. A second flag updates the open row. */
+export async function reportPostAction(
+  _prev: SocialPostReportActionState,
+  formData: FormData,
+): Promise<SocialPostReportActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const postId = String(formData.get('postId') ?? '').trim()
+  const reason = String(formData.get('reason') ?? '').trim()
+  const note = String(formData.get('note') ?? '')
+  if (!postId) return { error: 'That post is not available.' }
+
+  const result = await createReport({
+    reporterUserId: gate.userId,
+    postId,
+    reason,
+    note,
+  })
+  if (!result.ok) return { error: reportRefuseError(result.reason, 'post') }
+
+  revalidatePath('/feed')
+  revalidatePath('/admin/social')
+  refreshCurrentRoute()
+  return { ok: true }
+}
+
+/** File a comment report on a visible post. A second flag updates the open row. */
+export async function reportCommentAction(
+  _prev: SocialPostReportActionState,
+  formData: FormData,
+): Promise<SocialPostReportActionState> {
+  const gate = await requireSocialMemberWrite()
+  if (!gate.ok) return { error: gate.error }
+
+  const postId = String(formData.get('postId') ?? '').trim()
+  const commentId = String(formData.get('commentId') ?? '').trim()
+  const reason = String(formData.get('reason') ?? '').trim()
+  const note = String(formData.get('note') ?? '')
+  if (!postId) return { error: 'That post is not available.' }
+  if (!commentId) return { error: 'That comment is not available.' }
+
+  const result = await createReport({
+    reporterUserId: gate.userId,
+    postId,
+    commentId,
+    reason,
+    note,
+  })
+  if (!result.ok) return { error: reportRefuseError(result.reason, 'comment') }
+
+  revalidatePath('/feed')
   revalidatePath('/admin/social')
   refreshCurrentRoute()
   return { ok: true }
@@ -3347,7 +3899,7 @@ export async function resolveSocialReportAction(
   const status = String(formData.get('status') ?? '').trim()
   if (!reportId) return { error: 'Missing report.' }
   if (status !== 'hidden' && status !== 'dismissed') {
-    return { error: 'Choose Hide or Dismiss.' }
+    return { error: 'Choose Hide, Remove, Ban, or Dismiss.' }
   }
 
   const result = await resolveReport(
@@ -3357,6 +3909,7 @@ export async function resolveSocialReportAction(
   if (!result.ok) {
     if (result.reason === 'not_found') return { error: 'Report not found.' }
     if (result.reason === 'not_open') return { error: 'Report is already resolved.' }
+    if (result.reason === 'cannot_manage') return { error: 'Not allowed.' }
     return { error: 'Could not resolve the report.' }
   }
 
@@ -3375,10 +3928,8 @@ export async function followUserAction(
   _prev: SocialFollowActionState,
   formData: FormData,
 ): Promise<SocialFollowActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const otherId = String(formData.get('userId') ?? '').trim()
   if (!otherId) return { error: 'Choose a member.' }
@@ -3407,7 +3958,7 @@ export async function unfollowUserAction(
   _prev: SocialFollowActionState,
   formData: FormData,
 ): Promise<SocialFollowActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const otherId = String(formData.get('userId') ?? '').trim()
@@ -3435,7 +3986,7 @@ export async function savePostAction(
   _prev: SocialSaveActionState,
   formData: FormData,
 ): Promise<SocialSaveActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -3461,7 +4012,7 @@ export async function unsavePostAction(
   _prev: SocialSaveActionState,
   formData: FormData,
 ): Promise<SocialSaveActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -3489,10 +4040,8 @@ export async function votePollAction(
   _prev: SocialPollActionState,
   formData: FormData,
 ): Promise<SocialPollActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
-  const rateLimited = await socialWriteRateLimited(gate.userId)
-  if (rateLimited) return { error: rateLimited }
 
   const postId = String(formData.get('postId') ?? '').trim()
   const optionId = String(formData.get('optionId') ?? '').trim()
@@ -3526,7 +4075,7 @@ export async function closePollAction(
   _prev: SocialPollActionState,
   formData: FormData,
 ): Promise<SocialPollActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()
@@ -3554,7 +4103,7 @@ export async function editPollAction(
   _prev: SocialPollActionState,
   formData: FormData,
 ): Promise<SocialPollActionState> {
-  const gate = await requireSocialMember()
+  const gate = await requireSocialMemberWrite()
   if (!gate.ok) return { error: gate.error }
 
   const postId = String(formData.get('postId') ?? '').trim()

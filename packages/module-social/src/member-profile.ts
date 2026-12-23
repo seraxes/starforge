@@ -51,6 +51,7 @@ type MemberComposerSwitches = {
   allowLink?: boolean | null
   allowPoll?: boolean | null
   allowCheckin?: boolean | null
+  allowChallenge?: boolean | null
 }
 
 /**
@@ -72,7 +73,8 @@ export function memberPageShowsComposer(args: {
       settings.allowMedia ||
       settings.allowLink ||
       settings.allowPoll ||
-      settings.allowCheckin,
+      settings.allowCheckin ||
+      settings.allowChallenge,
   )
 }
 

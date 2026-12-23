@@ -16,6 +16,7 @@ import {
   personaMediaSrc,
 } from '@/modules/profiles/api.server'
 
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { listMemberFeedPosts } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { listOwnedGroups } from '../groups-store'
@@ -24,12 +25,14 @@ import { isReservedFeedHandle, memberFeedHref } from '../posts'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
 import { FeedComposer } from './FeedComposer'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { SocialMemberProfileBlock } from './SocialMemberProfileBlock'
 
 type Args = {
   params: Promise<{ locale: string; handle: string }>
+  searchParams?: Promise<{ before?: string; beforeId?: string }>
   /** When true, only reserved handles resolve (route `/feed/u/[handle]`). */
   reservedOnly?: boolean
 }
@@ -73,9 +76,13 @@ export async function generateMetadata({
 /** Member wall under `/feed/[handle]` or `/feed/u/[handle]` for reserved words. */
 export default async function SocialMemberFeedPage({
   params,
+  searchParams,
   reservedOnly = false,
 }: Args) {
-  const { locale: localeParam, handle: handleRaw } = await params
+  const [{ locale: localeParam, handle: handleRaw }, query] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve({} as { before?: string; beforeId?: string }),
+  ])
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
@@ -101,7 +108,12 @@ export default async function SocialMemberFeedPage({
 
   const viewerId = viewer.userId?.trim() || null
   const ownerUserId = found.persona.userId
-  const posts = await listMemberFeedPosts(viewerId, ownerUserId)
+  const pageSize = pack.settings.feedPageSize
+  const feedCursor = readFeedCursor(query.before, query.beforeId)
+  const posts = await listMemberFeedPosts(viewerId, ownerUserId, {
+    limit: pageSize,
+    cursor: feedCursor,
+  })
   const personas = await getPersonas(
     posts.map((p) => p.authorUserId),
     viewer,
@@ -110,6 +122,7 @@ export default async function SocialMemberFeedPage({
     post,
     author: personas.get(post.authorUserId) ?? null,
   }))
+  const olderHref = feedOlderHref(nextPath, posts.at(-1), pageSize, posts.length)
 
   const t = await getTranslations('product:social')
   const tabFlags = socialPublicNavFlags(pack.settings)
@@ -153,6 +166,11 @@ export default async function SocialMemberFeedPage({
             allowLink={pack.settings.allowLink}
             allowPoll={pack.settings.allowPoll}
             allowCheckin={pack.settings.allowCheckin}
+            allowChallenge={pack.settings.allowChallenge}
+            challengeMinLengthDays={pack.settings.challengeMinLengthDays}
+            challengeMaxLengthDays={pack.settings.challengeMaxLengthDays}
+            allowChallengeWindow24={pack.settings.allowChallengeWindow24}
+            allowChallengeWindow48={pack.settings.allowChallengeWindow48}
             maxImages={pack.settings.maxImagesPerPost}
             imageMaxWidth={pack.settings.feedImageMaxWidthPx}
             imageMaxHeight={pack.settings.feedImageMaxHeightPx}
@@ -170,6 +188,7 @@ export default async function SocialMemberFeedPage({
             emptyMessage={t('emptyNoVisiblePosts')}
             showShare
           />
+          {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlderPosts')} /> : null}
         </section>
       </div>
     </div>

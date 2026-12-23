@@ -35,7 +35,7 @@ import {
 import path from 'node:path'
 
 import {
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   STARFORGE_SERVICE_USER,
   serviceUserAddArgs,
   parseEnvFile,
@@ -274,7 +274,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   if (!parsed.ok) fail(parsed.detail)
 
   const targetDir = path.resolve(parsed.targetDir || process.cwd())
-  const envFilePath = parsed.envFilePath || DEFAULT_ENV_FILE_PATH
+  const envFilePath = parsed.envFilePath || defaultEnvFilePath(targetDir)
 
   if (!existsSync(envFilePath)) {
     fail(`Env file missing: ${envFilePath} (run the core install step first)`)
@@ -334,7 +334,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     },
   })
   if (!leaveEnv.ok || leaveEnv.plan?.action !== 'skip') {
-    fail('Service step must leave /etc/starforge/starforge.env (and secrets) unchanged')
+    fail('Service step must leave the install-dir .env (and secrets) unchanged')
   }
   log('Env file left unchanged (three secrets not replaced)')
 

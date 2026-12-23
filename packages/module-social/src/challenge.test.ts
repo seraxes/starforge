@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import {
   challengePhaseDeadline,
   computeAcceptDeadline,
@@ -8,11 +12,33 @@ import {
   computeUploadDeadline,
   createChallengeMemory,
   decideChallengeMultiInvite,
+  decideCreateChallenge,
   isChallengeShareForbidden,
   isValidChallengeTiming,
   type ChallengeMultiGate,
 } from './challenge'
 import { canInteract, type CanInteractContext } from './interact'
+import { canViewPost, type CanViewPostContext } from './posts'
+
+const dir = dirname(fileURLToPath(import.meta.url))
+
+function read(rel: string): string {
+  return readFileSync(join(dir, rel), 'utf8')
+}
+
+function viewCtx(overrides: Partial<CanViewPostContext> = {}): CanViewPostContext {
+  return {
+    viewerUserId: 'bob',
+    areFriends: true,
+    isBlocked: false,
+    authorHidden: false,
+    isGroupMember: false,
+    isPageLiker: false,
+    isPageAdmin: false,
+    canManagePosts: false,
+    ...overrides,
+  }
+}
 
 function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractContext {
   return {
@@ -140,7 +166,7 @@ describe('challenge invites and likes', () => {
     assert.equal(mem.countInvites(created.challenge.id), 1)
   })
 
-  it('refuses a second invite when Subscriptions is off (no /plans link)', () => {
+  it('lets a second invite succeed in 1.0 without social.challenge.multi', () => {
     const mem = createChallengeMemory()
     const created = mem.create({
       creatorUserId: 'alice',
@@ -170,11 +196,8 @@ describe('challenge invites and likes', () => {
       interact: interactOk(),
       multi: multiGate({ subscriptionsEnabled: false }),
     })
-    assert.deepEqual(second, {
-      ok: false,
-      reason: 'multi_required',
-      plansHref: null,
-    })
+    assert.equal(second.ok, true)
+    assert.equal(mem.countInvites(created.challenge.id), 2)
     assert.deepEqual(
       decideChallengeMultiInvite(1, {
         subscriptionsEnabled: true,
@@ -275,5 +298,156 @@ describe('challenge invites and likes', () => {
     assert.equal(moved.like.id, first.like.id)
     assert.equal(moved.like.entryId, invite.entry.id)
     assert.equal(mem.bag.likes.size, 1)
+  })
+})
+
+describe('challenge member flow', () => {
+  it('creates, invites, accepts, submits, and lets the challenged friend open (success path)', () => {
+    const publishedAt = new Date('2026-11-20T12:00:00.000Z')
+    const mem = createChallengeMemory({
+      now: () => publishedAt,
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const created = mem.create({
+      creatorUserId: 'alice',
+      body: 'Photo duel',
+      lengthDays: 2,
+      acceptWindowHours: 24,
+      publishedAt,
+      mediaId: 'media-open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const invite = mem.invite({
+      challengeId: created.challenge.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      areFriends: true,
+      interact: interactOk(),
+      multi: multiGate(),
+    })
+    assert.equal(invite.ok, true)
+    if (!invite.ok) return
+
+    const second = mem.invite({
+      challengeId: created.challenge.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'carol',
+      areFriends: true,
+      interact: interactOk(),
+      multi: multiGate({ subscriptionsEnabled: false, hasMultiEntitlement: false }),
+    })
+    assert.equal(second.ok, true)
+
+    assert.equal(canViewPost(created.post, viewCtx({ viewerUserId: 'bob' })), true)
+
+    const accepted = mem.accept({
+      challengeId: created.challenge.id,
+      actorUserId: 'bob',
+      interact: interactOk(),
+    })
+    assert.equal(accepted.ok, true)
+    if (!accepted.ok) return
+    assert.equal(accepted.entry.status, 'accepted')
+    assert.ok(accepted.entry.uploadDeadlineAt)
+
+    const submitted = mem.submit({
+      challengeId: created.challenge.id,
+      actorUserId: 'bob',
+      mediaId: 'media-bob',
+      interact: interactOk(),
+    })
+    assert.equal(submitted.ok, true)
+    if (!submitted.ok) return
+    assert.equal(submitted.entry.status, 'submitted')
+    assert.equal(submitted.entry.mediaId, 'media-bob')
+    const post = mem.bag.posts.get(created.post.id)
+    assert.equal(
+      post?.media.some(
+        (row) => row.mediaId === 'media-bob' && row.role === 'challenge_entry',
+      ),
+      true,
+    )
+  })
+
+  it('refuses create when allowChallenge is off, bad timing, and keeps the Watch chip out (failure path)', () => {
+    assert.deepEqual(
+      decideCreateChallenge(
+        {
+          creatorUserId: 'alice',
+          lengthDays: 2,
+          acceptWindowHours: 24,
+        },
+        { kindEnabled: false },
+      ),
+      { ok: false, reason: 'disabled' },
+    )
+    assert.equal(
+      isValidChallengeTiming({ acceptWindowHours: 48, lengthDays: 1 }),
+      false,
+    )
+    const mem = createChallengeMemory()
+    assert.deepEqual(
+      mem.create({
+        creatorUserId: 'alice',
+        lengthDays: 1,
+        acceptWindowHours: 48,
+      }),
+      { ok: false, reason: 'invalid_timing' },
+    )
+
+    const composer = read('./public/FeedComposer.tsx')
+    assert.match(composer, /allowChallenge/)
+    assert.match(composer, /composerChallenge/)
+    assert.equal(composer.includes('composerWatch'), false)
+    assert.equal(/\bWatch\b/.test(composer), false)
+    assert.equal(composer.includes("kind: 'watch'"), false)
+  })
+
+  it('refuses accept from a member who was not invited, and submit before accept', () => {
+    const mem = createChallengeMemory()
+    const created = mem.create({
+      creatorUserId: 'alice',
+      lengthDays: 2,
+      acceptWindowHours: 24,
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const invite = mem.invite({
+      challengeId: created.challenge.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      areFriends: true,
+      interact: interactOk(),
+      multi: multiGate(),
+    })
+    assert.equal(invite.ok, true)
+
+    assert.deepEqual(
+      mem.accept({
+        challengeId: created.challenge.id,
+        actorUserId: 'carol',
+        interact: interactOk(),
+      }),
+      { ok: false, reason: 'not_invited' },
+    )
+    assert.deepEqual(
+      mem.submit({
+        challengeId: created.challenge.id,
+        actorUserId: 'bob',
+        mediaId: 'media-bob',
+        interact: interactOk(),
+      }),
+      { ok: false, reason: 'not_accepted' },
+    )
+    assert.equal(
+      canViewPost(created.post, viewCtx({ viewerUserId: 'erin', areFriends: false })),
+      false,
+    )
   })
 })

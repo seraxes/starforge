@@ -25,9 +25,25 @@ export type SocialReportQueueRow = {
 
 const initial: SocialModerationActionState = {}
 
-function ReportRowActions({ reportId, authorUserId }: { reportId: string; authorUserId: string | null }) {
+function reportActionKind(row: SocialReportQueueRow): 'post' | 'comment' | 'story' | 'member' {
+  if (row.storyId) return 'story'
+  if (row.targetUserId) return 'member'
+  if (row.commentId) return 'comment'
+  return 'post'
+}
+
+function ReportRowActions({
+  reportId,
+  authorUserId,
+  kind,
+}: {
+  reportId: string
+  authorUserId: string | null
+  kind: 'post' | 'comment' | 'story' | 'member'
+}) {
   const [state, formAction, pending] = useActionState(resolveSocialReportAction, initial)
   const [banState, banAction, banPending] = useActionState(banSocialMemberAction, initial)
+  const resolveLabel = kind === 'story' ? 'Remove' : kind === 'member' ? 'Ban' : 'Hide'
 
   return (
     <div className="page-settings-actions">
@@ -47,10 +63,10 @@ function ReportRowActions({ reportId, authorUserId }: { reportId: string; author
           <input type="hidden" name="reportId" value={reportId} />
           <input type="hidden" name="status" value="hidden" />
           <button type="submit" className="gantry-toolbar-btn" disabled={pending}>
-            Hide
+            {resolveLabel}
           </button>
         </form>
-        {authorUserId ? (
+        {kind !== 'member' && authorUserId ? (
           <form action={banAction}>
             <input type="hidden" name="userId" value={authorUserId} />
             <button type="submit" className="gantry-toolbar-btn" disabled={banPending}>
@@ -133,7 +149,11 @@ export function SocialReportsQueue({ rows }: { rows: SocialReportQueueRow[] }) {
               {new Date(row.createdAt).toLocaleString()}
               {row.note ? ` · ${row.note}` : null}
             </p>
-            <ReportRowActions reportId={row.id} authorUserId={row.authorUserId} />
+            <ReportRowActions
+              reportId={row.id}
+              authorUserId={row.authorUserId}
+              kind={reportActionKind(row)}
+            />
           </div>
         </div>
       ))}

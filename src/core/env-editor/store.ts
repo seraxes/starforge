@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { paymentsProviderEnvOptions } from '@/core/payments'
@@ -9,18 +9,13 @@ import { signaturesProviderEnvOptions } from '@/core/signatures'
 import { ENV_EDITOR_FIELDS, ENV_EDITOR_KEY_SET, type EnvEditorField } from './catalog'
 import { envEditorIsWritable } from './mode'
 import { parseEnvFile, serializeEnvFile, type EnvMap } from './parse'
+import { getEnvEditorFilePath } from './path'
 import type { EnvEditorRow, EnvEditorSnapshot } from './types'
 
 export type { EnvEditorRow, EnvEditorSnapshot } from './types'
 
-const OVERLAY_FILENAME = '.env.local'
-
-function projectRoot(): string {
-  return process.cwd()
-}
-
 export function getEnvOverlayPath(): string {
-  return path.join(projectRoot(), OVERLAY_FILENAME)
+  return getEnvEditorFilePath()
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -32,8 +27,37 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+async function backupOverlayIfPresent(overlayPath: string): Promise<void> {
+  if (!(await fileExists(overlayPath))) return
+  const backupPath = `${overlayPath}.bak`
+  const previousPath = `${overlayPath}.bak.prev`
+  if (await fileExists(backupPath)) {
+    const current = await readFile(overlayPath, 'utf8')
+    const backup = await readFile(backupPath, 'utf8')
+    if (backup !== current) {
+      await copyFile(backupPath, previousPath)
+    }
+  }
+  await copyFile(overlayPath, backupPath)
+}
+
+async function restoreOverlayIfMissing(overlayPath: string): Promise<boolean> {
+  if (await fileExists(overlayPath)) return false
+  const backupPath = `${overlayPath}.bak`
+  const previousPath = `${overlayPath}.bak.prev`
+  const source = (await fileExists(backupPath))
+    ? backupPath
+    : (await fileExists(previousPath))
+      ? previousPath
+      : ''
+  if (!source) return false
+  await copyFile(source, overlayPath)
+  return true
+}
+
 export async function readEnvOverlayMap(): Promise<{ map: EnvMap; exists: boolean; path: string }> {
   const overlayPath = getEnvOverlayPath()
+  await restoreOverlayIfMissing(overlayPath)
   const exists = await fileExists(overlayPath)
   if (!exists) {
     return { map: {}, exists: false, path: overlayPath }
@@ -104,10 +128,20 @@ export async function saveEnvOverlay(input: EnvEditorSaveInput): Promise<EnvEdit
     return {
       ok: false,
       error:
-        'Environment editor is read-only in this process. Set STARFORGE_ENV_EDITOR=write to allow saves (not recommended on shared production).',
+        'Environment editor is read-only in this process. STARFORGE_ENV_EDITOR=off or readonly blocks saves.',
     }
   }
 
+  const overlayPathBefore = getEnvOverlayPath()
+  try {
+    await backupOverlayIfPresent(overlayPathBefore)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'backup failed'
+    return {
+      ok: false,
+      error: `Could not back up ${overlayPathBefore}: ${detail}`,
+    }
+  }
   const { map: existing, path: overlayPath } = await readEnvOverlayMap()
   const next: EnvMap = { ...existing }
   const changedKeys: string[] = []
@@ -119,6 +153,16 @@ export async function saveEnvOverlay(input: EnvEditorSaveInput): Promise<EnvEdit
     const submitted = input.values[field.key] ?? ''
     const prevOverlay = existing[field.key]
     const prevEffective = process.env[field.key] ?? ''
+
+    if (field.key === 'DATABASE_URL' && submitted.trim()) {
+      const url = submitted.trim()
+      if (!/^postgres(ql)?:\/\//i.test(url)) {
+        return {
+          ok: false,
+          error: 'DATABASE_URL must be a postgres:// or postgresql:// connection string.',
+        }
+      }
+    }
 
     if (field.secret) {
       // Empty secret field = keep existing overlay / host value (never wipe by accident).
@@ -152,9 +196,18 @@ export async function saveEnvOverlay(input: EnvEditorSaveInput): Promise<EnvEdit
     ...Object.keys(next).filter((k) => !ENV_EDITOR_KEY_SET.has(k)),
   ]
 
-  const body = serializeEnvFile(next, order)
-  await mkdir(path.dirname(overlayPath), { recursive: true })
-  await writeFile(overlayPath, body, { encoding: 'utf8', mode: 0o600 })
+  const body = serializeEnvFile(next, order, path.basename(overlayPath))
+  try {
+    await mkdir(path.dirname(overlayPath), { recursive: true })
+    await writeFile(overlayPath, body, { encoding: 'utf8', mode: 0o600 })
+    await backupOverlayIfPresent(overlayPath)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : 'write failed'
+    return {
+      ok: false,
+      error: `Could not write ${overlayPath}: ${detail}`,
+    }
+  }
 
   return { ok: true, changedKeys: [...new Set(changedKeys)], overlayPath }
 }

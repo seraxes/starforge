@@ -1,6 +1,6 @@
 ---
 kind: reference
-last_verified: 2026-12-15
+last_verified: 2026-12-22
 ---
 # starforge.hu
 
@@ -9,8 +9,8 @@ Live site: `https://starforge.hu`. Cloudflare fronts it. The origin hostname is 
 | | |
 | --- | --- |
 | App | `/var/www/starforge` |
-| Env | `/etc/starforge/starforge.env` |
-| Service | `starforge.service` (user `starforge`, Node on `127.0.0.1:3000`). `ProtectSystem=strict` with `ReadWritePaths` for `media/`, `data/`, `.starforge/`, `.next/`, `node_modules/`. Live drop-in `starforge.service.d/data-rw.conf` adds `data/` until the next unit rewrite from install ships it. |
+| Env | `/var/www/starforge/.env`. Copies: `.env.bak` and `.env.bak.prev`. `starforge.service` restores a missing or placeholder-overwritten file from those copies before Node starts. If `.env` is missing, the guard copies `/etc/starforge/starforge.env` once. |
+| Service | `starforge.service` (user `starforge`, Node on `127.0.0.1:3000`). `ProtectSystem=strict` with `ReadWritePaths` for `media/`, `data/`, `.starforge/`, `.next/`, `node_modules/`, `.env`, `.env.bak`, and `.env.bak.prev`. Live drop-in `starforge.service.d/data-rw.conf` adds `data/` until the next unit rewrite from install ships it. |
 | Host helper | `starforge-host.service` (User=root, Group=starforge, UMask=0022; WorkingDirectory `/var/www/starforge`; RuntimeDirectory `/run/starforge` mode 750) listens on `/run/starforge/host.sock`. After listen the helper chmods the socket to `660` (`srw-rw----`) so the app user can connect — UMask 0022 alone would leave `755` and Modules Update fails with EACCES. Failures return a fixed message; detail goes to `/var/log/starforge/host.log`. After unpack/update the whole install tree is `starforge`-owned (`chown -R`); writable dirs stay that user. |
 | Daily catalog check | `starforge-modules-check.timer` |
 | Check result | `/var/www/starforge/.starforge/modules-check-result.json`. That directory is inside the app tree `starforge` already owns. Unpack does not ship `.starforge`, so an update leaves the result in place. |

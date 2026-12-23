@@ -5,9 +5,10 @@ import type { Persona } from '@/modules/profiles/api.server'
 
 import { canViewAlbum } from '../albums'
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
-import { areBlocked } from '../friends-store'
+import { areBlocked, areFriends } from '../friends-store'
 import { memberAlbumsViewerIsOwner } from '../member-albums'
 import { getMemberBannedAt, isMemberAccountHidden } from '../members-store'
+import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
 
 type Props = {
@@ -30,16 +31,28 @@ export async function SocialMemberAlbumsSection({
   const isOwner = memberAlbumsViewerIsOwner(sessionUserId, ownerUserId)
 
   const allAlbums = await listAlbumsForOwner('user', ownerUserId)
-  const [blocked, viewerHidden, ownerHidden, viewerBannedAt, ownerBannedAt] =
+  const staff =
+    viewerId && viewerId !== ownerUserId
+      ? await viewerMayModerateSocialContent(viewerId)
+      : false
+  const [
+    blocked,
+    friends,
+    viewerHidden,
+    ownerHidden,
+    viewerBannedAt,
+    ownerBannedAt,
+  ] =
     viewerId && viewerId !== ownerUserId
       ? await Promise.all([
           areBlocked(viewerId, ownerUserId),
+          areFriends(viewerId, ownerUserId),
           isMemberAccountHidden(viewerId),
           isMemberAccountHidden(ownerUserId),
           getMemberBannedAt(viewerId),
           getMemberBannedAt(ownerUserId),
         ])
-      : [false, false, false, null, null]
+      : [false, false, false, false, null, null]
   const interact = {
     isBlocked: blocked,
     actorHidden: viewerHidden,
@@ -51,6 +64,8 @@ export async function SocialMemberAlbumsSection({
     canViewAlbum(album, {
       viewerUserId: viewerId || '',
       interact,
+      areFriends: friends,
+      canManagePosts: staff,
     }),
   )
   const itemsByAlbum = new Map(
@@ -70,7 +85,7 @@ export async function SocialMemberAlbumsSection({
       <AlbumList
         albums={visibleAlbums}
         itemsByAlbum={itemsByAlbum}
-        canManage={isOwner}
+        canManage={isOwner || staff}
       />
     </section>
   )

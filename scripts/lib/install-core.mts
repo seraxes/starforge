@@ -156,16 +156,24 @@ export function serviceUserRuntimeEnv(
     npm_config_cache: path.join(home, '.npm'),
   }
 }
-export const DEFAULT_ENV_FILE_PATH = '/etc/starforge/starforge.env'
+/** Previous live path. Copied to `<install>/.env` only when that file is missing. */
+export const LEGACY_ENV_FILE_PATH = '/etc/starforge/starforge.env'
+export const ENV_FILE_BASENAME = '.env'
+/** Live env file: `<install>/.env`. */
+export function defaultEnvFilePath(installDir: string = process.cwd()): string {
+  return path.join(path.resolve(installDir), ENV_FILE_BASENAME)
+}
+/** @deprecated Use defaultEnvFilePath(installDir). Kept for call sites that still import the name. */
+export const DEFAULT_ENV_FILE_PATH = defaultEnvFilePath()
 /** Root-only file holding the GitHub Packages token for npm (not a process arg). */
 export const DEFAULT_NPM_AUTH_FILE_PATH = '/etc/starforge/npm-token'
-export const ENV_FILE_MODE = 0o640
+export const ENV_FILE_MODE = 0o600
 export const NPM_AUTH_FILE_MODE = 0o600
 export const MIN_SIGNING_SECRET_LENGTH = 32
 export const TRUSTED_PROXY_HOPS = '1'
 
 /**
- * Keys written into /etc/starforge/starforge.env — nothing else.
+ * Keys written into `<install>/.env` — nothing else.
  * NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is generated once and then preserved.
  * NEXT_DEPLOYMENT_ID is not a key: a deployment id mismatch forces a full navigation.
  */

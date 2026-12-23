@@ -22,7 +22,7 @@ export type HomeFeedVisibilityFacts = {
   /** Authors whose account / profile is hidden from others. */
   hiddenAuthorIds: ReadonlySet<string>
   /**
-   * Staff grant — staff-hidden posts and private-read (only_me / friends / group).
+   * Staff grant — staff-hidden posts and private-read (only_me / friends / group / page).
    */
   canManagePosts?: boolean
   /** Group ids the viewer belongs to (slice 13). */
@@ -120,7 +120,9 @@ export function matchesCanViewPostPredicate(
 
   if (post.pageId) {
     return Boolean(
-      facts.likedPageIds?.has(post.pageId) || facts.adminPageIds?.has(post.pageId),
+      staff ||
+        facts.likedPageIds?.has(post.pageId) ||
+        facts.adminPageIds?.has(post.pageId),
     )
   }
 
@@ -238,6 +240,39 @@ export type HomeFeedCursor = {
   id: string
 }
 
+/** Parse the home-feed `before` / `beforeId` query pair. */
+export function readFeedCursor(
+  before: string | undefined,
+  beforeId: string | undefined,
+): HomeFeedCursor | null {
+  const id = beforeId?.trim() ?? ''
+  const raw = before?.trim() ?? ''
+  if (!id || !raw) return null
+  const createdAt = new Date(raw)
+  if (Number.isNaN(createdAt.getTime())) return null
+  return { createdAt, id }
+}
+
+/** Older-page href using the same `before` / `beforeId` pair as `/feed`. */
+export function feedOlderHref(
+  path: string,
+  last: { createdAt: Date; id: string } | undefined,
+  pageSize: number,
+  count: number,
+  extra?: Record<string, string | undefined>,
+): string | null {
+  if (!last || count !== pageSize) return null
+  const params = new URLSearchParams()
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) {
+      if (value) params.set(key, value)
+    }
+  }
+  params.set('before', last.createdAt.toISOString())
+  params.set('beforeId', last.id)
+  return `${path}?${params.toString()}`
+}
+
 function compareHomeFeedNewestFirst(a: PostRecord, b: PostRecord): number {
   const byTime = b.createdAt.getTime() - a.createdAt.getTime()
   if (byTime !== 0) return byTime
@@ -254,16 +289,67 @@ function usableHomeFeedCursor(
   return { createdAt: cursor.createdAt, id }
 }
 
-/** True when `post` sorts after `cursor` in createdAt desc, id desc. */
-function isStrictlyOlderThanHomeFeedCursor(
-  post: PostRecord,
+/** True when `row` sorts after `cursor` in createdAt desc, id desc. */
+export function isStrictlyOlderThanFeedCursor(
+  row: { createdAt: Date; id: string },
   cursor: HomeFeedCursor,
 ): boolean {
-  const postTime = post.createdAt.getTime()
+  const rowTime = row.createdAt.getTime()
   const cursorTime = cursor.createdAt.getTime()
-  if (postTime < cursorTime) return true
-  if (postTime > cursorTime) return false
-  return post.id < cursor.id
+  if (rowTime < cursorTime) return true
+  if (rowTime > cursorTime) return false
+  return row.id < cursor.id
+}
+
+function compareCreatedAtIdNewestFirst(
+  a: { createdAt: Date; id: string },
+  b: { createdAt: Date; id: string },
+): number {
+  const byTime = b.createdAt.getTime() - a.createdAt.getTime()
+  if (byTime !== 0) return byTime
+  if (a.id === b.id) return 0
+  return a.id < b.id ? 1 : -1
+}
+
+/**
+ * Page rows already ordered createdAt desc, id desc.
+ * Optional cursor keeps rows strictly older than that pair.
+ * `isVisible` drops denied rows before LIMIT so a page does not come back short.
+ */
+export function selectCreatedAtIdCursorPage<T extends { createdAt: Date; id: string }>(
+  rows: readonly T[],
+  limit: number,
+  cursor?: HomeFeedCursor | null,
+  isVisible?: (row: T) => boolean,
+): T[] {
+  const ordered = rows.slice().sort(compareCreatedAtIdNewestFirst)
+  const cutoff = usableHomeFeedCursor(cursor)
+  const inWindow = cutoff
+    ? ordered.filter((row) => isStrictlyOlderThanFeedCursor(row, cutoff))
+    : ordered
+  const visible = isVisible ? inWindow.filter(isVisible) : inWindow
+  const capped = Math.min(Math.max(1, Math.floor(limit)), 100)
+  return visible.slice(0, capped)
+}
+
+/**
+ * Member wall page: that author’s posts the viewer may see, then the home-feed
+ * cursor. canViewPost still denies hidden rows on page two.
+ */
+export function selectMemberFeedPage(
+  postsNewestFirst: readonly PostRecord[],
+  authorUserId: string,
+  ctxForPost: (post: PostRecord) => CanViewPostContext,
+  limit: number,
+  cursor?: HomeFeedCursor | null,
+): PostRecord[] {
+  const author = authorUserId.trim()
+  return selectCreatedAtIdCursorPage(
+    postsNewestFirst.filter((post) => post.authorUserId === author),
+    limit,
+    cursor,
+    (post) => canViewPost(post, ctxForPost(post)),
+  )
 }
 
 /**
@@ -282,7 +368,7 @@ export function selectHomeFeedPageByPredicate(
   const ordered = postsNewestFirst.slice().sort(compareHomeFeedNewestFirst)
   const cutoff = usableHomeFeedCursor(cursor)
   const inWindow = cutoff
-    ? ordered.filter((post) => isStrictlyOlderThanHomeFeedCursor(post, cutoff))
+    ? ordered.filter((post) => isStrictlyOlderThanFeedCursor(post, cutoff))
     : ordered
   const visible = inWindow.filter((post) =>
     matchesHomeFeedVisibilityPredicate(post, viewerUserId, facts),

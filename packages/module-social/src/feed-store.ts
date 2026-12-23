@@ -7,34 +7,22 @@
 
 import 'server-only'
 
-import { and, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 import { listProfileDirectory } from '@/modules/profiles/api.server'
 
-import { areBlocked, areFriends } from './friends-store'
+import { createdAtIdCursorSql } from './feed-cursor-sql'
 import {
-  isUserActiveGroupMember,
-  isUserGroupModerator,
   listActiveMemberGroupIds,
   listModeratorGroupIds,
 } from './groups-store'
-import { isMemberAccountHidden, listSocialHiddenUserIds } from './members-store'
-import {
-  isUserPageAdmin,
-  isUserPageLiker,
-  listAdminPageIds,
-  listLikedPageIds,
-} from './pages-store'
+import { listSocialHiddenUserIds } from './members-store'
+import { listAdminPageIds, listLikedPageIds } from './pages-store'
 import { listBlockedPeerIds } from './people-store'
 import type { HomeFeedCursor } from './feed'
-import {
-  canViewPost,
-  toPostRecord,
-  type CanViewPostContext,
-  type PostRecord,
-} from './posts'
-import { hydratePostsMedia } from './posts-store'
+import { toPostRecord, type PostRecord } from './posts'
+import { filterPostsForEngagementViewer, hydratePostsMedia } from './posts-store'
 import {
   listHiddenPostIdsForViewer,
   listMutedAuthorIdsForViewer,
@@ -48,53 +36,6 @@ function mapPostRow(row: typeof sfSocialPosts.$inferSelect): PostRecord | null {
 
 function otherUserId(row: typeof sfSocialFriendships.$inferSelect, selfId: string): string {
   return row.requesterId === selfId ? row.addresseeId : row.requesterId
-}
-
-async function viewCtxForPost(
-  viewerUserId: string | null,
-  post: PostRecord,
-): Promise<CanViewPostContext> {
-  const viewer = viewerUserId?.trim() || null
-  const author = post.authorUserId
-  const [
-    friends,
-    blocked,
-    authorHidden,
-    isGroupMember,
-    isGroupModerator,
-    isPageLiker,
-    isPageAdmin,
-    canManagePosts,
-  ] = await Promise.all([
-    viewer && viewer !== author ? areFriends(viewer, author) : Promise.resolve(false),
-    viewer && viewer !== author ? areBlocked(viewer, author) : Promise.resolve(false),
-    // Author may always see own posts (canViewPost); hidden still blocks others.
-    viewer === author ? Promise.resolve(false) : isMemberAccountHidden(author),
-    viewer && post.groupId
-      ? isUserActiveGroupMember(viewer, post.groupId)
-      : Promise.resolve(false),
-    viewer && post.groupId
-      ? isUserGroupModerator(viewer, post.groupId)
-      : Promise.resolve(false),
-    viewer && post.pageId
-      ? isUserPageLiker(viewer, post.pageId)
-      : Promise.resolve(false),
-    viewer && post.pageId
-      ? isUserPageAdmin(viewer, post.pageId)
-      : Promise.resolve(false),
-    viewer ? viewerMayModerateSocialContent(viewer) : Promise.resolve(false),
-  ])
-  return {
-    viewerUserId: viewer,
-    areFriends: friends,
-    isBlocked: blocked,
-    authorHidden,
-    isGroupMember,
-    isGroupModerator,
-    isPageLiker,
-    isPageAdmin,
-    canManagePosts,
-  }
 }
 
 /** Accepted friend user ids for a member (unordered). */
@@ -208,12 +149,7 @@ async function listHiddenAuthorIds(): Promise<Set<string>> {
  * Same total order as selectHomeFeedPageByPredicate.
  */
 function homeFeedCursorSql(cursor: HomeFeedCursor | null | undefined) {
-  const id = cursor?.id.trim() ?? ''
-  if (!cursor || !id || Number.isNaN(cursor.createdAt.getTime())) return undefined
-  return or(
-    lt(sfSocialPosts.createdAt, cursor.createdAt),
-    and(eq(sfSocialPosts.createdAt, cursor.createdAt), lt(sfSocialPosts.id, id)),
-  )
+  return createdAtIdCursorSql(sfSocialPosts.createdAt, sfSocialPosts.id, cursor)
 }
 
 /**
@@ -372,6 +308,18 @@ export async function listHomeFeedPosts(
       )
     : sql`false`
 
+  // Staff private-read of page posts the viewer does not like or admin.
+  const staffPageVisible = canManagePosts
+    ? and(
+        authorNotBlocked,
+        authorNotHidden,
+        authorNotMuted,
+        isNotNull(sfSocialPosts.pageId),
+        staffOk,
+        postNotHidden,
+      )
+    : sql`false`
+
   // Own posts always (except viewer-hidden); friends’ friends/public; group walls;
   // liked/admin pages; staff private-read when granted.
   const visibility = or(
@@ -380,6 +328,7 @@ export async function listHomeFeedPosts(
     groupVisible,
     pageVisible,
     staffPrivateVisible,
+    staffPageVisible,
   )
 
   let rows: (typeof sfSocialPosts.$inferSelect)[] = []
@@ -410,32 +359,39 @@ export async function listHomeFeedPosts(
 export async function listMemberFeedPosts(
   viewerUserId: string | null,
   authorUserId: string,
-  opts?: { limit?: number },
+  opts?: { limit?: number; cursor?: HomeFeedCursor | null },
 ): Promise<PostRecord[]> {
   const author = authorUserId.trim()
   if (!author) return []
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
+  const batch = Math.min(Math.max(limit, 1), 100)
+  const visible: PostRecord[] = []
+  let cursor = opts?.cursor ?? null
 
-  let rows: (typeof sfSocialPosts.$inferSelect)[] = []
   try {
-    rows = await db
-      .select()
-      .from(sfSocialPosts)
-      .where(eq(sfSocialPosts.authorUserId, author))
-      .orderBy(desc(sfSocialPosts.createdAt))
-      .limit(Math.min(limit * 2, 200))
+    while (visible.length < limit) {
+      const rows = await db
+        .select()
+        .from(sfSocialPosts)
+        .where(and(eq(sfSocialPosts.authorUserId, author), homeFeedCursorSql(cursor)))
+        .orderBy(desc(sfSocialPosts.createdAt), desc(sfSocialPosts.id))
+        .limit(batch)
+      const posts = rows.map(mapPostRow).filter((p): p is PostRecord => Boolean(p))
+      if (posts.length === 0) break
+      const kept = await filterPostsForEngagementViewer(viewerUserId, posts)
+      for (const post of kept) {
+        visible.push(post)
+        if (visible.length >= limit) break
+      }
+      const last = posts[posts.length - 1]!
+      cursor = { createdAt: last.createdAt, id: last.id }
+      if (posts.length < batch) break
+    }
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) return []
     throw error
   }
 
-  const posts = rows.map(mapPostRow).filter((p): p is PostRecord => Boolean(p))
-  const visible: PostRecord[] = []
-  for (const post of posts) {
-    const ctx = await viewCtxForPost(viewerUserId, post)
-    if (canViewPost(post, ctx)) visible.push(post)
-    if (visible.length >= limit) break
-  }
   return hydratePostsMedia(visible)
 }

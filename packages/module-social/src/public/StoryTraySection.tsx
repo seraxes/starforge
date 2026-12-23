@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import React, { useCallback, useEffect, useState } from 'react'
 
-import type { ReactionIconColors, ReactionIcons } from '../reactions'
+import type { ReactionIconColors, ReactionIcons, ReactionKind } from '../reactions'
 import { storyFeedReturnPath } from '../story-tray'
 import type { StoryCreateCard, StoryTrayStyle } from '../pack-settings'
 import { CreateStoryForm } from './StoryActions'
@@ -71,6 +71,10 @@ export function StoryTraySection({
   deleteStoryMessage = 'Delete this story? It leaves your story row.',
   replyPlaceholder = 'Send message…',
   reactionsLabel = 'Reactions',
+  chatEnabled = false,
+  allowStoryReactions = false,
+  viewerStoryReactions,
+
   muteLabel = 'Mute',
   unmuteLabel = 'Unmute',
   pauseLabel = 'Pause',
@@ -113,6 +117,9 @@ export function StoryTraySection({
   deleteStoryMessage?: string
   replyPlaceholder?: string
   reactionsLabel?: string
+  chatEnabled?: boolean
+  allowStoryReactions?: boolean
+  viewerStoryReactions?: Readonly<Record<string, ReactionKind>>
   muteLabel?: string
   unmuteLabel?: string
   pauseLabel?: string
@@ -263,6 +270,9 @@ export function StoryTraySection({
           onDeleted={afterDelete}
           replyPlaceholder={replyPlaceholder}
           reactionsLabel={reactionsLabel}
+          chatEnabled={chatEnabled}
+          allowStoryReactions={allowStoryReactions}
+          viewerStoryReactions={viewerStoryReactions}
           muteLabel={muteLabel}
           unmuteLabel={unmuteLabel}
           pauseLabel={pauseLabel}

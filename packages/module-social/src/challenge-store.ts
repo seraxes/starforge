@@ -10,18 +10,24 @@ import 'server-only'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import { db } from '@/core/db'
+import { findMediaById, memberOwnsMedia } from '@/modules/media/api.server'
 
 import { SOCIAL_MULTI_CHALLENGE_CAP_DEFAULT } from './pack-settings'
+import { shareAudienceIsWider, type PostAudience } from './posts'
 import { loadSocialModuleSettings } from './settings'
 import {
+  decideAcceptChallenge,
   decideChallengeLike,
   decideChallengeSweep,
   decideCreateChallenge,
+  decideDeclineChallenge,
   decideInviteToChallenge,
+  decideSubmitChallengeEntry,
   isChallengeAcceptWindowHours,
   isChallengeEntryStatus,
   isChallengeOutcome,
   type ChallengeEntryRecord,
+  type ChallengeEntryWriteDecision,
   type ChallengeLikeRecord,
   type ChallengeMultiGate,
   type ChallengeRecord,
@@ -29,12 +35,14 @@ import {
   type CreateChallengeInput,
   type InviteChallengeDecision,
   type ChallengeLikeDecision,
+  type SubmitChallengeEntryInput,
 } from './challenge'
 import type { CanInteractContext } from './interact'
 import {
   sfSocialChallengeEntries,
   sfSocialChallengeLikes,
   sfSocialChallenges,
+  sfSocialPostMedia,
   sfSocialPosts,
 } from '@/modules/social/schema'
 
@@ -117,6 +125,125 @@ export async function findChallengeById(
   return row ? mapChallenge(row) : null
 }
 
+export async function findChallengeByPostId(
+  postId: string,
+): Promise<ChallengeRecord | null> {
+  const id = postId.trim()
+  if (!id) return null
+  const rows = await db
+    .select()
+    .from(sfSocialChallenges)
+    .where(eq(sfSocialChallenges.postId, id))
+    .limit(1)
+  const row = rows[0]
+  return row ? mapChallenge(row) : null
+}
+
+export async function findChallengeEntryForUser(
+  challengeId: string,
+  userId: string,
+): Promise<ChallengeEntryRecord | null> {
+  const challenge = challengeId.trim()
+  const user = userId.trim()
+  if (!challenge || !user) return null
+  const rows = await db
+    .select()
+    .from(sfSocialChallengeEntries)
+    .where(
+      and(
+        eq(sfSocialChallengeEntries.challengeId, challenge),
+        eq(sfSocialChallengeEntries.userId, user),
+      ),
+    )
+    .limit(1)
+  const row = rows[0]
+  return row ? mapEntry(row) : null
+}
+
+export type ChallengeCardRecord = {
+  challenge: ChallengeRecord
+  entries: ChallengeEntryRecord[]
+  likes: ChallengeLikeRecord[]
+}
+
+export async function listChallengeCardsForPosts(
+  postIds: readonly string[],
+): Promise<Map<string, ChallengeCardRecord>> {
+  const out = new Map<string, ChallengeCardRecord>()
+  const ids = [...new Set(postIds.map((id) => id.trim()).filter(Boolean))]
+  if (ids.length === 0) return out
+
+  const challengeRows = await db
+    .select()
+    .from(sfSocialChallenges)
+    .where(inArray(sfSocialChallenges.postId, ids))
+  const challenges: ChallengeRecord[] = []
+  for (const row of challengeRows) {
+    const mapped = mapChallenge(row)
+    if (mapped) challenges.push(mapped)
+  }
+  if (challenges.length === 0) return out
+
+  const challengeIds = challenges.map((row) => row.id)
+  const entryRows = await db
+    .select()
+    .from(sfSocialChallengeEntries)
+    .where(inArray(sfSocialChallengeEntries.challengeId, challengeIds))
+  const likeRows = await db
+    .select()
+    .from(sfSocialChallengeLikes)
+    .where(inArray(sfSocialChallengeLikes.challengeId, challengeIds))
+
+  const entriesByChallenge = new Map<string, ChallengeEntryRecord[]>()
+  for (const row of entryRows) {
+    const mapped = mapEntry(row)
+    if (!mapped) continue
+    const list = entriesByChallenge.get(mapped.challengeId) ?? []
+    list.push(mapped)
+    entriesByChallenge.set(mapped.challengeId, list)
+  }
+  const likesByChallenge = new Map<string, ChallengeLikeRecord[]>()
+  for (const row of likeRows) {
+    const mapped = mapLike(row)
+    const list = likesByChallenge.get(mapped.challengeId) ?? []
+    list.push(mapped)
+    likesByChallenge.set(mapped.challengeId, list)
+  }
+
+  for (const challenge of challenges) {
+    out.set(challenge.postId, {
+      challenge,
+      entries: entriesByChallenge.get(challenge.id) ?? [],
+      likes: likesByChallenge.get(challenge.id) ?? [],
+    })
+  }
+  return out
+}
+
+async function refuseChallengeMedia(input: {
+  actorUserId: string
+  mediaId: string
+  audience: PostAudience
+}): Promise<ChallengeEntryWriteDecision | { ok: true; mimeType: string | null }> {
+  if (!(await memberOwnsMedia(input.actorUserId, input.mediaId))) {
+    return { ok: false, reason: 'unknown_media' }
+  }
+  const doc = await findMediaById(input.mediaId)
+  if (!doc) return { ok: false, reason: 'unknown_media' }
+  const { resolveMediaAccessLevels } = await import('./posts-store')
+  const levels = await resolveMediaAccessLevels([input.mediaId])
+  const level = levels.get(input.mediaId) ?? { audience: 'public' as const, groupId: null }
+  if (
+    shareAudienceIsWider(level.audience, input.audience, {
+      originalGroupId: level.groupId,
+      nextGroupId: null,
+    })
+  ) {
+    return { ok: false, reason: 'audience_too_wide' }
+  }
+  return { ok: true, mimeType: doc.mimeType ?? null }
+}
+
 export async function createChallengeInDb(
   input: CreateChallengeInput,
   opts?: { now?: Date; newId?: () => string },
@@ -127,6 +254,11 @@ export async function createChallengeInDb(
     isChallengeLengthDaysAllowed,
     isComposerPostKindEnabled,
   } = await import('./pack-settings')
+  const { getMemberBannedAt } = await import('./members-store')
+  const creatorUserId = input.creatorUserId.trim()
+  if (creatorUserId && (await getMemberBannedAt(creatorUserId))) {
+    return { ok: false, reason: 'banned' }
+  }
   const decision = decideCreateChallenge(input, {
     ...opts,
     kindEnabled: isComposerPostKindEnabled('challenge', pack.settings),
@@ -138,6 +270,17 @@ export async function createChallengeInDb(
     lengthAllowed: isChallengeLengthDaysAllowed(input.lengthDays, pack.settings),
   })
   if (!decision.ok) return decision
+
+  let openingMime: string | null = null
+  if (decision.creatorEntry.mediaId) {
+    const media = await refuseChallengeMedia({
+      actorUserId: decision.challenge.creatorUserId,
+      mediaId: decision.creatorEntry.mediaId,
+      audience: decision.post.audience,
+    })
+    if (!media.ok) return media
+    openingMime = media.mimeType
+  }
 
   await db.transaction(async (tx) => {
     await tx.insert(sfSocialPosts).values({
@@ -189,6 +332,17 @@ export async function createChallengeInDb(
       createdAt: decision.creatorEntry.createdAt,
       updatedAt: decision.creatorEntry.updatedAt,
     })
+    if (decision.creatorEntry.mediaId) {
+      await tx.insert(sfSocialPostMedia).values({
+        id: crypto.randomUUID(),
+        postId: decision.post.id,
+        mediaId: decision.creatorEntry.mediaId,
+        mimeType: openingMime,
+        role: 'challenge_entry',
+        sortOrder: 0,
+        createdAt: decision.post.createdAt,
+      })
+    }
   })
 
   return decision
@@ -201,6 +355,7 @@ export async function inviteToChallengeInDb(input: {
   areFriends: boolean
   interact: CanInteractContext
   multi: ChallengeMultiGate
+  canManagePosts?: boolean
 }): Promise<InviteChallengeDecision> {
   const challenge = await findChallengeById(input.challengeId)
   if (!challenge) return { ok: false, reason: 'not_found' }
@@ -330,6 +485,177 @@ export async function setChallengeLikeInDb(input: {
       .where(eq(sfSocialChallengeLikes.id, decision.like.id))
   }
 
+  return decision
+}
+
+async function loadInteractContext(
+  actorUserId: string,
+  otherUserId: string,
+): Promise<CanInteractContext> {
+  const { areBlocked } = await import('./friends-store')
+  const { getMemberBannedAt, isMemberAccountHidden } = await import('./members-store')
+  const actor = actorUserId.trim()
+  const other = otherUserId.trim()
+  const [isBlocked, actorBannedAt, otherBannedAt, actorHidden, otherHidden] =
+    await Promise.all([
+      actor && other && actor !== other ? areBlocked(actor, other) : Promise.resolve(false),
+      getMemberBannedAt(actor),
+      getMemberBannedAt(other),
+      isMemberAccountHidden(actor),
+      isMemberAccountHidden(other),
+    ])
+  return {
+    isBlocked,
+    actorHidden,
+    otherHidden,
+    actorBannedAt,
+    otherBannedAt,
+  }
+}
+
+async function refuseIfViewerCannotSeeChallengePost(
+  actorUserId: string,
+  postId: string,
+): Promise<ChallengeEntryWriteDecision | null> {
+  const { findPost, canViewerSeePost } = await import('./posts-store')
+  const post = await findPost(postId)
+  if (!post) return { ok: false, reason: 'not_found' }
+  if (!(await canViewerSeePost(actorUserId, post))) {
+    return { ok: false, reason: 'cannot_view' }
+  }
+  return null
+}
+
+export async function acceptChallengeInDb(input: {
+  challengeId: string
+  actorUserId: string
+}): Promise<ChallengeEntryWriteDecision> {
+  const challenge = await findChallengeById(input.challengeId)
+  if (!challenge) return { ok: false, reason: 'not_found' }
+  const denied = await refuseIfViewerCannotSeeChallengePost(
+    input.actorUserId,
+    challenge.postId,
+  )
+  if (denied) return denied
+  const entry = await findChallengeEntryForUser(challenge.id, input.actorUserId)
+  const interact = await loadInteractContext(input.actorUserId, challenge.creatorUserId)
+  const decision = decideAcceptChallenge(challenge, entry, {
+    challengeId: challenge.id,
+    actorUserId: input.actorUserId,
+    interact,
+  })
+  if (!decision.ok) return decision
+  await db
+    .update(sfSocialChallengeEntries)
+    .set({
+      status: decision.entry.status,
+      acceptedAt: decision.entry.acceptedAt,
+      uploadDeadlineAt: decision.entry.uploadDeadlineAt,
+      updatedAt: decision.entry.updatedAt,
+    })
+    .where(eq(sfSocialChallengeEntries.id, decision.entry.id))
+  return decision
+}
+
+export async function declineChallengeInDb(input: {
+  challengeId: string
+  actorUserId: string
+}): Promise<ChallengeEntryWriteDecision> {
+  const challenge = await findChallengeById(input.challengeId)
+  if (!challenge) return { ok: false, reason: 'not_found' }
+  const denied = await refuseIfViewerCannotSeeChallengePost(
+    input.actorUserId,
+    challenge.postId,
+  )
+  if (denied) return denied
+  const entry = await findChallengeEntryForUser(challenge.id, input.actorUserId)
+  const interact = await loadInteractContext(input.actorUserId, challenge.creatorUserId)
+  const decision = decideDeclineChallenge(challenge, entry, {
+    challengeId: challenge.id,
+    actorUserId: input.actorUserId,
+    interact,
+  })
+  if (!decision.ok) return decision
+  await db
+    .update(sfSocialChallengeEntries)
+    .set({
+      status: decision.entry.status,
+      updatedAt: decision.entry.updatedAt,
+    })
+    .where(eq(sfSocialChallengeEntries.id, decision.entry.id))
+  return decision
+}
+
+export async function submitChallengeEntryInDb(input: {
+  challengeId: string
+  actorUserId: string
+  mediaId: string
+}): Promise<ChallengeEntryWriteDecision> {
+  const challenge = await findChallengeById(input.challengeId)
+  if (!challenge) return { ok: false, reason: 'not_found' }
+  const denied = await refuseIfViewerCannotSeeChallengePost(
+    input.actorUserId,
+    challenge.postId,
+  )
+  if (denied) return denied
+  const { findPost } = await import('./posts-store')
+  const post = await findPost(challenge.postId)
+  if (!post) return { ok: false, reason: 'not_found' }
+  const mediaId = input.mediaId.trim()
+  if (!mediaId) return { ok: false, reason: 'invalid' }
+  const media = await refuseChallengeMedia({
+    actorUserId: input.actorUserId,
+    mediaId,
+    audience: post.audience,
+  })
+  if (!media.ok) return media
+
+  const entry = await findChallengeEntryForUser(challenge.id, input.actorUserId)
+  const interact = await loadInteractContext(input.actorUserId, challenge.creatorUserId)
+  const decision = decideSubmitChallengeEntry(challenge, entry, {
+    challengeId: challenge.id,
+    actorUserId: input.actorUserId,
+    mediaId,
+    interact,
+  } satisfies SubmitChallengeEntryInput)
+  if (!decision.ok) return decision
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(sfSocialChallengeEntries)
+      .set({
+        status: decision.entry.status,
+        mediaId: decision.entry.mediaId,
+        submittedAt: decision.entry.submittedAt,
+        updatedAt: decision.entry.updatedAt,
+      })
+      .where(eq(sfSocialChallengeEntries.id, decision.entry.id))
+    const existing = await tx
+      .select({ id: sfSocialPostMedia.id })
+      .from(sfSocialPostMedia)
+      .where(
+        and(
+          eq(sfSocialPostMedia.postId, challenge.postId),
+          eq(sfSocialPostMedia.mediaId, mediaId),
+        ),
+      )
+      .limit(1)
+    if (!existing[0]) {
+      const siblings = await tx
+        .select({ id: sfSocialPostMedia.id })
+        .from(sfSocialPostMedia)
+        .where(eq(sfSocialPostMedia.postId, challenge.postId))
+      await tx.insert(sfSocialPostMedia).values({
+        id: crypto.randomUUID(),
+        postId: challenge.postId,
+        mediaId,
+        mimeType: media.mimeType,
+        role: 'challenge_entry',
+        sortOrder: siblings.length,
+        createdAt: decision.entry.submittedAt ?? decision.entry.updatedAt,
+      })
+    }
+  })
   return decision
 }
 

@@ -119,17 +119,20 @@ export async function listSocialHiddenUserIds(): Promise<Set<string>> {
   }
 }
 
+type SocialDbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 export async function banMember(
   input: BanMemberInput,
-  gates: { canManageReports: boolean },
+  gates: { canManageReports: boolean; tx?: SocialDbTx },
 ): Promise<MemberMutationResult> {
   const current = await findMember(input.userId)
   const result = decideBanMember(current, input, gates)
   if (!result.ok) return result
 
   const next = result.member
+  const exec = gates.tx ?? db
   try {
-    await db
+    await exec
       .insert(sfSocialMembers)
       .values({
         userId: next.userId,
@@ -146,6 +149,7 @@ export async function banMember(
         },
       })
   } catch (error) {
+    if (gates.tx) throw error
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_members|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }
@@ -153,6 +157,7 @@ export async function banMember(
     throw error
   }
 
+  if (gates.tx) return { ok: true, member: next }
   const stored = await findMember(next.userId)
   return stored ? { ok: true, member: stored } : { ok: true, member: next }
 }

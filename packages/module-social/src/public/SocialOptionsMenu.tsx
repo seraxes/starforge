@@ -2,17 +2,23 @@
 
 import React, { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { useTranslations } from 'next-intl'
 
 import {
   blockUserAction,
   deleteCommentAction,
   deletePostAction,
   editPostAction,
+  hideGroupWallPostAction,
   muteUserAction,
+  reportCommentAction,
+  reportPostAction,
   unmuteUserAction,
   type SocialCommentActionState,
   type SocialFeedActionState,
+  type SocialGroupActionState,
   type SocialPeopleActionState,
+  type SocialPostReportActionState,
   type SocialQuietActionState,
 } from '../actions'
 import { SocialEmojiInsertButton } from './SocialEmojiInsert'
@@ -25,13 +31,31 @@ const feedInitial: SocialFeedActionState = {}
 const commentInitial: SocialCommentActionState = {}
 const peopleInitial: SocialPeopleActionState = {}
 const quietInitial: SocialQuietActionState = {}
+const reportInitial: SocialPostReportActionState = {}
+const groupInitial: SocialGroupActionState = {}
+const DEFAULT_REPORT_REASONS = ['spam', 'harassment'] as const
 
 type ConfirmKind = 'delete' | 'block' | null
+
+function abuseReportReasons(
+  enabledReportReasons: readonly string[],
+  spamLabel: string,
+  harassmentLabel: string,
+): Array<{ reason: string; label: string }> {
+  return [
+    enabledReportReasons.includes('spam')
+      ? { reason: 'spam', label: spamLabel }
+      : null,
+    enabledReportReasons.includes('harassment')
+      ? { reason: 'harassment', label: harassmentLabel }
+      : null,
+  ].filter((row): row is { reason: string; label: string } => row != null)
+}
 
 /**
  * Post ··· menu.
  * Own post: Edit + Delete.
- * Someone else’s: Hide this post + Mute + Block; staff also get Edit + Delete.
+ * Someone else’s: Hide this post + Mute + Block + Report; staff also get Edit + Delete.
  */
 export function PostOptionsMenu({
   postId,
@@ -39,7 +63,9 @@ export function PostOptionsMenu({
   authorUserId,
   authorName,
   canModerate = false,
+  canHideGroupWall = false,
   isMuted = false,
+  enabledReportReasons = DEFAULT_REPORT_REASONS,
   onEdit,
 }: {
   postId: string
@@ -48,16 +74,25 @@ export function PostOptionsMenu({
   authorName: string
   /** App admin / developer / Social staff — Edit/Delete any post. */
   canModerate?: boolean
+  /** Group moderator or Social staff — hide another member’s wall post. */
+  canHideGroupWall?: boolean
   /** Viewer already muted this author. */
   isMuted?: boolean
+  /** Pack report reasons; spam / harassment follow the member report flow. */
+  enabledReportReasons?: readonly string[]
   /** Opens the inline edit form. */
   onEdit?: () => void
 }) {
+  const t = useTranslations('product:social')
   const router = useRouter()
   const hide = useQuietHidePost()
   const [open, setOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmKind>(null)
-  const rootRef = useDismissible<HTMLDivElement>(open, () => setOpen(false))
+  const rootRef = useDismissible<HTMLDivElement>(open, () => {
+    setOpen(false)
+    setReportOpen(false)
+  })
   const [deleteState, deleteAction, deletePending] = useActionState(
     deletePostAction,
     feedInitial,
@@ -74,16 +109,37 @@ export function PostOptionsMenu({
     unmuteUserAction,
     quietInitial,
   )
+  const [reportState, reportAction, reportPending] = useActionState(
+    reportPostAction,
+    reportInitial,
+  )
+  const [hideGroupState, hideGroupAction, hideGroupPending] = useActionState(
+    hideGroupWallPostAction,
+    groupInitial,
+  )
   const [pending, startTransition] = useTransition()
   const isAuthor = viewerUserId.trim() === authorUserId.trim()
   const canManage = isAuthor || canModerate
   const showQuietTools = !isAuthor
+  const reportReasons = abuseReportReasons(
+    enabledReportReasons,
+    t('storyReportSpam'),
+    t('storyReportHarassment'),
+  )
+  const canReport = showQuietTools && reportReasons.length > 0
   const busy =
-    deletePending || blockPending || mutePending || unmutePending || pending
+    deletePending ||
+    blockPending ||
+    mutePending ||
+    unmutePending ||
+    reportPending ||
+    hideGroupPending ||
+    pending
 
   useEffect(() => {
     if (!deleteState.ok) return
     setOpen(false)
+    setReportOpen(false)
     setConfirm(null)
     router.refresh()
   }, [deleteState, router])
@@ -91,6 +147,7 @@ export function PostOptionsMenu({
   useEffect(() => {
     if (!blockState.ok) return
     setOpen(false)
+    setReportOpen(false)
     setConfirm(null)
     router.refresh()
   }, [blockState, router])
@@ -98,8 +155,23 @@ export function PostOptionsMenu({
   useEffect(() => {
     if (!muteState.ok && !unmuteState.ok) return
     setOpen(false)
+    setReportOpen(false)
     router.refresh()
   }, [muteState, unmuteState, router])
+
+  useEffect(() => {
+    if (!reportState.ok) return
+    setOpen(false)
+    setReportOpen(false)
+    router.refresh()
+  }, [reportState, router])
+
+  useEffect(() => {
+    if (!hideGroupState.ok) return
+    setOpen(false)
+    setReportOpen(false)
+    router.refresh()
+  }, [hideGroupState, router])
 
   return (
     <div className="sf-social-post-menu" ref={rootRef}>
@@ -109,94 +181,165 @@ export function PostOptionsMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Post options"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setOpen((value) => !value)
+          setReportOpen(false)
+        }}
       >
         ···
       </button>
       {open ? (
         <ul className="sf-social-post-menu-list" role="menu">
-          {canManage ? (
+          {reportOpen && canReport ? (
             <>
               <li role="none">
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    setOpen(false)
-                    onEdit?.()
-                  }}
+                  onClick={() => setReportOpen(false)}
                 >
-                  Edit post
+                  {t('storyReportBack')}
                 </button>
               </li>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false)
-                    setConfirm('delete')
-                  }}
-                >
-                  {deletePending ? 'Deleting…' : 'Delete post'}
-                </button>
-              </li>
+              {reportReasons.map((row) => (
+                <li key={row.reason} role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy || Boolean(reportState.ok)}
+                    onClick={() => {
+                      const fd = new FormData()
+                      fd.set('postId', postId)
+                      fd.set('reason', row.reason)
+                      startTransition(() => {
+                        void reportAction(fd)
+                      })
+                    }}
+                  >
+                    {row.label}
+                  </button>
+                </li>
+              ))}
             </>
-          ) : null}
-          {showQuietTools ? (
+          ) : (
             <>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false)
-                    hide()
-                  }}
-                >
-                  Hide this post
-                </button>
-              </li>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false)
-                    const fd = new FormData()
-                    fd.set('userId', authorUserId)
-                    startTransition(() => {
-                      void (isMuted ? unmuteAction(fd) : muteAction(fd))
-                    })
-                  }}
-                >
-                  {mutePending || unmutePending
-                    ? isMuted
-                      ? 'Unmuting…'
-                      : 'Muting…'
-                    : isMuted
-                      ? `Unmute ${authorName}`
-                      : `Mute ${authorName}`}
-                </button>
-              </li>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false)
-                    setConfirm('block')
-                  }}
-                >
-                  {blockPending ? 'Blocking…' : `Block ${authorName}`}
-                </button>
-              </li>
+              {canManage ? (
+                <>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpen(false)
+                        onEdit?.()
+                      }}
+                    >
+                      Edit post
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false)
+                        setConfirm('delete')
+                      }}
+                    >
+                      {deletePending ? 'Deleting…' : 'Delete post'}
+                    </button>
+                  </li>
+                </>
+              ) : null}
+              {canHideGroupWall ? (
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => {
+                      setOpen(false)
+                      const fd = new FormData()
+                      fd.set('postId', postId)
+                      startTransition(() => {
+                        void hideGroupAction(fd)
+                      })
+                    }}
+                  >
+                    {hideGroupPending
+                      ? t('hidingGroupWallPost')
+                      : t('hideGroupWallPost')}
+                  </button>
+                </li>
+              ) : null}
+              {showQuietTools ? (
+                <>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false)
+                        hide()
+                      }}
+                    >
+                      Hide this post
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false)
+                        const fd = new FormData()
+                        fd.set('userId', authorUserId)
+                        startTransition(() => {
+                          void (isMuted ? unmuteAction(fd) : muteAction(fd))
+                        })
+                      }}
+                    >
+                      {mutePending || unmutePending
+                        ? isMuted
+                          ? 'Unmuting…'
+                          : 'Muting…'
+                        : isMuted
+                          ? `Unmute ${authorName}`
+                          : `Mute ${authorName}`}
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false)
+                        setConfirm('block')
+                      }}
+                    >
+                      {blockPending ? 'Blocking…' : `Block ${authorName}`}
+                    </button>
+                  </li>
+                  {canReport ? (
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={busy}
+                        onClick={() => setReportOpen(true)}
+                      >
+                        {reportState.ok ? t('storyReportSent') : t('postReport')}
+                      </button>
+                    </li>
+                  ) : null}
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
         </ul>
       ) : null}
       {deleteState.error ? (
@@ -212,6 +355,16 @@ export function PostOptionsMenu({
       {muteState.error || unmuteState.error ? (
         <p className="admin-inline-error" role="alert">
           {muteState.error || unmuteState.error}
+        </p>
+      ) : null}
+      {reportState.error ? (
+        <p className="admin-inline-error" role="alert">
+          {reportState.error}
+        </p>
+      ) : null}
+      {hideGroupState.error ? (
+        <p className="admin-inline-error" role="alert">
+          {hideGroupState.error}
         </p>
       ) : null}
       <SocialConfirmDialog
@@ -255,32 +408,42 @@ export function PostOptionsMenu({
 /**
  * Reply ··· on the right.
  * Own / staff: Edit/Delete when allowed.
- * Someone else’s: Hide + Mute + Block (kept even when staff can also edit).
+ * Someone else’s: Hide + Mute + Block + Report (kept even when staff can also edit).
  */
 export function CommentOptionsMenu({
   commentId,
+  postId,
   authorUserId,
   authorName,
   viewerUserId,
   canEdit,
   canDelete,
   isMuted = false,
+  enabledReportReasons = DEFAULT_REPORT_REASONS,
   onEdit,
 }: {
   commentId: string
+  postId: string
   authorUserId: string
   authorName: string
   viewerUserId: string | null
   canEdit: boolean
   canDelete: boolean
   isMuted?: boolean
+  /** Pack report reasons; spam / harassment follow the member report flow. */
+  enabledReportReasons?: readonly string[]
   onEdit?: () => void
 }) {
+  const t = useTranslations('product:social')
   const router = useRouter()
   const hide = useHideItem()
   const [open, setOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmKind>(null)
-  const rootRef = useDismissible<HTMLDivElement>(open, () => setOpen(false))
+  const rootRef = useDismissible<HTMLDivElement>(open, () => {
+    setOpen(false)
+    setReportOpen(false)
+  })
   const [deleteState, deleteAction, deletePending] = useActionState(
     deleteCommentAction,
     commentInitial,
@@ -297,16 +460,32 @@ export function CommentOptionsMenu({
     unmuteUserAction,
     quietInitial,
   )
+  const [reportState, reportAction, reportPending] = useActionState(
+    reportCommentAction,
+    reportInitial,
+  )
   const [pending, startTransition] = useTransition()
 
   const isOwn = Boolean(viewerUserId) && viewerUserId === authorUserId
   const showQuietTools = Boolean(viewerUserId) && !isOwn
+  const reportReasons = abuseReportReasons(
+    enabledReportReasons,
+    t('storyReportSpam'),
+    t('storyReportHarassment'),
+  )
+  const canReport = showQuietTools && reportReasons.length > 0
   const busy =
-    deletePending || blockPending || mutePending || unmutePending || pending
+    deletePending ||
+    blockPending ||
+    mutePending ||
+    unmutePending ||
+    reportPending ||
+    pending
 
   useEffect(() => {
     if (!deleteState.ok) return
     setOpen(false)
+    setReportOpen(false)
     setConfirm(null)
     router.refresh()
   }, [deleteState, router])
@@ -314,6 +493,7 @@ export function CommentOptionsMenu({
   useEffect(() => {
     if (!blockState.ok) return
     setOpen(false)
+    setReportOpen(false)
     setConfirm(null)
     router.refresh()
   }, [blockState, router])
@@ -321,8 +501,16 @@ export function CommentOptionsMenu({
   useEffect(() => {
     if (!muteState.ok && !unmuteState.ok) return
     setOpen(false)
+    setReportOpen(false)
     router.refresh()
   }, [muteState, unmuteState, router])
+
+  useEffect(() => {
+    if (!reportState.ok) return
+    setOpen(false)
+    setReportOpen(false)
+    router.refresh()
+  }, [reportState, router])
 
   if (!canEdit && !canDelete && !showQuietTools) return null
 
@@ -334,93 +522,144 @@ export function CommentOptionsMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Comment options"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setOpen((value) => !value)
+          setReportOpen(false)
+        }}
       >
         ···
       </button>
       {open ? (
         <ul className="sf-social-post-menu-list" role="menu">
-          {canEdit ? (
-            <li role="none">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false)
-                  onEdit?.()
-                }}
-              >
-                Edit
-              </button>
-            </li>
-          ) : null}
-          {canDelete ? (
-            <li role="none">
-              <button
-                type="button"
-                role="menuitem"
-                disabled={busy}
-                onClick={() => {
-                  setOpen(false)
-                  setConfirm('delete')
-                }}
-              >
-                {deletePending ? 'Deleting…' : 'Delete'}
-              </button>
-            </li>
-          ) : null}
-          {showQuietTools ? (
+          {reportOpen && canReport ? (
             <>
               <li role="none">
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    setOpen(false)
-                    hide()
-                  }}
+                  onClick={() => setReportOpen(false)}
                 >
-                  Hide
+                  {t('storyReportBack')}
                 </button>
               </li>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false)
-                    const fd = new FormData()
-                    fd.set('userId', authorUserId)
-                    startTransition(() => {
-                      void (isMuted ? unmuteAction(fd) : muteAction(fd))
-                    })
-                  }}
-                >
-                  {mutePending || unmutePending
-                    ? isMuted
-                      ? 'Unmuting…'
-                      : 'Muting…'
-                    : isMuted
-                      ? `Unmute ${authorName}`
-                      : `Mute ${authorName}`}
-                </button>
-              </li>
-              <li role="none">
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false)
-                    setConfirm('block')
-                  }}
-                >
-                  {blockPending ? 'Blocking…' : `Block ${authorName}`}
-                </button>
-              </li>
+              {reportReasons.map((row) => (
+                <li key={row.reason} role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy || Boolean(reportState.ok)}
+                    onClick={() => {
+                      const fd = new FormData()
+                      fd.set('postId', postId)
+                      fd.set('commentId', commentId)
+                      fd.set('reason', row.reason)
+                      startTransition(() => {
+                        void reportAction(fd)
+                      })
+                    }}
+                  >
+                    {row.label}
+                  </button>
+                </li>
+              ))}
             </>
-          ) : null}
+          ) : (
+            <>
+              {canEdit ? (
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false)
+                      onEdit?.()
+                    }}
+                  >
+                    Edit
+                  </button>
+                </li>
+              ) : null}
+              {canDelete ? (
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => {
+                      setOpen(false)
+                      setConfirm('delete')
+                    }}
+                  >
+                    {deletePending ? 'Deleting…' : 'Delete'}
+                  </button>
+                </li>
+              ) : null}
+              {showQuietTools ? (
+                <>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpen(false)
+                        hide()
+                      }}
+                    >
+                      Hide
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false)
+                        const fd = new FormData()
+                        fd.set('userId', authorUserId)
+                        startTransition(() => {
+                          void (isMuted ? unmuteAction(fd) : muteAction(fd))
+                        })
+                      }}
+                    >
+                      {mutePending || unmutePending
+                        ? isMuted
+                          ? 'Unmuting…'
+                          : 'Muting…'
+                        : isMuted
+                          ? `Unmute ${authorName}`
+                          : `Mute ${authorName}`}
+                    </button>
+                  </li>
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={busy}
+                      onClick={() => {
+                        setOpen(false)
+                        setConfirm('block')
+                      }}
+                    >
+                      {blockPending ? 'Blocking…' : `Block ${authorName}`}
+                    </button>
+                  </li>
+                  {canReport ? (
+                    <li role="none">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={busy}
+                        onClick={() => setReportOpen(true)}
+                      >
+                        {reportState.ok ? t('storyReportSent') : t('commentReport')}
+                      </button>
+                    </li>
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          )}
         </ul>
       ) : null}
       {deleteState.error ? (
@@ -436,6 +675,11 @@ export function CommentOptionsMenu({
       {muteState.error || unmuteState.error ? (
         <p className="admin-inline-error" role="alert">
           {muteState.error || unmuteState.error}
+        </p>
+      ) : null}
+      {reportState.error ? (
+        <p className="admin-inline-error" role="alert">
+          {reportState.error}
         </p>
       ) : null}
       <SocialConfirmDialog

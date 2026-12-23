@@ -9,6 +9,8 @@ import {
 } from './comments'
 import {
   createReportMemory,
+  decideResolveReport,
+  type ReportRecord,
 } from './reports'
 import {
   createPostMemory,
@@ -88,6 +90,8 @@ describe('moderation', () => {
     assert.equal(resolved.report.status, 'hidden')
     assert.equal(resolved.hidePost, true)
     assert.equal(resolved.hideCommentId, null)
+    assert.equal(resolved.removeStoryId, null)
+    assert.equal(resolved.banUserId, null)
     assert.equal(reports.listOpen().length, 0)
     assert.equal(reports.getOpen('bob', created.post.id), null)
 
@@ -149,6 +153,118 @@ describe('moderation', () => {
     assert.equal(restored.ok, true)
     if (!restored.ok) return
     assert.equal(restored.comment.staffHidden, false)
+  })
+
+  it('hides a comment, removes a story, and bans a member on resolve (success path)', () => {
+    const now = new Date('2026-12-23T12:00:00.000Z')
+    const commentReport: ReportRecord = {
+      id: 'rpt-comment',
+      postId: 'post-1',
+      storyId: null,
+      targetUserId: null,
+      commentId: 'c-1',
+      reporterUserId: 'bob',
+      reason: 'harassment',
+      note: null,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    }
+    const hideComment = decideResolveReport(
+      commentReport,
+      { actorUserId: 'mod', reportId: commentReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(hideComment.ok, true)
+    if (!hideComment.ok) return
+    assert.equal(hideComment.report.status, 'hidden')
+    assert.equal(hideComment.hidePost, false)
+    assert.equal(hideComment.hideCommentId, 'c-1')
+    assert.equal(hideComment.removeStoryId, null)
+    assert.equal(hideComment.banUserId, null)
+
+    const storyReport: ReportRecord = {
+      ...commentReport,
+      id: 'rpt-story',
+      postId: null,
+      storyId: 'story-1',
+      commentId: null,
+      reason: 'spam',
+    }
+    const removeStory = decideResolveReport(
+      storyReport,
+      { actorUserId: 'mod', reportId: storyReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(removeStory.ok, true)
+    if (!removeStory.ok) return
+    assert.equal(removeStory.report.status, 'hidden')
+    assert.equal(removeStory.hidePost, false)
+    assert.equal(removeStory.removeStoryId, 'story-1')
+    assert.equal(removeStory.banUserId, null)
+
+    const memberReport: ReportRecord = {
+      ...commentReport,
+      id: 'rpt-member',
+      postId: null,
+      storyId: null,
+      targetUserId: 'alice',
+      commentId: null,
+    }
+    const banMember = decideResolveReport(
+      memberReport,
+      { actorUserId: 'mod', reportId: memberReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(banMember.ok, true)
+    if (!banMember.ok) return
+    assert.equal(banMember.report.status, 'hidden')
+    assert.equal(banMember.hidePost, false)
+    assert.equal(banMember.removeStoryId, null)
+    assert.equal(banMember.banUserId, 'alice')
+  })
+
+  it('refuses resolve without reports manage (failure path)', () => {
+    const now = new Date('2026-12-23T12:05:00.000Z')
+    const storyReport: ReportRecord = {
+      id: 'rpt-story-deny',
+      postId: null,
+      storyId: 'story-1',
+      targetUserId: null,
+      commentId: null,
+      reporterUserId: 'bob',
+      reason: 'spam',
+      note: null,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    }
+    assert.deepEqual(
+      decideResolveReport(
+        storyReport,
+        { actorUserId: 'mod', reportId: storyReport.id, status: 'hidden' },
+        { canManageReports: false },
+      ),
+      { ok: false, reason: 'cannot_manage' },
+    )
+
+    const memberReport: ReportRecord = {
+      ...storyReport,
+      id: 'rpt-member-deny',
+      storyId: null,
+      targetUserId: 'alice',
+    }
+    assert.deepEqual(
+      decideResolveReport(
+        memberReport,
+        { actorUserId: 'mod', reportId: memberReport.id, status: 'hidden' },
+        { canManageReports: false },
+      ),
+      { ok: false, reason: 'cannot_manage' },
+    )
   })
 
   it('refuses a banned member’s post (failure path)', () => {

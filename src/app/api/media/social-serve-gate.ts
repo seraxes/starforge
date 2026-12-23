@@ -10,6 +10,46 @@ import { NextResponse } from 'next/server'
 import { getAppSession } from '@/core/auth/session'
 import { loadModuleDoor } from '@/generated/module-registry.server'
 
+type MediaOwnerRow = {
+  context?: string | null
+}
+
+/** MemberMediaPicker contexts Social writes on `sf_media_owners`. */
+export const SOCIAL_UPLOAD_CONTEXTS = [
+  'social-post',
+  'social-story',
+  'social-album-cover',
+  'social-album-item',
+  'social-group-cover',
+  'social-group-document',
+  'social-page-avatar',
+  'social-page-cover',
+] as const
+
+const SOCIAL_UPLOAD_CONTEXT_SET = new Set<string>(SOCIAL_UPLOAD_CONTEXTS)
+
+export function isSocialUploadMediaContext(
+  context: string | null | undefined,
+): boolean {
+  const value = (context || '').trim().toLowerCase()
+  if (!value) return false
+  if (SOCIAL_UPLOAD_CONTEXT_SET.has(value)) return true
+  return value.startsWith('social-')
+}
+
+async function denyWhenSocialUpload(mediaId: string): Promise<MediaServeGate> {
+  const mediaDoor = await loadModuleDoor('media-api-server')
+  const findOwner = mediaDoor?.findMediaOwnerByMediaId as
+    | ((id: string) => Promise<MediaOwnerRow | null>)
+    | undefined
+  if (!findOwner) return { allow: false }
+  const owner = await findOwner(mediaId)
+  if (isSocialUploadMediaContext(owner?.context)) {
+    return { allow: false }
+  }
+  return { allow: true, restricted: false }
+}
+
 export type MediaServeGate =
   | { allow: true; restricted: false }
   | { allow: true; restricted: true }
@@ -21,8 +61,9 @@ export function mediaNotFoundResponse(): NextResponse {
 }
 
 /**
- * Social bind check for a media id. Social off / unbound / door missing →
- * allow unrestricted. Explicit deny from the door still 404s.
+ * Social bind check for a media id. A thrown gate denies. A missing Social
+ * door denies only Media rows marked as Social uploads; unbound and
+ * non-Social library files still load. Explicit deny from the door 404s.
  */
 export async function gateSocialMediaServe(
   mediaId: string,
@@ -41,12 +82,12 @@ export async function gateSocialMediaServe(
         }) => Promise<MediaServeGate>)
       | undefined
     if (!decide) {
-      return { allow: true, restricted: false }
+      return denyWhenSocialUpload(id)
     }
     return await decide({ mediaId: id, viewerUserId })
   } catch (error) {
     console.error('[media] social serve gate failed', error)
-    return { allow: true, restricted: false }
+    return { allow: false }
   }
 }
 

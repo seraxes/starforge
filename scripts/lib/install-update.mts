@@ -18,7 +18,7 @@
  *    `<target>.failed`, puts `.previous` back, and starts. The next apply
  *    replaces that one `.failed` tree.
  *
- * Does not git pull or git clone. Does not change /etc/starforge/starforge.env or media/.
+ * Does not git pull or git clone. Does not change `<install>/.env` or media/.
  * Does not replace the three secrets. Does not create a second owner. Does not run seed.
  * There is no rollback command. A failed switch renames `.previous` back into place.
  *
@@ -49,7 +49,7 @@ import {
   pinnedCorePackageArg,
 } from './install-core-version.mts'
 import {
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
@@ -92,7 +92,7 @@ export {
 
 export {
   CORE_PACKAGE_NAME,
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
@@ -736,7 +736,7 @@ export function planUpdatePreservation(opts: {
   if (!opts.envFileExists) {
     return {
       ok: false,
-      detail: `Update requires an existing env file at ${DEFAULT_ENV_FILE_PATH}`,
+      detail: `Update requires an existing env file at ${defaultEnvFilePath()}`,
     }
   }
 

@@ -16,6 +16,7 @@ import {
   friendshipPairKey,
   isBlockedBetween,
   isFriendshipStatus,
+  isRecordedBlocker,
   requestFriendshipWithInteract,
   requestFriendshipWithMail,
   type FriendshipAction,
@@ -226,6 +227,39 @@ export async function listOutgoingPendingFriendAddresseeIds(
     return rows
       .map((row) => (row.addresseeId || '').trim())
       .filter((addresseeId) => Boolean(addresseeId) && addresseeId !== id)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_friendships|does not exist|relation/i.test(msg)) return []
+    throw error
+  }
+}
+
+/**
+ * User ids this viewer recorded a block against.
+ * The other side’s block alone does not appear — only a recorded blocker may unblock.
+ */
+export async function listOwnBlockedUserIds(viewerUserId: string): Promise<string[]> {
+  const self = viewerUserId.trim()
+  if (!self) return []
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialFriendships)
+      .where(
+        or(
+          eq(sfSocialFriendships.requesterId, self),
+          eq(sfSocialFriendships.addresseeId, self),
+        ),
+      )
+    const out: string[] = []
+    for (const raw of rows) {
+      const row = mapRow(raw)
+      if (!row || !isRecordedBlocker(row, self)) continue
+      const other = row.requesterId === self ? row.addresseeId : row.requesterId
+      const id = (other || '').trim()
+      if (id && id !== self) out.push(id)
+    }
+    return out
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_friendships|does not exist|relation/i.test(msg)) return []

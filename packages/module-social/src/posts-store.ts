@@ -56,7 +56,11 @@ import {
   sfSocialActivities,
   sfSocialAlbumItems,
   sfSocialAlbums,
+  sfSocialChallengeEntries,
+  sfSocialChallengeLikes,
+  sfSocialChallenges,
   sfSocialComments,
+  sfSocialConversations,
   sfSocialGroupDocuments,
   sfSocialMentions,
   sfSocialPollVotes,
@@ -92,7 +96,7 @@ async function resolveMediaMetaForMember(
  * narrowest Social post / album / story / group-document bind. Pure combine is
  * mediaAccessLevelFromFacts — this only loads facts.
  */
-async function resolveMediaAccessLevels(
+export async function resolveMediaAccessLevels(
   mediaIds: string[],
 ): Promise<Map<string, MediaAccessLevel>> {
   const out = new Map<string, MediaAccessLevel>()
@@ -444,7 +448,7 @@ export async function loadCanViewPostContext(
       extras?.isGroupMember !== undefined
         ? Promise.resolve(extras.isGroupMember)
         : viewer && post.groupId
-          ? isUserActiveGroupMember(viewer, post.groupId)
+          ? isUserActiveGroupMember({ userId: viewer, groupId: post.groupId })
           : Promise.resolve(false),
       extras?.isGroupModerator !== undefined
         ? Promise.resolve(extras.isGroupModerator)
@@ -459,7 +463,7 @@ export async function loadCanViewPostContext(
       extras?.isPageAdmin !== undefined
         ? Promise.resolve(extras.isPageAdmin)
         : viewer && post.pageId
-          ? isUserPageAdmin(viewer, post.pageId)
+          ? isUserPageAdmin({ userId: viewer, pageId: post.pageId })
           : Promise.resolve(false),
     ])
 
@@ -568,6 +572,94 @@ export async function filterWallPostsForViewer(
   })
 }
 
+/** Blocked peers of the viewer, plus Social account-hidden member ids. */
+export async function loadBlockedAndHiddenMemberIds(
+  viewerUserId: string | null,
+): Promise<{
+  blockedPeerIds: Set<string>
+  hiddenAuthorIds: Set<string>
+}> {
+  const viewer = viewerUserId?.trim() || null
+  const { listBlockedPeerIds } = await import('./people-store')
+  const { listSocialHiddenUserIds } = await import('./members-store')
+  const [blockedPeerIds, hiddenAuthorIds] = await Promise.all([
+    viewer ? listBlockedPeerIds(viewer) : Promise.resolve(new Set<string>()),
+    listSocialHiddenUserIds(),
+  ])
+  return { blockedPeerIds, hiddenAuthorIds }
+}
+
+/**
+ * Keep posts `canViewPost` allows for this viewer.
+ * Share engagement uses this so a private, blocked-author, or hidden-author
+ * share stays off the list. Group and page facts are resolved per post.
+ */
+export async function filterPostsForEngagementViewer(
+  viewerUserId: string | null,
+  posts: readonly PostRecord[],
+): Promise<PostRecord[]> {
+  if (posts.length === 0) return []
+  const viewer = viewerUserId?.trim() || null
+  const { listAcceptedFriendIds } = await import('./feed-store')
+  const { listActiveMemberGroupIds, listModeratorGroupIds } = await import(
+    './groups-store'
+  )
+  const { listAdminPageIds, listLikedPageIds } = await import('./pages-store')
+  const [
+    { blockedPeerIds, hiddenAuthorIds },
+    friendIds,
+    memberGroupIds,
+    moderatorGroupIds,
+    likedPageIds,
+    adminPageIds,
+    canManagePosts,
+  ] = await Promise.all([
+    loadBlockedAndHiddenMemberIds(viewer),
+    viewer ? listAcceptedFriendIds(viewer) : Promise.resolve([] as string[]),
+    viewer ? listActiveMemberGroupIds(viewer) : Promise.resolve([] as string[]),
+    viewer ? listModeratorGroupIds(viewer) : Promise.resolve([] as string[]),
+    viewer ? listLikedPageIds(viewer) : Promise.resolve([] as string[]),
+    viewer ? listAdminPageIds(viewer) : Promise.resolve([] as string[]),
+    viewer ? viewerMayModerateSocialContent(viewer) : Promise.resolve(false),
+  ])
+
+  let guestCanReadPublic = true
+  if (!viewer) {
+    try {
+      const { loadSocialModuleSettings } = await import('./settings')
+      const { effectiveGuestCanReadPublic } = await import('./pack-settings')
+      const pack = await loadSocialModuleSettings()
+      guestCanReadPublic = effectiveGuestCanReadPublic(pack.settings)
+    } catch {
+      guestCanReadPublic = true
+    }
+  }
+
+  const friendSet = new Set(friendIds)
+  const memberGroupSet = new Set(memberGroupIds)
+  const moderatorGroupSet = new Set(moderatorGroupIds)
+  const likedPageSet = new Set(likedPageIds)
+  const adminPageSet = new Set(adminPageIds)
+  return filterPostsVisibleToViewer(posts, (post) => {
+    const author = post.authorUserId
+    const self = Boolean(viewer) && viewer === author
+    const groupId = post.groupId?.trim() || ''
+    const pageId = post.pageId?.trim() || ''
+    return {
+      viewerUserId: viewer,
+      areFriends: Boolean(viewer) && !self && friendSet.has(author),
+      isBlocked: Boolean(viewer) && !self && blockedPeerIds.has(author),
+      authorHidden: self ? false : hiddenAuthorIds.has(author),
+      isGroupMember: Boolean(groupId) && memberGroupSet.has(groupId),
+      isGroupModerator: Boolean(groupId) && moderatorGroupSet.has(groupId),
+      isPageLiker: Boolean(pageId) && likedPageSet.has(pageId),
+      isPageAdmin: Boolean(pageId) && adminPageSet.has(pageId),
+      canManagePosts,
+      guestCanReadPublic,
+    }
+  })
+}
+
 export async function getPostPermalink(
   viewerUserId: string | null,
   postId: string,
@@ -600,7 +692,7 @@ export async function getPostPermalink(
       extras?.isGroupMember !== undefined
         ? Promise.resolve(extras.isGroupMember)
         : viewer && post.groupId
-          ? isUserActiveGroupMember(viewer, post.groupId)
+          ? isUserActiveGroupMember({ userId: viewer, groupId: post.groupId })
           : Promise.resolve(false),
       extras?.isGroupModerator !== undefined
         ? Promise.resolve(extras.isGroupModerator)
@@ -615,7 +707,7 @@ export async function getPostPermalink(
       extras?.isPageAdmin !== undefined
         ? Promise.resolve(extras.isPageAdmin)
         : viewer && post.pageId
-          ? isUserPageAdmin(viewer, post.pageId)
+          ? isUserPageAdmin({ userId: viewer, pageId: post.pageId })
           : Promise.resolve(false),
     ])
   const canManagePosts =
@@ -690,8 +782,14 @@ export async function editPost(
   gates?: { canManagePosts?: boolean },
 ): Promise<PostMutationResult> {
   const current = await findPost(input.postId)
+  const actorUserId = input.actorUserId.trim()
+  const actorBannedAt = actorUserId ? await getMemberBannedAt(actorUserId) : null
+  const { loadSocialModuleSettings } = await import('./settings')
+  const pack = await loadSocialModuleSettings()
   const result = decideEditPost(current, input, {
     canManagePosts: gates?.canManagePosts,
+    actorBannedAt,
+    blockedWords: pack.settings.blockedWords,
   })
   if (!result.ok) return result
 
@@ -726,9 +824,10 @@ export async function editPost(
 
 /**
  * Delete. Author, or Social staff with canManagePosts.
- * Same transaction removes comments, likes (post reactions),
- * media binds, activity cards, tags, mentions, saves, poll votes, and share
- * posts that point at this post (sharedPostId). Report rows are kept.
+ * Same transaction removes comments and their reactions, post reactions,
+ * media binds, activity cards, tags, mentions, saves, poll votes, hides,
+ * challenge rows, conversation anchors, and share posts that point at this
+ * post (sharedPostId). Report rows are kept (queue shows the post as deleted).
  */
 export async function deletePost(
   input: DeletePostInput,
@@ -751,6 +850,21 @@ export async function deletePost(
       const shareIds = shareRows.map((row) => row.id)
       const cascadeIds = [postId, ...shareIds]
 
+      const commentRows = await tx
+        .select({ id: sfSocialComments.id })
+        .from(sfSocialComments)
+        .where(inArray(sfSocialComments.postId, cascadeIds))
+      const commentIds = commentRows.map((row) => row.id)
+      if (commentIds.length > 0) {
+        await tx
+          .delete(sfSocialReactions)
+          .where(
+            and(
+              eq(sfSocialReactions.targetType, 'comment'),
+              inArray(sfSocialReactions.targetId, commentIds),
+            ),
+          )
+      }
       await tx.delete(sfSocialComments).where(inArray(sfSocialComments.postId, cascadeIds))
       await tx
         .delete(sfSocialReactions)
@@ -775,6 +889,25 @@ export async function deletePost(
       await tx
         .delete(sfSocialPostHides)
         .where(inArray(sfSocialPostHides.postId, cascadeIds))
+      const challengeRows = await tx
+        .select({ id: sfSocialChallenges.id })
+        .from(sfSocialChallenges)
+        .where(inArray(sfSocialChallenges.postId, cascadeIds))
+      const challengeIds = challengeRows.map((row) => row.id)
+      if (challengeIds.length > 0) {
+        await tx
+          .delete(sfSocialChallengeLikes)
+          .where(inArray(sfSocialChallengeLikes.challengeId, challengeIds))
+        await tx
+          .delete(sfSocialChallengeEntries)
+          .where(inArray(sfSocialChallengeEntries.challengeId, challengeIds))
+        await tx
+          .delete(sfSocialChallenges)
+          .where(inArray(sfSocialChallenges.id, challengeIds))
+      }
+      await tx
+        .delete(sfSocialConversations)
+        .where(inArray(sfSocialConversations.postId, cascadeIds))
       if (shareIds.length > 0) {
         await tx.delete(sfSocialPosts).where(inArray(sfSocialPosts.id, shareIds))
       }
@@ -837,20 +970,24 @@ export async function listPendingReviewPosts(opts?: {
   }
 }
 
+type SocialDbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 /**
  * Staff hide / restore a post. Requires social.posts manage.
+ * Pass `tx` to join an outer transaction (report resolve).
  */
 export async function setPostStaffHidden(
   input: StaffHidePostInput,
-  gates: { canManagePosts: boolean },
+  gates: { canManagePosts: boolean; tx?: SocialDbTx },
 ): Promise<PostMutationResult> {
   const current = await findPost(input.postId)
   const result = decideStaffHidePost(current, input, gates)
   if (!result.ok) return result
 
   const next = result.post
+  const exec = gates.tx ?? db
   try {
-    await db
+    await exec
       .update(sfSocialPosts)
       .set({
         staffHidden: next.staffHidden,
@@ -858,6 +995,7 @@ export async function setPostStaffHidden(
       })
       .where(eq(sfSocialPosts.id, next.id))
   } catch (error) {
+    if (gates.tx) throw error
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }
@@ -865,6 +1003,7 @@ export async function setPostStaffHidden(
     throw error
   }
 
+  if (gates.tx) return { ok: true, post: next }
   const stored = await findPost(next.id)
   return stored ? { ok: true, post: stored } : { ok: true, post: next }
 }

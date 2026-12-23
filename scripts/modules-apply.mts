@@ -20,7 +20,7 @@
  * puts the previous tree back, starts the old service, and writes progress
  * failed. One id only.
  * Does not seed, does not create a second owner, does not drop sf_* tables.
- * Loads /etc/starforge/starforge.env and the npm token the same way update does
+ * Loads `<install>/.env` and the npm token the same way update does
  * (STARFORGE_MODULE_SOURCE=registry). Shares the update lock with update /
  * core-update. A failed copy or build deletes `.release` and leaves the live
  * allowlist in place. A failure after stop renames the previous tree back
@@ -52,7 +52,7 @@ import { compileExecPlans, runStagedPackApply } from './lib/pack-apply-release.m
 import { decideServiceSpawn } from './lib/install-update.mts'
 import { modulesCheckResultPath } from '../src/core/modules/modules-admin/check-result.ts'
 import {
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
   ensureInstallerUmask,
@@ -60,6 +60,8 @@ import {
   serviceUserRuntimeEnv,
   serviceUserTreePlans,
 } from './lib/install-core.mts'
+import { guardEnvFile } from './lib/env-file-guard.mts'
+import { writeAppSystemdUnitFile } from './lib/install-service.mts'
 import { loadEnvForNpmFromFiles } from './lib/install-env.mts'
 import { withInstallUpdateLock } from './lib/install-update-lock.mts'
 import { assertPackApplyMigrationsExpandOnly } from './lib/migration-expand-only.mts'
@@ -327,6 +329,25 @@ function runNpm(
   throw new Error(`npm ${args.join(' ')} failed (${detail})`)
 }
 
+function refreshAppUnit(installDir: string, envFilePath: string): void {
+  if (process.platform === 'win32') return
+  const written = writeAppSystemdUnitFile({
+    nodePath: process.execPath,
+    installDir,
+    envFilePath,
+  })
+  if (!written.ok) fail(written.detail)
+  const reload = spawnSync('systemctl', ['daemon-reload'], {
+    stdio: 'inherit',
+    shell: false,
+    env: process.env,
+  })
+  if (reload.status !== 0) {
+    fail(`systemctl daemon-reload failed (exit ${reload.status ?? 'unknown'})`)
+  }
+  log(`Rewrote starforge.service to load ${envFilePath}`)
+}
+
 function systemctl(verb: 'stop' | 'start' | 'restart', unit: string): void {
   const result = spawnSync('systemctl', [verb, unit], {
     stdio: 'inherit',
@@ -353,13 +374,15 @@ async function main(): Promise<void> {
 
   const rootDir = process.cwd()
   const envFilePath =
-    process.env.STARFORGE_ENV_FILE?.trim() || DEFAULT_ENV_FILE_PATH
+    process.env.STARFORGE_ENV_FILE?.trim() || defaultEnvFilePath(rootDir)
   const npmAuthFilePath =
     process.env.STARFORGE_NPM_AUTH_FILE?.trim() || DEFAULT_NPM_AUTH_FILE_PATH
 
   const locked = await withInstallUpdateLock({
     installDir: rootDir,
     run: async () => {
+      const guarded = guardEnvFile({ envFilePath })
+      if (!guarded.ok) fail(guarded.detail)
       const loaded = loadEnvForNpmFromFiles({
         envFilePath,
         npmAuthFilePath,
@@ -460,10 +483,12 @@ async function main(): Promise<void> {
           },
           startService: () => {
             log(`starting ${unit}`)
+            refreshAppUnit(rootDir, envFilePath)
             systemctl('start', unit)
           },
           restartService: () => {
             log(`restarting ${unit}`)
+            refreshAppUnit(rootDir, envFilePath)
             systemctl('restart', unit)
           },
           applyOwnership: (dir) => {

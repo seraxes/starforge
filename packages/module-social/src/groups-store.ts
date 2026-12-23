@@ -17,9 +17,11 @@ import {
   decideCreateGroup,
   decideCreateGroupCategory,
   decideCreateGroupDraft,
+  decideDeclineGroupInvite,
   decideDeclineGroupJoinRequest,
   decideInviteToGroup,
   decideJoinGroup,
+  decideLeaveGroup,
   decideSetGroupCover,
   decideRenameGroup,
   decideSetGroupModeration,
@@ -100,7 +102,9 @@ import {
   type PostMutationResult,
   type PostRecord,
 } from './posts'
-import { findPost, hydratePostsMedia } from './posts-store'
+import type { HomeFeedCursor } from './feed'
+import { createdAtIdCursorSql } from './feed-cursor-sql'
+import { filterWallPostsForViewer, findPost, hydratePostsMedia } from './posts-store'
 import {
   sfSocialActivities,
   sfSocialComments,
@@ -376,10 +380,12 @@ export async function listActiveMemberGroupIds(userId: string): Promise<string[]
   }
 }
 
-export async function isUserActiveGroupMember(
-  userId: string,
-  groupId: string,
-): Promise<boolean> {
+export async function isUserActiveGroupMember(input: {
+  userId: string
+  groupId: string
+}): Promise<boolean> {
+  const userId = input.userId
+  const groupId = input.groupId
   const [membership, group] = await Promise.all([
     findGroupMembership(groupId, userId),
     findGroup(groupId),
@@ -1096,16 +1102,79 @@ export async function acceptGroupInvite(
   groupId: string,
   actorUserId: string,
 ): Promise<GroupMemberMutationResult> {
-  const [group, current] = await Promise.all([
+  const { loadSocialModuleSettings } = await import('./settings')
+  const [group, current, actorBannedAt, pack, activeMemberCount] = await Promise.all([
     findGroup(groupId),
     findGroupMembership(groupId, actorUserId),
+    getMemberBannedAt(actorUserId),
+    loadSocialModuleSettings(),
+    countActiveGroupMembers(groupId),
   ])
   const decision = decideAcceptGroupInvite(group, current, actorUserId, {
     recruitRankId: await recruitRankIdForGroup(group),
+    actorBannedAt,
+    activeMemberCount,
+    maxGroupMembers: pack.settings.maxGroupMembers,
   })
   if (!decision.ok) return decision
   try {
     await upsertMembership(decision.membership)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_group_members|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+/** Active member leaves. Owner must transfer or delete first. Banned members may still leave. */
+export async function leaveGroup(
+  groupId: string,
+  actorUserId: string,
+): Promise<
+  | { ok: true; left: GroupMemberRecord }
+  | { ok: false; reason: GroupRefuseReason }
+> {
+  const [group, current] = await Promise.all([
+    findGroup(groupId),
+    findGroupMembership(groupId, actorUserId),
+  ])
+  const decision = decideLeaveGroup(group, current, actorUserId)
+  if (!decision.ok) return decision
+  try {
+    await db
+      .delete(sfSocialGroupMembers)
+      .where(eq(sfSocialGroupMembers.id, decision.left.id))
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_group_members|does not exist|relation/i.test(msg)) {
+      return { ok: false, reason: 'invalid' }
+    }
+    throw error
+  }
+  return decision
+}
+
+/** Invitee declines — deletes the invited row so they can be invited again. */
+export async function declineGroupInvite(
+  groupId: string,
+  actorUserId: string,
+): Promise<
+  | { ok: true; declined: GroupMemberRecord }
+  | { ok: false; reason: GroupRefuseReason }
+> {
+  const [group, current] = await Promise.all([
+    findGroup(groupId),
+    findGroupMembership(groupId, actorUserId),
+  ])
+  const decision = decideDeclineGroupInvite(group, current, actorUserId)
+  if (!decision.ok) return decision
+  try {
+    await db
+      .delete(sfSocialGroupMembers)
+      .where(eq(sfSocialGroupMembers.id, decision.declined.id))
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_group_members|does not exist|relation/i.test(msg)) {
@@ -1154,6 +1223,7 @@ export async function createGroupWallPostInDb(
     authorBannedAt,
     isKindEnabled: (kind) => isComposerPostKindEnabled(kind, pack.settings),
     holdForStaffReview: pack.settings.holdNewPostsForReview,
+    blockedWords: pack.settings.blockedWords,
     group,
     staffCanManage,
   })
@@ -1186,6 +1256,16 @@ export async function createGroupWallPostInDb(
     }
     throw error
   }
+  try {
+    const { syncPostMentionsAndTags } = await import('./mentions-tags-saves-store')
+    await syncPostMentionsAndTags(
+      decision.post.id,
+      decision.post.authorUserId,
+      decision.post.body,
+    )
+  } catch {
+    // Soft-fail — post row stays; tags/mentions can be repaired on edit.
+  }
   return decision
 }
 
@@ -1200,6 +1280,7 @@ export async function listGroupsDirectory(opts?: {
   categoryId?: string | null
   q?: string
   limit?: number
+  cursor?: HomeFeedCursor | null
 }): Promise<GroupDirectoryItem[]> {
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
   const categoryId = opts?.categoryId?.trim() || null
@@ -1210,13 +1291,19 @@ export async function listGroupsDirectory(opts?: {
     const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`
     conditions.push(ilike(sfSocialGroups.name, like))
   }
+  const cursorSql = createdAtIdCursorSql(
+    sfSocialGroups.createdAt,
+    sfSocialGroups.id,
+    opts?.cursor,
+  )
+  if (cursorSql) conditions.push(cursorSql)
   try {
     await ensureDefaultGroupCategories()
     const rows = await db
       .select()
       .from(sfSocialGroups)
       .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(sfSocialGroups.createdAt))
+      .orderBy(desc(sfSocialGroups.createdAt), desc(sfSocialGroups.id))
       .limit(limit)
 
     const groups = rows.map(mapGroup).filter((row): row is GroupRecord => Boolean(row))
@@ -1420,34 +1507,125 @@ export async function listOwnedGroups(userId: string): Promise<GroupRecord[]> {
   }
 }
 
+type GroupWallCursor = HomeFeedCursor & {
+  isAnnouncement: boolean
+  isSticky: boolean
+}
+
+async function resolveGroupWallCursor(
+  cursor: HomeFeedCursor | null | undefined,
+): Promise<GroupWallCursor | null> {
+  const id = cursor?.id.trim() ?? ''
+  if (!cursor || !id || Number.isNaN(cursor.createdAt.getTime())) return null
+  const post = await findPost(id)
+  if (post) {
+    return {
+      createdAt: post.createdAt,
+      id: post.id,
+      isAnnouncement: post.isAnnouncement,
+      isSticky: post.isSticky,
+    }
+  }
+  return {
+    createdAt: cursor.createdAt,
+    id,
+    isAnnouncement: false,
+    isSticky: false,
+  }
+}
+
+function groupWallCursorSql(cursor: GroupWallCursor | null) {
+  if (!cursor) return undefined
+  const announcementRank = cursor.isAnnouncement ? 1 : 0
+  const stickyRank = cursor.isSticky ? 1 : 0
+  return sql`(
+    (${sfSocialPosts.isAnnouncement}::int < ${announcementRank})
+    OR (
+      ${sfSocialPosts.isAnnouncement} = ${cursor.isAnnouncement}
+      AND ${sfSocialPosts.isSticky}::int < ${stickyRank}
+    )
+    OR (
+      ${sfSocialPosts.isAnnouncement} = ${cursor.isAnnouncement}
+      AND ${sfSocialPosts.isSticky} = ${cursor.isSticky}
+      AND (
+        ${sfSocialPosts.createdAt} < ${cursor.createdAt}
+        OR (
+          ${sfSocialPosts.createdAt} = ${cursor.createdAt}
+          AND ${sfSocialPosts.id} < ${cursor.id}
+        )
+      )
+    )
+  )`
+}
+
 /** Wall posts for `/feed/g/[slug]` (newest first). */
 export async function listGroupWallPosts(
   groupId: string,
-  opts?: { limit?: number },
+  opts?: {
+    limit?: number
+    cursor?: HomeFeedCursor | null
+    viewerUserId?: string | null
+    isGroupMember?: boolean
+    isGroupModerator?: boolean
+    canManagePosts?: boolean
+  },
 ): Promise<PostRecord[]> {
   const id = groupId.trim()
   if (!id) return []
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
+  const filterForViewer = opts != null && 'viewerUserId' in opts
+  const batch = filterForViewer ? Math.min(Math.max(limit, 1), 100) : limit
+  const visible: PostRecord[] = []
+  let wallCursor = await resolveGroupWallCursor(opts?.cursor ?? null)
+
   try {
-    const rows = await db
-      .select()
-      .from(sfSocialPosts)
-      .where(
-        and(eq(sfSocialPosts.groupId, id), eq(sfSocialPosts.audience, 'group')),
-      )
-      .orderBy(
-        desc(sfSocialPosts.isAnnouncement),
-        desc(sfSocialPosts.isSticky),
-        desc(sfSocialPosts.createdAt),
-      )
-      .limit(limit)
-    const posts = rows.map(mapPostRow).filter((row): row is PostRecord => Boolean(row))
-    return hydratePostsMedia(posts)
+    while (visible.length < limit) {
+      const rows = await db
+        .select()
+        .from(sfSocialPosts)
+        .where(
+          and(
+            eq(sfSocialPosts.groupId, id),
+            eq(sfSocialPosts.audience, 'group'),
+            groupWallCursorSql(wallCursor),
+          ),
+        )
+        .orderBy(
+          desc(sfSocialPosts.isAnnouncement),
+          desc(sfSocialPosts.isSticky),
+          desc(sfSocialPosts.createdAt),
+          desc(sfSocialPosts.id),
+        )
+        .limit(batch)
+      const posts = rows.map(mapPostRow).filter((row): row is PostRecord => Boolean(row))
+      if (posts.length === 0) break
+      const kept = filterForViewer
+        ? await filterWallPostsForViewer(opts?.viewerUserId ?? null, posts, {
+            isGroupMember: opts?.isGroupMember,
+            isGroupModerator: opts?.isGroupModerator,
+            canManagePosts: opts?.canManagePosts,
+          })
+        : posts
+      for (const post of kept) {
+        visible.push(post)
+        if (visible.length >= limit) break
+      }
+      const last = posts[posts.length - 1]!
+      wallCursor = {
+        createdAt: last.createdAt,
+        id: last.id,
+        isAnnouncement: last.isAnnouncement,
+        isSticky: last.isSticky,
+      }
+      if (!filterForViewer || posts.length < batch) break
+    }
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) return []
     throw error
   }
+
+  return hydratePostsMedia(visible)
 }
 
 export async function countActiveGroupMembers(groupId: string): Promise<number> {

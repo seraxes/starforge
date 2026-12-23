@@ -81,6 +81,19 @@ function InstrumentIcon({ kind }: { kind: StageBlockKind | 'emoji' }) {
       </svg>
     )
   }
+  if (kind === 'challenge') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path
+          d="M8 4h8v3.2c0 2.4-1.6 4.3-4 4.8-2.4-.5-4-2.4-4-4.8V4Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+        />
+        <path d="M12 12v3.5M9 20h6M10 15.5h4" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    )
+  }
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
@@ -99,7 +112,7 @@ function InstrumentIcon({ kind }: { kind: StageBlockKind | 'emoji' }) {
 
 /**
  * Home-feed stage. Quiet prompt grows in place into the editor card.
- * One exclusive block: photos, link, vote, or place. Words ride along.
+ * One exclusive block: photos, link, vote, place, or challenge. Words ride along.
  */
 export function FeedComposer({
   ownedGroups = [],
@@ -112,6 +125,11 @@ export function FeedComposer({
   allowLink = false,
   allowPoll = false,
   allowCheckin = false,
+  allowChallenge = false,
+  challengeMinLengthDays = 1,
+  challengeMaxLengthDays = 7,
+  allowChallengeWindow24 = true,
+  allowChallengeWindow48 = true,
   maxImages = POST_MEDIA_IMAGE_MAX,
   imageMaxWidth = 720,
   imageMaxHeight = 540,
@@ -128,6 +146,11 @@ export function FeedComposer({
   allowLink?: boolean
   allowPoll?: boolean
   allowCheckin?: boolean
+  allowChallenge?: boolean
+  challengeMinLengthDays?: number
+  challengeMaxLengthDays?: number
+  allowChallengeWindow24?: boolean
+  allowChallengeWindow48?: boolean
   maxImages?: number
   imageMaxWidth?: number
   imageMaxHeight?: number
@@ -200,6 +223,24 @@ export function FeedComposer({
     if (kind === 'poll') {
       setBlock((current) =>
         current?.kind === 'poll' ? current : { kind: 'poll', options: ['', ''] },
+      )
+      return
+    }
+    if (kind === 'challenge') {
+      const minDays =
+        Number.isInteger(challengeMinLengthDays) && challengeMinLengthDays > 0
+          ? challengeMinLengthDays
+          : 1
+      const windowHours = allowChallengeWindow24 ? 24 : 48
+      setBlock((current) =>
+        current?.kind === 'challenge'
+          ? current
+          : {
+              kind: 'challenge',
+              lengthDays: Math.max(minDays, windowHours === 48 ? 2 : 1),
+              acceptWindowHours: windowHours,
+              mediaId: '',
+            },
       )
       return
     }
@@ -375,6 +416,12 @@ export function FeedComposer({
       kind: 'place',
       label: t('composerPlace'),
       enabled: allowCheckin,
+      disabled: pending,
+    },
+    {
+      kind: 'challenge',
+      label: t('composerChallenge'),
+      enabled: allowChallenge,
       disabled: pending,
     },
   ]
@@ -635,6 +682,114 @@ export function FeedComposer({
           </p>
         ) : null}
 
+        {block?.kind === 'challenge' ? (
+          <div className="sf-social-challenge-compose">
+            <label className="sf-social-challenge-field">
+              <span>{t('challengeLengthDays')}</span>
+              <select
+                className="sf-social-stage-group"
+                value={block.lengthDays}
+                disabled={pending}
+                onChange={(event) => {
+                  const lengthDays = Number(event.target.value)
+                  setBlock((current) =>
+                    current?.kind === 'challenge' ? { ...current, lengthDays } : current,
+                  )
+                }}
+              >
+                {Array.from(
+                  {
+                    length:
+                      Math.max(challengeMaxLengthDays, challengeMinLengthDays) -
+                      Math.min(challengeMinLengthDays, challengeMaxLengthDays) +
+                      1,
+                  },
+                  (_, index) => Math.min(challengeMinLengthDays, challengeMaxLengthDays) + index,
+                )
+                  .filter(
+                    (days) =>
+                      days >= challengeMinLengthDays && days <= challengeMaxLengthDays,
+                  )
+                  .map((days) => (
+                    <option key={days} value={days}>
+                      {t('challengeLengthDaysN', { n: days })}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="sf-social-challenge-field">
+              <span>{t('challengeAcceptWindow')}</span>
+              <select
+                className="sf-social-stage-group"
+                value={block.acceptWindowHours}
+                disabled={pending}
+                onChange={(event) => {
+                  const acceptWindowHours = Number(event.target.value)
+                  setBlock((current) =>
+                    current?.kind === 'challenge'
+                      ? { ...current, acceptWindowHours }
+                      : current,
+                  )
+                }}
+              >
+                {allowChallengeWindow24 ? (
+                  <option value={24}>{t('challengeWindow24')}</option>
+                ) : null}
+                {allowChallengeWindow48 ? (
+                  <option value={48}>{t('challengeWindow48')}</option>
+                ) : null}
+              </select>
+            </label>
+            {block.mediaId ? (
+              <ul className="sf-social-feed-media">
+                <li className="sf-social-feed-media-item">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Media library redirect */}
+                  <img src={`/api/media/${encodeURIComponent(block.mediaId)}`} alt="" />
+                  <button
+                    type="button"
+                    className="sf-social-btn sf-social-btn-ghost sf-social-stage-media-remove"
+                    disabled={pending}
+                    onClick={() =>
+                      setBlock((current) =>
+                        current?.kind === 'challenge' ? { ...current, mediaId: '' } : current,
+                      )
+                    }
+                  >
+                    {t('remove')}
+                  </button>
+                </li>
+              </ul>
+            ) : (
+              <MemberMediaPicker
+                key="challenge-open-media"
+                label={t('challengeAddOpeningMedia')}
+                value={draftMediaId}
+                onChange={(mediaId) => {
+                  const id = mediaId.trim()
+                  if (!id) return
+                  setBlock((current) =>
+                    current?.kind === 'challenge' ? { ...current, mediaId: id } : current,
+                  )
+                  setDraftMediaId('')
+                }}
+                context="social-post"
+                chrome="public"
+                shape="wide"
+                disabled={pending}
+                acceptVideo={allowPostVideo}
+              />
+            )}
+            <button
+              type="button"
+              className="sf-social-btn sf-social-btn-ghost"
+              disabled={pending}
+              onClick={removeBlock}
+            >
+              {t('remove')}
+            </button>
+          </div>
+        ) : null}
+
         {block?.kind === 'media' && block.mediaIds.length > 0 ? (
           <ul className="sf-social-feed-media">
             {block.mediaIds.map((id) => (
@@ -765,6 +920,13 @@ export function FeedComposer({
       <input type="hidden" name="placeLabel" value={fields.placeLabel} />
       <input type="hidden" name="pollOptions" value={fields.pollOptions} />
       <input type="hidden" name="mediaIdsJson" value={JSON.stringify(fields.mediaIds)} />
+      <input type="hidden" name="challengeLengthDays" value={fields.challengeLengthDays} />
+      <input
+        type="hidden"
+        name="challengeAcceptWindowHours"
+        value={fields.challengeAcceptWindowHours}
+      />
+      <input type="hidden" name="challengeMediaId" value={fields.challengeMediaId} />
 
       {linkError ? (
         <p className="sf-social-inline-error" role="alert">

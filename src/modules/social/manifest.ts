@@ -40,7 +40,7 @@ export default defineStarforgeModule({
   label: 'Social',
   description:
     'Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.',
-  version: '0.5.1',
+  version: '0.5.2',
   defaultEnabled: false,
   i18n: {
     namespaces: ['product:social'],
@@ -58,6 +58,7 @@ export default defineStarforgeModule({
     'product:events',
     'product:pages',
     'product:notifications',
+    'product:chat',
   ],
   /** Public member view chrome — pack-owned (not Skin, not styles.css). */
   styles: ['@/modules/social/social.css'],

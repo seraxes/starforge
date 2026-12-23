@@ -28,7 +28,16 @@ const SKIP_PACKAGE_DIRS = new Set([
   '.git',
 ])
 
-const PRESERVE_ROOT_FILES = new Set(['starforge.modules.json', '.npmrc'])
+const PRESERVE_ROOT_FILES = new Set([
+  'starforge.modules.json',
+  '.npmrc',
+  '.env',
+  '.env.bak',
+  '.env.bak.prev',
+  '.env.local',
+  '.env.local.bak',
+  '.env.local.bak.prev',
+])
 
 const PINNED_PACKAGE_NAME = /^@seraxes\/module-[a-z0-9-]+$/
 const PINNED_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/

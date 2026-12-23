@@ -20,8 +20,10 @@ type Ctx = { params: Promise<{ key: string[] }> }
  * Private / form files are not served here, except a private chat file the
  * Chat gate allows (the gate runs first). A bare filename still resolves
  * so older `/api/media/file/<name>` links keep working.
- * Social-bound non-public files 404 for viewers canViewBoundMedia denies, and
- * never send Cache-Control: public when restricted.
+ * Social-bound files 404 for viewers canViewBoundMedia denies, and never send
+ * Cache-Control: public when restricted. Unbound files load. Social off still
+ * loads a visible public-post file. A missing Social door 404s a Social-upload
+ * owner context. A thrown serve gate 404s.
  * Chat-bound files 404 outside the member window and use Cache-Control: private.
  * An unbound `chat-draft` file is served only to its uploader. A missing Chat
  * door 404s a chat-draft file. Allowed draft and bound chat files stay private.

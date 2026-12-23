@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { setRequestLocale } from 'next-intl/server'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound, permanentRedirect } from 'next/navigation'
 import React from 'react'
 
@@ -14,6 +14,7 @@ import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { pageHandleChangeAllowed } from '../handles'
 import {
   isPageAdminRow,
@@ -38,6 +39,7 @@ import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { HostedEventsPanel } from './HostedEventsPanel'
@@ -57,7 +59,7 @@ import { resolveEntityTab, SocialEntityTabs } from './SocialEntityTabs'
 
 type Args = {
   params: Promise<{ locale: string; slug: string }>
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; before?: string; beforeId?: string }>
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
@@ -160,9 +162,21 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
   const avatarFrame = readPageAvatarFrame(page.extensions)
   const showHeader = pageWallShowsHeader(pack.settings)
   const tabFlags = socialPublicNavFlags(pack.settings)
+  const t = await getTranslations('product:social')
 
+  const pageSize = pack.settings.feedPageSize
+  const wallCursor = readFeedCursor(query.before, query.beforeId)
   const wallPosts =
-    canSeeWall && activeTab === 'wall' ? await listPageWallPosts(page.id) : []
+    canSeeWall && activeTab === 'wall'
+      ? await listPageWallPosts(page.id, {
+          limit: pageSize,
+          cursor: wallCursor,
+          viewerUserId: userId || null,
+          isPageLiker: isLiker,
+          isPageAdmin: isAdmin,
+          canManagePosts: staffCanManage,
+        })
+      : []
   const posts = await filterWallPostsForViewer(userId || null, wallPosts, {
     isPageLiker: isLiker,
     isPageAdmin: isAdmin,
@@ -178,6 +192,9 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
     post,
     author: personas.get(post.authorUserId) ?? null,
   }))
+  const olderHref = feedOlderHref(pagePath, posts.at(-1), pageSize, posts.length, {
+    tab: 'wall',
+  })
   const itemsByAlbum = new Map(
     await Promise.all(
       albums.map(async (album) => [album.id, await listAlbumItems(album.id)] as const),
@@ -355,7 +372,12 @@ export default async function SocialPagePage({ params, searchParams }: Args) {
             ) : items.length === 0 ? (
               <p className="layout-muted">No posts yet.</p>
             ) : (
-              <FeedPostList items={items} locale={locale} />
+              <>
+                <FeedPostList items={items} locale={locale} />
+                {olderHref ? (
+                  <FeedOlderLink href={olderHref} label={t('feedOlderPosts')} />
+                ) : null}
+              </>
             )}
           </section>
         ) : null}

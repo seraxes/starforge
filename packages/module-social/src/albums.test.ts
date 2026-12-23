@@ -5,8 +5,15 @@ import {
   canViewAlbum,
   createAlbumMemory,
   decideCreateAlbum,
+  decideDeleteAlbum,
+  decideRemoveAlbumItem,
   type AlbumOwnerType,
 } from './albums'
+import {
+  albumOwnerMediaAccess,
+  canViewBoundMedia,
+  type CanViewPostContext,
+} from './posts'
 import { actorMayCreateGroupAlbum } from './group-tools'
 import { canInteract, type CanInteractContext } from './interact'
 import type { MediaResolveResult } from './posts'
@@ -30,6 +37,22 @@ const library = new Map<string, MediaResolveResult>([
 
 function resolveKnown(mediaId: string): MediaResolveResult | null {
   return library.get(mediaId.trim()) ?? null
+}
+
+function photoCtx(
+  overrides: Partial<CanViewPostContext> = {},
+): CanViewPostContext {
+  return {
+    viewerUserId: 'bob',
+    areFriends: false,
+    isBlocked: false,
+    authorHidden: false,
+    isGroupMember: false,
+    isPageLiker: false,
+    isPageAdmin: false,
+    canManagePosts: false,
+    ...overrides,
+  }
 }
 
 function mem() {
@@ -251,6 +274,7 @@ describe('albums member / group / page', () => {
       canViewAlbum(created.album, {
         viewerUserId: 'bob',
         interact: friend,
+        areFriends: true,
       }),
       true,
     )
@@ -261,8 +285,171 @@ describe('albums member / group / page', () => {
       canViewAlbum(created.album, {
         viewerUserId: 'carol',
         interact: blocked,
+        areFriends: true,
       }),
       false,
     )
+  })
+
+  it('lets a friend open a member album and its photo (success path)', () => {
+    const albums = mem()
+    const created = albums.create({
+      title: 'Trip photos',
+      ownerType: 'user',
+      ownerId: 'alice',
+      createdByUserId: 'alice',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const added = albums.addItem({
+      albumId: created.album.id,
+      mediaId: 'img-1',
+      actorUserId: 'alice',
+    })
+    assert.equal(added.ok, true)
+
+    assert.equal(
+      albums.canView(created.album.id, {
+        viewerUserId: 'bob',
+        interact: interactOk(),
+        areFriends: true,
+      }),
+      true,
+    )
+    const level = albumOwnerMediaAccess('user', 'alice')
+    assert.equal(level.audience, 'friends')
+    assert.equal(
+      canViewBoundMedia(
+        { authorUserId: 'alice', audience: level.audience, groupId: level.groupId },
+        photoCtx({ viewerUserId: 'bob', areFriends: true }),
+      ),
+      true,
+    )
+  })
+
+  it('denies a non-friend the member album and its photo (failure path)', () => {
+    const albums = mem()
+    const created = albums.create({
+      title: 'Trip photos',
+      ownerType: 'user',
+      ownerId: 'alice',
+      createdByUserId: 'alice',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    assert.equal(canInteract('erin', 'alice', interactOk()), true)
+    assert.equal(
+      albums.canView(created.album.id, {
+        viewerUserId: 'erin',
+        interact: interactOk(),
+        areFriends: false,
+      }),
+      false,
+    )
+    const level = albumOwnerMediaAccess('user', 'alice')
+    assert.equal(
+      canViewBoundMedia(
+        { authorUserId: 'alice', audience: level.audience, groupId: level.groupId },
+        photoCtx({ viewerUserId: 'erin', areFriends: false }),
+      ),
+      false,
+    )
+  })
+
+  it('lets the owner remove an item and delete the album (success path)', () => {
+    const albums = mem()
+    const created = albums.create({
+      title: 'Trip photos',
+      ownerType: 'user',
+      ownerId: 'alice',
+      createdByUserId: 'alice',
+      coverMediaId: 'img-1',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const added = albums.addItem({
+      albumId: created.album.id,
+      mediaId: 'img-1',
+      actorUserId: 'alice',
+    })
+    assert.equal(added.ok, true)
+    if (!added.ok) return
+
+    const removed = albums.removeItem({
+      albumId: created.album.id,
+      mediaId: 'img-1',
+      actorUserId: 'alice',
+    })
+    assert.equal(removed.ok, true)
+    assert.equal(albums.listItems(created.album.id).length, 0)
+    assert.equal(albums.getAlbum(created.album.id)?.coverMediaId, null)
+
+    const again = albums.addItem({
+      albumId: created.album.id,
+      mediaId: 'img-2',
+      actorUserId: 'alice',
+    })
+    assert.equal(again.ok, true)
+    const deleted = albums.deleteAlbum({
+      albumId: created.album.id,
+      actorUserId: 'alice',
+    })
+    assert.equal(deleted.ok, true)
+    assert.equal(albums.getAlbum(created.album.id), null)
+    assert.equal(albums.listItems(created.album.id).length, 0)
+  })
+
+  it('refuses a non-owner remove and delete (failure path)', () => {
+    const albums = mem()
+    const created = albums.create({
+      title: 'Trip photos',
+      ownerType: 'user',
+      ownerId: 'alice',
+      createdByUserId: 'alice',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const added = albums.addItem({
+      albumId: created.album.id,
+      mediaId: 'img-1',
+      actorUserId: 'alice',
+    })
+    assert.equal(added.ok, true)
+    if (!added.ok) return
+
+    assert.deepEqual(
+      decideRemoveAlbumItem(created.album, added.item, {
+        albumId: created.album.id,
+        mediaId: 'img-1',
+        actorUserId: 'bob',
+      }),
+      { ok: false, reason: 'not_allowed' },
+    )
+    assert.deepEqual(
+      albums.removeItem({
+        albumId: created.album.id,
+        mediaId: 'img-1',
+        actorUserId: 'bob',
+      }),
+      { ok: false, reason: 'not_allowed' },
+    )
+    assert.equal(albums.listItems(created.album.id).length, 1)
+
+    assert.deepEqual(
+      decideDeleteAlbum(created.album, {
+        albumId: created.album.id,
+        actorUserId: 'bob',
+      }),
+      { ok: false, reason: 'not_allowed' },
+    )
+    assert.deepEqual(
+      albums.deleteAlbum({
+        albumId: created.album.id,
+        actorUserId: 'bob',
+      }),
+      { ok: false, reason: 'not_allowed' },
+    )
+    assert.equal(albums.getAlbum(created.album.id)?.id, created.album.id)
   })
 })

@@ -7,6 +7,7 @@ import {
   decideCreateMemberReport,
   decideCreateReport,
   decideCreateStoryReport,
+  decideResolveReport,
   type ReportRecord,
 } from './reports'
 import {
@@ -160,6 +161,83 @@ describe('reports', () => {
     assert.equal(reports.getOpen('bob', 'missing-post'), null)
   })
 
+  it('files an open comment report on a visible post (success path)', () => {
+    const post = publicPost()
+    const comments = createCommentMemory({
+      newId: () => 'c-report-1',
+      now: () => new Date('2026-11-19T21:02:00.000Z'),
+    })
+    const comment = comments.create(
+      { authorUserId: 'carol', postId: post.id, body: 'bad comment' },
+      {
+        post,
+        viewCtx: viewCtx({ viewerUserId: 'carol', areFriends: false }),
+        interactCtx: {
+          isBlocked: false,
+          actorHidden: false,
+          otherHidden: false,
+          actorBannedAt: null,
+          otherBannedAt: null,
+        },
+      },
+    )
+    assert.equal(comment.ok, true)
+    if (!comment.ok) return
+
+    const reports = createReportMemory({
+      newId: () => 'rpt-comment-1',
+      now: () => new Date('2026-11-19T21:03:00.000Z'),
+    })
+    const result = reports.create(
+      {
+        reporterUserId: 'bob',
+        postId: post.id,
+        commentId: comment.comment.id,
+        reason: 'harassment',
+      },
+      {
+        post,
+        comment: comment.comment,
+        viewCtx: viewCtx({ viewerUserId: 'bob', areFriends: false }),
+      },
+    )
+    assert.equal(result.ok, true)
+    if (!result.ok) return
+    assert.equal(result.report.id, 'rpt-comment-1')
+    assert.equal(result.report.postId, post.id)
+    assert.equal(result.report.commentId, comment.comment.id)
+    assert.equal(result.report.reason, 'harassment')
+    assert.equal(reports.getOpen('bob', post.id)?.id, 'rpt-comment-1')
+  })
+
+  it('refuses a report of a post the viewer cannot see (failure path)', () => {
+    const posts = createPostMemory({
+      newId: () => 'post-friends',
+      now: () => new Date('2026-11-19T21:00:00.000Z'),
+    })
+    const created = posts.create({
+      authorUserId: 'alice',
+      body: 'friends only',
+      audience: 'friends',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const reports = createReportMemory()
+    const result = reports.create(
+      { reporterUserId: 'bob', postId: created.post.id, reason: 'spam' },
+      {
+        post: created.post,
+        viewCtx: viewCtx({
+          viewerUserId: 'bob',
+          areFriends: false,
+        }),
+      },
+    )
+    assert.deepEqual(result, { ok: false, reason: 'cannot_view' })
+    assert.equal(reports.getOpen('bob', created.post.id), null)
+  })
+
   it('refuses a report when the pair is blocked via canViewPost (blocked-user case)', () => {
     const post = publicPost()
     const reports = createReportMemory()
@@ -276,6 +354,34 @@ describe('reports', () => {
 
     assert.equal(rows.size, 1)
     assert.equal(openFor('bob', 'alice')?.reason, 'harassment')
+  })
+
+  it('resolves Hide on a story report that has a null postId (success path)', () => {
+    const now = new Date('2026-12-23T12:10:00.000Z')
+    const storyReport: ReportRecord = {
+      id: 'story-rpt-hide',
+      postId: null,
+      storyId: 'story-1',
+      targetUserId: null,
+      commentId: null,
+      reporterUserId: 'bob',
+      reason: 'spam',
+      note: null,
+      status: 'open',
+      createdAt: now,
+      updatedAt: now,
+    }
+    const resolved = decideResolveReport(
+      storyReport,
+      { actorUserId: 'mod', reportId: storyReport.id, status: 'hidden' },
+      { canManageReports: true },
+      { now },
+    )
+    assert.equal(resolved.ok, true)
+    if (!resolved.ok) return
+    assert.equal(resolved.report.postId, null)
+    assert.equal(resolved.removeStoryId, 'story-1')
+    assert.equal(resolved.hidePost, false)
   })
 
   it('refuses a self or empty member report without a row (failure path)', () => {

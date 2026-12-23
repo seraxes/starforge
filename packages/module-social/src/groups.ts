@@ -1071,7 +1071,13 @@ export function decideAcceptGroupInvite(
   group: GroupRecord | null,
   current: GroupMemberRecord | null,
   actorUserId: string,
-  opts?: { now?: Date; recruitRankId?: string | null },
+  opts?: {
+    now?: Date
+    recruitRankId?: string | null
+    actorBannedAt?: Date | null
+    activeMemberCount?: number
+    maxGroupMembers?: number
+  },
 ): GroupMemberMutationResult {
   if (!group) return { ok: false, reason: 'not_found' }
   if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
@@ -1079,8 +1085,16 @@ export function decideAcceptGroupInvite(
   if (!actor || !current || current.userId !== actor || current.groupId !== group.id) {
     return { ok: false, reason: 'not_found' }
   }
+  if (isSocialBanned(opts?.actorBannedAt ?? null)) {
+    return { ok: false, reason: 'banned' }
+  }
   if (current.status === 'active') return { ok: false, reason: 'already_member' }
   if (current.status !== 'invited') return { ok: false, reason: 'not_invited' }
+  const max = opts?.maxGroupMembers ?? 0
+  const count = opts?.activeMemberCount ?? 0
+  if (Number.isInteger(max) && max > 0 && Number.isInteger(count) && count >= max) {
+    return { ok: false, reason: 'member_cap' }
+  }
   const now = opts?.now ?? new Date()
   return {
     ok: true,
@@ -1092,6 +1106,57 @@ export function decideAcceptGroupInvite(
       updatedAt: now,
     },
   }
+}
+
+/**
+ * Active member leaves. Owner must transfer or delete first.
+ * Banned members may still leave. Staff bypass stays additive on manager tools.
+ */
+export function decideLeaveGroup(
+  group: GroupRecord | null,
+  current: GroupMemberRecord | null,
+  actorUserId: string,
+):
+  | { ok: true; left: GroupMemberRecord }
+  | { ok: false; reason: GroupRefuseReason } {
+  if (!group) return { ok: false, reason: 'not_found' }
+  if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
+  const actor = actorUserId.trim()
+  if (!actor) return { ok: false, reason: 'invalid' }
+  if (
+    !current ||
+    current.userId !== actor ||
+    current.groupId !== group.id ||
+    current.status !== 'active'
+  ) {
+    return { ok: false, reason: 'not_member' }
+  }
+  if (current.role === 'owner' || group.ownerUserId === actor) {
+    return { ok: false, reason: 'protected_member' }
+  }
+  return { ok: true, left: current }
+}
+
+/**
+ * Invitee declines. Clears the invited row so they can be invited again.
+ * Banned invitees may still decline. No invite → not_invited.
+ */
+export function decideDeclineGroupInvite(
+  group: GroupRecord | null,
+  current: GroupMemberRecord | null,
+  actorUserId: string,
+):
+  | { ok: true; declined: GroupMemberRecord }
+  | { ok: false; reason: GroupRefuseReason } {
+  if (!group) return { ok: false, reason: 'not_found' }
+  if (!groupAllowsLiveWrite(group)) return { ok: false, reason: 'not_found' }
+  const actor = actorUserId.trim()
+  if (!actor || !current || current.userId !== actor || current.groupId !== group.id) {
+    return { ok: false, reason: 'not_invited' }
+  }
+  if (current.status === 'active') return { ok: false, reason: 'already_member' }
+  if (current.status !== 'invited') return { ok: false, reason: 'not_invited' }
+  return { ok: true, declined: current }
 }
 
 function actorMayReviewGroupJoinRequests(
@@ -1451,7 +1516,27 @@ export function createGroupMemory(opts?: {
   invite: (
     input: InviteToGroupInput,
   ) => GroupMemberMutationResult
-  acceptInvite: (groupId: string, actorUserId: string) => GroupMemberMutationResult
+  acceptInvite: (
+    groupId: string,
+    actorUserId: string,
+    opts?: {
+      actorBannedAt?: Date | null
+      activeMemberCount?: number
+      maxGroupMembers?: number
+    },
+  ) => GroupMemberMutationResult
+  leave: (
+    groupId: string,
+    actorUserId: string,
+  ) =>
+    | { ok: true; left: GroupMemberRecord }
+    | { ok: false; reason: GroupRefuseReason }
+  declineInvite: (
+    groupId: string,
+    actorUserId: string,
+  ) =>
+    | { ok: true; declined: GroupMemberRecord }
+    | { ok: false; reason: GroupRefuseReason }
   approveJoin: (
     input: ApproveGroupJoinInput,
     opts?: {
@@ -1476,7 +1561,11 @@ export function createGroupMemory(opts?: {
   getRank: (rankId: string) => GroupRankRecord | null
   wallPost: (
     input: CreateGroupWallPostInput,
-    extras?: { staffCanManage?: boolean },
+    extras?: {
+      staffCanManage?: boolean
+      authorBannedAt?: Date | null
+      blockedWords?: readonly string[]
+    },
   ) => PostMutationResult
   setModeration: (
     input: SetGroupModerationInput,
@@ -1730,17 +1819,42 @@ export function createGroupMemory(opts?: {
       )
       return decision
     },
-    acceptInvite: (groupId, actorUserId) => {
+    acceptInvite: (groupId, actorUserId, opts) => {
       const group = bag.groups.get(groupId.trim()) ?? null
       const current = getMembership(groupId, actorUserId)
       const decision = decideAcceptGroupInvite(group, current, actorUserId, {
         now: now(),
         recruitRankId: maybeSeedAndRecruitRankId(group),
+        actorBannedAt: opts?.actorBannedAt,
+        activeMemberCount:
+          opts?.activeMemberCount ??
+          [...bag.members.values()].filter(
+            (row) => row.groupId === groupId.trim() && row.status === 'active',
+          ).length,
+        maxGroupMembers: opts?.maxGroupMembers,
       })
       if (!decision.ok) return decision
       bag.members.set(
         memberKey(decision.membership.groupId, decision.membership.userId),
         decision.membership,
+      )
+      return decision
+    },
+    leave: (groupId, actorUserId) => {
+      const group = bag.groups.get(groupId.trim()) ?? null
+      const current = getMembership(groupId, actorUserId)
+      const decision = decideLeaveGroup(group, current, actorUserId)
+      if (!decision.ok) return decision
+      bag.members.delete(memberKey(decision.left.groupId, decision.left.userId))
+      return decision
+    },
+    declineInvite: (groupId, actorUserId) => {
+      const group = bag.groups.get(groupId.trim()) ?? null
+      const current = getMembership(groupId, actorUserId)
+      const decision = decideDeclineGroupInvite(group, current, actorUserId)
+      if (!decision.ok) return decision
+      bag.members.delete(
+        memberKey(decision.declined.groupId, decision.declined.userId),
       )
       return decision
     },
@@ -1803,6 +1917,8 @@ export function createGroupMemory(opts?: {
         newId,
         group,
         staffCanManage: extras?.staffCanManage,
+        authorBannedAt: extras?.authorBannedAt,
+        blockedWords: extras?.blockedWords,
       })
       if (!decision.ok) return decision
       bag.posts.set(decision.post.id, decision.post)

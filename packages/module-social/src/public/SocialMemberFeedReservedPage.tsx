@@ -5,7 +5,10 @@ import SocialMemberFeedPage, {
   generateMetadata as generateMemberMetadata,
 } from './SocialMemberFeedPage'
 
-type Args = { params: Promise<{ locale: string; handle: string }> }
+type Args = {
+  params: Promise<{ locale: string; handle: string }>
+  searchParams?: Promise<{ before?: string; beforeId?: string }>
+}
 
 export async function generateMetadata(args: Args): Promise<Metadata> {
   return generateMemberMetadata({ ...args, reservedOnly: true })

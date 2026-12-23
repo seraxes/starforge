@@ -7,7 +7,7 @@
  * in `.release`, sync, build, stop, migrate, exchange including the
  * allowlist, start). Callers inject runners. One id only. Does not seed,
  * does not create a second owner, does not drop sf_* tables. Loads
- * /etc/starforge/starforge.env and the npm token the same way update does
+ * `<install>/.env` and the npm token the same way update does
  * (STARFORGE_MODULE_SOURCE=registry). After a plan that would write new or
  * bumped @seraxes/module-* pins, runs npm view on each pin before any
  * release copy (Consent skipped; Remove skips view).

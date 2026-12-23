@@ -2,7 +2,7 @@
  * install.sh reset-admin — set a new password for the first STARFORGE_ADMIN_EMAILS
  * account through Better Auth (I3 / D6).
  *
- * Loads /etc/starforge/starforge.env, takes the shared update lock, then runs as
+ * Loads `<install>/.env`, takes the shared update lock, then runs as
  * starforge. Does not call signUpEmail, does not insert into sf_users, does not
  * run npm run seed, does not set STARFORGE_ALLOW_PRODUCTION_SEED.
  *
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 
 import {
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   STARFORGE_SERVICE_USER,
   assertArgvHasNoSecrets,
   ownerResetAdminArgv,
@@ -182,7 +182,7 @@ async function runCli(argv: string[]): Promise<void> {
 
   const rootDir = process.cwd()
   const envFilePath =
-    process.env.STARFORGE_ENV_FILE?.trim() || DEFAULT_ENV_FILE_PATH
+    process.env.STARFORGE_ENV_FILE?.trim() || defaultEnvFilePath(rootDir)
 
   const locked = await withInstallUpdateLock({
     installDir: rootDir,

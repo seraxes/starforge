@@ -11,6 +11,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/core/db'
 
 import { type CanInteractContext } from './interact'
+import { getMemberBannedAt } from './members-store'
 import { canActorInteractWith } from './reactions-store'
 import { canViewerSeePost, findPost } from './posts-store'
 import {
@@ -19,6 +20,7 @@ import {
   decideEditComment,
   decideHideGroupComment,
   decideStaffHideComment,
+  filterCommentsForViewer,
   type CommentDeleteResult,
   type CommentMutationResult,
   type CommentRecord,
@@ -61,8 +63,20 @@ export async function findComment(commentId: string): Promise<CommentRecord | nu
   }
 }
 
+async function filterLoadedCommentsForViewer(
+  comments: CommentRecord[],
+  viewerUserId: string | null,
+): Promise<CommentRecord[]> {
+  const { loadBlockedAndHiddenMemberIds } = await import('./posts-store')
+  const lists = await loadBlockedAndHiddenMemberIds(viewerUserId)
+  return filterCommentsForViewer(comments, viewerUserId, lists)
+}
+
 /** Comments on the posts currently on a feed page, oldest first. */
-export async function listCommentsForPosts(postIds: string[]): Promise<CommentRecord[]> {
+export async function listCommentsForPosts(
+  postIds: string[],
+  viewerUserId: string | null = null,
+): Promise<CommentRecord[]> {
   const ids = [...new Set(postIds.map((id) => id.trim()).filter(Boolean))]
   if (ids.length === 0) return []
   try {
@@ -71,7 +85,7 @@ export async function listCommentsForPosts(postIds: string[]): Promise<CommentRe
       .from(sfSocialComments)
       .where(inArray(sfSocialComments.postId, ids))
       .orderBy(asc(sfSocialComments.createdAt))
-    return rows.map(mapRow)
+    return filterLoadedCommentsForViewer(rows.map(mapRow), viewerUserId)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_comments|does not exist|relation/i.test(msg)) return []
@@ -79,7 +93,10 @@ export async function listCommentsForPosts(postIds: string[]): Promise<CommentRe
   }
 }
 
-export async function listCommentsForPost(postId: string): Promise<CommentRecord[]> {
+export async function listCommentsForPost(
+  postId: string,
+  viewerUserId: string | null = null,
+): Promise<CommentRecord[]> {
   const id = postId.trim()
   if (!id) return []
   try {
@@ -88,7 +105,7 @@ export async function listCommentsForPost(postId: string): Promise<CommentRecord
       .from(sfSocialComments)
       .where(eq(sfSocialComments.postId, id))
       .orderBy(asc(sfSocialComments.createdAt))
-    return rows.map(mapRow)
+    return filterLoadedCommentsForViewer(rows.map(mapRow), viewerUserId)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_comments|does not exist|relation/i.test(msg)) return []
@@ -194,9 +211,20 @@ export async function createComment(
   }
 
   const stored = await findComment(next.id)
-  return stored
-    ? { ok: true, comment: stored }
-    : { ok: true, comment: next }
+  const comment = stored ?? next
+  const recipients = new Set<string>()
+  if (parent?.authorUserId) recipients.add(parent.authorUserId)
+  recipients.add(post.authorUserId)
+  const { notifySocialMember } = await import('./notify')
+  for (const userId of recipients) {
+    await notifySocialMember({
+      actorUserId: author,
+      userId,
+      kind: 'comment',
+      sourceId: comment.id,
+    })
+  }
+  return { ok: true, comment }
 }
 
 export async function editComment(
@@ -204,8 +232,15 @@ export async function editComment(
   gates?: { canManagePosts?: boolean },
 ): Promise<CommentMutationResult> {
   const current = await findComment(input.commentId)
+  const actorUserId = input.actorUserId.trim()
+  const actorBannedAt = actorUserId ? await getMemberBannedAt(actorUserId) : null
+  const { loadSocialModuleSettings } = await import('./settings')
+  const pack = await loadSocialModuleSettings()
   const result = decideEditComment(current, input, {
     canManagePosts: gates?.canManagePosts,
+    actorBannedAt,
+    commentLengthLimit: pack.settings.commentLengthLimit,
+    blockedWords: pack.settings.blockedWords,
   })
   if (!result.ok) return result
 
@@ -233,20 +268,24 @@ export async function editComment(
     : { ok: true, comment: next }
 }
 
+type SocialDbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 /**
  * Staff hide / restore a comment. Requires social.posts manage.
+ * Pass `tx` to join an outer transaction (report resolve).
  */
 export async function setCommentStaffHidden(
   input: StaffHideCommentInput,
-  gates: { canManagePosts: boolean },
+  gates: { canManagePosts: boolean; tx?: SocialDbTx },
 ): Promise<CommentMutationResult> {
   const current = await findComment(input.commentId)
   const result = decideStaffHideComment(current, input, gates)
   if (!result.ok) return result
 
   const next = result.comment
+  const exec = gates.tx ?? db
   try {
-    await db
+    await exec
       .update(sfSocialComments)
       .set({
         staffHidden: next.staffHidden,
@@ -254,6 +293,7 @@ export async function setCommentStaffHidden(
       })
       .where(eq(sfSocialComments.id, next.id))
   } catch (error) {
+    if (gates.tx) throw error
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_comments|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }
@@ -261,6 +301,7 @@ export async function setCommentStaffHidden(
     throw error
   }
 
+  if (gates.tx) return { ok: true, comment: next }
   const stored = await findComment(next.id)
   return stored ? { ok: true, comment: stored } : { ok: true, comment: next }
 }

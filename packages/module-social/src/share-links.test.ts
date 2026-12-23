@@ -14,8 +14,10 @@ import {
   createShareLinkMemory,
   decideCreateLinkPost,
   decideCreateSharePost,
+  filterSharePostsForViewer,
   resolveShareCard,
 } from './share-links'
+import { fetchLinkPreview } from './share-links-store'
 
 function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractContext {
   return {
@@ -343,5 +345,248 @@ describe('share and links', () => {
       canViewTarget: true,
     })
     assert.deepEqual(refusedHidden, { ok: false, reason: 'cannot_interact' })
+  })
+
+  it('creates a clean link and share note (success path)', () => {
+    const link = decideCreateLinkPost(
+      {
+        authorUserId: 'alice',
+        url: 'https://example.com/article',
+        body: 'worth a read',
+      },
+      { blockedWords: ['spam'] },
+    )
+    assert.equal(link.ok, true)
+
+    const target = publicPost('alice')
+    const share = decideCreateSharePost(
+      target,
+      {
+        authorUserId: 'bob',
+        sharedPostId: target.id,
+        body: 'passing this along',
+        interact: interactOk(),
+        canViewTarget: true,
+      },
+      { blockedWords: ['spam'] },
+    )
+    assert.equal(share.ok, true)
+  })
+
+  it('refuses a blocked word on link and share create (failure path)', () => {
+    const link = decideCreateLinkPost(
+      {
+        authorUserId: 'alice',
+        url: 'https://example.com/article',
+        body: 'this is spam',
+      },
+      { blockedWords: ['spam'] },
+    )
+    assert.deepEqual(link, { ok: false, reason: 'blocked_word' })
+
+    const target = publicPost('alice')
+    const share = decideCreateSharePost(
+      target,
+      {
+        authorUserId: 'bob',
+        sharedPostId: target.id,
+        body: 'please spam this',
+        interact: interactOk(),
+        canViewTarget: true,
+      },
+      { blockedWords: ['spam'] },
+    )
+    assert.deepEqual(share, { ok: false, reason: 'blocked_word' })
+  })
+
+  it('refuses a banned actor on link and share create (failure path)', () => {
+    const bannedAt = new Date('2026-12-01T00:00:00.000Z')
+    const link = decideCreateLinkPost({
+      authorUserId: 'alice',
+      url: 'https://example.com/article',
+      body: 'worth a read',
+      actorBannedAt: bannedAt,
+    })
+    assert.deepEqual(link, { ok: false, reason: 'banned' })
+
+    const target = publicPost('alice')
+    const share = decideCreateSharePost(target, {
+      authorUserId: 'bob',
+      sharedPostId: target.id,
+      body: 'passing this along',
+      actorBannedAt: bannedAt,
+      interact: interactOk({ actorBannedAt: bannedAt }),
+      canViewTarget: true,
+    })
+    assert.deepEqual(share, { ok: false, reason: 'banned' })
+  })
+
+  it('returns a preview when the public host stays public (success path)', async () => {
+    const lookedUp: string[] = []
+    const connected: string[] = []
+    const preview = await fetchLinkPreview('https://example.com/article', {
+      lookupHostname: async (hostname) => {
+        lookedUp.push(hostname)
+        assert.equal(hostname, 'example.com')
+        return ['93.184.216.34']
+      },
+      requestHop: async (url, ip) => {
+        connected.push(ip)
+        assert.equal(url.hostname, 'example.com')
+        assert.equal(ip, '93.184.216.34')
+        return {
+          status: 200,
+          location: null,
+          contentType: 'text/html; charset=utf-8',
+          body: `<html><head>
+            <title>Example article</title>
+            <meta property="og:description" content="A public page">
+            <meta property="og:image" content="https://example.com/og.png">
+          </head></html>`,
+        }
+      },
+    })
+    assert.deepEqual(preview, {
+      title: 'Example article',
+      description: 'A public page',
+      imageUrl: 'https://example.com/og.png',
+    })
+    assert.deepEqual(lookedUp, ['example.com'])
+    assert.deepEqual(connected, ['93.184.216.34'])
+  })
+
+  it('refuses a redirect to a private address (failure path)', async () => {
+    const connectedHosts: string[] = []
+    const preview = await fetchLinkPreview('https://example.com/out', {
+      lookupHostname: async (hostname) => {
+        assert.equal(hostname, 'example.com')
+        return ['93.184.216.34']
+      },
+      requestHop: async (url, ip) => {
+        connectedHosts.push(url.hostname)
+        if (url.hostname === 'example.com') {
+          assert.equal(ip, '93.184.216.34')
+          return {
+            status: 302,
+            location: 'http://127.0.0.1/secret',
+            contentType: 'text/plain',
+            body: '',
+          }
+        }
+        throw new Error('must not fetch a private redirect target')
+      },
+    })
+    assert.deepEqual(preview, {
+      title: null,
+      description: null,
+      imageUrl: null,
+    })
+    assert.deepEqual(connectedHosts, ['example.com'])
+  })
+
+  it('refuses a hostname that resolves to a private IP (failure path)', async () => {
+    let requested = 0
+    const preview = await fetchLinkPreview('https://preview.example/internal', {
+      lookupHostname: async (hostname) => {
+        assert.equal(hostname, 'preview.example')
+        return ['10.0.0.5']
+      },
+      requestHop: async () => {
+        requested += 1
+        throw new Error('must not connect to a private resolved address')
+      },
+    })
+    assert.deepEqual(preview, {
+      title: null,
+      description: null,
+      imageUrl: null,
+    })
+    assert.equal(requested, 0)
+  })
+})
+
+function shareOf(
+  target: PostRecord,
+  overrides: Partial<PostRecord> & Pick<PostRecord, 'id' | 'authorUserId' | 'audience'>,
+): PostRecord {
+  return {
+    ...publicPost(overrides.authorUserId),
+    kind: 'share',
+    body: 'look',
+    sharedPostId: target.id,
+    ...overrides,
+  }
+}
+
+describe('share engagement list for a viewer', () => {
+  it('keeps a public share for a viewer who can see the original (success path)', () => {
+    const target = publicPost('alice')
+    const share = shareOf(target, {
+      id: 'share-public',
+      authorUserId: 'bob',
+      audience: 'public',
+    })
+    assert.equal(canViewPost(target, viewCtx({ viewerUserId: 'carol', areFriends: false })), true)
+    const kept = filterSharePostsForViewer([share], () =>
+      viewCtx({ viewerUserId: 'carol', areFriends: false }),
+    )
+    assert.deepEqual(
+      kept.map((row) => row.id),
+      ['share-public'],
+    )
+  })
+
+  it('omits a private share from a stranger, and a blocked or hidden sharer (failure path)', () => {
+    const target = publicPost('alice')
+    const privateShare = shareOf(target, {
+      id: 'share-private',
+      authorUserId: 'bob',
+      audience: 'only_me',
+    })
+    const blockedShare = shareOf(target, {
+      id: 'share-blocked',
+      authorUserId: 'erin',
+      audience: 'public',
+    })
+    const hiddenShare = shareOf(target, {
+      id: 'share-hidden',
+      authorUserId: 'dana',
+      audience: 'public',
+    })
+    const publicShare = shareOf(target, {
+      id: 'share-public',
+      authorUserId: 'carol',
+      audience: 'public',
+    })
+
+    const strangerKept = filterSharePostsForViewer(
+      [privateShare, publicShare],
+      (share) =>
+        viewCtx({
+          viewerUserId: 'frank',
+          areFriends: false,
+          isBlocked: false,
+          authorHidden: false,
+        }),
+    )
+    assert.deepEqual(
+      strangerKept.map((row) => row.id),
+      ['share-public'],
+    )
+
+    const blockedOrHidden = filterSharePostsForViewer(
+      [blockedShare, hiddenShare, publicShare],
+      (share) =>
+        viewCtx({
+          viewerUserId: 'frank',
+          areFriends: false,
+          isBlocked: share.authorUserId === 'erin',
+          authorHidden: share.authorUserId === 'dana',
+        }),
+    )
+    assert.deepEqual(
+      blockedOrHidden.map((row) => row.id),
+      ['share-public'],
+    )
   })
 })

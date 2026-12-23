@@ -7,7 +7,7 @@
  *    match before copying onto the target.
  * 2. Unpack into the target directory (Consent is inside the package).
  * 3. Run npm ci as the starforge user (refuses root).
- * 4. Write /etc/starforge/starforge.env once (mode 640); a second run leaves secrets alone.
+ * 4. Write `<install>/.env` once (mode 600); a second run leaves secrets alone.
  *
  * NODE_AUTH_TOKEN is read from a root-only file — never a process argument,
  * never a starforge.env key. Owner password is not handled here (I3).
@@ -37,7 +37,7 @@ import { createInterface } from 'node:readline'
 
 import {
   CORE_PACKAGE_NAME,
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   ENV_FILE_MODE,
   GITHUB_PACKAGES_REGISTRY,
@@ -61,6 +61,7 @@ import {
   type InstallSecrets,
   type StarforgeEnvValues,
 } from './lib/install-core.mts'
+import { guardEnvFile } from './lib/env-file-guard.mts'
 import {
   INSTALL_FORM_FIELD_ID,
   buildInstallFormFields,
@@ -414,6 +415,7 @@ function writeEnvFileOnce(opts: {
       persistEnvFile(opts.envFilePath, fill.contents)
       log('Wrote NEXT_SERVER_ACTIONS_ENCRYPTION_KEY once; other secrets unchanged')
     }
+    guardEnvFile({ envFilePath: opts.envFilePath })
     const kept = parseEnvFile(fill.contents)
     return {
       wrote: fill.filled,
@@ -432,6 +434,7 @@ function writeEnvFileOnce(opts: {
   const forbidden = assertNoForbiddenEnvEntries(parsed)
   if (!forbidden.ok) fail(forbidden.detail)
   persistEnvFile(opts.envFilePath, body)
+  guardEnvFile({ envFilePath: opts.envFilePath })
   log(`Wrote ${opts.envFilePath} (mode ${ENV_FILE_MODE.toString(8)})`)
   return {
     wrote: true,
@@ -452,9 +455,9 @@ function persistEnvFile(envFilePath: string, body: string): void {
   } catch {
     // Non-posix hosts may ignore mode.
   }
-  // Best-effort: root:starforge ownership so the service user can read mode 640.
+  // Best-effort: starforge owns the install-dir env file so Environment can write it.
   if (process.platform !== 'win32') {
-    runCapture('chown', [`root:${STARFORGE_SERVICE_USER}`, envFilePath])
+    runCapture('chown', [`${STARFORGE_SERVICE_USER}:${STARFORGE_SERVICE_USER}`, envFilePath])
   }
 }
 
@@ -465,7 +468,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
 
   const targetDir = path.resolve(parsed.targetDir || process.cwd())
-  const envFilePath = parsed.envFilePath || DEFAULT_ENV_FILE_PATH
+  const envFilePath = parsed.envFilePath || defaultEnvFilePath(targetDir)
   const npmAuthFilePath = parsed.npmAuthFilePath || DEFAULT_NPM_AUTH_FILE_PATH
   const packageName = parsed.corePackage || CORE_PACKAGE_NAME
 

@@ -8,10 +8,12 @@
  */
 
 import { isChallengeShareForbidden } from './challenge'
-import { canInteract, isSocialBanned, type CanInteractContext } from './interact'
+import { canInteract, type CanInteractContext } from './interact'
+import { decideSocialWriteCheck } from './write-check'
 import {
   canViewPost,
   emptyPollCheckinFields,
+  filterPostsVisibleToViewer,
   isPostAudience,
   shareAudienceIsWider,
   type CanViewPostContext,
@@ -36,6 +38,7 @@ export type ShareLinkRefuseReason =
   | 'cannot_interact'
   | 'blocked'
   | 'banned'
+  | 'blocked_word'
   | 'disabled_kind'
   | 'audience_too_wide'
 
@@ -183,7 +186,11 @@ function isPrivateIPv6(host: string): boolean {
  * CGNAT, or a reserved local name (.local / .internal / localhost).
  */
 export function isPrivateOrInternalHostname(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  const host = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .split('%')[0]!
   if (!host) return true
   if (
     host === 'localhost' ||
@@ -257,13 +264,17 @@ export function decideCreateLinkPost(
     newId?: () => string
     kindEnabled?: boolean
     holdForStaffReview?: boolean
+    blockedWords?: readonly string[]
   },
 ): ShareLinkMutationResult {
   const authorUserId = input.authorUserId.trim()
   if (!authorUserId) return { ok: false, reason: 'invalid' }
-  if (isSocialBanned(input.actorBannedAt ?? null)) {
-    return { ok: false, reason: 'banned' }
-  }
+  const writeCheck = decideSocialWriteCheck({
+    actorBannedAt: input.actorBannedAt ?? null,
+    body: (input.body ?? '').trim(),
+    blockedWords: opts?.blockedWords,
+  })
+  if (!writeCheck.ok) return writeCheck
   if (opts?.kindEnabled === false) return { ok: false, reason: 'disabled_kind' }
 
   const classified = classifyLinkUrl(input.url)
@@ -322,14 +333,18 @@ export function decideCreateSharePost(
     newId?: () => string
     kindEnabled?: boolean
     holdForStaffReview?: boolean
+    blockedWords?: readonly string[]
   },
 ): ShareLinkMutationResult {
   const authorUserId = input.authorUserId.trim()
   const sharedPostId = input.sharedPostId.trim()
   if (!authorUserId || !sharedPostId) return { ok: false, reason: 'invalid' }
-  if (isSocialBanned(input.actorBannedAt ?? null)) {
-    return { ok: false, reason: 'banned' }
-  }
+  const writeCheck = decideSocialWriteCheck({
+    actorBannedAt: input.actorBannedAt ?? null,
+    body: (input.body ?? '').trim(),
+    blockedWords: opts?.blockedWords,
+  })
+  if (!writeCheck.ok) return writeCheck
   if (opts?.kindEnabled === false) return { ok: false, reason: 'disabled_kind' }
   if (!target || target.id.trim() !== sharedPostId) {
     return { ok: false, reason: 'not_found' }
@@ -439,6 +454,20 @@ export function applyCreateSharePost(
   if (!decision.ok) return decision
   bag.posts.set(decision.post.id, decision.post)
   return decision
+}
+
+/**
+ * Keep share rows `canViewPost` allows for this viewer.
+ * A private share stays off a stranger’s sharer list.
+ */
+export function filterSharePostsForViewer(
+  shares: readonly PostRecord[],
+  ctxForShare: (share: PostRecord) => CanViewPostContext,
+): PostRecord[] {
+  return filterPostsVisibleToViewer(
+    shares.filter((share) => share.kind === 'share'),
+    ctxForShare,
+  )
 }
 
 /** In-memory share / link posts for unit tests. */

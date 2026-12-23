@@ -12,6 +12,7 @@ import { withLocalePrefix } from '@/core/i18n/path'
 import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/settings'
 import { getSiteChrome } from '@/core/site-chrome'
 
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { groupCoverMediaSrc, groupHref } from '../groups'
 import {
   ensureDefaultGroupCategories,
@@ -22,13 +23,14 @@ import {
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { actorMayCreateSocialEntity, socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { groupWizardDraftHref, groupWizardNewHref } from '../wizard/paths'
 
 type Args = {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ category?: string }>
+  searchParams: Promise<{ category?: string; before?: string; beforeId?: string }>
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
@@ -88,9 +90,11 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
   })
 
   await ensureDefaultGroupCategories()
+  const pageSize = 50
+  const directoryCursor = readFeedCursor(query.before, query.beforeId)
   const [categories, directory, drafts, staff, t] = await Promise.all([
     listGroupCategories(),
-    listGroupsDirectory({ categoryId }),
+    listGroupsDirectory({ categoryId, limit: pageSize, cursor: directoryCursor }),
     userId ? listOwnGroupDrafts(userId) : Promise.resolve([]),
     userId ? requireAdminArea('admin.social', 'manage') : Promise.resolve(null),
     getTranslations('product:social'),
@@ -103,6 +107,14 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
     )
   const tabFlags = socialPublicNavFlags(pack.settings)
   const groupsHref = withLocalePrefix('/feed/groups', locale)
+  const lastGroup = directory.at(-1)?.group
+  const olderHref = feedOlderHref(
+    groupsHref,
+    lastGroup,
+    pageSize,
+    directory.length,
+    { category: categoryId ?? undefined },
+  )
 
   return (
     <div className="sf-social-feed-page sf-social-groups-page">
@@ -249,6 +261,7 @@ export default async function SocialGroupsPage({ params, searchParams }: Args) {
               })}
             </ul>
           )}
+          {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlder')} /> : null}
         </section>
       </div>
     </div>

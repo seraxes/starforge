@@ -8,7 +8,7 @@
  * DB persistence lives in posts-store.ts.
  */
 
-import { isSocialBanned } from './interact'
+import { decideSocialWriteCheck } from './write-check'
 
 export const POST_AUDIENCES = ['only_me', 'group', 'friends', 'public'] as const
 export type PostAudience = (typeof POST_AUDIENCES)[number]
@@ -133,6 +133,8 @@ export type PostRefuseReason =
   | 'admins_only'
   /** Audience change refused while a group hold is set. */
   | 'group_hold'
+  /** Audience change refused while a group moderator hide is set. */
+  | 'group_moderator_hidden'
 
 /** Access level for a media file on the Social audience ladder. */
 export type MediaAccessLevel = {
@@ -218,7 +220,7 @@ export type CanViewPostContext = {
   isPageAdmin: boolean
   /**
    * Staff grant (`viewerMayModerateSocialContent` / admin.social edit):
-   * see staff-hidden posts, and private-read only_me / friends / group.
+   * see staff-hidden posts, and private-read only_me / friends / group / page.
    */
   canManagePosts: boolean
   /**
@@ -525,8 +527,8 @@ export function mediaAccessLevelFromFacts(opts: {
 }
 
 /**
- * Album owner → audience ladder. User/page albums use friends (canInteract /
- * likers). Group albums use that group.
+ * Album owner → audience ladder. User albums use friends. Page albums set
+ * pageId at serve so likers and page admins apply. Group albums use that group.
  */
 export function albumOwnerMediaAccess(
   ownerType: 'user' | 'group' | 'page',
@@ -662,7 +664,8 @@ export function filterPostsVisibleToViewer(
  * author deny everyone else. Pending review and staff hide deny without the
  * staff grant. A group hold or group-moderator hide denies without the staff
  * grant or group-moderator grant for that group. Staff grant (`canManagePosts`)
- * also private-reads only_me / friends / group (and pending-held posts).
+ * also private-reads only_me / friends / group / page posts (and pending-held
+ * posts). Block and author-hidden still deny.
  */
 export function canViewPost(post: PostRecord, ctx: CanViewPostContext): boolean {
   const viewer = ctx.viewerUserId?.trim() || null
@@ -685,9 +688,9 @@ export function canViewPost(post: PostRecord, ctx: CanViewPostContext): boolean 
     return ctx.hostCanView === true
   }
 
-  // Page posts: likers and page admins only (not the audience picker).
+  // Page posts: likers, page admins, or Social staff (not the audience picker).
   if (post.pageId) {
-    return ctx.isPageLiker || ctx.isPageAdmin
+    return ctx.isPageLiker || ctx.isPageAdmin || ctx.canManagePosts
   }
 
   switch (post.audience) {
@@ -720,8 +723,28 @@ export type BoundMediaOwner = {
   groupModeratorHidden?: boolean
 }
 
-/** True when the file’s narrowest Social bind is not public on the share ladder. */
-export function mediaBindIsRestricted(level: MediaAccessLevel): boolean {
+/**
+ * True when a signed-out guest could not treat this bind as public.
+ * Audience, group, page, hold, and hide flags all count.
+ */
+export function mediaBindIsRestricted(
+  level: MediaAccessLevel & {
+    pageId?: string | null
+    staffHidden?: boolean
+    pendingReview?: boolean
+    groupHold?: boolean
+    groupModeratorHidden?: boolean
+  },
+): boolean {
+  if (level.pageId?.trim()) return true
+  if (
+    level.staffHidden === true ||
+    level.pendingReview === true ||
+    level.groupHold === true ||
+    level.groupModeratorHidden === true
+  ) {
+    return true
+  }
   return shareAudienceIsWider(level.audience, 'public', {
     originalGroupId: level.groupId,
   })
@@ -760,6 +783,86 @@ export function canViewBoundMedia(
     updatedAt: new Date(0),
   }
   return canViewPost(post, ctx)
+}
+
+/**
+ * Public post bind a guest can treat as visible: audience public, not a page
+ * post, and not held or hidden. Album / story / document binds are never public.
+ */
+export function isVisiblePublicPostBind(bind: BoundMediaOwner): boolean {
+  if (bind.audience !== 'public') return false
+  if (bind.pageId?.trim()) return false
+  if (bind.staffHidden === true) return false
+  if (bind.pendingReview === true) return false
+  if (bind.groupHold === true) return false
+  if (bind.groupModeratorHidden === true) return false
+  return true
+}
+
+/**
+ * Serve owner for a file. A visible public post wins so a reused photo stays
+ * public. Otherwise keep the narrowest bind.
+ */
+export function pickSocialMediaServeOwner(
+  binds: readonly BoundMediaOwner[],
+): BoundMediaOwner | null {
+  if (binds.length === 0) return null
+  const publicPost = binds.find((bind) => isVisiblePublicPostBind(bind))
+  if (publicPost) return publicPost
+  return binds.reduce((acc, bind) => narrowerBoundMediaOwner(acc, bind))
+}
+
+/** Signed-out guest read of a Social-bound file. */
+export function guestCanViewBoundMedia(
+  owning: BoundMediaOwner,
+  opts?: { authorHidden?: boolean; guestCanReadPublic?: boolean },
+): boolean {
+  return canViewBoundMedia(owning, {
+    viewerUserId: null,
+    areFriends: false,
+    isBlocked: false,
+    authorHidden: opts?.authorHidden === true,
+    isGroupMember: false,
+    isPageLiker: false,
+    isPageAdmin: false,
+    canManagePosts: false,
+    guestCanReadPublic: opts?.guestCanReadPublic,
+  })
+}
+
+/**
+ * Serve decision from loaded binds. Unbound files are the caller’s job.
+ * Social off allows only a visible public post whose author is not hidden.
+ */
+export function decideSocialBoundMediaServe(input: {
+  socialEnabled: boolean
+  binds: readonly BoundMediaOwner[]
+  ctx: CanViewPostContext
+}):
+  | { allow: true; restricted: false }
+  | { allow: true; restricted: true }
+  | { allow: false } {
+  if (input.binds.length === 0) {
+    return { allow: true, restricted: false }
+  }
+  const owning = pickSocialMediaServeOwner(input.binds)
+  if (!owning) return { allow: true, restricted: false }
+
+  if (!input.socialEnabled) {
+    if (!isVisiblePublicPostBind(owning) || input.ctx.authorHidden) {
+      return { allow: false }
+    }
+    return { allow: true, restricted: false }
+  }
+
+  if (!canViewBoundMedia(owning, input.ctx)) return { allow: false }
+  const guestSees = guestCanViewBoundMedia(owning, {
+    authorHidden: input.ctx.authorHidden,
+    guestCanReadPublic: input.ctx.guestCanReadPublic,
+  })
+  return guestSees
+    ? { allow: true, restricted: false }
+    : { allow: true, restricted: true }
 }
 
 /**
@@ -874,18 +977,13 @@ export function createPostRecord(
 ): PostMutationResult {
   const authorUserId = input.authorUserId.trim()
   if (!authorUserId) return { ok: false, reason: 'invalid' }
-  if (isSocialBanned(opts?.authorBannedAt ?? null)) {
-    return { ok: false, reason: 'banned' }
-  }
-
   const body = (input.body ?? '').trim()
-  if (opts?.blockedWords?.length) {
-    const hay = body.toLowerCase()
-    for (const word of opts.blockedWords) {
-      const needle = word.trim().toLowerCase()
-      if (needle && hay.includes(needle)) return { ok: false, reason: 'blocked_word' }
-    }
-  }
+  const writeCheck = decideSocialWriteCheck({
+    actorBannedAt: opts?.authorBannedAt ?? null,
+    body,
+    blockedWords: opts?.blockedWords,
+  })
+  if (!writeCheck.ok) return writeCheck
 
   const rawAudience = input.audience ?? 'friends'
   const audience =
@@ -985,6 +1083,9 @@ export function decideSetPostAudience(
   const isAuthor = current.authorUserId === actor
   if (!isAuthor && !opts?.canManagePosts) return { ok: false, reason: 'not_author' }
   if (current.groupHold) return { ok: false, reason: 'group_hold' }
+  if (current.groupModeratorHidden) {
+    return { ok: false, reason: 'group_moderator_hidden' }
+  }
   const audience = input.audience.trim()
   if (!isPostAudience(audience)) return { ok: false, reason: 'invalid_audience' }
   const groupId = input.groupId?.trim() || null
@@ -1030,7 +1131,12 @@ export function decideSetPostAudience(
 export function decideEditPost(
   current: PostRecord | null,
   input: EditPostInput,
-  opts?: { now?: Date; canManagePosts?: boolean },
+  opts?: {
+    now?: Date
+    canManagePosts?: boolean
+    actorBannedAt?: Date | null
+    blockedWords?: readonly string[]
+  },
 ): PostMutationResult {
   if (!current) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
@@ -1044,6 +1150,13 @@ export function decideEditPost(
   }
 
   const body = (input.body ?? '').trim()
+  const writeCheck = decideSocialWriteCheck({
+    actorBannedAt: opts?.actorBannedAt ?? null,
+    body,
+    blockedWords: opts?.blockedWords,
+  })
+  if (!writeCheck.ok) return writeCheck
+
   const hasMedia = current.media.length > 0
   const hasPoll = current.kind === 'poll' && current.pollOptions.length > 0
   const hasCheckin = current.kind === 'checkin' && Boolean(current.placeLabel)
@@ -1325,7 +1438,11 @@ export function createPostMemory(opts?: {
   ) => PostMutationResult
   edit: (
     input: EditPostInput,
-    gates?: { canManagePosts?: boolean },
+    gates?: {
+      canManagePosts?: boolean
+      actorBannedAt?: Date | null
+      blockedWords?: readonly string[]
+    },
   ) => PostMutationResult
   delete: (
     input: DeletePostInput,
@@ -1367,6 +1484,8 @@ export function createPostMemory(opts?: {
       const result = decideEditPost(current, input, {
         now: now(),
         canManagePosts: gates?.canManagePosts,
+        actorBannedAt: gates?.actorBannedAt,
+        blockedWords: gates?.blockedWords,
       })
       if (!result.ok) return result
       rows.set(result.post.id, result.post)

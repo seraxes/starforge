@@ -43,7 +43,11 @@ function escapeEnvValue(value: string): string {
  * Keys sorted for stable diffs; only include keys with defined string values
  * (including empty string — caller decides whether to omit).
  */
-export function serializeEnvFile(map: EnvMap, keysOrder?: string[]): string {
+export function serializeEnvFile(
+  map: EnvMap,
+  keysOrder?: string[],
+  fileName = '.env.local',
+): string {
   const keys = keysOrder?.length
     ? [
         ...keysOrder.filter((k) => k in map),
@@ -58,7 +62,7 @@ export function serializeEnvFile(map: EnvMap, keysOrder?: string[]): string {
     .join('\n')
 
   return [
-    '# Starforge Environment editor overlay (.env.local)',
+    `# Starforge Environment editor (${fileName})`,
     '# Gitignored. Secrets must not be copied into Chrome / Settings / DB.',
     '# Restart `next dev` / the Node process after changes for Next to reload env.',
     '# Written by Core admin → Chrome → Environment.',

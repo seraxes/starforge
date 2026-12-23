@@ -629,7 +629,7 @@
     "description": "Member identity — username, display name, avatar/cover, bio, location and per-field privacy. The persona every other module (Events, Marketplace, Social…) resolves through getPersonas().",
     "package": "@seraxes/module-profiles",
     "parentPackage": "",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "requires": [
       "product:media",
       "product:forms"
@@ -717,7 +717,7 @@
     "description": "Member social feed — friends, follows, discover, short-video watch, mentions, tags, saves, polls, check-ins, posts, groups, pages, stories, albums, shares, and links under /feed. Live video stays in Social. There is no product:stream.",
     "package": "@seraxes/module-social",
     "parentPackage": "",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "requires": [
       "product:profiles",
       "product:media",

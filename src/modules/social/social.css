@@ -573,7 +573,8 @@
 
 .sf-social-people-requests,
 .sf-social-people-suggestions,
-.sf-social-people-directory {
+.sf-social-people-directory,
+.sf-social-people-blocked {
   min-width: 0;
 }
 
@@ -1158,6 +1159,53 @@
 
 .sf-social-member-wall .sf-social-feed-list {
   margin-top: 0.65rem;
+}
+
+.sf-social-album-list,
+.sf-social-album-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sf-social-album-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sf-social-album-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.45rem;
+}
+
+.sf-social-album-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.sf-social-album-thumb-link {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-sf, 0.375rem);
+  border: 1px solid var(--sf-line);
+  line-height: 0;
+}
+
+.sf-social-album-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--sf-paper);
+}
+
+.sf-social-album-item-remove,
+.sf-social-album-delete {
+  margin: 0;
 }
 
 /* product:social — social-search layout particle */
@@ -2570,6 +2618,10 @@ button.sf-social-reaction-count {
 
 .sf-social-stage-instrument--place {
   color: #f5533d;
+}
+
+.sf-social-stage-instrument--challenge {
+  color: var(--sf-primary);
 }
 
 .sf-social-stage-instrument--emoji {
@@ -5561,5 +5613,58 @@ button.sf-social-reaction-count {
   display: grid;
   gap: 0.45rem;
   margin-bottom: 0.75rem;
+}
+
+.sf-social-challenge-compose,
+.sf-social-challenge {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+}
+
+.sf-social-challenge-field {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--sf-ink);
+}
+
+.sf-social-challenge-kicker {
+  margin: 0;
+  color: var(--sf-muted);
+}
+
+.sf-social-challenge-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.sf-social-challenge-entry {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--sf-social-radius, 0.375rem);
+  background: var(--sf-paper);
+  color: var(--sf-ink);
+}
+
+.sf-social-challenge-entry-head,
+.sf-social-challenge-invite,
+.sf-social-challenge-respond,
+.sf-social-challenge-submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sf-social-challenge-entry-media {
+  display: block;
+  max-width: min(100%, var(--sf-social-media-max-width, 720px));
+  max-height: var(--sf-social-media-max-height, 540px);
+  object-fit: cover;
 }
 

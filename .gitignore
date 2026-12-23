@@ -24,6 +24,10 @@ yarn-error.log*
 # env
 .env
 .env*.local
+.env.bak
+.env.bak.prev
+.env.local.bak
+.env.local.bak.prev
 
 # typescript
 *.tsbuildinfo

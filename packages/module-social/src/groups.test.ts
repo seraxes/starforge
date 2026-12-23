@@ -4,7 +4,9 @@ import { describe, it } from 'node:test'
 import {
   buildGroupPageShell,
   decideAcceptGroupInvite,
+  decideDeclineGroupInvite,
   decideJoinGroup,
+  decideLeaveGroup,
   decideSetGroupCover,
   createGroupMemory,
   groupCoverMediaSrc,
@@ -386,6 +388,120 @@ describe('invite-only groups', () => {
     assert.deepEqual(joined, { ok: false, reason: 'invite_only' })
     assert.equal(mem.getMembership(group.id, 'carol'), null)
   })
+
+  it('lets an invited member accept under the cap (success path)', () => {
+    const { mem, group } = seedInviteGroup()
+    const invited = mem.invite({
+      groupId: group.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      interact: interactOk(),
+    })
+    assert.equal(invited.ok, true)
+    if (!invited.ok) return
+    const accepted = mem.acceptInvite(group.id, 'bob', {
+      maxGroupMembers: 2,
+      activeMemberCount: 1,
+    })
+    assert.equal(accepted.ok, true)
+    if (!accepted.ok) return
+    assert.equal(accepted.membership.status, 'active')
+  })
+
+  it('refuses invite accept at maxGroupMembers (failure path)', () => {
+    const { mem, group } = seedInviteGroup()
+    const invited = mem.invite({
+      groupId: group.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      interact: interactOk(),
+    })
+    assert.equal(invited.ok, true)
+    if (!invited.ok) return
+    const accepted = decideAcceptGroupInvite(group, invited.membership, 'bob', {
+      maxGroupMembers: 1,
+      activeMemberCount: 1,
+    })
+    assert.deepEqual(accepted, { ok: false, reason: 'member_cap' })
+  })
+
+  it('refuses a banned invitee on accept (failure path)', () => {
+    const { mem, group } = seedInviteGroup()
+    const invited = mem.invite({
+      groupId: group.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      interact: interactOk(),
+    })
+    assert.equal(invited.ok, true)
+    if (!invited.ok) return
+    const accepted = decideAcceptGroupInvite(group, invited.membership, 'bob', {
+      actorBannedAt: new Date('2026-12-01T00:00:00.000Z'),
+    })
+    assert.deepEqual(accepted, { ok: false, reason: 'banned' })
+  })
+})
+
+describe('group wall write check', () => {
+  it('lets an active member post a clean wall body (success path)', () => {
+    const mem = createGroupMemory({
+      now: () => new Date('2026-11-20T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) return
+    const created = mem.createGroup({
+      name: 'Wall Cell',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const wall = mem.wallPost(
+      {
+        authorUserId: 'alice',
+        groupId: created.group.id,
+        body: 'Briefing at 20:00',
+      },
+      { blockedWords: ['spam'] },
+    )
+    assert.equal(wall.ok, true)
+  })
+
+  it('refuses a blocked word on group wall create (failure path)', () => {
+    const mem = createGroupMemory({
+      now: () => new Date('2026-11-20T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) return
+    const created = mem.createGroup({
+      name: 'Wall Cell',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+    const wall = mem.wallPost(
+      {
+        authorUserId: 'alice',
+        groupId: created.group.id,
+        body: 'this is spam',
+      },
+      { blockedWords: ['spam'] },
+    )
+    assert.deepEqual(wall, { ok: false, reason: 'blocked_word' })
+  })
 })
 
 describe('group page shell', () => {
@@ -607,5 +723,96 @@ describe('group wall policy defaults', () => {
       body: 'Nope',
     })
     assert.deepEqual(wall, { ok: false, reason: 'admins_only' })
+  })
+})
+
+describe('leave group and decline invite', () => {
+  function leaveMemory() {
+    return createGroupMemory({
+      now: () => new Date('2026-12-23T12:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+  }
+
+  function seedOpenGroup() {
+    const mem = leaveMemory()
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) throw new Error('category')
+    const created = mem.createGroup({
+      name: 'Leave Cell',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'open',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) throw new Error('group')
+    return { mem, group: created.group }
+  }
+
+  function seedInviteGroup() {
+    const mem = leaveMemory()
+    const category = mem.createCategory({ name: 'General', kind: 'general' })
+    assert.equal(category.ok, true)
+    if (!category.ok) throw new Error('category')
+    const created = mem.createGroup({
+      name: 'Invite Leave Cell',
+      categoryId: category.category.id,
+      ownerUserId: 'alice',
+      visibility: 'invite',
+    })
+    assert.equal(created.ok, true)
+    if (!created.ok) throw new Error('group')
+    return { mem, group: created.group }
+  }
+
+  it('lets an active member leave and an invitee decline (success path)', () => {
+    const { mem, group } = seedOpenGroup()
+    assert.equal(mem.join(group.id, 'bob').ok, true)
+    const left = mem.leave(group.id, 'bob')
+    assert.equal(left.ok, true)
+    if (!left.ok) return
+    assert.equal(left.left.userId, 'bob')
+    assert.equal(mem.getMembership(group.id, 'bob'), null)
+    assert.equal(mem.getMembership(group.id, 'alice')?.role, 'owner')
+
+    const invite = seedInviteGroup()
+    const invited = invite.mem.invite({
+      groupId: invite.group.id,
+      actorUserId: 'alice',
+      inviteeUserId: 'bob',
+      interact: interactOk(),
+    })
+    assert.equal(invited.ok, true)
+    if (!invited.ok) return
+    const declined = invite.mem.declineInvite(invite.group.id, 'bob')
+    assert.equal(declined.ok, true)
+    if (!declined.ok) return
+    assert.equal(declined.declined.status, 'invited')
+    assert.equal(invite.mem.getMembership(invite.group.id, 'bob'), null)
+  })
+
+  it('refuses owner leave and decline with no invite (failure path)', () => {
+    const { mem, group } = seedOpenGroup()
+    const owner = mem.getMembership(group.id, 'alice')
+    const ownerLeave = decideLeaveGroup(group, owner, 'alice')
+    assert.deepEqual(ownerLeave, { ok: false, reason: 'protected_member' })
+    assert.equal(mem.leave(group.id, 'alice').ok, false)
+    assert.equal(mem.getMembership(group.id, 'alice')?.role, 'owner')
+
+    const strangerLeave = mem.leave(group.id, 'carol')
+    assert.deepEqual(strangerLeave, { ok: false, reason: 'not_member' })
+
+    const invite = seedInviteGroup()
+    const missing = decideDeclineGroupInvite(invite.group, null, 'bob')
+    assert.deepEqual(missing, { ok: false, reason: 'not_invited' })
+    assert.deepEqual(invite.mem.declineInvite(invite.group.id, 'bob'), {
+      ok: false,
+      reason: 'not_invited',
+    })
+    assert.equal(invite.mem.getMembership(invite.group.id, 'bob'), null)
   })
 })

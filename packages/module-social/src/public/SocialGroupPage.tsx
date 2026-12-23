@@ -14,6 +14,7 @@ import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
 import { listAlbumItems, listAlbumsForOwner } from '../albums-store'
+import { feedOlderHref, readFeedCursor } from '../feed'
 import {
   buildGroupPageShell,
   canManageGroupMembers,
@@ -48,6 +49,7 @@ import { loadSocialModuleSettings } from '../settings'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { AlbumList, CreateAlbumForm } from './AlbumActions'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { SocialGroupHeader } from './SocialGroupHeader'
 import { FeedTabs } from './FeedTabs'
@@ -58,12 +60,14 @@ import {
   StickyGroupPostButton,
   AssignGroupRankForm,
   CreateGroupRankForm,
+  DeclineGroupInviteButton,
   DeleteGroupButton,
   EditGroupRankForm,
   GroupDocumentsList,
   GroupWallComposer,
   InviteToGroupForm,
   JoinGroupButton,
+  LeaveGroupButton,
   PendingJoinRequestsList,
   RemoveGroupMemberForm,
   RenameGroupForm,
@@ -78,7 +82,7 @@ import { resolveEntityTab, SocialEntityTabs } from './SocialEntityTabs'
 
 type Args = {
   params: Promise<{ locale: string; slug: string }>
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; before?: string; beforeId?: string }>
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
@@ -269,8 +273,19 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
   const tabFlags = socialPublicNavFlags(pack.settings)
   const showHeader = groupWallShowsHeader(pack.settings)
 
+  const pageSize = pack.settings.feedPageSize
+  const wallCursor = readFeedCursor(query.before, query.beforeId)
   const [wallPosts, ranks, documents, members, pendingRequests, albums] = await Promise.all([
-    shell.showWall && activeTab === 'wall' ? listGroupWallPosts(group.id) : Promise.resolve([]),
+    shell.showWall && activeTab === 'wall'
+      ? listGroupWallPosts(group.id, {
+          limit: pageSize,
+          cursor: wallCursor,
+          viewerUserId: userId || null,
+          isGroupMember: isMember,
+          isGroupModerator,
+          canManagePosts: staffCanManage,
+        })
+      : Promise.resolve([]),
     (isMember || staffCanManage) &&
     teamTools &&
     (activeTab === 'members' || activeTab === 'wall')
@@ -315,6 +330,9 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
     post,
     author: authorPersonas.get(post.authorUserId) ?? null,
   }))
+  const olderHref = feedOlderHref(groupPath, posts.at(-1), pageSize, posts.length, {
+    tab: 'wall',
+  })
   const itemsByAlbum = new Map(
     await Promise.all(
       albums.map(async (album) => [album.id, await listAlbumItems(album.id)] as const),
@@ -339,7 +357,10 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
   ) : !isMember && liveGroup ? (
     <section className="sf-social-group-join" aria-label="Join group">
       {membership?.status === 'invited' ? (
-        <AcceptGroupInviteButton groupId={group.id} />
+        <div className="sf-social-control-row">
+          <AcceptGroupInviteButton groupId={group.id} />
+          <DeclineGroupInviteButton groupId={group.id} />
+        </div>
       ) : membership?.status === 'requested' ? (
         <p className="layout-muted">{t('joinRequestPending')}</p>
       ) : group.visibility === 'invite' ? null : (
@@ -356,6 +377,9 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
       <p className="layout-muted">Wall posts are visible to members only.</p>
     </section>
   ) : null
+
+  const canLeaveGroup =
+    isMember && liveGroup && membership?.role !== 'owner' && group.ownerUserId !== userId
 
   return (
     <div className="sf-social-feed-page sf-social-entity-page sf-social-group-page">
@@ -380,6 +404,8 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
             showCalendar={eventsEnabled}
           />
         ) : null}
+
+        {canLeaveGroup ? <LeaveGroupButton groupId={group.id} /> : null}
 
         {activeTab === 'about' ? (
           <section className="sf-social-entity-about" aria-label="About">
@@ -544,6 +570,9 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
             {shell.showWall ? (
               <>
                 <FeedPostList items={items} locale={locale} />
+                {olderHref ? (
+                  <FeedOlderLink href={olderHref} label={t('feedOlderPosts')} />
+                ) : null}
                 {(perms.canAnnounce || staffCanManage) &&
                 items.some((row) => !row.post.isAnnouncement) ? (
                   <div className="sf-social-announce-list sf-social-control-row">

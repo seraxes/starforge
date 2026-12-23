@@ -12,16 +12,21 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { listFollowingFeedPosts } from '../follows-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { socialGuestAuthHrefs } from './social-guest-ctas'
 import { SocialGuestGate } from './SocialGuestGate'
 
-type Args = { params: Promise<{ locale: string }> }
+type Args = {
+  params: Promise<{ locale: string }>
+  searchParams: Promise<{ before?: string; beforeId?: string }>
+}
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { locale: localeParam } = await params
@@ -42,8 +47,8 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 }
 
 /** Following tab — `/[locale]/feed/following` — public posts from followees. */
-export default async function SocialFollowingPage({ params }: Args) {
-  const { locale: localeParam } = await params
+export default async function SocialFollowingPage({ params, searchParams }: Args) {
+  const [{ locale: localeParam }, query] = await Promise.all([params, searchParams])
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
@@ -87,8 +92,10 @@ export default async function SocialFollowingPage({ params }: Args) {
     )
   }
 
+  const pageSize = pack.settings.feedPageSize
+  const feedCursor = readFeedCursor(query.before, query.beforeId)
   const [posts, t] = await Promise.all([
-    listFollowingFeedPosts(userId),
+    listFollowingFeedPosts(userId, { limit: pageSize, cursor: feedCursor }),
     getTranslations('product:social'),
   ])
   const personas = await getPersonas(
@@ -99,6 +106,7 @@ export default async function SocialFollowingPage({ params }: Args) {
     post,
     author: personas.get(post.authorUserId) ?? null,
   }))
+  const olderHref = feedOlderHref(nextPath, posts.at(-1), pageSize, posts.length)
 
   return (
     <div className="sf-social-feed-page">
@@ -110,6 +118,7 @@ export default async function SocialFollowingPage({ params }: Args) {
           emptyMessage={t('emptyNoFollowingPosts')}
           showShare={pack.settings.allowShare}
         />
+        {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlderPosts')} /> : null}
       </div>
     </div>
   )

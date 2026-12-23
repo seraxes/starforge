@@ -28,6 +28,7 @@ import type {
   PublishActivityResult,
 } from './activity'
 import type {
+  ChallengeEntryWriteDecision,
   CreateChallengeDecision,
   CreateChallengeInput,
   InviteChallengeDecision,
@@ -38,8 +39,11 @@ import {
   inviteToChallengeWithMail,
 } from './challenge'
 import {
+  acceptChallengeInDb,
   createChallengeInDb,
+  declineChallengeInDb,
   inviteToChallengeInDb,
+  submitChallengeEntryInDb,
 } from './challenge-store'
 import { emitChallengeInvitedEmail } from './email'
 import type { CanInteractContext } from './interact'
@@ -928,20 +932,26 @@ export {
   CHALLENGE_LENGTH_DAYS_MIN,
   CHALLENGE_OUTCOMES,
   SOCIAL_CHALLENGE_MULTI_ENTITLEMENT,
+  applyAcceptChallenge,
   applyChallengeLike,
   applyChallengeSweep,
   applyCreateChallenge,
+  applyDeclineChallenge,
   applyInviteToChallenge,
+  applySubmitChallengeEntry,
   challengePhaseDeadline,
   computeAcceptDeadline,
   computeChallengeEndsAt,
   computeUploadDeadline,
   createChallengeMemory,
+  decideAcceptChallenge,
   decideChallengeLike,
   decideChallengeMultiInvite,
   decideChallengeSweep,
   decideCreateChallenge,
+  decideDeclineChallenge,
   decideInviteToChallenge,
+  decideSubmitChallengeEntry,
   inviteToChallengeWithMail,
   isChallengeAcceptWindowHours,
   isChallengeEntryStatus,
@@ -967,11 +977,16 @@ export type {
   InviteToChallengeInput,
 } from './challenge'
 export {
+  acceptChallengeInDb,
   applyChallengeSweepFromDb,
   createChallengeInDb,
+  declineChallengeInDb,
   findChallengeById,
+  findChallengeByPostId,
   inviteToChallengeInDb,
+  listChallengeCardsForPosts,
   setChallengeLikeInDb,
+  submitChallengeEntryInDb,
 } from './challenge-store'
 export {
   COMPOSER_POST_KIND_SWITCHES,
@@ -1191,7 +1206,8 @@ export async function createChallenge(
 }
 
 /**
- * Invite an accepted friend. Second+ invite checks social.challenge.multi.
+ * Invite an accepted friend. 1.0 leaves a second or later invite open.
+ * The social.challenge.multi gate stays for the later premium slice.
  * Mail failure does not roll back the invite row.
  */
 export async function inviteToChallengeNotifying(input: {
@@ -1200,6 +1216,7 @@ export async function inviteToChallengeNotifying(input: {
   inviteeUserId: string
   areFriends: boolean
   interact: CanInteractContext
+  canManagePosts?: boolean
 }): Promise<InviteChallengeDecision> {
   if (!(await isSocialModuleEnabled())) {
     return { ok: false, reason: 'disabled' }
@@ -1220,4 +1237,38 @@ export async function inviteToChallengeNotifying(input: {
       })
     },
   )
+}
+
+/** Challenged friend accepts. canViewPost is checked in the store. */
+export async function acceptChallenge(input: {
+  challengeId: string
+  actorUserId: string
+}): Promise<ChallengeEntryWriteDecision> {
+  if (!(await isSocialModuleEnabled())) {
+    return { ok: false, reason: 'disabled' }
+  }
+  return acceptChallengeInDb(input)
+}
+
+/** Challenged friend declines. */
+export async function declineChallenge(input: {
+  challengeId: string
+  actorUserId: string
+}): Promise<ChallengeEntryWriteDecision> {
+  if (!(await isSocialModuleEnabled())) {
+    return { ok: false, reason: 'disabled' }
+  }
+  return declineChallengeInDb(input)
+}
+
+/** Submit an entry. Media stays in Media; bind role challenge_entry. */
+export async function submitChallengeEntry(input: {
+  challengeId: string
+  actorUserId: string
+  mediaId: string
+}): Promise<ChallengeEntryWriteDecision> {
+  if (!(await isSocialModuleEnabled())) {
+    return { ok: false, reason: 'disabled' }
+  }
+  return submitChallengeEntryInDb(input)
 }

@@ -16,7 +16,9 @@ type PostManageContextValue = {
   authorUserId: string
   authorName: string
   canModerate: boolean
+  canHideGroupWall: boolean
   isMuted: boolean
+  enabledReportReasons?: readonly string[]
   editing: boolean
   setEditing: (value: boolean) => void
 }
@@ -39,7 +41,9 @@ export function PostManageProvider({
   authorUserId,
   authorName,
   canModerate = false,
+  canHideGroupWall = false,
   isMuted = false,
+  enabledReportReasons,
   children,
 }: {
   postId: string
@@ -49,8 +53,11 @@ export function PostManageProvider({
   authorName: string
   /** App admin / dev / Social staff — Edit/Delete any post. */
   canModerate?: boolean
+  /** Group moderator or Social staff — hide another member’s wall post. */
+  canHideGroupWall?: boolean
   /** Viewer already muted this author. */
   isMuted?: boolean
+  enabledReportReasons?: readonly string[]
   children: ReactNode
 }) {
   const [editing, setEditing] = useState(false)
@@ -65,7 +72,9 @@ export function PostManageProvider({
         authorUserId,
         authorName,
         canModerate,
+        canHideGroupWall,
         isMuted,
+        enabledReportReasons,
         editing,
         setEditing,
       }}
@@ -83,7 +92,9 @@ export function PostManageTools() {
     authorUserId,
     authorName,
     canModerate,
+    canHideGroupWall,
     isMuted,
+    enabledReportReasons,
     setEditing,
   } = usePostManage()
   return (
@@ -93,7 +104,9 @@ export function PostManageTools() {
       authorUserId={authorUserId}
       authorName={authorName}
       canModerate={canModerate}
+      canHideGroupWall={canHideGroupWall}
       isMuted={isMuted}
+      enabledReportReasons={enabledReportReasons}
       onEdit={() => setEditing(true)}
     />
   )

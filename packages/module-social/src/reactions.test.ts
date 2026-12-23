@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { canInteract, type CanInteractContext } from './interact'
+import { decideSocialNotify } from './notify-decide'
 import {
   createPostRecord,
   type CanViewPostContext,
@@ -12,6 +13,8 @@ import {
   decideClearReaction,
   decideCommentLike,
   decidePostLike,
+  decideStoryLike,
+  filterReactionsForViewer,
   type ReactionRecord,
 } from './reactions'
 
@@ -93,6 +96,17 @@ describe('canInteract truth table', () => {
 })
 
 describe('post likes', () => {
+  it('notifies the post author after a reaction (success path)', () => {
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'bob', userId: 'alice', canInteract: true }),
+      true,
+    )
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'alice', userId: 'alice', canInteract: true }),
+      false,
+    )
+  })
+
   it('likes a visible post when canInteract allows (success path)', () => {
     const post = publicPost()
     const memory = createReactionMemory({
@@ -201,6 +215,10 @@ describe('post likes', () => {
     )
     assert.deepEqual(result, { ok: false, reason: 'cannot_interact' })
     assert.equal(memory.get('bob', 'post', post.id), null)
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'bob', userId: 'alice', canInteract: false }),
+      false,
+    )
   })
 
   it('likes a comment when reactions on comments are on (success path)', () => {
@@ -224,6 +242,30 @@ describe('post likes', () => {
       { canView: true, canInteract: true, reactionsOnComments: false },
     )
     assert.deepEqual(result, { ok: false, reason: 'disabled_kind' })
+  })
+
+  it('likes a story when reactions on stories are on (success path)', () => {
+    const result = decideStoryLike(
+      null,
+      { actorUserId: 'bob', storyId: 'story-1', kind: 'love' },
+      { canView: true, canInteract: true, reactionsOnStories: true },
+      { enabledKinds: ['like', 'love'], newId: () => 'r-story', now: new Date('2026-01-01T00:00:00Z') },
+    )
+    assert.equal(result.ok, true)
+    if (!result.ok) return
+    assert.equal(result.write, 'insert')
+    assert.equal(result.reaction.targetType, 'story')
+    assert.equal(result.reaction.targetId, 'story-1')
+    assert.equal(result.reaction.kind, 'love')
+  })
+
+  it('refuses a story reaction when the pair is blocked (failure path)', () => {
+    const result = decideStoryLike(
+      null,
+      { actorUserId: 'bob', storyId: 'story-1', kind: 'like' },
+      { canView: true, canInteract: false, reactionsOnStories: true },
+    )
+    assert.deepEqual(result, { ok: false, reason: 'cannot_interact' })
   })
 
   it('clears the active reaction (success path)', () => {
@@ -268,6 +310,53 @@ describe('post likes', () => {
         { canView: true, canInteract: false },
       ),
       { ok: false, reason: 'cannot_interact' },
+    )
+  })
+})
+
+function reactionRow(
+  overrides: Partial<ReactionRecord> & Pick<ReactionRecord, 'id' | 'actorUserId'>,
+): ReactionRecord {
+  const now = new Date('2026-11-19T19:00:00.000Z')
+  return {
+    targetType: 'post',
+    targetId: 'post-1',
+    kind: 'like',
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  }
+}
+
+describe('reaction list for a viewer', () => {
+  it('keeps a reaction from a member the viewer can see (success path)', () => {
+    const kept = filterReactionsForViewer(
+      [reactionRow({ id: 'rxn-friend', actorUserId: 'alice' })],
+      'bob',
+      { blockedPeerIds: new Set(), hiddenAuthorIds: new Set() },
+    )
+    assert.deepEqual(
+      kept.map((row) => row.id),
+      ['rxn-friend'],
+    )
+  })
+
+  it('omits a blocked or hidden reactor (failure path)', () => {
+    const kept = filterReactionsForViewer(
+      [
+        reactionRow({ id: 'rxn-blocked', actorUserId: 'alice' }),
+        reactionRow({ id: 'rxn-hidden', actorUserId: 'dana' }),
+        reactionRow({ id: 'rxn-ok', actorUserId: 'carol' }),
+      ],
+      'bob',
+      {
+        blockedPeerIds: new Set(['alice']),
+        hiddenAuthorIds: new Set(['dana']),
+      },
+    )
+    assert.deepEqual(
+      kept.map((row) => row.id),
+      ['rxn-ok'],
     )
   })
 })

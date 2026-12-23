@@ -46,6 +46,8 @@ import {
   planServerActionsKeyFill,
   readSecretsFromEnvValues,
   unpackStepsUseGitClone,
+  defaultEnvFilePath,
+  LEGACY_ENV_FILE_PATH,
   type InstallSecrets,
   type StarforgeEnvValues,
 } from './lib/install-core.mts'
@@ -267,7 +269,7 @@ describe('install-core npm runs as starforge in the install directory', () => {
 })
 
 describe('install-core env written once', () => {
-  it('pass: first run plans a mode-640 write with only allowed keys', () => {
+  it('pass: first run plans a mode-600 write with only allowed keys', () => {
     const values = validEnvValues()
     const planned = planEnvWrite({
       envFileExists: false,
@@ -276,7 +278,7 @@ describe('install-core env written once', () => {
     assert.equal(planned.ok, true)
     assert.equal(planned.plan?.action, 'write')
     if (planned.plan?.action !== 'write') throw new Error('expected write')
-    assert.equal(planned.plan.mode, 0o640)
+    assert.equal(planned.plan.mode, 0o600)
 
     const body = formatEnvFile(planned.plan.values)
     const parsed = parseEnvFile(body)
@@ -504,5 +506,15 @@ describe('install-core secrets and site URL', () => {
       false,
     )
     assert.equal(normalizeSiteUrl('https://example.com').ok, true)
+  })
+})
+
+describe('defaultEnvFilePath', () => {
+  it('pass: live env file is .env in the install directory', () => {
+    assert.equal(
+      defaultEnvFilePath('/var/www/starforge'),
+      path.resolve('/var/www/starforge', '.env'),
+    )
+    assert.equal(LEGACY_ENV_FILE_PATH, '/etc/starforge/starforge.env')
   })
 })

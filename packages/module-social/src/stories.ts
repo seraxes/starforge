@@ -977,6 +977,44 @@ export function canViewStory(
   return canInteract(viewer, author, ctx.interact)
 }
 
+export type StoryReplyRefuseReason =
+  | 'invalid'
+  | 'empty'
+  | 'self'
+  | 'cannot_view'
+  | 'cannot_interact'
+  | 'chat_off'
+
+export type StoryReplyDecision =
+  | { ok: true; otherUserId: string; body: string }
+  | { ok: false; reason: StoryReplyRefuseReason }
+
+/**
+ * Gate a story reply before the Chat door.
+ * Chat off refuses. A Social comment is not a substitute.
+ */
+export function decideStoryReply(input: {
+  actorUserId: string
+  story: StoryRecord | null
+  body: string
+  canView: boolean
+  canInteract: boolean
+  chatEnabled: boolean
+}): StoryReplyDecision {
+  const actorUserId = input.actorUserId.trim()
+  const body = input.body.trim()
+  if (!actorUserId) return { ok: false, reason: 'invalid' }
+  if (!body) return { ok: false, reason: 'empty' }
+  if (!input.chatEnabled) return { ok: false, reason: 'chat_off' }
+  if (!input.story) return { ok: false, reason: 'cannot_view' }
+  const otherUserId = input.story.authorUserId.trim()
+  if (!otherUserId) return { ok: false, reason: 'invalid' }
+  if (actorUserId === otherUserId) return { ok: false, reason: 'self' }
+  if (!input.canView) return { ok: false, reason: 'cannot_view' }
+  if (!input.canInteract) return { ok: false, reason: 'cannot_interact' }
+  return { ok: true, otherUserId, body }
+}
+
 /** Seen when a view row exists for this viewer + story. */
 export function hasSeenStory(
   views: readonly StoryViewRecord[],

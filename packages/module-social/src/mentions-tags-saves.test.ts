@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { canInteract, type CanInteractContext } from './interact'
+import { decideSocialNotify } from './notify-decide'
 import {
   createMentionsTagsSavesMemory,
   extractHashtags,
@@ -14,6 +18,19 @@ import {
   type CanViewPostContext,
   type PostRecord,
 } from './posts'
+
+const here = dirname(fileURLToPath(import.meta.url))
+
+function readSrc(name: string): string {
+  return readFileSync(join(here, name), 'utf8')
+}
+
+function exportedFunctionSource(source: string, name: string): string {
+  const start = source.indexOf(`export async function ${name}`)
+  assert.notEqual(start, -1, `${name} is missing`)
+  const next = source.indexOf('\nexport ', start + 1)
+  return next === -1 ? source.slice(start) : source.slice(start, next)
+}
 
 function interactOk(overrides: Partial<CanInteractContext> = {}): CanInteractContext {
   return {
@@ -127,9 +144,50 @@ describe('mentions-tags-saves', () => {
     assert.deepEqual(mention.notifyUserIds, ['carol'])
     assert.deepEqual(notified, ['carol'])
     assert.equal(mention.skipped.length, 0)
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'alice', userId: 'carol', canInteract: true }),
+      true,
+    )
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'alice', userId: 'alice', canInteract: true }),
+      false,
+    )
 
     assert.equal(isReservedFeedHandle('saved'), true)
     assert.equal(isReservedFeedHandle('tag'), true)
+  })
+
+  it('wall, link, and share bodies with @handle and #tag extract mention and tag tokens, and those create paths sync (success path)', () => {
+    const body = 'Wall note for @carol #starforge'
+    assert.deepEqual(extractHashtags(body), ['starforge'])
+    assert.deepEqual(extractMentionHandles(body), ['carol'])
+
+    const mem = createMentionsTagsSavesMemory({
+      now: () => new Date('2026-12-23T19:00:00.000Z'),
+      newId: (() => {
+        let n = 0
+        return () => `id-${++n}`
+      })(),
+    })
+    const tags = mem.setTags('wall-1', extractHashtags(body))
+    const mentions = mem.setMentions('wall-1', [{ userId: 'carol', handle: 'carol' }])
+    assert.equal(tags.length, 1)
+    assert.equal(tags[0]!.tag, 'starforge')
+    assert.equal(mentions.length, 1)
+    assert.equal(mentions[0]!.mentionedUserId, 'carol')
+
+    const createPaths: Array<[string, string]> = [
+      ['groups-store.ts', 'createGroupWallPostInDb'],
+      ['pages-store.ts', 'createPageWallPostInDb'],
+      ['share-links-store.ts', 'createLinkPost'],
+      ['share-links-store.ts', 'createSharePost'],
+      ['posts-store.ts', 'createPost'],
+      ['posts-store.ts', 'editPost'],
+    ]
+    for (const [file, name] of createPaths) {
+      const fn = exportedFunctionSource(readSrc(file), name)
+      assert.match(fn, /syncPostMentionsAndTags/)
+    }
   })
 
   it('refuses saving a post the viewer cannot see, and does not notify a blocked mention (failure path)', () => {
@@ -163,5 +221,9 @@ describe('mentions-tags-saves', () => {
     assert.equal(decision.skipped.length, 1)
     assert.equal(decision.skipped[0]!.userId, 'dave')
     assert.equal(decision.skipped[0]!.reason, 'blocked')
+    assert.equal(
+      decideSocialNotify({ actorUserId: 'alice', userId: 'dave', canInteract: false }),
+      false,
+    )
   })
 })

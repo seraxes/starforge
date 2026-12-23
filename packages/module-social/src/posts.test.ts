@@ -5,6 +5,10 @@ import {
   canViewPost,
   createPostMemory,
   createPostRecord,
+  decideDeletePost,
+  decideEditPost,
+  decideHideGroupWallPost,
+  decideSetPostAudience,
   isReservedFeedHandle,
   memberFeedHref,
   resolvePostPermalink,
@@ -167,6 +171,46 @@ describe('posts canViewPost', () => {
     assert.equal(canViewPost(friendsOnly, staff), true)
   })
 
+  it('staff grant: sees a page post without liking or admin (success path)', () => {
+    const post = textPost({ audience: 'public', pageId: 'p1' })
+    assert.equal(
+      canViewPost(
+        post,
+        baseCtx({
+          viewerUserId: 'bob',
+          isPageLiker: false,
+          isPageAdmin: false,
+          canManagePosts: true,
+        }),
+      ),
+      true,
+    )
+  })
+
+  it('staff grant: block or hidden author still denies a page post (failure path)', () => {
+    const post = textPost({ audience: 'public', pageId: 'p1' })
+    const staff = {
+      viewerUserId: 'bob',
+      isPageLiker: false,
+      isPageAdmin: false,
+      canManagePosts: true,
+    }
+    assert.equal(canViewPost(post, baseCtx({ ...staff, isBlocked: true })), false)
+    assert.equal(canViewPost(post, baseCtx({ ...staff, authorHidden: true })), false)
+    assert.equal(
+      canViewPost(
+        post,
+        baseCtx({
+          viewerUserId: 'bob',
+          isPageLiker: false,
+          isPageAdmin: false,
+          canManagePosts: false,
+        }),
+      ),
+      false,
+    )
+  })
+
   it('normal member without staff grant: sees neither only_me nor friends-only (failure path)', () => {
     const onlyMe = textPost({ audience: 'only_me' })
     const friendsOnly = textPost({ audience: 'friends' })
@@ -262,5 +306,142 @@ describe('posts create and reserved handles', () => {
     assert.equal(isReservedFeedHandle('sera'), false)
     assert.equal(memberFeedHref('people'), '/feed/u/people')
     assert.equal(memberFeedHref('sera'), '/feed/sera')
+  })
+})
+
+describe('posts set audience', () => {
+  it('lets the author change who can see a visible post (success path)', () => {
+    const post = textPost({ audience: 'friends' })
+    const changed = decideSetPostAudience(post, {
+      actorUserId: 'alice',
+      postId: post.id,
+      audience: 'public',
+    })
+    assert.equal(changed.ok, true)
+    if (!changed.ok) return
+    assert.equal(changed.post.audience, 'public')
+  })
+
+  it('refuses an audience change on a group-moderator-hidden post (failure path)', () => {
+    const post = textPost({
+      audience: 'group',
+      groupId: 'g1',
+      groupModeratorHidden: true,
+    })
+    const widened = decideSetPostAudience(post, {
+      actorUserId: 'alice',
+      postId: post.id,
+      audience: 'public',
+    })
+    assert.deepEqual(widened, { ok: false, reason: 'group_moderator_hidden' })
+
+    const staff = decideSetPostAudience(
+      post,
+      { actorUserId: 'staff', postId: post.id, audience: 'public' },
+      { canManagePosts: true },
+    )
+    assert.deepEqual(staff, { ok: false, reason: 'group_moderator_hidden' })
+
+    assert.equal(
+      canViewPost(post, baseCtx({ viewerUserId: 'alice', isGroupMember: true })),
+      true,
+    )
+    assert.equal(
+      canViewPost(
+        post,
+        baseCtx({
+          viewerUserId: 'bob',
+          isGroupMember: true,
+          isGroupModerator: true,
+        }),
+      ),
+      true,
+    )
+  })
+})
+
+describe('posts group moderator hide', () => {
+  it('lets a group moderator hide another member’s wall post (success path)', () => {
+    const post = textPost({ audience: 'group', groupId: 'g1' })
+    const hidden = decideHideGroupWallPost(
+      post,
+      { actorUserId: 'mod', postId: post.id },
+      { isGroupModerator: true, canManagePosts: false },
+    )
+    assert.equal(hidden.ok, true)
+    if (!hidden.ok) return
+    assert.equal(hidden.post.groupModeratorHidden, true)
+    assert.equal(
+      canViewPost(
+        hidden.post,
+        baseCtx({ viewerUserId: 'bob', isGroupMember: true }),
+      ),
+      false,
+    )
+    assert.equal(
+      canViewPost(
+        hidden.post,
+        baseCtx({
+          viewerUserId: 'mod',
+          isGroupMember: true,
+          isGroupModerator: true,
+        }),
+      ),
+      true,
+    )
+  })
+
+  it('refuses a non-moderator group hide (failure path)', () => {
+    const post = textPost({ audience: 'group', groupId: 'g1' })
+    const refused = decideHideGroupWallPost(
+      post,
+      { actorUserId: 'bob', postId: post.id },
+      { isGroupModerator: false, canManagePosts: false },
+    )
+    assert.deepEqual(refused, { ok: false, reason: 'cannot_manage' })
+    assert.equal(post.groupModeratorHidden, false)
+  })
+})
+
+describe('posts write check', () => {
+  it('lets the author edit a clean body (success path)', () => {
+    const post = textPost({ audience: 'friends' })
+    const edited = decideEditPost(
+      post,
+      { actorUserId: 'alice', postId: post.id, body: 'hello again' },
+      { blockedWords: ['spam'] },
+    )
+    assert.equal(edited.ok, true)
+    if (!edited.ok) return
+    assert.equal(edited.post.body, 'hello again')
+  })
+
+  it('refuses a blocked word on edit (failure path)', () => {
+    const post = textPost({ audience: 'friends' })
+    const edited = decideEditPost(
+      post,
+      { actorUserId: 'alice', postId: post.id, body: 'this is spam' },
+      { blockedWords: ['spam'] },
+    )
+    assert.deepEqual(edited, { ok: false, reason: 'blocked_word' })
+  })
+
+  it('refuses a banned actor on edit (failure path)', () => {
+    const post = textPost({ audience: 'friends' })
+    const edited = decideEditPost(
+      post,
+      { actorUserId: 'alice', postId: post.id, body: 'hello again' },
+      { actorBannedAt: new Date('2026-12-01T00:00:00.000Z') },
+    )
+    assert.deepEqual(edited, { ok: false, reason: 'banned' })
+  })
+
+  it('lets a banned author still delete their post (success path)', () => {
+    const post = textPost({ audience: 'friends' })
+    const deleted = decideDeletePost(post, {
+      actorUserId: 'alice',
+      postId: post.id,
+    })
+    assert.equal(deleted.ok, true)
   })
 })

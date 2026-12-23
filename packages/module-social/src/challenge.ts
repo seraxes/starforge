@@ -5,8 +5,9 @@
  * length (48h needs lengthDays ≥ 2). Accept/upload deadlines are
  * min(phase end, endsAt). Likes live in sf_social_challenge_likes (not
  * reactions). Entrants cannot like. Challenge posts cannot be shared.
- * Second+ invite needs social.challenge.multi when Subscriptions is on;
- * when Subscriptions is off, a second invite is refused with no /plans link.
+ * The entitlement key social.challenge.multi and decideChallengeMultiInvite
+ * stay for the later premium slice. Social 1.0 leaves a second or later
+ * invite open; pack invite_cap still applies.
  */
 
 import { canInteract, type CanInteractContext } from './interact'
@@ -90,6 +91,11 @@ export type ChallengeRefuseReason =
   | 'share_forbidden'
   | 'invite_cap'
   | 'disabled'
+  | 'not_invited'
+  | 'not_accepted'
+  | 'unknown_media'
+  | 'audience_too_wide'
+  | 'cannot_view'
 
 export type ChallengeMultiGate = {
   /** product:subscriptions catalog toggle. */
@@ -132,6 +138,8 @@ export type InviteToChallengeInput = {
    * is refused (`invite_cap`) after the entitlement gate.
    */
   inviteCap?: number
+  /** Staff bypass on the creator-only invite gate. */
+  canManagePosts?: boolean
 }
 
 export type ChallengeLikeInput = {
@@ -220,9 +228,11 @@ export function computeUploadDeadline(
 }
 
 /**
- * Second+ invite gate. First invite (existingInviteCount === 0) always ok.
+ * Second+ invite gate kept for the later premium slice.
+ * First invite (existingInviteCount === 0) always ok.
  * Subscriptions off → refuse with plansHref null.
  * Subscriptions on without entitlement → refuse with plansHref `/plans`.
+ * Social 1.0 invite path does not call this helper.
  */
 export function decideChallengeMultiInvite(
   existingInviteCount: number,
@@ -369,18 +379,18 @@ export function decideInviteToChallenge(
   const now = opts?.now ?? new Date()
   if (now.getTime() >= challenge.endsAt.getTime()) return { ok: false, reason: 'locked' }
 
-  if (actor !== challenge.creatorUserId) return { ok: false, reason: 'invalid' }
+  if (actor !== challenge.creatorUserId && input.canManagePosts !== true) {
+    return { ok: false, reason: 'invalid' }
+  }
   if (!input.areFriends) return { ok: false, reason: 'not_friends' }
 
-  if (!canInteract(actor, invitee, input.interact)) {
+  if (!canInteract(challenge.creatorUserId, invitee, input.interact)) {
     if (input.interact.isBlocked) return { ok: false, reason: 'blocked' }
     return { ok: false, reason: 'cannot_interact' }
   }
 
-  const multi = decideChallengeMultiInvite(input.existingInviteCount, input.multi)
-  if (!multi.ok) {
-    return { ok: false, reason: 'multi_required', plansHref: multi.plansHref }
-  }
+  // 1.0 leaves multi-invite open. Keep decideChallengeMultiInvite for the
+  // later Subscriptions close; do not refuse a second invite here.
 
   if (
     typeof input.inviteCap === 'number' &&
@@ -416,6 +426,144 @@ export function decideInviteToChallenge(
     updatedAt: now,
   }
   return { ok: true, entry }
+}
+
+export type ChallengeEntryWriteDecision =
+  | { ok: true; entry: ChallengeEntryRecord }
+  | { ok: false; reason: ChallengeRefuseReason }
+
+export type AcceptChallengeInput = {
+  challengeId: string
+  actorUserId: string
+  interact: CanInteractContext
+}
+
+export function decideAcceptChallenge(
+  challenge: ChallengeRecord | null,
+  entry: ChallengeEntryRecord | null,
+  input: AcceptChallengeInput,
+  opts?: { now?: Date },
+): ChallengeEntryWriteDecision {
+  if (!challenge) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || challenge.id !== input.challengeId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (challenge.lockedAt) return { ok: false, reason: 'locked' }
+  const now = opts?.now ?? new Date()
+  if (now.getTime() >= challenge.endsAt.getTime()) return { ok: false, reason: 'locked' }
+  if (!entry || entry.challengeId !== challenge.id || entry.userId !== actor) {
+    return { ok: false, reason: 'not_invited' }
+  }
+  if (entry.isCreator || entry.status !== 'invited') {
+    return { ok: false, reason: 'not_invited' }
+  }
+  if (entry.acceptDeadlineAt && now.getTime() > entry.acceptDeadlineAt.getTime()) {
+    return { ok: false, reason: 'locked' }
+  }
+  if (!canInteract(actor, challenge.creatorUserId, input.interact)) {
+    if (input.interact.isBlocked) return { ok: false, reason: 'blocked' }
+    return { ok: false, reason: 'cannot_interact' }
+  }
+  return {
+    ok: true,
+    entry: {
+      ...entry,
+      status: 'accepted',
+      acceptedAt: now,
+      uploadDeadlineAt: computeUploadDeadline(
+        now,
+        challenge.acceptWindowHours,
+        challenge.endsAt,
+      ),
+      updatedAt: now,
+    },
+  }
+}
+
+export type DeclineChallengeInput = {
+  challengeId: string
+  actorUserId: string
+  interact: CanInteractContext
+}
+
+export function decideDeclineChallenge(
+  challenge: ChallengeRecord | null,
+  entry: ChallengeEntryRecord | null,
+  input: DeclineChallengeInput,
+  opts?: { now?: Date },
+): ChallengeEntryWriteDecision {
+  if (!challenge) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  if (!actor || challenge.id !== input.challengeId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (challenge.lockedAt) return { ok: false, reason: 'locked' }
+  const now = opts?.now ?? new Date()
+  if (now.getTime() >= challenge.endsAt.getTime()) return { ok: false, reason: 'locked' }
+  if (!entry || entry.challengeId !== challenge.id || entry.userId !== actor) {
+    return { ok: false, reason: 'not_invited' }
+  }
+  if (entry.isCreator || entry.status !== 'invited') {
+    return { ok: false, reason: 'not_invited' }
+  }
+  if (!canInteract(actor, challenge.creatorUserId, input.interact)) {
+    if (input.interact.isBlocked) return { ok: false, reason: 'blocked' }
+    return { ok: false, reason: 'cannot_interact' }
+  }
+  return {
+    ok: true,
+    entry: {
+      ...entry,
+      status: 'declined',
+      updatedAt: now,
+    },
+  }
+}
+
+export type SubmitChallengeEntryInput = {
+  challengeId: string
+  actorUserId: string
+  mediaId: string
+  interact: CanInteractContext
+}
+
+export function decideSubmitChallengeEntry(
+  challenge: ChallengeRecord | null,
+  entry: ChallengeEntryRecord | null,
+  input: SubmitChallengeEntryInput,
+  opts?: { now?: Date },
+): ChallengeEntryWriteDecision {
+  if (!challenge) return { ok: false, reason: 'not_found' }
+  const actor = input.actorUserId.trim()
+  const mediaId = input.mediaId.trim()
+  if (!actor || !mediaId || challenge.id !== input.challengeId.trim()) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (challenge.lockedAt) return { ok: false, reason: 'locked' }
+  const now = opts?.now ?? new Date()
+  if (now.getTime() >= challenge.endsAt.getTime()) return { ok: false, reason: 'locked' }
+  if (!entry || entry.challengeId !== challenge.id || entry.userId !== actor) {
+    return { ok: false, reason: 'not_accepted' }
+  }
+  if (entry.status !== 'accepted') return { ok: false, reason: 'not_accepted' }
+  if (entry.uploadDeadlineAt && now.getTime() > entry.uploadDeadlineAt.getTime()) {
+    return { ok: false, reason: 'locked' }
+  }
+  if (!canInteract(actor, challenge.creatorUserId, input.interact)) {
+    if (input.interact.isBlocked) return { ok: false, reason: 'blocked' }
+    return { ok: false, reason: 'cannot_interact' }
+  }
+  return {
+    ok: true,
+    entry: {
+      ...entry,
+      status: 'submitted',
+      mediaId,
+      submittedAt: now,
+      updatedAt: now,
+    },
+  }
 }
 
 export type ChallengeLikeDecision =
@@ -648,6 +796,75 @@ export function applyInviteToChallenge(
   return decision
 }
 
+function findBagEntry(
+  bag: ChallengeBag,
+  challengeId: string,
+  userId: string,
+): ChallengeEntryRecord | null {
+  return (
+    [...bag.entries.values()].find(
+      (row) => row.challengeId === challengeId.trim() && row.userId === userId.trim(),
+    ) ?? null
+  )
+}
+
+export function applyAcceptChallenge(
+  bag: ChallengeBag,
+  input: AcceptChallengeInput,
+  opts?: { now?: Date },
+): ChallengeEntryWriteDecision {
+  const challenge = bag.challenges.get(input.challengeId.trim()) ?? null
+  const entry = findBagEntry(bag, input.challengeId, input.actorUserId)
+  const decision = decideAcceptChallenge(challenge, entry, input, opts)
+  if (!decision.ok) return decision
+  bag.entries.set(decision.entry.id, decision.entry)
+  return decision
+}
+
+export function applyDeclineChallenge(
+  bag: ChallengeBag,
+  input: DeclineChallengeInput,
+  opts?: { now?: Date },
+): ChallengeEntryWriteDecision {
+  const challenge = bag.challenges.get(input.challengeId.trim()) ?? null
+  const entry = findBagEntry(bag, input.challengeId, input.actorUserId)
+  const decision = decideDeclineChallenge(challenge, entry, input, opts)
+  if (!decision.ok) return decision
+  bag.entries.set(decision.entry.id, decision.entry)
+  return decision
+}
+
+export function applySubmitChallengeEntry(
+  bag: ChallengeBag,
+  input: SubmitChallengeEntryInput,
+  opts?: { now?: Date },
+): ChallengeEntryWriteDecision {
+  const challenge = bag.challenges.get(input.challengeId.trim()) ?? null
+  const entry = findBagEntry(bag, input.challengeId, input.actorUserId)
+  const decision = decideSubmitChallengeEntry(challenge, entry, input, opts)
+  if (!decision.ok) return decision
+  bag.entries.set(decision.entry.id, decision.entry)
+  const post = challenge ? bag.posts.get(challenge.postId) : undefined
+  if (post && decision.entry.mediaId) {
+    const already = post.media.some((row) => row.mediaId === decision.entry.mediaId)
+    if (!already) {
+      bag.posts.set(post.id, {
+        ...post,
+        media: [
+          ...post.media,
+          {
+            mediaId: decision.entry.mediaId,
+            role: 'challenge_entry',
+            sortOrder: post.media.length,
+            mimeType: null,
+          },
+        ],
+      })
+    }
+  }
+  return decision
+}
+
 /**
  * Persist invite then emit mail. Mail failure does not roll back the entry.
  */
@@ -742,6 +959,9 @@ export function createChallengeMemory(opts?: {
   like: (
     input: Omit<ChallengeLikeInput, 'entrantUserIds' | 'entry'> & { entryId: string },
   ) => ChallengeLikeDecision
+  accept: (input: AcceptChallengeInput) => ChallengeEntryWriteDecision
+  decline: (input: DeclineChallengeInput) => ChallengeEntryWriteDecision
+  submit: (input: SubmitChallengeEntryInput) => ChallengeEntryWriteDecision
   sweep: (now?: Date) => ChallengeSweepDecision
   countInvites: (challengeId: string) => number
 } {
@@ -764,6 +984,9 @@ export function createChallengeMemory(opts?: {
         emitMail,
       ),
     like: (input) => applyChallengeLike(bag, input, { now: now(), newId }),
+    accept: (input) => applyAcceptChallenge(bag, input, { now: now() }),
+    decline: (input) => applyDeclineChallenge(bag, input, { now: now() }),
+    submit: (input) => applySubmitChallengeEntry(bag, input, { now: now() }),
     sweep: (at) => applyChallengeSweep(bag, at ?? now()),
     countInvites: (challengeId) =>
       [...bag.entries.values()].filter(

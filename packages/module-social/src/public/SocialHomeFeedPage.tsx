@@ -14,7 +14,7 @@ import { getSiteChrome } from '@/core/site-chrome'
 import type { Persona } from '@/modules/profiles/api'
 import { getPersonas, personaMediaSrc } from '@/modules/profiles/api.server'
 
-import type { HomeFeedCursor } from '../feed'
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { selectFeedSearchHits } from '../feed-search'
 import { listAcceptedFriendIds, listHomeFeedPosts } from '../feed-store'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
@@ -37,11 +37,13 @@ import {
   listHiddenPostIdsForViewer,
   listMutedAuthorIdsForViewer,
 } from '../quiet-store'
+import { listViewerStoryReactions } from '../reactions-store'
 import { loadSocialModuleSettings } from '../settings'
 import { viewerMayModerateSocialContent } from '../staff-grant'
 import { arrangeStoryTray } from '../story-tray'
 import { listStoryTray } from '../stories-store'
 import { FeedComposer } from './FeedComposer'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList, type FeedPostListItem } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { RequestFriendButton } from './PeopleActions'
@@ -122,6 +124,7 @@ function FeedSearchResults({
   groupsLabel,
   emptyMessage,
   showShare,
+  showSave,
   ownedGroups,
 }: {
   people: PeopleDirectoryItem[]
@@ -133,6 +136,7 @@ function FeedSearchResults({
   groupsLabel: string
   emptyMessage: string
   showShare: boolean
+  showSave: boolean
   ownedGroups: { id: string; name: string }[]
 }) {
   const noHits = people.length === 0 && groups.length === 0 && postItems.length === 0
@@ -218,24 +222,13 @@ function FeedSearchResults({
           items={postItems}
           locale={locale}
           showShare={showShare}
+          showSave={showSave}
           ownedGroups={ownedGroups}
         />
       ) : null}
       {noHits ? <p className="sf-social-feed-empty">{emptyMessage}</p> : null}
     </div>
   )
-}
-
-function readHomeFeedCursor(
-  before: string | undefined,
-  beforeId: string | undefined,
-): HomeFeedCursor | null {
-  const id = beforeId?.trim() ?? ''
-  const raw = before?.trim() ?? ''
-  if (!id || !raw) return null
-  const createdAt = new Date(raw)
-  if (Number.isNaN(createdAt.getTime())) return null
-  return { createdAt, id }
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
@@ -327,7 +320,7 @@ export default async function SocialHomeFeedPage({
   const q = pack.settings.allowSearch ? (query.q ?? '').trim().slice(0, 100) : ''
   const searching = q.length > 0
   const pageSize = pack.settings.feedPageSize
-  const feedCursor = searching ? null : readHomeFeedCursor(query.before, query.beforeId)
+  const feedCursor = searching ? null : readFeedCursor(query.before, query.beforeId)
   const [feedPosts, searchResult, ownedGroups, friendIds, canModerate, mutedAuthorIds, t] =
     await Promise.all([
       searching
@@ -347,6 +340,15 @@ export default async function SocialHomeFeedPage({
   const posts = searchResult?.posts ?? feedPosts
   const tray =
     pack.settings.allowStories ? await listStoryTray(userId, friendIds) : []
+  const storyReactions =
+    userId && tray.length > 0
+      ? await listViewerStoryReactions(
+          userId,
+          tray.map((row) => row.story.id),
+        )
+      : []
+  const viewerStoryReactions: Record<string, (typeof storyReactions)[number]['kind']> = {}
+  for (const row of storyReactions) viewerStoryReactions[row.targetId] = row.kind
   const storyAuthorIds = [...new Set(tray.map((row) => row.story.authorUserId))]
   const personas = await getPersonas(
     [
@@ -368,7 +370,8 @@ export default async function SocialHomeFeedPage({
     pack.settings.allowMedia ||
     pack.settings.allowLink ||
     pack.settings.allowPoll ||
-    pack.settings.allowCheckin
+    pack.settings.allowCheckin ||
+    pack.settings.allowChallenge
   const items = posts.map((post) => ({
     post,
     author: personas.get(post.authorUserId) ?? null,
@@ -406,9 +409,7 @@ export default async function SocialHomeFeedPage({
     : []
   const audienceGroups = ownedGroups.map((group) => ({ id: group.id, name: group.name }))
   const lastPost = !searchResult && posts.length === pageSize ? posts.at(-1) : undefined
-  const olderHref = lastPost
-    ? `${nextPath}?before=${encodeURIComponent(lastPost.createdAt.toISOString())}&beforeId=${encodeURIComponent(lastPost.id)}`
-    : null
+  const olderHref = feedOlderHref(nextPath, lastPost, pageSize, posts.length)
 
   return (
     <div className="sf-social-feed-page">
@@ -429,6 +430,9 @@ export default async function SocialHomeFeedPage({
               deleteStoryMessage={t('deleteStoryConfirm')}
               replyPlaceholder={t('storyReplyPlaceholder')}
               reactionsLabel={t('storyReactionsLabel')}
+              chatEnabled={isCatalogModuleEnabled(settings, MODULE_IDS.chat)}
+              allowStoryReactions={pack.settings.allowReactionsOnStories}
+              viewerStoryReactions={viewerStoryReactions}
               muteLabel={t('storyMute')}
               unmuteLabel={t('storyUnmute')}
               pauseLabel={t('storyPause')}
@@ -476,6 +480,11 @@ export default async function SocialHomeFeedPage({
             allowLink={pack.settings.allowLink}
             allowPoll={pack.settings.allowPoll}
             allowCheckin={pack.settings.allowCheckin}
+            allowChallenge={pack.settings.allowChallenge}
+            challengeMinLengthDays={pack.settings.challengeMinLengthDays}
+            challengeMaxLengthDays={pack.settings.challengeMaxLengthDays}
+            allowChallengeWindow24={pack.settings.allowChallengeWindow24}
+            allowChallengeWindow48={pack.settings.allowChallengeWindow48}
             maxImages={pack.settings.maxImagesPerPost}
             imageMaxWidth={pack.settings.feedImageMaxWidthPx}
             imageMaxHeight={pack.settings.feedImageMaxHeightPx}
@@ -492,6 +501,7 @@ export default async function SocialHomeFeedPage({
             groupsLabel={t('navGroups')}
             emptyMessage={t('emptyNoPostsInFeed')}
             showShare={pack.settings.allowShare}
+            showSave
             ownedGroups={audienceGroups}
           />
         ) : (
@@ -500,16 +510,11 @@ export default async function SocialHomeFeedPage({
             locale={locale}
             emptyMessage={t('emptyNoPostsInFeed')}
             showShare={pack.settings.allowShare}
+            showSave
             ownedGroups={audienceGroups}
           />
         )}
-        {olderHref ? (
-          <p className="sf-social-feed-empty">
-            <Link className="sf-social-cta" href={olderHref}>
-              {t('feedOlderPosts')}
-            </Link>
-          </p>
-        ) : null}
+        {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlderPosts')} /> : null}
       </div>
     </div>
   )

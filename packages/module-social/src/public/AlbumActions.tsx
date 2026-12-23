@@ -7,11 +7,37 @@ import { MemberMediaPicker } from '@/modules/media/api'
 import {
   addAlbumItemAction,
   createAlbumAction,
+  deleteAlbumAction,
+  removeAlbumItemAction,
   type SocialAlbumActionState,
 } from '../actions'
 import type { AlbumItemRecord, AlbumOwnerType, AlbumRecord } from '../albums'
 
 const initial: SocialAlbumActionState = {}
+
+function albumMediaSrc(mediaId: string): string {
+  return `/api/media/${encodeURIComponent(mediaId)}`
+}
+
+function AlbumThumb({ mediaId, label }: { mediaId: string; label: string }) {
+  return (
+    <a
+      href={albumMediaSrc(mediaId)}
+      target="_blank"
+      rel="noreferrer"
+      className="sf-social-album-thumb-link"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- Media ids are runtime URLs */}
+      <img
+        src={albumMediaSrc(mediaId)}
+        alt={label}
+        className="sf-social-album-thumb"
+        width={120}
+        height={120}
+      />
+    </a>
+  )
+}
 
 export function CreateAlbumForm({
   ownerType,
@@ -90,6 +116,55 @@ export function AddAlbumItemForm({ albumId }: { albumId: string }) {
   )
 }
 
+function RemoveAlbumItemForm({
+  albumId,
+  mediaId,
+}: {
+  albumId: string
+  mediaId: string
+}) {
+  const [state, action, pending] = useActionState(removeAlbumItemAction, initial)
+  return (
+    <form action={action} className="sf-social-album-item-remove">
+      <input type="hidden" name="albumId" value={albumId} />
+      <input type="hidden" name="mediaId" value={mediaId} />
+      <button
+        type="submit"
+        className="sf-social-btn sf-social-btn-ghost"
+        disabled={pending}
+      >
+        {pending ? 'Removing…' : 'Remove'}
+      </button>
+      {state.error ? (
+        <p className="admin-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
+function DeleteAlbumForm({ albumId }: { albumId: string }) {
+  const [state, action, pending] = useActionState(deleteAlbumAction, initial)
+  return (
+    <form action={action} className="sf-social-album-delete">
+      <input type="hidden" name="albumId" value={albumId} />
+      <button
+        type="submit"
+        className="sf-social-btn sf-social-btn-danger"
+        disabled={pending}
+      >
+        {pending ? 'Deleting…' : 'Delete album'}
+      </button>
+      {state.error ? (
+        <p className="admin-inline-error" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
 export function AlbumList({
   albums,
   itemsByAlbum,
@@ -110,34 +185,28 @@ export function AlbumList({
           <li key={album.id} className="sf-social-album">
             <h3 className="sf-social-section-heading">{album.title}</h3>
             {album.coverMediaId ? (
-              <p>
-                <a
-                  href={`/api/media/${encodeURIComponent(album.coverMediaId)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Cover
-                </a>
-              </p>
+              <AlbumThumb mediaId={album.coverMediaId} label={`${album.title} cover`} />
             ) : null}
             {items.length === 0 ? (
               <p className="layout-muted">No files yet.</p>
             ) : (
               <ul className="sf-social-album-items">
                 {items.map((item) => (
-                  <li key={item.id}>
-                    <a
-                      href={`/api/media/${encodeURIComponent(item.mediaId)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {item.mediaId}
-                    </a>
+                  <li key={item.id} className="sf-social-album-item">
+                    <AlbumThumb mediaId={item.mediaId} label={album.title} />
+                    {canManage ? (
+                      <RemoveAlbumItemForm albumId={album.id} mediaId={item.mediaId} />
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
-            {canManage ? <AddAlbumItemForm albumId={album.id} /> : null}
+            {canManage ? (
+              <>
+                <AddAlbumItemForm albumId={album.id} />
+                <DeleteAlbumForm albumId={album.id} />
+              </>
+            ) : null}
           </li>
         )
       })}

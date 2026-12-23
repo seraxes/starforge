@@ -48,7 +48,7 @@ The script does not install or upgrade these. It prints the failed row and exits
 
 Redis is on this server and listens on `127.0.0.1` only. Postgres may be on this server or another. A loopback database must listen on `127.0.0.1` only. A `DATABASE_URL` whose host is not loopback is a remote database: the installer checks that it accepts a connection and is version 16 or newer, and it does not require Postgres to be installed here. The database port on that other machine must not be open to the public internet. The app database role is its own role, not the Postgres superuser. When the operator passes a Postgres admin URL, the script creates that role and database. It does not install Postgres.
 
-Video upload needs `ffmpeg` and `ffprobe` on the `starforge` service user `PATH`, or `FFMPEG_PATH` in `/etc/starforge/starforge.env`. That pair is not a preflight row. The installer does not install ffmpeg, and `npm install` does not download it. Missing ffmpeg does not stop the install. Image upload still works. Media → Settings reports ready or missing.
+Video upload needs `ffmpeg` and `ffprobe` on the `starforge` service user `PATH`, or `FFMPEG_PATH` in the install-dir `.env`. That pair is not a preflight row. The installer does not install ffmpeg, and `npm install` does not download it. Missing ffmpeg does not stop the install. Image upload still works. Media → Settings reports ready or missing.
 
 ## Default pack
 
@@ -78,7 +78,7 @@ Events, Social, Payments, Subscriptions, Maps, Profiles, Marketplace, Onboarding
 | --- | --- |
 | The directory `install.sh` was copied into | Unpacked core package. Owned by the service user (`starforge`) after install and after every update (`chown -R`; locked — [sf-install-tree-ownership](../../.cursor/rules/sf-install-tree-ownership.mdc)). Not a git clone. |
 | `media/` in that directory | Local uploads. Writable by the service user. Unpack and update must not delete it. |
-| `/etc/starforge/starforge.env` | The only env file. Mode `640`, readable by the service user. |
+| `.env` in the install directory | The only live env file. Mode `600`, owned by `starforge`. Copies sit beside it as `.env.bak` and `.env.bak.prev` (mode `600`). A missing file is copied once from `/etc/starforge/starforge.env`. |
 | `starforge.service` | systemd unit. `WorkingDirectory` is that directory. `NODE_ENV=production`. `Restart=on-failure`. `ExecStart` uses the absolute Node path from preflight. |
 
 The service user is `starforge`, with no login shell. nginx does not run Node. systemd is already part of Linux. The script only adds a unit file so the server starts Starforge on boot and restarts it if it exits. The unit runs `npm run start -- -H 127.0.0.1 -p 3000`. The script does not create an SSH account. The person who runs the installer already has server access. That person is the owner.
@@ -100,7 +100,7 @@ The script writes the minimal file. It generates three secrets that differ from 
 
 `REDIS_URL` is set so rate limits and the auth session mirror use Redis. `STARFORGE_CONTENT_CACHE` stays unset, so the one Node process keeps Next's page cache.
 
-Left unset: SMTP, Resend, S3, OAuth, `STARFORGE_ENV_EDITOR`, `STARFORGE_ALLOW_PRODUCTION_SEED`. Unset `STARFORGE_ENV_EDITOR` means the in-app Environment screen is read-only in production. The owner changes this file over SSH and restarts the service.
+Left unset: SMTP, Resend, S3, OAuth, `STARFORGE_ENV_EDITOR`, `STARFORGE_ALLOW_PRODUCTION_SEED`. Unset `STARFORGE_ENV_EDITOR` leaves Chrome → Environment writable after the developer-admin unlock. The owner can also edit `<install>/.env` on the server and restart. After each usable read the guard copies the file to `.env.bak` and keeps the previous copy as `.env.bak.prev`. If the live file is missing or overwritten with placeholder secrets, the guard restores the newest usable copy. A usable live file is left as it is. Decisions: [2026-12-22-env-file-backup](../project-context/docs/decisions/2026-12-22-env-file-backup.md), [2026-12-23-live-env-in-install-dir](../project-context/docs/decisions/2026-12-23-live-env-in-install-dir.md).
 
 ## Accounts
 
@@ -131,7 +131,7 @@ The recovery secret is added to the env file in the auth slice that teaches the 
 ## Installer rules
 
 - Report every failed preflight row, then stop.
-- A second run continues. It does not generate new secrets and does not overwrite `/etc/starforge/starforge.env`.
+- A second run continues. It does not generate new secrets and does not overwrite `<install>/.env`.
 - `npm ci`, `modules:sync`, `db:migrate`, and `npm run build` run as the `starforge` user, with the env file exported. `NEXT_PUBLIC_APP_URL` is read at build time.
 - The unit's `ExecStart` uses the absolute Node path that passed preflight.
 - The GitHub token is not an argument, not part of a URL, and not a key in `starforge.env`. It stays in a root-only file used for npm.
@@ -149,7 +149,7 @@ The recovery secret is added to the env file in the auth slice that teaches the 
 4. `npm ci`, so the wizard can run.
 5. Module wizard for optional modules only. The default pack stays on. The wizard writes the allowlist and runs `modules:sync`, which installs the chosen packages.
 6. Create the database role and database when an admin URL was given.
-7. Write `/etc/starforge/starforge.env`.
+7. Write `<install>/.env`.
 8. `npm run db:migrate` with that file loaded.
 9. Create the owner account.
 10. `npm run build` with that same file loaded.
@@ -168,7 +168,7 @@ From the install directory:
 sudo bash install.sh update
 ```
 
-Download the new core package first. If that download fails, do not stop the running service. Then stop the service, unpack over the app directory, `npm ci`, `modules:sync`, `db:migrate`, `npm run build`, and start the service. Do not change `/etc/starforge/starforge.env` or `media/`. There is no git pull and no rollback command. A migration that already ran stays applied. Putting the previous core package back and building again is a manual recovery, not a script.
+Download the new core package first. If that download fails, do not stop the running service. Then stop the service, unpack over the app directory, `npm ci`, `modules:sync`, `db:migrate`, `npm run build`, and start the service. Do not change `<install>/.env` or `media/`. There is no git pull and no rollback command. A migration that already ran stays applied. Putting the previous core package back and building again is a manual recovery, not a script.
 
 ## Later
 
@@ -180,7 +180,7 @@ Download the new core package first. If that download fails, do not stop the run
 
 ## Out of this plan
 
-Installing or upgrading Node, Postgres, Redis, or nginx. Apache. SMTP, S3, OAuth, email DNS, backups, and turning email verification on. A second Node process, a job worker, and `STARFORGE_CONTENT_CACHE=redis`. Creating SSH users or extra admin accounts. Setting `STARFORGE_ENV_EDITOR=write`.
+Installing or upgrading Node, Postgres, Redis, or nginx. Apache. SMTP, S3, OAuth, email DNS, backups, and turning email verification on. A second Node process, a job worker, and `STARFORGE_CONTENT_CACHE=redis`. Creating SSH users or extra admin accounts.
 
 ## Facts the script must not violate
 

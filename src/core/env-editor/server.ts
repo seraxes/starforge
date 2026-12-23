@@ -16,6 +16,7 @@ export {
   verifyDeveloperAdminPassword,
 } from './gate'
 
+export { getEnvEditorFilePath } from './path'
 export {
   getEnvOverlayPath,
   loadEnvEditorSnapshot,

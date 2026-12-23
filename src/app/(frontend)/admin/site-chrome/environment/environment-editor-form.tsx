@@ -45,7 +45,7 @@ export function EnvironmentEditorForm({ snapshot, expiresAt }: Props) {
 
       <form action={saveAction} className="settings-form settings-form-wide">
         <p className="settings-hint">
-          Overlay file: <code>{snapshot.overlayPath}</code>
+          Environment file: <code>{snapshot.overlayPath}</code>
           {snapshot.overlayExists ? '' : ' (will be created on first save)'}. Mode:{' '}
           <strong>{snapshot.writeMode}</strong> (NODE_ENV={snapshot.nodeEnv}). After a write,
           restart the Node / <code>next dev</code> process so Next reloads env.
@@ -53,8 +53,8 @@ export function EnvironmentEditorForm({ snapshot, expiresAt }: Props) {
 
         {!snapshot.writable ? (
           <p className="admin-inline-error" role="status">
-            Read-only in this process. Production defaults to read-only; set{' '}
-            <code>STARFORGE_ENV_EDITOR=write</code> only when you intentionally allow file writes.
+            Read-only in this process. <code>STARFORGE_ENV_EDITOR=off</code> or{' '}
+            <code>readonly</code> blocks saves.
           </p>
         ) : null}
 
@@ -98,7 +98,7 @@ export function EnvironmentEditorForm({ snapshot, expiresAt }: Props) {
                             : 'unset'
                           : undefined
                       }
-                      autoComplete="off"
+                      autoComplete={field.secret ? 'new-password' : 'off'}
                       spellCheck={false}
                       className="settings-field-mono"
                       disabled={savePending || !snapshot.writable}
@@ -135,7 +135,7 @@ export function EnvironmentEditorForm({ snapshot, expiresAt }: Props) {
         {snapshot.writable ? (
           <p>
             <button type="submit" className="primary" disabled={savePending}>
-              {savePending ? 'Writing…' : 'Write .env.local'}
+              {savePending ? 'Writing…' : 'Write Environment file'}
             </button>
           </p>
         ) : null}

@@ -1,10 +1,16 @@
 /**
  * product:social share + link persistence.
  * Link preview fetch is server-side, timed out, and size-capped.
- * Private / internal addresses are refused before any fetch.
+ * Each hop re-checks the URL, resolves DNS, refuses private IPs, and
+ * connects to the address that was checked.
  */
 
 import 'server-only'
+
+import { lookup as dnsLookup } from 'node:dns/promises'
+import http, { type IncomingHttpHeaders, type IncomingMessage } from 'node:http'
+import https from 'node:https'
+import tls from 'node:tls'
 
 import { and, desc, eq, inArray } from 'drizzle-orm'
 
@@ -13,11 +19,25 @@ import { db } from '@/core/db'
 import { areBlocked } from './friends-store'
 import type { CanInteractContext } from './interact'
 import { getMemberBannedAt, isMemberAccountHidden } from './members-store'
-import { canViewerSeePost, findPost, loadCanViewPostContext } from './posts-store'
-import type { CanViewPostContext, PostAudience, PostRecord } from './posts'
 import {
+  canViewerSeePost,
+  filterPostsForEngagementViewer,
+  findPost,
+  hydratePostsMedia,
+  loadCanViewPostContext,
+} from './posts-store'
+import {
+  canViewPost,
+  toPostRecord,
+  type CanViewPostContext,
+  type PostAudience,
+  type PostRecord,
+} from './posts'
+import {
+  classifyLinkUrl,
   decideCreateLinkPost,
   decideCreateSharePost,
+  isPrivateOrInternalHostname,
   resolveShareCard,
   type LinkPreviewSnapshot,
   type ShareCard,
@@ -27,6 +47,29 @@ import { sfSocialPosts } from '@/modules/social/schema'
 
 const LINK_FETCH_TIMEOUT_MS = 4_000
 const LINK_FETCH_MAX_BYTES = 64_000
+const LINK_FETCH_MAX_HOPS = 3
+const LINK_PREVIEW_EMPTY: LinkPreviewSnapshot = {
+  title: null,
+  description: null,
+  imageUrl: null,
+}
+
+export type LinkPreviewHopResponse = {
+  status: number
+  location: string | null
+  contentType: string
+  body: string
+}
+
+/** Test seam: inject DNS and the pinned hop request. */
+export type LinkPreviewFetchDeps = {
+  lookupHostname?: (hostname: string) => Promise<string[]>
+  requestHop?: (
+    url: URL,
+    ip: string,
+    signal: AbortSignal,
+  ) => Promise<LinkPreviewHopResponse>
+}
 
 async function insertPostRow(post: PostRecord): Promise<void> {
   await db.insert(sfSocialPosts).values({
@@ -83,84 +126,221 @@ function titleFromHtml(html: string): string | null {
   return value || null
 }
 
+function headerValue(
+  headers: IncomingHttpHeaders,
+  name: string,
+): string | null {
+  const raw = headers[name]
+  if (Array.isArray(raw)) return raw[0]?.trim() || null
+  const value = raw?.trim()
+  return value || null
+}
+
+function bareResolvedAddress(address: string): string {
+  return address.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0] ?? ''
+}
+
+async function defaultLookupHostname(hostname: string): Promise<string[]> {
+  const rows = await dnsLookup(hostname, { all: true, verbatim: true })
+  return rows.map((row) => row.address)
+}
+
+async function resolveCheckedPublicAddresses(
+  hostname: string,
+  lookupHostname: (hostname: string) => Promise<string[]>,
+): Promise<string[] | null> {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (!host || isPrivateOrInternalHostname(host)) return null
+  let resolved: string[]
+  try {
+    resolved = await lookupHostname(host)
+  } catch {
+    return null
+  }
+  if (resolved.length === 0) return null
+  const checked: string[] = []
+  for (const raw of resolved) {
+    const address = bareResolvedAddress(raw)
+    if (!address || isPrivateOrInternalHostname(address)) return null
+    checked.push(address)
+  }
+  return checked
+}
+
+function readCappedBody(
+  res: IncomingMessage,
+  signal: AbortSignal,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let total = 0
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      resolve(Buffer.concat(chunks).toString('utf8'))
+    }
+    const fail = (error: unknown) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    }
+    res.on('data', (chunk: Buffer) => {
+      if (total >= LINK_FETCH_MAX_BYTES) {
+        res.destroy()
+        return
+      }
+      const remaining = LINK_FETCH_MAX_BYTES - total
+      const slice = chunk.subarray(0, remaining)
+      chunks.push(slice)
+      total += slice.byteLength
+      if (total >= LINK_FETCH_MAX_BYTES) res.destroy()
+    })
+    res.on('end', finish)
+    res.on('close', finish)
+    res.on('error', (error) => {
+      if (total > 0) finish()
+      else fail(error)
+    })
+    if (signal.aborted) {
+      res.destroy()
+      fail(signal.reason ?? new Error('aborted'))
+    }
+  })
+}
+
+async function requestPinnedHop(
+  url: URL,
+  ip: string,
+  signal: AbortSignal,
+): Promise<LinkPreviewHopResponse> {
+  const isHttps = url.protocol === 'https:'
+  const lib = isHttps ? https : http
+  const port = url.port ? Number(url.port) : isHttps ? 443 : 80
+  const path = `${url.pathname}${url.search}`
+  const servername = url.hostname.replace(/^\[|\]$/g, '')
+
+  return await new Promise((resolve, reject) => {
+    const req = lib.request(
+      {
+        protocol: url.protocol,
+        hostname: ip,
+        port,
+        path,
+        method: 'GET',
+        headers: {
+          Host: url.host,
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'Accept-Encoding': 'identity',
+          'User-Agent': 'StarforgeSocialLinkPreview/1.0',
+        },
+        signal,
+        ...(isHttps
+          ? {
+              servername,
+              checkServerIdentity: (
+                _host: string,
+                cert: tls.PeerCertificate,
+              ) => tls.checkServerIdentity(servername, cert),
+            }
+          : {}),
+      },
+      (res) => {
+        void readCappedBody(res, signal)
+          .then((body) => {
+            resolve({
+              status: res.statusCode ?? 0,
+              location: headerValue(res.headers, 'location'),
+              contentType: (
+                headerValue(res.headers, 'content-type') ?? ''
+              ).toLowerCase(),
+              body,
+            })
+          })
+          .catch(reject)
+      },
+    )
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+function snapshotFromHtml(html: string): LinkPreviewSnapshot {
+  const clipped = html.slice(0, LINK_FETCH_MAX_BYTES)
+  return {
+    title: titleFromHtml(clipped),
+    description: metaContent(clipped, 'og:description'),
+    imageUrl: metaContent(clipped, 'og:image'),
+  }
+}
+
+function isRedirectStatus(status: number): boolean {
+  return (
+    status === 301 ||
+    status === 302 ||
+    status === 303 ||
+    status === 307 ||
+    status === 308
+  )
+}
+
 /**
  * Fetch a public link preview. Call only after classifyLinkUrl accepted the URL.
+ * Redirects are followed manually. Each hop re-runs classifyLinkUrl, resolves
+ * DNS, refuses private IPs, and connects to the checked address.
  * Failures return an empty snapshot — the URL still saves.
  */
 export async function fetchLinkPreview(
   url: string,
+  deps?: LinkPreviewFetchDeps,
 ): Promise<LinkPreviewSnapshot> {
-  const empty: LinkPreviewSnapshot = {
-    title: null,
-    description: null,
-    imageUrl: null,
-  }
+  const lookupHostname = deps?.lookupHostname ?? defaultLookupHostname
+  const requestHop = deps?.requestHop ?? requestPinnedHop
   try {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), LINK_FETCH_TIMEOUT_MS)
     try {
-      const res = await fetch(url, {
-        method: 'GET',
-        redirect: 'follow',
-        signal: controller.signal,
-        headers: {
-          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
-          'User-Agent': 'StarforgeSocialLinkPreview/1.0',
-        },
-      })
-      if (!res.ok) return empty
-      const contentType = (res.headers.get('content-type') ?? '').toLowerCase()
-      if (!contentType.includes('html') && !contentType.includes('xml')) {
-        return empty
-      }
-      const reader = res.body?.getReader()
-      if (!reader) {
-        const text = await res.text()
-        const clipped = text.slice(0, LINK_FETCH_MAX_BYTES)
-        return {
-          title: titleFromHtml(clipped),
-          description: metaContent(clipped, 'og:description'),
-          imageUrl: metaContent(clipped, 'og:image'),
+      let current = url
+      for (let hop = 0; hop < LINK_FETCH_MAX_HOPS; hop += 1) {
+        const classified = classifyLinkUrl(current)
+        if (!classified.ok) return LINK_PREVIEW_EMPTY
+        let parsed: URL
+        try {
+          parsed = new URL(classified.url)
+        } catch {
+          return LINK_PREVIEW_EMPTY
         }
-      }
-      const chunks: Uint8Array[] = []
-      let total = 0
-      while (total < LINK_FETCH_MAX_BYTES) {
-        const { done, value } = await reader.read()
-        if (done || !value) break
-        chunks.push(value)
-        total += value.byteLength
-        if (total >= LINK_FETCH_MAX_BYTES) break
-      }
-      try {
-        await reader.cancel()
-      } catch {
-        /* ignore */
-      }
-      const merged = new Uint8Array(Math.min(total, LINK_FETCH_MAX_BYTES))
-      let offset = 0
-      for (const chunk of chunks) {
-        const slice = chunk.subarray(
-          0,
-          Math.min(chunk.byteLength, LINK_FETCH_MAX_BYTES - offset),
+        const addresses = await resolveCheckedPublicAddresses(
+          parsed.hostname,
+          lookupHostname,
         )
-        merged.set(slice, offset)
-        offset += slice.byteLength
-        if (offset >= LINK_FETCH_MAX_BYTES) break
+        const ip = addresses?.[0]
+        if (!ip) return LINK_PREVIEW_EMPTY
+        const res = await requestHop(parsed, ip, controller.signal)
+        if (isRedirectStatus(res.status)) {
+          if (!res.location) return LINK_PREVIEW_EMPTY
+          try {
+            current = new URL(res.location, parsed).toString()
+          } catch {
+            return LINK_PREVIEW_EMPTY
+          }
+          continue
+        }
+        if (res.status < 200 || res.status >= 300) return LINK_PREVIEW_EMPTY
+        if (
+          !res.contentType.includes('html') &&
+          !res.contentType.includes('xml')
+        ) {
+          return LINK_PREVIEW_EMPTY
+        }
+        return snapshotFromHtml(res.body)
       }
-      const html = new TextDecoder('utf-8', { fatal: false }).decode(
-        merged.subarray(0, offset),
-      )
-      return {
-        title: titleFromHtml(html),
-        description: metaContent(html, 'og:description'),
-        imageUrl: metaContent(html, 'og:image'),
-      }
+      return LINK_PREVIEW_EMPTY
     } finally {
       clearTimeout(timer)
     }
   } catch {
-    return empty
+    return LINK_PREVIEW_EMPTY
   }
 }
 
@@ -184,9 +364,11 @@ export async function createLinkPost(input: {
   const linkOpts = {
     kindEnabled: isComposerPostKindEnabled('link', pack.settings),
     holdForStaffReview: pack.settings.holdNewPostsForReview,
+    blockedWords: pack.settings.blockedWords,
   }
 
-  // Refuse private addresses before fetch.
+  // Refuse private hostname literals before fetch. Preview fetch re-checks
+  // redirects and DNS; a refused fetch still saves the URL with an empty snapshot.
   const gate = decideCreateLinkPost(
     {
       authorUserId,
@@ -240,6 +422,16 @@ export async function createLinkPost(input: {
       return { ok: false, reason: 'invalid' }
     }
     throw error
+  }
+  try {
+    const { syncPostMentionsAndTags } = await import('./mentions-tags-saves-store')
+    await syncPostMentionsAndTags(
+      policy.post.id,
+      policy.post.authorUserId,
+      policy.post.body,
+    )
+  } catch {
+    // Soft-fail — post row stays; tags/mentions can be repaired on edit.
   }
   return { ok: true, post: policy.post }
 }
@@ -307,6 +499,7 @@ export async function createSharePost(input: {
     {
       kindEnabled: isComposerPostKindEnabled('share', pack.settings),
       holdForStaffReview: pack.settings.holdNewPostsForReview,
+      blockedWords: pack.settings.blockedWords,
     },
   )
   if (!decided.ok) return decided
@@ -324,6 +517,16 @@ export async function createSharePost(input: {
     }
     throw error
   }
+  try {
+    const { syncPostMentionsAndTags } = await import('./mentions-tags-saves-store')
+    await syncPostMentionsAndTags(
+      policy.post.id,
+      policy.post.authorUserId,
+      policy.post.body,
+    )
+  } catch {
+    // Soft-fail — post row stays; tags/mentions can be repaired on edit.
+  }
   return { ok: true, post: policy.post }
 }
 
@@ -337,21 +540,18 @@ export type ShareEngagementRow = {
 /**
  * Bulk share engagement for feed cards. Counts + recent sharer rows per
  * original post id (`shared_post_id`). Staff-hidden / pending shares omitted.
- * Does not apply per-viewer canViewPost (display-only totals).
+ * Per-viewer `canViewPost` drops a private share, a blocked sharer, and a
+ * hidden sharer.
  */
 export async function listShareEngagementByTargetIds(
   targetPostIds: string[],
+  viewerUserId: string | null = null,
 ): Promise<ShareEngagementRow[]> {
   const ids = [...new Set(targetPostIds.map((id) => id.trim()).filter(Boolean))]
   if (ids.length === 0) return []
   try {
     const rows = await db
-      .select({
-        sharePostId: sfSocialPosts.id,
-        targetPostId: sfSocialPosts.sharedPostId,
-        authorUserId: sfSocialPosts.authorUserId,
-        createdAt: sfSocialPosts.createdAt,
-      })
+      .select()
       .from(sfSocialPosts)
       .where(
         and(
@@ -364,14 +564,17 @@ export async function listShareEngagementByTargetIds(
         ),
       )
       .orderBy(desc(sfSocialPosts.createdAt))
-    return rows
-      .filter((row): row is ShareEngagementRow => Boolean(row.targetPostId?.trim()))
-      .map((row) => ({
-        sharePostId: row.sharePostId,
-        targetPostId: String(row.targetPostId).trim(),
-        authorUserId: row.authorUserId,
-        createdAt: row.createdAt,
-      }))
+    const posts = rows.flatMap((row) => {
+      const mapped = toPostRecord(row)
+      return mapped?.sharedPostId?.trim() ? [mapped] : []
+    })
+    const visible = await filterPostsForEngagementViewer(viewerUserId, posts)
+    return visible.map((post) => ({
+      sharePostId: post.id,
+      targetPostId: String(post.sharedPostId).trim(),
+      authorUserId: post.authorUserId,
+      createdAt: post.createdAt,
+    }))
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) return []
@@ -404,4 +607,76 @@ export async function getShareCard(
     ? await loadCanViewPostContext(viewerUserId, target)
     : unreadShareContext(viewerUserId)
   return resolveShareCard(share, target, viewCtx)
+}
+
+const SHARE_CARD_ALLOW_CTX: CanViewPostContext = {
+  viewerUserId: 'share-card',
+  areFriends: true,
+  isBlocked: false,
+  authorHidden: false,
+  isGroupMember: true,
+  isPageLiker: true,
+  isPageAdmin: true,
+  canManagePosts: true,
+  guestCanReadPublic: true,
+  hostCanView: true,
+}
+
+/** Share cards for the posts on one feed page. Visibility facts load once. */
+export async function listShareCards(
+  viewerUserId: string | null,
+  sharePostIds: string[],
+): Promise<Map<string, ShareCard>> {
+  const ids = [...new Set(sharePostIds.map((id) => id.trim()).filter(Boolean))]
+  const cards = new Map<string, ShareCard>()
+  if (ids.length === 0) return cards
+  try {
+    const shareRows = await db
+      .select()
+      .from(sfSocialPosts)
+      .where(inArray(sfSocialPosts.id, ids))
+    const shares = shareRows
+      .map((row) => toPostRecord(row))
+      .filter((row): row is PostRecord => row != null && row.kind === 'share')
+    if (shares.length === 0) return cards
+    const hydratedShares = await hydratePostsMedia(shares)
+    const targetIds = [
+      ...new Set(
+        hydratedShares
+          .map((share) => share.sharedPostId?.trim() ?? '')
+          .filter(Boolean),
+      ),
+    ]
+    const targetRows =
+      targetIds.length > 0
+        ? await db.select().from(sfSocialPosts).where(inArray(sfSocialPosts.id, targetIds))
+        : []
+    const targets = await hydratePostsMedia(
+      targetRows
+        .map((row) => toPostRecord(row))
+        .filter((row): row is PostRecord => Boolean(row)),
+    )
+    const visibleTargets = await filterPostsForEngagementViewer(viewerUserId, targets)
+    const visibleTargetIds = new Set(visibleTargets.map((post) => post.id))
+    for (const target of targets) {
+      if (target.kind !== 'conversation') continue
+      const viewCtx = await loadCanViewPostContext(viewerUserId, target)
+      if (canViewPost(target, viewCtx)) visibleTargetIds.add(target.id)
+      else visibleTargetIds.delete(target.id)
+    }
+    const targetById = new Map(targets.map((post) => [post.id, post]))
+    const denyCtx = unreadShareContext(viewerUserId)
+    for (const share of hydratedShares) {
+      const targetId = share.sharedPostId?.trim() ?? ''
+      const target = targetId ? (targetById.get(targetId) ?? null) : null
+      const viewCtx =
+        target && visibleTargetIds.has(target.id) ? SHARE_CARD_ALLOW_CTX : denyCtx
+      cards.set(share.id, resolveShareCard(share, target, viewCtx))
+    }
+    return cards
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_posts|does not exist|relation/i.test(msg)) return cards
+    throw error
+  }
 }

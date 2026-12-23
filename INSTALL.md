@@ -11,7 +11,7 @@ The server must already have:
 - About 2 GB of free RAM
 - Postgres 16 or newer, reachable from this machine. It can be on this server or on another host. This script does not install Postgres.
 
-Video upload needs `ffmpeg` and `ffprobe` on the `starforge` service user `PATH`, or `FFMPEG_PATH` in `/etc/starforge/starforge.env`. The installer does not install ffmpeg, and `npm install` does not download it. Missing ffmpeg does not stop the install. Image upload still works. Media → Settings reports ready or missing.
+Video upload needs `ffmpeg` and `ffprobe` on the `starforge` service user `PATH`, or `FFMPEG_PATH` in the install-dir `.env`. The installer does not install ffmpeg, and `npm install` does not download it. Missing ffmpeg does not stop the install. Image upload still works. Media → Settings reports ready or missing.
 
 This version does not start on a server whose domain is not live. That is a later upgrade.
 
@@ -75,6 +75,6 @@ That sets a new password for the first address in `STARFORGE_ADMIN_EMAILS`. The 
 | --- | --- |
 | The directory you started in | The app |
 | `media/` in that directory | Uploads |
-| `/etc/starforge/starforge.env` | Site URL, database URL, Redis URL, secrets, app admin email |
+| `.env` in the install directory | Site URL, database URL, Redis URL, secrets, app admin email. Backup copies: `.env.bak` and `.env.bak.prev`. A missing file is copied once from `/etc/starforge/starforge.env` if that legacy file is still there. |
 | `/etc/starforge/npm-token` | Read-only GitHub packages token, root-only |
 | `starforge.service` | systemd unit. Node listens on `127.0.0.1:3000`. nginx is the public door. |

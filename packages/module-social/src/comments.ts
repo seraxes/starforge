@@ -9,13 +9,18 @@
  * lives in comments-store.ts.
  */
 
-import { canInteract, type CanInteractContext } from './interact'
+import {
+  canInteract,
+  engagementAuthorVisibleToViewer,
+  type CanInteractContext,
+} from './interact'
 import {
   canViewPost,
   isEmptyPostBody,
   type CanViewPostContext,
   type PostRecord,
 } from './posts'
+import { decideSocialWriteCheck } from './write-check'
 
 export type CommentRecord = {
   id: string
@@ -48,6 +53,8 @@ export type CommentRefuseReason =
   | 'blocked_word'
   /** Group hold is set — no comments until approval. */
   | 'held'
+  /** Actor Social bannedAt. */
+  | 'banned'
 
 export type StaffHideCommentInput = {
   actorUserId: string
@@ -119,21 +126,12 @@ export function decideCreateComment(
 
   const body = (input.body ?? '').trim()
   if (isEmptyPostBody(body)) return { ok: false, reason: 'empty_body' }
-  if (
-    typeof opts?.commentLengthLimit === 'number' &&
-    Number.isInteger(opts.commentLengthLimit) &&
-    opts.commentLengthLimit > 0 &&
-    body.length > opts.commentLengthLimit
-  ) {
-    return { ok: false, reason: 'too_long' }
-  }
-  if (opts?.blockedWords?.length) {
-    const hay = body.toLowerCase()
-    for (const word of opts.blockedWords) {
-      const needle = word.trim().toLowerCase()
-      if (needle && hay.includes(needle)) return { ok: false, reason: 'blocked_word' }
-    }
-  }
+  const writeCheck = decideSocialWriteCheck({
+    body,
+    lengthLimit: opts?.commentLengthLimit ?? 0,
+    blockedWords: opts?.blockedWords,
+  })
+  if (!writeCheck.ok) return writeCheck
 
   if (!gates.canView) return { ok: false, reason: 'cannot_view' }
   if (!gates.canInteract) return { ok: false, reason: 'cannot_interact' }
@@ -207,7 +205,13 @@ export function createCommentWithGates(
 export function decideEditComment(
   current: CommentRecord | null,
   input: EditCommentInput,
-  opts?: { now?: Date; canManagePosts?: boolean },
+  opts?: {
+    now?: Date
+    canManagePosts?: boolean
+    actorBannedAt?: Date | null
+    commentLengthLimit?: number
+    blockedWords?: readonly string[]
+  },
 ): CommentMutationResult {
   if (!current) return { ok: false, reason: 'not_found' }
   const actor = input.actorUserId.trim()
@@ -217,6 +221,13 @@ export function decideEditComment(
 
   const body = (input.body ?? '').trim()
   if (isEmptyPostBody(body)) return { ok: false, reason: 'empty_body' }
+  const writeCheck = decideSocialWriteCheck({
+    actorBannedAt: opts?.actorBannedAt ?? null,
+    body,
+    lengthLimit: opts?.commentLengthLimit ?? 0,
+    blockedWords: opts?.blockedWords,
+  })
+  if (!writeCheck.ok) return writeCheck
 
   const now = opts?.now ?? new Date()
   return {
@@ -317,6 +328,20 @@ export function canViewComment(
   return true
 }
 
+/** Drop comments whose author is blocked or hidden for this viewer. */
+export function filterCommentsForViewer(
+  comments: readonly CommentRecord[],
+  viewerUserId: string | null,
+  lists: {
+    blockedPeerIds?: ReadonlySet<string>
+    hiddenAuthorIds?: ReadonlySet<string>
+  } = {},
+): CommentRecord[] {
+  return comments.filter((comment) =>
+    engagementAuthorVisibleToViewer(comment.authorUserId, viewerUserId, lists),
+  )
+}
+
 /**
  * Hide another member’s comment on a group wall post.
  * Group moderator or Social staff. Uses groupModeratorHidden.
@@ -364,7 +389,12 @@ export function createCommentMemory(opts?: {
   ) => CommentMutationResult
   edit: (
     input: EditCommentInput,
-    gates?: { canManagePosts?: boolean },
+    gates?: {
+      canManagePosts?: boolean
+      actorBannedAt?: Date | null
+      commentLengthLimit?: number
+      blockedWords?: readonly string[]
+    },
   ) => CommentMutationResult
   delete: (
     input: DeleteCommentInput,
@@ -430,6 +460,9 @@ export function createCommentMemory(opts?: {
       const result = decideEditComment(current, input, {
         now: now(),
         canManagePosts: gates?.canManagePosts,
+        actorBannedAt: gates?.actorBannedAt,
+        commentLengthLimit: gates?.commentLengthLimit,
+        blockedWords: gates?.blockedWords,
       })
       if (!result.ok) return result
       rows.set(result.comment.id, result.comment)

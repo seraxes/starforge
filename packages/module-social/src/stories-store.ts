@@ -49,6 +49,8 @@ import {
   type StoryMusicSnapshot,
 } from './stories'
 import {
+  sfSocialReactions,
+  sfSocialReports,
   sfSocialStories,
   sfSocialStoryMentions,
   sfSocialStoryViews,
@@ -470,13 +472,41 @@ export async function recordStoryView(
   return decision
 }
 
+type SocialDbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+async function persistDeleteStory(tx: SocialDbTx, storyId: string): Promise<void> {
+  await tx
+    .delete(sfSocialStoryViews)
+    .where(eq(sfSocialStoryViews.storyId, storyId))
+  await tx
+    .delete(sfSocialStoryMentions)
+    .where(eq(sfSocialStoryMentions.storyId, storyId))
+  await tx
+    .delete(sfSocialReactions)
+    .where(
+      and(eq(sfSocialReactions.targetType, 'story'), eq(sfSocialReactions.targetId, storyId)),
+    )
+  // Story reports have no keep rule (unlike post delete). Close open rows so
+  // the queue does not keep an open report for a missing story. Resolve still
+  // updates the same report id after this delete.
+  await tx
+    .update(sfSocialReports)
+    .set({ status: 'dismissed', updatedAt: new Date() })
+    .where(
+      and(eq(sfSocialReports.storyId, storyId), eq(sfSocialReports.status, 'open')),
+    )
+  await tx.delete(sfSocialStories).where(eq(sfSocialStories.id, storyId))
+}
+
 /**
  * Delete a story. Author, or Social staff with canManagePosts.
- * View rows go in the same transaction. The Media file stays.
+ * View, mention, and reaction rows go in the same transaction. Open story
+ * reports close. The Media file stays.
+ * Pass `tx` to join an outer transaction (report resolve).
  */
 export async function deleteStory(
   input: DeleteStoryInput,
-  gates?: { canManagePosts?: boolean },
+  gates?: { canManagePosts?: boolean; tx?: SocialDbTx },
 ): Promise<StoryDeleteResult> {
   const current = await findStory(input.storyId)
   const result = decideDeleteStory(current, input, {
@@ -485,16 +515,15 @@ export async function deleteStory(
   if (!result.ok) return result
 
   try {
-    await db.transaction(async (tx) => {
-      await tx
-        .delete(sfSocialStoryViews)
-        .where(eq(sfSocialStoryViews.storyId, result.storyId))
-      await tx
-        .delete(sfSocialStoryMentions)
-        .where(eq(sfSocialStoryMentions.storyId, result.storyId))
-      await tx.delete(sfSocialStories).where(eq(sfSocialStories.id, result.storyId))
-    })
+    if (gates?.tx) {
+      await persistDeleteStory(gates.tx, result.storyId)
+    } else {
+      await db.transaction(async (tx) => {
+        await persistDeleteStory(tx, result.storyId)
+      })
+    }
   } catch (error) {
+    if (gates?.tx) throw error
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_stor|does not exist|relation/i.test(msg)) {
       return { ok: false, reason: 'invalid' }

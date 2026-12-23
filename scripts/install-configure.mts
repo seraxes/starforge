@@ -4,7 +4,7 @@
  * After a passing core step (I2):
  * 1. Module wizard for optional modules only (default pack locked).
  * 2. modules:sync with STARFORGE_MODULE_SOURCE=registry (Consent stays file:).
- * 3. Export /etc/starforge/starforge.env for db:migrate, starter, and build.
+ * 3. Export `<install>/.env` for db:migrate, starter, and build.
  * 4. npm run starter — default logo, welcome page, and primary menu. Not the demo seed.
  * 5. Create the owner through Better Auth signUpEmail with STARFORGE_SEEDING=1.
  *
@@ -22,7 +22,7 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 
 import {
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   STARFORGE_SERVICE_USER,
   serviceUserAddArgs,
@@ -381,7 +381,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   if (!parsed.ok) fail(parsed.detail)
 
   const targetDir = path.resolve(parsed.targetDir || process.cwd())
-  const envFilePath = parsed.envFilePath || DEFAULT_ENV_FILE_PATH
+  const envFilePath = parsed.envFilePath || defaultEnvFilePath(targetDir)
   const npmAuthFilePath = parsed.npmAuthFilePath || DEFAULT_NPM_AUTH_FILE_PATH
 
   if (!existsSync(envFilePath)) {

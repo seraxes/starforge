@@ -5,7 +5,9 @@ import {
   canViewPostContextFromFeedFacts,
   loadThenFilterHomeFeedPage,
   matchesCanViewPostPredicate,
+  selectCreatedAtIdCursorPage,
   selectHomeFeedPageByPredicate,
+  selectMemberFeedPage,
   type HomeFeedVisibilityFacts,
 } from './feed'
 import {
@@ -128,6 +130,33 @@ describe('feed query canViewPost SQL predicate parity', () => {
       }),
       'alice',
       facts({ likedPageIds: new Set(), adminPageIds: new Set() }),
+    )
+    assertParity(
+      textPost({
+        authorUserId: 'carol',
+        audience: 'public',
+        pageId: 'p1',
+      }),
+      'alice',
+      facts({
+        likedPageIds: new Set(),
+        adminPageIds: new Set(),
+        canManagePosts: true,
+      }),
+    )
+    assertParity(
+      textPost({
+        authorUserId: 'carol',
+        audience: 'public',
+        pageId: 'p1',
+      }),
+      'alice',
+      facts({
+        likedPageIds: new Set(),
+        adminPageIds: new Set(),
+        canManagePosts: true,
+        blockedPeerIds: new Set(['carol']),
+      }),
     )
 
     // Friendship
@@ -532,6 +561,177 @@ describe('feed query pagination', () => {
         held,
         canViewPostContextFromFeedFacts(held, 'carol', memberFacts),
       ),
+      false,
+    )
+  })
+})
+
+describe('remaining Social list pagination', () => {
+  it('returns the next visible member-wall rows after the first page cursor (success path)', () => {
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 22, 12, 0, second))
+    const posts = [
+      textPost({
+        id: 'wall-04',
+        authorUserId: 'bob',
+        audience: 'public',
+        body: 'four',
+        createdAt: at(4),
+      }),
+      textPost({
+        id: 'wall-03',
+        authorUserId: 'bob',
+        audience: 'friends',
+        body: 'three',
+        createdAt: at(3),
+      }),
+      textPost({
+        id: 'wall-02',
+        authorUserId: 'bob',
+        audience: 'public',
+        body: 'two',
+        createdAt: at(2),
+      }),
+      textPost({
+        id: 'wall-01',
+        authorUserId: 'bob',
+        audience: 'friends',
+        body: 'one',
+        createdAt: at(1),
+      }),
+    ]
+    const ctx = (post: PostRecord) =>
+      canViewPostContextFromFeedFacts(post, 'alice', facts({ friendIds: new Set(['bob']) }))
+
+    const first = selectMemberFeedPage(posts, 'bob', ctx, 2)
+    assert.deepEqual(
+      first.map((post) => post.id),
+      ['wall-04', 'wall-03'],
+    )
+    const boundary = first[first.length - 1]!
+    const second = selectMemberFeedPage(posts, 'bob', ctx, 2, {
+      createdAt: boundary.createdAt,
+      id: boundary.id,
+    })
+    assert.deepEqual(
+      second.map((post) => post.id),
+      ['wall-02', 'wall-01'],
+    )
+  })
+
+  it('omits a member-wall row canViewPost denies on page two (failure path)', () => {
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 22, 13, 0, second))
+    const visibleNew = textPost({
+      id: 'wall-public-new',
+      authorUserId: 'bob',
+      audience: 'public',
+      body: 'visible newer',
+      createdAt: at(8),
+    })
+    const onlyMe = textPost({
+      id: 'wall-only-me',
+      authorUserId: 'bob',
+      audience: 'only_me',
+      body: 'author only',
+      createdAt: at(6),
+    })
+    const friendsOnly = textPost({
+      id: 'wall-friends',
+      authorUserId: 'bob',
+      audience: 'friends',
+      body: 'friends only',
+      createdAt: at(5),
+    })
+    const visibleOld = textPost({
+      id: 'wall-public-old',
+      authorUserId: 'bob',
+      audience: 'public',
+      body: 'visible older',
+      createdAt: at(4),
+    })
+    const ctx = (post: PostRecord) =>
+      canViewPostContextFromFeedFacts(
+        post,
+        'alice',
+        facts({ friendIds: new Set() }),
+      )
+
+    const first = selectMemberFeedPage(
+      [visibleNew, onlyMe, friendsOnly, visibleOld],
+      'bob',
+      ctx,
+      1,
+    )
+    assert.deepEqual(
+      first.map((post) => post.id),
+      ['wall-public-new'],
+    )
+    const second = selectMemberFeedPage(
+      [visibleNew, onlyMe, friendsOnly, visibleOld],
+      'bob',
+      ctx,
+      10,
+      { createdAt: first[0]!.createdAt, id: first[0]!.id },
+    )
+    assert.deepEqual(
+      second.map((post) => post.id),
+      ['wall-public-old'],
+    )
+    assert.equal(
+      second.some((post) => post.id === 'wall-only-me' || post.id === 'wall-friends'),
+      false,
+    )
+    assert.equal(canViewPost(onlyMe, ctx(onlyMe)), false)
+    assert.equal(canViewPost(friendsOnly, ctx(friendsOnly)), false)
+  })
+
+  it('returns the next directory rows after the first page cursor (success path)', () => {
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 23, 12, 0, second))
+    const rows = [
+      { id: 'g4', createdAt: at(4) },
+      { id: 'g3', createdAt: at(3) },
+      { id: 'g2', createdAt: at(2) },
+      { id: 'g1', createdAt: at(1) },
+    ]
+    const first = selectCreatedAtIdCursorPage(rows, 2)
+    assert.deepEqual(
+      first.map((row) => row.id),
+      ['g4', 'g3'],
+    )
+    const second = selectCreatedAtIdCursorPage(rows, 2, {
+      createdAt: first[1]!.createdAt,
+      id: first[1]!.id,
+    })
+    assert.deepEqual(
+      second.map((row) => row.id),
+      ['g2', 'g1'],
+    )
+  })
+
+  it('does not put a denied directory row on page two (failure path)', () => {
+    const at = (second: number) => new Date(Date.UTC(2026, 10, 23, 13, 0, second))
+    const rows = [
+      { id: 'p4', createdAt: at(4), visible: true },
+      { id: 'p3', createdAt: at(3), visible: false },
+      { id: 'p2', createdAt: at(2), visible: true },
+      { id: 'p1', createdAt: at(1), visible: true },
+    ]
+    const first = selectCreatedAtIdCursorPage(rows, 1, null, (row) => row.visible)
+    assert.deepEqual(
+      first.map((row) => row.id),
+      ['p4'],
+    )
+    const second = selectCreatedAtIdCursorPage(
+      rows,
+      10,
+      { createdAt: first[0]!.createdAt, id: first[0]!.id },
+      (row) => row.visible,
+    )
+    assert.deepEqual(
+      second.map((row) => row.id),
+      ['p2', 'p1'],
+    )
+    assert.equal(
+      second.some((row) => row.id === 'p3'),
       false,
     )
   })

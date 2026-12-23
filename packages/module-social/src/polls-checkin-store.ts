@@ -7,7 +7,7 @@
 
 import 'server-only'
 
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 
 import { db } from '@/core/db'
 import { getMapProvider } from '@/core/maps'
@@ -21,17 +21,23 @@ import {
   decideCreatePollPost,
   decideEditPollPost,
   decideVotePoll,
+  selectPollResultsForViewer,
   type ClosePollInput,
   type CreateCheckinPostInput,
   type CreatePollPostInput,
   type EditPollPostInput,
   type MapsPinResolveResult,
   type PollCheckinMutationResult,
+  type PollResultsForViewer,
   type PollVoteMutationResult,
   type PollVoteRecord,
   type VotePollInput,
 } from './polls-checkin'
-import { canViewerSeePost, findPost } from './posts-store'
+import {
+  canViewerSeePost,
+  filterPostsForEngagementViewer,
+  findPost,
+} from './posts-store'
 import { sfSocialPollVotes, sfSocialPosts } from '@/modules/social/schema'
 import type { PostRecord } from './posts'
 
@@ -380,6 +386,71 @@ export async function createCheckinPost(
   }
   const stored = await findPost(policy.post.id)
   return stored ? { ok: true, post: stored } : policy
+}
+
+export type FeedPollResult = Pick<
+  PollResultsForViewer,
+  'countsByOption' | 'viewerOptionId'
+>
+
+/**
+ * Vote counts and the viewer's option for poll posts on a feed page.
+ * A post `canViewPost` denies is omitted — no vote rows.
+ */
+export async function listFeedPollResultsForViewer(
+  posts: readonly PostRecord[],
+  viewerUserId: string | null,
+): Promise<Map<string, FeedPollResult>> {
+  const out = new Map<string, FeedPollResult>()
+  const pollPosts = posts.filter((post) => post.kind === 'poll' && post.id.trim())
+  if (pollPosts.length === 0) return out
+
+  let visible: PostRecord[] = []
+  try {
+    visible = await filterPostsForEngagementViewer(viewerUserId, pollPosts)
+  } catch {
+    return out
+  }
+  const visibleIds = [
+    ...new Set(visible.map((post) => post.id.trim()).filter(Boolean)),
+  ]
+  if (visibleIds.length === 0) return out
+
+  const votesByPost = new Map<string, PollVoteRecord[]>()
+  for (const id of visibleIds) votesByPost.set(id, [])
+  try {
+    const rows = await db
+      .select()
+      .from(sfSocialPollVotes)
+      .where(inArray(sfSocialPollVotes.postId, visibleIds))
+    for (const row of rows) {
+      const vote = mapVote(row)
+      const list = votesByPost.get(vote.postId)
+      if (list) list.push(vote)
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    if (/sf_social_poll_votes|does not exist|relation/i.test(msg)) {
+      for (const id of visibleIds) {
+        out.set(id, { countsByOption: {}, viewerOptionId: null })
+      }
+      return out
+    }
+    throw error
+  }
+
+  for (const id of visibleIds) {
+    const selected = selectPollResultsForViewer({
+      canView: true,
+      votes: votesByPost.get(id) ?? [],
+      viewerUserId,
+    })
+    out.set(id, {
+      countsByOption: selected.countsByOption,
+      viewerOptionId: selected.viewerOptionId,
+    })
+  }
+  return out
 }
 
 /** Count votes per option for a poll post (feed display). */

@@ -67,7 +67,9 @@ import {
   type PostMutationResult,
   type PostRecord,
 } from './posts'
-import { hydratePostsMedia } from './posts-store'
+import type { HomeFeedCursor } from './feed'
+import { createdAtIdCursorSql } from './feed-cursor-sql'
+import { filterWallPostsForViewer, hydratePostsMedia } from './posts-store'
 import type { PageUrlHandleLookup } from './page-url'
 import { resolvePageUrlSegment } from './page-url'
 import {
@@ -282,11 +284,11 @@ export async function isUserPageLiker(
   return Boolean(like)
 }
 
-export async function isUserPageAdmin(
-  userId: string,
-  pageId: string,
-): Promise<boolean> {
-  const admin = await findPageAdmin(pageId, userId)
+export async function isUserPageAdmin(input: {
+  userId: string
+  pageId: string
+}): Promise<boolean> {
+  const admin = await findPageAdmin(input.pageId, input.userId)
   return isPageAdminRow(admin)
 }
 
@@ -552,7 +554,7 @@ export async function setPageCover(input: {
 }): Promise<PageMutationResult> {
   const [page, actorIsAdmin] = await Promise.all([
     findPage(input.pageId),
-    isUserPageAdmin(input.actorUserId, input.pageId),
+    isUserPageAdmin({ userId: input.actorUserId, pageId: input.pageId }),
   ])
   const decision = decideSetPageCover(
     page,
@@ -622,6 +624,7 @@ export async function createPageWallPostInDb(
     authorBannedAt,
     isKindEnabled: (kind) => isComposerPostKindEnabled(kind, pack.settings),
     holdForStaffReview: pack.settings.holdNewPostsForReview,
+    blockedWords: pack.settings.blockedWords,
   })
   if (!decision.ok) return decision
 
@@ -651,6 +654,16 @@ export async function createPageWallPostInDb(
       return { ok: false, reason: 'invalid' }
     }
     throw error
+  }
+  try {
+    const { syncPostMentionsAndTags } = await import('./mentions-tags-saves-store')
+    await syncPostMentionsAndTags(
+      decision.post.id,
+      decision.post.authorUserId,
+      decision.post.body,
+    )
+  } catch {
+    // Soft-fail — post row stays; tags/mentions can be repaired on edit.
   }
   return decision
 }
@@ -683,20 +696,39 @@ export async function listPagesDirectory(opts?: {
    */
   discoveryOnly?: boolean
   viewerUserId?: string | null
+  cursor?: HomeFeedCursor | null
 }): Promise<PageDirectoryItem[]> {
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
   const discoveryOnly = opts?.discoveryOnly !== false
+  const batch = discoveryOnly ? Math.min(Math.max(limit, 1), 100) : limit
+  const pages: PageRecord[] = []
+  let cursor = opts?.cursor ?? null
   try {
-    const rows = await db
-      .select()
-      .from(sfSocialPages)
-      .orderBy(desc(sfSocialPages.createdAt))
-      .limit(limit)
-    const pages = discoveryOnly
-      ? rows
-          .map(mapPage)
-          .filter((page) => pageVisibleOnDirectory(page, opts?.viewerUserId))
-      : rows.map(mapPage)
+    while (pages.length < limit) {
+      const cursorSql = createdAtIdCursorSql(
+        sfSocialPages.createdAt,
+        sfSocialPages.id,
+        cursor,
+      )
+      const rows = await db
+        .select()
+        .from(sfSocialPages)
+        .where(cursorSql)
+        .orderBy(desc(sfSocialPages.createdAt), desc(sfSocialPages.id))
+        .limit(batch)
+      if (rows.length === 0) break
+      const mapped = rows.map(mapPage)
+      const kept = discoveryOnly
+        ? mapped.filter((page) => pageVisibleOnDirectory(page, opts?.viewerUserId))
+        : mapped
+      for (const page of kept) {
+        pages.push(page)
+        if (pages.length >= limit) break
+      }
+      const last = mapped[mapped.length - 1]!
+      cursor = { createdAt: last.createdAt, id: last.id }
+      if (!discoveryOnly || rows.length < batch) break
+    }
     if (pages.length === 0) return []
     const pageIds = pages.map((p) => p.id)
     const counts = await db
@@ -935,20 +967,53 @@ export async function listPagesForParticle(
 /** Wall posts for `/feed/p/[slug]` (newest first). */
 export async function listPageWallPosts(
   pageId: string,
-  opts?: { limit?: number },
+  opts?: {
+    limit?: number
+    cursor?: HomeFeedCursor | null
+    viewerUserId?: string | null
+    isPageLiker?: boolean
+    isPageAdmin?: boolean
+    canManagePosts?: boolean
+  },
 ): Promise<PostRecord[]> {
   const id = pageId.trim()
   if (!id) return []
   const limit = Math.min(Math.max(1, Math.floor(opts?.limit ?? 50)), 100)
+  const filterForViewer = opts != null && 'viewerUserId' in opts
+  const batch = filterForViewer ? Math.min(Math.max(limit, 1), 100) : limit
+  const visible: PostRecord[] = []
+  let cursor = opts?.cursor ?? null
   try {
-    const rows = await db
-      .select()
-      .from(sfSocialPosts)
-      .where(eq(sfSocialPosts.pageId, id))
-      .orderBy(desc(sfSocialPosts.createdAt))
-      .limit(limit)
-    const posts = rows.map(mapPostRow).filter((row): row is PostRecord => Boolean(row))
-    return hydratePostsMedia(posts)
+    while (visible.length < limit) {
+      const rows = await db
+        .select()
+        .from(sfSocialPosts)
+        .where(
+          and(
+            eq(sfSocialPosts.pageId, id),
+            createdAtIdCursorSql(sfSocialPosts.createdAt, sfSocialPosts.id, cursor),
+          ),
+        )
+        .orderBy(desc(sfSocialPosts.createdAt), desc(sfSocialPosts.id))
+        .limit(batch)
+      const posts = rows.map(mapPostRow).filter((row): row is PostRecord => Boolean(row))
+      if (posts.length === 0) break
+      const kept = filterForViewer
+        ? await filterWallPostsForViewer(opts?.viewerUserId ?? null, posts, {
+            isPageLiker: opts?.isPageLiker,
+            isPageAdmin: opts?.isPageAdmin,
+            canManagePosts: opts?.canManagePosts,
+          })
+        : posts
+      for (const post of kept) {
+        visible.push(post)
+        if (visible.length >= limit) break
+      }
+      const last = posts[posts.length - 1]!
+      cursor = { createdAt: last.createdAt, id: last.id }
+      if (!filterForViewer || posts.length < batch) break
+    }
+    return hydratePostsMedia(visible)
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
     if (/sf_social_posts|does not exist|relation/i.test(msg)) return []
@@ -1677,7 +1742,7 @@ export async function updatePageSettings(
 ): Promise<PageMutationResult> {
   const [page, actorIsAdmin] = await Promise.all([
     findPage(input.pageId),
-    isUserPageAdmin(input.actorUserId, input.pageId),
+    isUserPageAdmin({ userId: input.actorUserId, pageId: input.pageId }),
   ])
   const nextName = input.name !== undefined ? input.name : (page?.name ?? '')
   const keepingOwn =

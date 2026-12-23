@@ -12,17 +12,18 @@
  * Does not implement install.sh update. Does not set STARFORGE_SECURE_COOKIES=0.
  */
 
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
-  DEFAULT_ENV_FILE_PATH,
   STARFORGE_SERVICE_USER,
+  defaultEnvFilePath,
   planEnvWrite,
   type InstallResult,
   type StarforgeEnvValues,
 } from './install-core.mts'
 
-export { STARFORGE_SERVICE_USER, DEFAULT_ENV_FILE_PATH }
+export { STARFORGE_SERVICE_USER, defaultEnvFilePath }
 
 export const SYSTEMD_UNIT_NAME = 'starforge.service'
 /**
@@ -196,12 +197,16 @@ export function buildNextStartExec(
 /** Paths the app unit may write under ProtectSystem=strict. */
 export function appSystemdReadWritePaths(installDir: string): string[] {
   const root = path.resolve(installDir)
+  const envFilePath = defaultEnvFilePath(root)
   return [
     path.join(root, 'media'),
     path.join(root, 'data'),
     path.join(root, '.starforge'),
     path.join(root, '.next'),
     path.join(root, 'node_modules'),
+    envFilePath,
+    `${envFilePath}.bak`,
+    `${envFilePath}.bak.prev`,
   ]
 }
 
@@ -245,8 +250,9 @@ export function assertAppSystemdUnitHardening(
 /**
  * Build the systemd unit text. Uses absolute Node + next start (not npm).
  * Hardened: NoNewPrivileges, ProtectSystem=strict, ProtectHome, PrivateTmp,
- * OOMScoreAdjust=-500. Write only media/, data/, .starforge/, .next/, and
- * node_modules/. No MemoryMax — the compiler scope carries the soft MemoryHigh.
+ * OOMScoreAdjust=-500. Write only media/, data/, .starforge/, .next/,
+ * node_modules/, and the install-dir `.env` plus its backups.
+ * No MemoryMax — the compiler scope carries the soft MemoryHigh.
  */
 export function buildSystemdUnit(opts: {
   nodePath: string
@@ -258,7 +264,7 @@ export function buildSystemdUnit(opts: {
   const built = buildNextStartExec(opts.nodePath, installDir)
   if (!built.ok || !built.execStart) return { ok: false, detail: built.detail }
 
-  const envFilePath = opts.envFilePath || DEFAULT_ENV_FILE_PATH
+  const envFilePath = opts.envFilePath || defaultEnvFilePath(installDir)
   const unitPath = opts.unitPath || DEFAULT_SYSTEMD_UNIT_PATH
   const nodePath = opts.nodePath.trim()
   const readWritePaths = appSystemdReadWritePaths(installDir)
@@ -274,7 +280,9 @@ export function buildSystemdUnit(opts: {
     `Group=${STARFORGE_SERVICE_USER}`,
     `WorkingDirectory=${installDir}`,
     'Environment=NODE_ENV=production',
+    `Environment=STARFORGE_ENV_FILE=${envFilePath}`,
     `EnvironmentFile=${envFilePath}`,
+    `ExecStartPre=+${nodePath} ${path.join(installDir, 'scripts', 'env-file-guard.mts')} --env ${envFilePath}`,
     `ReadWritePaths=${readWritePaths.join(' ')}`,
     'NoNewPrivileges=yes',
     'ProtectSystem=strict',
@@ -319,6 +327,19 @@ export function buildSystemdUnit(opts: {
       unitText,
     },
   }
+}
+
+/** Rewrite the app unit so EnvironmentFile follows `<install>/.env`. */
+export function writeAppSystemdUnitFile(opts: {
+  nodePath: string
+  installDir: string
+  envFilePath?: string
+  unitPath?: string
+}): InstallResult {
+  const built = buildSystemdUnit(opts)
+  if (!built.ok || !built.plan) return { ok: false, detail: built.detail }
+  writeFileSync(built.plan.unitPath, built.plan.unitText, { encoding: 'utf8' })
+  return { ok: true, detail: built.plan.unitPath }
 }
 
 export function systemdUnitUsesNpmStart(unitText: string): boolean {

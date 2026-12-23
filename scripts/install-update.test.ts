@@ -532,7 +532,7 @@ describe('install-update argv', () => {
     const parsed = parseInstallUpdateArgs([
       '--target-dir',
       '/var/www/starforge',
-      '--env-file=/etc/starforge/starforge.env',
+      '--env-file=/var/www/starforge/.env',
       '--npm-auth-file',
       '/etc/starforge/npm-token',
       '--core-package',
@@ -540,7 +540,7 @@ describe('install-update argv', () => {
     ])
     assert.equal(parsed.ok, true)
     assert.equal(parsed.targetDir, '/var/www/starforge')
-    assert.equal(parsed.envFilePath, '/etc/starforge/starforge.env')
+    assert.equal(parsed.envFilePath, '/var/www/starforge/.env')
     assert.equal(parsed.npmAuthFilePath, '/etc/starforge/npm-token')
     assert.equal(parsed.corePackage, '@seraxes/core')
   })

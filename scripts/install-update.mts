@@ -12,7 +12,7 @@
  *    `.previous`), re-apply ownership, start. A failed build leaves the live
  *    tree alone; a failed switch puts that tree back. No rollback command.
  *
- * Does not git pull/clone. Does not change /etc/starforge/starforge.env or media/.
+ * Does not git pull/clone. Does not change `<install>/.env` or media/.
  * Does not replace the three secrets. Does not create a second owner. Does not run seed.
  * Does not read `.starforge/modules-check-result.json` for the version.
  *
@@ -42,7 +42,7 @@ import {
 
 import {
   CORE_PACKAGE_NAME,
-  DEFAULT_ENV_FILE_PATH,
+  defaultEnvFilePath,
   DEFAULT_NPM_AUTH_FILE_PATH,
   GITHUB_PACKAGES_REGISTRY,
   STARFORGE_SERVICE_USER,
@@ -56,6 +56,8 @@ import {
   planCoreUnpack,
   unpackStepsUseGitClone,
 } from './lib/install-core.mts'
+import { guardEnvFile } from './lib/env-file-guard.mts'
+import { writeAppSystemdUnitFile } from './lib/install-service.mts'
 import {
   loadEnvForNpm,
   readNpmTokenFromFile,
@@ -453,6 +455,24 @@ function stopService(): void {
   controlService('stop')
 }
 
+function refreshAppUnit(installDir: string, envFilePath: string): void {
+  if (process.platform === 'win32') {
+    log('Skipping systemd unit rewrite on Windows')
+    return
+  }
+  const written = writeAppSystemdUnitFile({
+    nodePath: process.execPath,
+    installDir,
+    envFilePath,
+  })
+  if (!written.ok) fail(written.detail)
+  const reload = runCapture('systemctl', ['daemon-reload'])
+  if (!reload.ok) {
+    fail(`systemctl daemon-reload failed: ${reload.stderr || reload.stdout}`)
+  }
+  log(`Rewrote ${SYSTEMD_UNIT_NAME} to load ${envFilePath}`)
+}
+
 function startService(): void {
   controlService('start')
 }
@@ -469,7 +489,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
 
   const targetDir = path.resolve(parsed.targetDir || process.cwd())
-  const envFilePath = parsed.envFilePath || DEFAULT_ENV_FILE_PATH
+  const envFilePath = parsed.envFilePath || defaultEnvFilePath(targetDir)
   const npmAuthFilePath = parsed.npmAuthFilePath || DEFAULT_NPM_AUTH_FILE_PATH
   const packageName = parsed.corePackage || CORE_PACKAGE_NAME
 
@@ -478,6 +498,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     log('Settings core-update: skipping modules:sync of optional packs')
   }
 
+  const guarded = guardEnvFile({ envFilePath })
+  if (!guarded.ok) {
+    fail(guarded.detail)
+  }
+  if (guarded.action === 'restored') {
+    log(guarded.detail)
+  }
   if (!existsSync(envFilePath)) {
     fail(`Update requires existing env file: ${envFilePath}`)
   }
@@ -663,10 +690,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
             },
             startService: () => {
               reportCoreProgress(targetDir, 'start')
+              refreshAppUnit(targetDir, envFilePath)
               startService()
             },
             restartService: () => {
               reportCoreProgress(targetDir, 'start')
+              refreshAppUnit(targetDir, envFilePath)
               restartService()
             },
             applyOwnership: (cwd) => {

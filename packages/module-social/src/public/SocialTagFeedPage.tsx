@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { setRequestLocale } from 'next-intl/server'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import React from 'react'
 
@@ -11,15 +11,20 @@ import { MODULE_IDS, getSiteSettings, isCatalogModuleEnabled } from '@/core/sett
 import { getSiteChrome } from '@/core/site-chrome'
 import { getPersonas } from '@/modules/profiles/api.server'
 
+import { feedOlderHref, readFeedCursor } from '../feed'
 import { redirectGuestIfSocialLockdown } from '../guest-lockdown'
 import { listTagFeedPosts } from '../mentions-tags-saves-store'
 import { normalizeTag } from '../mentions-tags-saves'
 import { socialPublicNavFlags } from '../pack-settings'
 import { loadSocialModuleSettings } from '../settings'
+import { FeedOlderLink } from './FeedOlderLink'
 import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 
-type Args = { params: Promise<{ locale: string; tag: string }> }
+type Args = {
+  params: Promise<{ locale: string; tag: string }>
+  searchParams: Promise<{ before?: string; beforeId?: string }>
+}
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const { locale: localeParam, tag: tagParam } = await params
@@ -41,8 +46,11 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 }
 
 /** Hashtag feed — `/[locale]/feed/tag/[tag]`. Uses canViewPost per post. */
-export default async function SocialTagFeedPage({ params }: Args) {
-  const { locale: localeParam, tag: tagParam } = await params
+export default async function SocialTagFeedPage({ params, searchParams }: Args) {
+  const [{ locale: localeParam, tag: tagParam }, query] = await Promise.all([
+    params,
+    searchParams,
+  ])
   if (!isValidLocaleCode(localeParam)) notFound()
   const locale = requireContentLocale(localeParam)
   setRequestLocale(locale)
@@ -64,7 +72,15 @@ export default async function SocialTagFeedPage({ params }: Args) {
     viewerUserId,
     settings: pack.settings,
   })
-  const posts = await listTagFeedPosts(viewerUserId, tag)
+  const pageSize = pack.settings.feedPageSize
+  const feedCursor = readFeedCursor(query.before, query.beforeId)
+  const [posts, t] = await Promise.all([
+    listTagFeedPosts(viewerUserId, tag, {
+      limit: pageSize,
+      cursor: feedCursor,
+    }),
+    getTranslations('product:social'),
+  ])
   const personas = await getPersonas(
     posts.map((p) => p.authorUserId),
     viewer,
@@ -73,6 +89,7 @@ export default async function SocialTagFeedPage({ params }: Args) {
     post,
     author: personas.get(post.authorUserId) ?? null,
   }))
+  const olderHref = feedOlderHref(nextPath, posts.at(-1), pageSize, posts.length)
 
   return (
     <div className="sf-social-feed-page">
@@ -86,6 +103,7 @@ export default async function SocialTagFeedPage({ params }: Args) {
           showShare={pack.settings.allowShare}
           showSave={Boolean(viewerUserId)}
         />
+        {olderHref ? <FeedOlderLink href={olderHref} label={t('feedOlderPosts')} /> : null}
       </div>
     </div>
   )
