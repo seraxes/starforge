@@ -5,6 +5,7 @@ import createNextIntlPlugin from 'next-intl/plugin'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
+import { applyWebpackHostSrcAlias } from './scripts/lib/webpack-host-alias.mts'
 import { buildSecurityHeaders } from './src/core/security/headers'
 import { syncMapsClientDoor } from './src/modules/maps/write-client-door'
 
@@ -134,6 +135,8 @@ const nextConfig: NextConfig = {
       '.js': ['.ts', '.tsx', '.js', '.jsx'],
       '.mjs': ['.mts', '.mjs'],
     }
+    // Registry packs compile from node_modules; Next skips tsconfig `@/` there.
+    applyWebpackHostSrcAlias(webpackConfig, dirname)
     return webpackConfig
   },
   turbopack: {
