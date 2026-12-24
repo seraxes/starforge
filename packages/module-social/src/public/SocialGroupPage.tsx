@@ -558,9 +558,17 @@ export default async function SocialGroupPage({ params, searchParams }: Args) {
                 <section className="sf-social-group-albums" aria-label="Group albums">
                   <h2 className="sf-social-section-heading">Albums</h2>
                   {canCreateAlbum ? (
-                    <CreateAlbumForm ownerType="group" ownerId={group.id} />
+                    <details className="sf-social-album-upload">
+                      <summary className="sf-social-btn">{t('albumCreate')}</summary>
+                      <CreateAlbumForm ownerType="group" ownerId={group.id} />
+                    </details>
                   ) : null}
-                  <AlbumList albums={albums} itemsByAlbum={itemsByAlbum} canManage />
+                  <AlbumList
+                    albums={albums}
+                    itemsByAlbum={itemsByAlbum}
+                    canManage
+                    collapseUploads
+                  />
                 </section>
               </>
             ) : null}

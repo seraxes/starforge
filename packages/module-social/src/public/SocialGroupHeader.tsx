@@ -38,6 +38,7 @@ export function SocialGroupHeader({
           coverMediaId={group.coverMediaId}
           coverFrame={coverFrame}
           coverSrc={coverSrc}
+          showEmptyPreview={false}
         />
       ) : coverSrc ? (
         <div className="sf-social-entity-cover">

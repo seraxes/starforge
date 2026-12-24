@@ -184,6 +184,29 @@
   background: var(--sf-paper);
 }
 
+.sf-social-entity-cover-add {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sf-social-album-upload {
+  margin: 0.65rem 0;
+}
+
+.sf-social-album-upload > summary {
+  display: inline-flex;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sf-social-album-upload > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sf-social-album-upload[open] > summary {
+  margin-bottom: 0.65rem;
+}
+
 .sf-social-entity-cover-form {
   display: flex;
   flex-direction: column;

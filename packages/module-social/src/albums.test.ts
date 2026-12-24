@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import {
   canViewAlbum,
@@ -451,5 +454,29 @@ describe('albums member / group / page', () => {
       { ok: false, reason: 'not_allowed' },
     )
     assert.equal(albums.getAlbum(created.album.id)?.id, created.album.id)
+  })
+})
+
+describe('group wall cover and album uploads stay closed', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+
+  it('hides the empty group cover and keeps album upload behind a closed panel', () => {
+    const header = readFileSync(join(here, 'public/SocialGroupHeader.tsx'), 'utf8')
+    const page = readFileSync(join(here, 'public/SocialGroupPage.tsx'), 'utf8')
+    const list = readFileSync(join(here, 'public/AlbumActions.tsx'), 'utf8')
+    assert.match(header, /showEmptyPreview=\{false\}/)
+    assert.match(page, /<details className="sf-social-album-upload">/)
+    assert.match(page, /collapseUploads/)
+    assert.match(list, /collapseUploads \?/)
+  })
+
+  it('fails when the group wall still mounts an open create-album form', () => {
+    const page = readFileSync(join(here, 'public/SocialGroupPage.tsx'), 'utf8')
+    assert.equal(
+      page.includes('{canCreateAlbum ? (\n                    <CreateAlbumForm ownerType="group"'),
+      false,
+    )
+    const header = readFileSync(join(here, 'public/SocialGroupHeader.tsx'), 'utf8')
+    assert.equal(header.includes('showEmptyPreview={false}'), true)
   })
 })

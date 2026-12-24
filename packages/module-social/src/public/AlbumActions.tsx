@@ -174,10 +174,13 @@ export function AlbumList({
   albums,
   itemsByAlbum,
   canManage,
+  collapseUploads = false,
 }: {
   albums: AlbumRecord[]
   itemsByAlbum: Map<string, AlbumItemRecord[]>
   canManage: boolean
+  /** Group walls keep the add-file form closed until opened. */
+  collapseUploads?: boolean
 }) {
   const t = useTranslations('product:social')
   if (albums.length === 0) {
@@ -212,7 +215,14 @@ export function AlbumList({
             )}
             {canManage ? (
               <>
-                <AddAlbumItemForm albumId={album.id} />
+                {collapseUploads ? (
+                  <details className="sf-social-album-upload">
+                    <summary className="sf-social-btn">{t('albumAddMedia')}</summary>
+                    <AddAlbumItemForm albumId={album.id} />
+                  </details>
+                ) : (
+                  <AddAlbumItemForm albumId={album.id} />
+                )}
                 <DeleteAlbumForm albumId={album.id} />
               </>
             ) : null}

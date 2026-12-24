@@ -32,6 +32,7 @@ export function EntityCoverEditor({
   coverFrame,
   coverSrc,
   overlay,
+  showEmptyPreview = true,
 }: {
   kind: 'group' | 'page'
   entityId: string
@@ -40,6 +41,8 @@ export function EntityCoverEditor({
   coverSrc: string | null
   /** Drawn on the cover only (page name). Stays off the upload form. */
   overlay?: React.ReactNode
+  /** Groups hide the empty cover block until a cover exists. */
+  showEmptyPreview?: boolean
 }) {
   const t = useTranslations('product:social')
   const router = useRouter()
@@ -79,30 +82,45 @@ export function EntityCoverEditor({
     setFrame(normalizeImageFrame(coverFrame ?? DEFAULT_IMAGE_FRAME))
   }
 
+  const showPreview = Boolean(coverSrc) || showEmptyPreview
+
   return (
     <div className="sf-social-entity-cover-edit">
-      <div className="sf-social-entity-cover-preview">
-        {coverSrc ? (
-          <FramedImage
-            src={coverSrc}
-            frame={normalizeImageFrame(coverFrame ?? DEFAULT_IMAGE_FRAME)}
-            shape="wide"
-            alt=""
-            className="sf-social-entity-cover-frame"
-          />
-        ) : (
-          <div className="sf-social-entity-cover sf-social-entity-cover-empty" aria-hidden="true" />
-        )}
-        <button
-          type="button"
-          className="sf-social-btn sf-social-entity-cover-btn"
-          disabled={pending}
-          onClick={openEditor}
-        >
-          {coverSrc ? t('editCover') : t('addCover')}
-        </button>
-        {overlay}
-      </div>
+      {showPreview ? (
+        <div className="sf-social-entity-cover-preview">
+          {coverSrc ? (
+            <FramedImage
+              src={coverSrc}
+              frame={normalizeImageFrame(coverFrame ?? DEFAULT_IMAGE_FRAME)}
+              shape="wide"
+              alt=""
+              className="sf-social-entity-cover-frame"
+            />
+          ) : (
+            <div className="sf-social-entity-cover sf-social-entity-cover-empty" aria-hidden="true" />
+          )}
+          <button
+            type="button"
+            className="sf-social-btn sf-social-entity-cover-btn"
+            disabled={pending}
+            onClick={openEditor}
+          >
+            {coverSrc ? t('editCover') : t('addCover')}
+          </button>
+          {overlay}
+        </div>
+      ) : (
+        <div className="sf-social-entity-cover-add">
+          <button
+            type="button"
+            className="sf-social-btn"
+            disabled={pending}
+            onClick={openEditor}
+          >
+            {t('addCover')}
+          </button>
+        </div>
+      )}
       {state.error ? (
         <p className="sf-social-inline-error" role="alert">
           {state.error}
