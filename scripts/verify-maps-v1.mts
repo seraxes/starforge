@@ -22,7 +22,7 @@ mustExist('src/core/maps/types.ts')
 mustExist('src/core/maps/leaflet-osm.ts')
 mustExist('src/modules/maps/manifest.ts')
 mustExist('src/modules/maps/particle-manifest.ts')
-mustExist('src/modules/maps/MapView.tsx')
+mustExist('packages/module-maps/src/MapView.tsx')
 mustExist('src/core/db/migrations/0006_venue_geo.sql')
 
 const allowlist = read('starforge.modules.json')
@@ -36,10 +36,10 @@ const schema = read('src/modules/events/schema.ts')
 assert.match(schema, /latitude/)
 assert.match(schema, /longitude/)
 
-const actions = read('src/modules/events/actions.ts')
+const actions = read('packages/module-events/src/actions.ts')
 assert.match(actions, /geocodeVenueAction/)
 
-const detail = read('src/modules/events/public/EventDetailPage.tsx')
+const detail = read('packages/module-events/src/public/EventDetailPage.tsx')
 assert.match(detail, /EventVenueMap/)
 
 const index = read('src/modules/manifest-index.ts')

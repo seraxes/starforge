@@ -17,34 +17,34 @@ function mustExist(rel: string) {
   assert.ok(existsSync(path.join(ROOT, rel)), `missing ${rel}`)
 }
 
-mustExist('src/modules/events/registrations.ts')
-mustExist('src/modules/events/form-hooks.ts')
-mustExist('src/modules/events/registration-form.ts')
-mustExist('src/modules/events/public/EventRegistrationForm.tsx')
+mustExist('packages/module-events/src/registrations.ts')
+mustExist('packages/module-events/src/form-hooks.ts')
+mustExist('packages/module-events/src/registration-form.ts')
+mustExist('packages/module-events/src/public/EventRegistrationForm.tsx')
 mustExist('src/core/db/migrations/0005_event_registrations.sql')
 
 const schema = read('src/modules/events/schema.ts')
 assert.match(schema, /sfEventRegistrations|sf_event_registrations/)
 
-const hooks = read('src/modules/events/form-hooks.ts')
+const hooks = read('packages/module-events/src/form-hooks.ts')
 assert.match(hooks, /event-registration/)
 assert.match(hooks, /EVENTS_REGISTERED_TRIGGER/)
 assert.match(hooks, /ensureEventsFormHooks/)
 
-const eventTriggers = read('src/modules/events/triggers.ts')
+const eventTriggers = read('packages/module-events/src/triggers.ts')
 assert.match(eventTriggers, /product:events\/registered/)
 
 const triggers = read('src/modules/email-manager/triggers.ts')
 assert.match(triggers, /product:events\/registered/)
 
-const detail = read('src/modules/events/public/EventDetailPage.tsx')
+const detail = read('packages/module-events/src/public/EventDetailPage.tsx')
 assert.match(detail, /EventRegistrationForm/)
 assert.match(detail, /ensureEventsFormHooks/)
 
-const actions = read('src/modules/events/actions.ts')
+const actions = read('packages/module-events/src/actions.ts')
 assert.match(actions, /seedEventsEmailStartersAction/)
 
-const settings = read('src/modules/events/admin/events-settings-form.tsx')
+const settings = read('packages/module-events/src/admin/events-settings-form.tsx')
 assert.match(settings, /seedEventsEmailStartersAction/)
 
 const formActions = read('src/modules/forms/actions.ts')
@@ -53,7 +53,7 @@ assert.doesNotMatch(formActions, /ensureEventsFormHooks|modules\/events/)
 const instrumentation = read('src/instrumentation.ts')
 assert.match(instrumentation, /runModuleBoot/)
 assert.doesNotMatch(instrumentation, /modules\/events/)
-const eventsBoot = read('src/modules/events/boot.ts')
+const eventsBoot = read('packages/module-events/src/boot.ts')
 assert.match(eventsBoot, /ensureEventsFormHooks/)
 
 const journal = read('src/core/db/migrations/meta/_journal.json')

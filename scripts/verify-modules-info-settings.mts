@@ -38,10 +38,9 @@ assert.match(page, /moduleIdFromPathSegment/)
 assert.match(page, /listInstalledModuleCatalog/)
 assert.match(page, /Info \/ Settings/)
 
-const form = read('src/app/(frontend)/admin/settings/settings-form.tsx')
-assert.match(form, /resolveModuleInfoSettingsHref/)
-assert.match(form, /Info \/ Settings/)
-assert.match(form, /settings-modules-info-link/)
+const modulesList = read('src/app/(frontend)/admin/settings/modules-manager-list.tsx')
+assert.match(modulesList, /settings-modules-id/)
+assert.match(modulesList, /row\.description/)
 
 const host = read('src/core/modules/ModuleSettingsPanelHost.tsx')
 assert.match(host, /soft stub|No settings knobs/i)

@@ -17,8 +17,8 @@ function mustExist(rel: string) {
   assert.ok(existsSync(path.join(ROOT, rel)), `missing ${rel}`)
 }
 
-mustExist('src/modules/events/public/EventList.tsx')
-mustExist('src/modules/events/public/EventDetail.tsx')
+mustExist('packages/module-events/src/public/EventList.tsx')
+mustExist('packages/module-events/src/public/EventDetail.tsx')
 mustExist('src/modules/events/particles/event-list-module.ts')
 mustExist('src/modules/events/particles/event-detail-module.ts')
 mustExist('src/modules/events/particles/event-list-manifest.ts')
@@ -28,7 +28,7 @@ mustExist('src/app/(frontend)/(public)/[locale]/(modules)/events/[slug]/page.tsx
 mustExist('src/modules/events/public/EventsHubPage.tsx')
 mustExist('src/modules/events/public/EventDetailPage.tsx')
 
-const store = read('src/modules/events/store.ts')
+const store = read('packages/module-events/src/store.ts')
 assert.match(store, /listPublishedEvents/)
 assert.match(store, /findPublishedEventByPublicKey/)
 assert.match(store, /filterEventsForViewer/)
