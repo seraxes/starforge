@@ -94,4 +94,27 @@ describe('pinned pack page shims', () => {
     )
     assert.equal(source.includes('export {\n  DOCUMENTS_MODULE_ID'), false)
   })
+
+  it('wraps the Social member feed page so Next never sees reservedOnly', async () => {
+    const source = await readFile(
+      path.join(ROOT, 'src/modules/social/public/SocialMemberFeedPage.tsx'),
+      'utf8',
+    )
+    assert.equal(socialMemberFeedShimLeaksPackPage(source), false)
+    assert.match(source, /type PageProps/)
+    assert.match(source, /params: Promise<\{ locale: string; handle: string \}>/)
+    assert.match(source, /searchParams\?: Promise<\{ before\?: string; beforeId\?: string \}>/)
+  })
+
+  it('fails when the Social member feed shim re-exports the pack page', () => {
+    const leaked =
+      "export { default, generateMetadata } from '@seraxes/module-social/public/SocialMemberFeedPage'\n"
+    assert.equal(socialMemberFeedShimLeaksPackPage(leaked), true)
+  })
 })
+
+function socialMemberFeedShimLeaksPackPage(source: string): boolean {
+  return /export \{ default, generateMetadata \} from '@seraxes\/module-social\/public\/SocialMemberFeedPage'/.test(
+    source,
+  )
+}
