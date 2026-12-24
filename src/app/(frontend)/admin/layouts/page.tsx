@@ -38,7 +38,7 @@ export const metadata = {
   description: 'Gantry-like visual layout manager — particles, sections, percent widths.',
 }
 
-type SearchParams = Promise<{ outline?: string | string[] }> | { outline?: string | string[] }
+type SearchParams = Promise<{ outline?: string | string[] }>
 
 export default async function AdminLayoutsPage(props: { searchParams?: SearchParams }) {
   const settings = await getSiteSettings()

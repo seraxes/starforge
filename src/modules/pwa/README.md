@@ -27,7 +27,7 @@ none (manifest route + shell components; no `@/modules/pwa/api`)
 
 ## Boot and jobs
 
-None as module boot. SW build on `next build` emits `public/sw.js` (gitignored). SW build is **disabled** when `NODE_ENV === 'development'`. Proxy skips `/sw.js` and treats `/manifest.webmanifest` as non-localized. CSP allows `worker-src 'self' blob:`.
+None as module boot. SW build on `next build --webpack` emits `public/sw.js` (gitignored). Turbopack skips `@serwist/next`, so production build stays on webpack. SW build is **disabled** when `NODE_ENV === 'development'`. Proxy skips `/sw.js` and treats `/manifest.webmanifest` as non-localized. CSP allows `worker-src 'self' blob:`.
 
 ## Known gaps
 

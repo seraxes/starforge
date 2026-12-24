@@ -30,9 +30,12 @@ import { FeedPostList } from './FeedPostList'
 import { FeedTabs } from './FeedTabs'
 import { SocialMemberProfileBlock } from './SocialMemberProfileBlock'
 
-type Args = {
+type PageArgs = {
   params: Promise<{ locale: string; handle: string }>
   searchParams?: Promise<{ before?: string; beforeId?: string }>
+}
+
+type MemberFeedArgs = PageArgs & {
   /** When true, only reserved handles resolve (route `/feed/u/[handle]`). */
   reservedOnly?: boolean
 }
@@ -49,10 +52,10 @@ async function loadMember(
   return getPersonaByHandle(handle, viewer)
 }
 
-export async function generateMetadata({
+export async function generateMemberFeedMetadata({
   params,
   reservedOnly = false,
-}: Args): Promise<Metadata> {
+}: MemberFeedArgs): Promise<Metadata> {
   const { locale: localeParam, handle } = await params
   const [settings, chrome, viewer] = await Promise.all([
     getSiteSettings(),
@@ -73,12 +76,16 @@ export async function generateMetadata({
   }
 }
 
+export async function generateMetadata(args: PageArgs): Promise<Metadata> {
+  return generateMemberFeedMetadata(args)
+}
+
 /** Member wall under `/feed/[handle]` or `/feed/u/[handle]` for reserved words. */
-export default async function SocialMemberFeedPage({
+export async function renderMemberFeedPage({
   params,
   searchParams,
   reservedOnly = false,
-}: Args) {
+}: MemberFeedArgs) {
   const [{ locale: localeParam, handle: handleRaw }, query] = await Promise.all([
     params,
     searchParams ?? Promise.resolve({} as { before?: string; beforeId?: string }),
@@ -193,4 +200,8 @@ export default async function SocialMemberFeedPage({
       </div>
     </div>
   )
+}
+
+export default async function SocialMemberFeedPage(args: PageArgs) {
+  return renderMemberFeedPage(args)
 }

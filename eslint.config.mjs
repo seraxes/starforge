@@ -52,7 +52,7 @@ const eslintConfig = [
     },
   },
   {
-    ignores: ['.next/', 'dist/', '**/*.cjs'],
+    ignores: ['.next/', 'dist/', '**/*.cjs', 'public/sw.js', 'public/swe-worker*'],
   },
 ]
 

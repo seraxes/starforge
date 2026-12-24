@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
 import React from 'react'
 
-import SocialMemberFeedPage, {
-  generateMetadata as generateMemberMetadata,
+import {
+  generateMemberFeedMetadata,
+  renderMemberFeedPage,
 } from './SocialMemberFeedPage'
 
 type Args = {
@@ -11,10 +12,10 @@ type Args = {
 }
 
 export async function generateMetadata(args: Args): Promise<Metadata> {
-  return generateMemberMetadata({ ...args, reservedOnly: true })
+  return generateMemberFeedMetadata({ ...args, reservedOnly: true })
 }
 
 /** Reserved-handle member wall — `/feed/u/[handle]`. */
 export default async function SocialMemberFeedReservedPage(args: Args) {
-  return SocialMemberFeedPage({ ...args, reservedOnly: true })
+  return renderMemberFeedPage({ ...args, reservedOnly: true })
 }

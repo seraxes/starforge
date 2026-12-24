@@ -37,7 +37,7 @@ export const metadata = {
     'Outline page background, type and accent, section styles, and breakpoints.',
 }
 
-type SearchParams = Promise<{ outline?: string | string[] }> | { outline?: string | string[] }
+type SearchParams = Promise<{ outline?: string | string[] }>
 
 /** Whether Styles card inherits from parent for this section id. */
 function sectionStylesInherited(raw: LayoutDocument, canInherit: boolean, sectionId: string): boolean {

@@ -24,7 +24,7 @@ export const metadata = {
   description: 'Assign the active layout outline to navigation menu items.',
 }
 
-type SearchParams = Promise<{ outline?: string | string[] }> | { outline?: string | string[] }
+type SearchParams = Promise<{ outline?: string | string[] }>
 
 export default async function AdminAssignedMenuPage(props: { searchParams?: SearchParams }) {
   const settings = await getSiteSettings()

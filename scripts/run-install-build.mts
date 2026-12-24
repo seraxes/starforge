@@ -1,6 +1,8 @@
 /**
- * `npm run build` entry: write install build id, then `next build` with a
- * heap sized from free RAM (floor 2048 MB; leave reserve + headroom).
+ * `npm run build` entry: write install build id, then `next build --webpack`
+ * with a heap sized from free RAM (floor 2048 MB; leave reserve + headroom).
+ * Webpack is required so `@serwist/next` can emit `public/sw.js`. Turbopack
+ * skips that plugin and `/sw.js` 404s when PWA is on.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -40,13 +42,12 @@ const nodeOptions = [withoutOldHeap, '--no-deprecation', heapFlag].filter(Boolea
 console.log(`run-install-build: ${heapFlag}`)
 
 const nextCli = path.join(repoRoot, 'node_modules', 'next', 'dist', 'bin', 'next')
-const build = spawnSync(process.execPath, [nextCli, 'build'], {
+const build = spawnSync(process.execPath, [nextCli, 'build', '--webpack'], {
   cwd: repoRoot,
   stdio: 'inherit',
   env: {
     ...process.env,
     NODE_OPTIONS: nodeOptions,
-    SERWIST_SUPPRESS_TURBOPACK_WARNING: '1',
   },
 })
 if (build.error) {
