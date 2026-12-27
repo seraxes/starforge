@@ -141,7 +141,7 @@
     "@seraxes/module-subscriptions": "file:packages/module-subscriptions",
     "@seraxes/module-support": "file:packages/module-support",
     "@tailwindcss/postcss": "^4.3.3",
-    "@tiptap/extension-color": "^3.33.0",
+    "@tiptap/extension-color": "^3.35.3",
     "@tiptap/extension-image": "^3.33.0",
     "@tiptap/extension-link": "^3.33.0",
     "@tiptap/extension-placeholder": "^3.33.0",
