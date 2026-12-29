@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { describe, it } from 'node:test'
 
-import { verifyDocusignConnectHmac } from './docusign-webhook'
+import {
+  docusignConnectProviderId,
+  verifyDocusignConnectHmac,
+} from './docusign-webhook'
 
 describe('verifyDocusignConnectHmac', () => {
   it('accepts a valid signature once', () => {
@@ -16,5 +19,12 @@ describe('verifyDocusignConnectHmac', () => {
     const secret = 'connect-secret'
     const body = '{"envelopeId":"env-1","status":"completed"}'
     assert.equal(verifyDocusignConnectHmac(body, 'not-valid', secret), false)
+  })
+
+  it('uses the overlay QES adapter id and keeps docusign otherwise', () => {
+    assert.equal(docusignConnectProviderId('docusign-eu-qes'), 'docusign-eu-qes')
+    assert.equal(docusignConnectProviderId('docusign'), 'docusign')
+    assert.equal(docusignConnectProviderId(''), 'docusign')
+    assert.equal(docusignConnectProviderId('noop'), 'docusign')
   })
 })

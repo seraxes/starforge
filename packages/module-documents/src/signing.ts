@@ -17,6 +17,10 @@ import {
 } from './links'
 import type { DocumentMediaFiles, DocumentMediaWriter } from './render'
 import {
+  resolveSignatureWebhookLinkStatus,
+  signatureWebhookStoresSignedPdf,
+} from './company-contract-rules'
+import {
   validateApplyDocumentSignatureWebhook,
   validateSendDocumentForSignature,
   type ApplyDocumentSignatureWebhookInput,
@@ -189,8 +193,10 @@ export async function applySendDocumentForSignature(
 
 /**
  * Apply a signature webhook in an idempotent transaction-shaped update.
- * On signed: store the new Media id on the same link. Replay of the same
- * provider event id does not insert a second file.
+ * On signed: store the new Media id on the same link. A QES company-contract
+ * courier complete sets status `review`. Company QES complete on `review`
+ * sets status `signed`. Replay of the same provider event id does not insert
+ * a second file.
  */
 export async function applyDocumentSignatureWebhookInBag(
   bag: DocumentSigningBag,
@@ -224,7 +230,7 @@ export async function applyDocumentSignatureWebhookInBag(
   }
 
   let mediaId = link.mediaId
-  if (parsed.values.status === 'signed') {
+  if (signatureWebhookStoresSignedPdf(link, parsed.values.status)) {
     const downloaded = await deps.provider.downloadSignedPdf(
       parsed.values.envelopeId,
     )
@@ -242,7 +248,7 @@ export async function applyDocumentSignatureWebhookInBag(
 
   const updated: DocumentLinkRecord = {
     ...link,
-    status: parsed.values.status,
+    status: resolveSignatureWebhookLinkStatus(link, parsed.values.status),
     mediaId,
   }
   bag.links.set(updated.id, updated)
@@ -396,6 +402,7 @@ export function createDocumentSigningMemory(opts?: {
           label: 'Test',
           enabled: true,
           ready: true,
+          qesCapable: false,
         }
       },
     } satisfies SignatureProvider)

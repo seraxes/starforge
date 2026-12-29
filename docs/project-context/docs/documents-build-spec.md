@@ -1,13 +1,13 @@
 ---
 kind: reference
-last_verified: 2026-12-04
+last_verified: 2026-12-29
 ---
 # product:documents — build spec
 
-**Status:** Slices 1–6 are in tree (`defaultEnabled: false`). Do not re-scaffold. Onboarding’s training PDF already calls `renderDocumentTemplate`. Slice 6 (company contract) is in tree and does not use DocuSign. Order: [primeone-action-plan](./primeone-action-plan.md). Live map: [architecture-current](./architecture-current.md).  
-**Pack plan:** [documents-pack-plan](./documents-pack-plan.md). **Family order:** [primeone-action-plan](./primeone-action-plan.md) wave 2.  
+**Status:** Slices 1–6 are in tree (`defaultEnabled: false`). Do not re-scaffold. Onboarding’s training PDF already calls `renderDocumentTemplate`. Slice 6 (company contract) is in tree on the drawn-image path. QES company-contract D1–D10 are in tree. Documents QES work is closed. The Onboarding caller stays: [documents-qes-plan](./documents-qes-plan.md). Order: [primeone-action-plan](./primeone-action-plan.md). Live map: [architecture-current](./architecture-current.md).  
+**Pack plan:** [documents-pack-plan](./documents-pack-plan.md). **QES plan:** [documents-qes-plan](./documents-qes-plan.md). **Family order:** [primeone-action-plan](./primeone-action-plan.md) wave 2.  
 **Coverage:** [primeone-coverage-plan](./primeone-coverage-plan.md).  
-**Signing:** Slice 5 of this pack. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md).
+**Signing:** Slice 5 of this pack. Decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md). Company-contract QES: [2026-12-29-documents-qes-company-contract](./decisions/2026-12-29-documents-qes-company-contract.md).
 
 ## How to run a slice
 
@@ -50,7 +50,7 @@ Operations, named here so later slices do not invent a second door:
 | `renderDocumentTemplate({ subjectKind, subjectId, templateId, title, createdBy, values })` | 3 | Renders into Media and returns the `mediaId` |
 | `sendDocumentForSignature` | 5 | Calls the Core signature port. Stores the envelope id and status on the current link |
 | `applyDocumentSignatureWebhook` | 5 | Idempotent. Updates that link’s `mediaId` and status |
-| `sendCompanyContract` | 6 | Pins caller `mediaId`, stores `submissionId` / `address` / `ev_id`, status `sent`. No DocuSign |
+| `sendCompanyContract` | 6 | Pins caller `mediaId`, stores `submissionId` / `address` / `ev_id`, status `sent`. D2: a new send calls the Core signature port, requires a QES-capable provider, and stores provider id and envelope id ([documents-qes-plan](./documents-qes-plan.md)) |
 | `signCompanyContract` | 6 | Signature Media id + accept → `review`; optional waiting row for a newer template |
 | `countersignCompanyContract` | 6 | Different user with documents grant; signing user refused |
 | `voidCompanyContract` | 6 | Keeps the row |
@@ -136,7 +136,7 @@ Provider secrets for this one site stay in the env overlay.
 
 ### 6. Company contract
 
-Done. In tree. Does not use DocuSign. Onboarding calls this door. This pack does not read Forms or Onboarding tables. The caller passes `submissionId`, `address`, and `ev_id`. A correction is written back through Forms by Onboarding. The DocuSign port from slice 5 stays for other documents.
+Done. In tree on the drawn-image path. Onboarding calls this door. This pack does not read Forms or Onboarding tables. The caller passes `submissionId`, `address`, and `ev_id`. A correction is written back through Forms by Onboarding. The DocuSign port from slice 5 stays for other documents. New company-contract sends follow [documents-qes-plan](./documents-qes-plan.md): QES through the Core signature port. The drawn-image path stays only for rows already on that path.
 
 No submission id means no contract row. A sent contract keeps the PDF it was sent with. A newer active template is a waiting row and does not replace that file. The waiting row is inserted when the driver signs. Sign requires a signature image and accept. Status becomes review. A different user with the documents grant countersigns. The same user cannot countersign their own contract. Void keeps the row.
 
@@ -192,15 +192,17 @@ A future Fleet slice calls this same door with subject kind `fleet_vehicle` and 
 | Live training PDF | In tree. Onboarding slice 6 calls this door when Documents is on. Pack-local PDF remains while Documents is off |
 | Live vehicle registration / insurance paths | Media ids on the car until a future Fleet slice calls this door |
 | Valid-until dates | Onboarding. This pack does not own expiry |
-| Company contract | In tree (slice 6). Pins the sent PDF. A newer template waits until the driver signs. Does not use DocuSign |
+| Company contract | In tree (slice 6) on the drawn-image path. Pins the sent PDF. A newer template waits until the driver signs. QES company-contract D1–D10 are in tree. A new send requires a QES-capable provider. D8 admin PDF send is in tree. D9 signed PDF download is in tree. D10 NetLock is the second QTSP on the same Core port. Documents QES work is closed. The Onboarding caller stays. [documents-qes-plan](./documents-qes-plan.md) |
 | Documents list page | A page of links. Not a second store |
 | Other subjects | Out. Allowed kinds are `user`, `onboarding`, and `fleet_vehicle` |
 
 ## Related
 
 - Pack plan: [documents-pack-plan](./documents-pack-plan.md)
+- QES plan: [documents-qes-plan](./documents-qes-plan.md)
 - PrimeOne order: [primeone-action-plan](./primeone-action-plan.md)
 - Signing decision: [2026-11-27-documents-signing](./decisions/2026-11-27-documents-signing.md)
+- QES decision: [2026-12-29-documents-qes-company-contract](./decisions/2026-12-29-documents-qes-company-contract.md)
 - Person files: [onboarding-build-spec](./onboarding-build-spec.md)
 - Vehicle files: [fleet-build-spec](./fleet-build-spec.md)
 - Family index: [primeone-pack-plans](./primeone-pack-plans.md)

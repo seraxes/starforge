@@ -21,6 +21,10 @@ import { db } from '@/core/db'
 import type { DocumentLinkRecord } from './links'
 import { isDocumentSubjectKind } from './links-rules'
 import {
+  resolveSignatureWebhookLinkStatus,
+  signatureWebhookStoresSignedPdf,
+} from './company-contract-rules'
+import {
   validateApplyDocumentSignatureWebhook,
   validateSendDocumentForSignature,
   type ApplyDocumentSignatureWebhookInput,
@@ -315,7 +319,7 @@ export async function applyDocumentSignatureWebhookInStore(
     }
 
     let mediaId = link.mediaId
-    if (parsed.values.status === 'signed') {
+    if (signatureWebhookStoresSignedPdf(link, parsed.values.status)) {
       const downloaded = await provider.downloadSignedPdf(
         parsed.values.envelopeId,
       )
@@ -332,10 +336,15 @@ export async function applyDocumentSignatureWebhookInStore(
       })
     }
 
+    const nextStatus = resolveSignatureWebhookLinkStatus(
+      link,
+      parsed.values.status,
+    )
+
     await tx
       .update(sfDocumentsLinks)
       .set({
-        status: parsed.values.status,
+        status: nextStatus,
         mediaId,
       })
       .where(eq(sfDocumentsLinks.id, link.id))
@@ -347,7 +356,7 @@ export async function applyDocumentSignatureWebhookInStore(
       providerEventId: parsed.values.providerEventId,
       envelopeId: parsed.values.envelopeId,
       linkId: link.id,
-      status: parsed.values.status,
+      status: nextStatus,
       mediaId,
     })
 

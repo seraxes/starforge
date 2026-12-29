@@ -184,9 +184,9 @@ export function mediaVideoPosterSrc(id: string): string {
   return src ? `${src}?variant=thumbnail` : ''
 }
 
-export type MediaPickerKind = 'image' | 'video'
+export type MediaPickerKind = 'image' | 'video' | 'pdf'
 
-/** Image pickers stay image-only. The rich editor video tab lists library videos. */
+/** Image pickers stay image-only. Video lists clips. PDF lists library PDFs. */
 export function mediaPickerShowsDoc(
   kind: MediaPickerKind,
   mimeType?: string | null,
@@ -194,6 +194,7 @@ export function mediaPickerShowsDoc(
 ): boolean {
   const preview = mediaLibraryPreviewKind(mimeType, fileName)
   if (kind === 'video') return preview === 'video'
+  if (kind === 'pdf') return preview === 'pdf'
   return preview !== 'video'
 }
 

@@ -9,6 +9,18 @@ export function docusignConnectHmacSecret(): string {
   return (process.env.DOCUSIGN_CONNECT_HMAC_KEY || '').trim()
 }
 
+/**
+ * Connect webhook provider id. Overlay `docusign-eu-qes` stores that id on
+ * the link; otherwise keep `docusign` so slice-5 eSign receipts still match.
+ */
+export function docusignConnectProviderId(
+  named = process.env.SF_SIGNATURES_PROVIDER,
+): string {
+  const id = (named || '').trim().toLowerCase()
+  if (id === 'docusign-eu-qes') return 'docusign-eu-qes'
+  return 'docusign'
+}
+
 function normalizeSignatureHeader(value: string): string {
   const trimmed = value.trim()
   const idx = trimmed.indexOf(',')

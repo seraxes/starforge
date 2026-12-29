@@ -7,6 +7,8 @@ import type { SignatureFactoryOptions, SignatureProvider } from './types'
 export type SignatureAdapterDescriptor = {
   id: string
   label: string
+  /** True only when this adapter reports QES. Omitted is not capable. */
+  qesCapable?: boolean
 }
 
 export type SignatureAdapter = SignatureAdapterDescriptor & {
@@ -34,7 +36,40 @@ export function listSignatureAdapters(): SignatureAdapter[] {
 }
 
 export function listSignatureAdapterDescriptors(): SignatureAdapterDescriptor[] {
-  return listSignatureAdapters().map(({ id, label }) => ({ id, label }))
+  return listSignatureAdapters().map(({ id, label, qesCapable }) => ({
+    id,
+    label,
+    qesCapable: qesCapable === true,
+  }))
+}
+
+/**
+ * Fail-closed QES report. `noop`, an unknown id, and a registered adapter
+ * that does not report QES are not capable.
+ */
+export function signatureProviderIsQesCapable(id: string): boolean {
+  const raw = id.trim().toLowerCase()
+  if (!raw || SITE_PROVIDERS.has(raw)) return false
+  const adapter = adapters.get(raw)
+  if (!adapter || adapter.qesCapable !== true) return false
+  try {
+    return adapter.createProvider().info().qesCapable === true
+  } catch {
+    return false
+  }
+}
+
+/** Registered adapters that report QES. `noop` is never listed. */
+export function listQesCapableSignatureProviderIds(): string[] {
+  return listSignatureAdapters()
+    .filter((adapter) => signatureProviderIsQesCapable(adapter.id))
+    .map((adapter) => adapter.id)
+}
+
+export function listQesCapableSignatureProviders(): Array<{ value: string; label: string }> {
+  return listSignatureAdapters()
+    .filter((adapter) => signatureProviderIsQesCapable(adapter.id))
+    .map((adapter) => ({ value: adapter.id, label: adapter.label }))
 }
 
 export function listOnlineSignatureProviderIds(): string[] {

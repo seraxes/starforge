@@ -8,6 +8,7 @@ import { MODULE_IDS, getSiteSettingsLive, isCatalogModuleEnabled } from '@/core/
 import { listDocumentLinks } from '../api.server'
 import { isDocumentSubjectKind } from '../links-rules'
 import { listDocumentTemplates } from '../templates-store'
+import { DocumentsCompanyContractSendPanel } from './company-contract-send-panel'
 import { DocumentsTemplatesManager } from './templates-manager'
 
 export const metadata = {
@@ -58,9 +59,14 @@ export default async function DocumentsAdminPage({
       <h2>Documents</h2>
       <p className="lede admin-lede">
         Shared templates and file links, so one maker serves every record and Media keeps the file.
-        Sending a contract needs DocuSign keys in{' '}
+        A new company-contract send needs a QES-capable provider in{' '}
         <Link href="/admin/site-chrome/environment">Environment</Link>.
       </p>
+
+      <DocumentsCompanyContractSendPanel
+        templates={templates}
+        initialSubjectId={subjectKind === 'onboarding' ? subjectId : ''}
+      />
 
       <DocumentsTemplatesManager
         templates={templates}

@@ -64,6 +64,11 @@ import {
   signCompanyContractInStore,
   voidCompanyContractInStore,
 } from './company-contract-store'
+import {
+  decideDocumentsMediaServeAccess as decideDocumentsMediaServeAccessInStore,
+  documentsContractMediaIsBound as documentsContractMediaIsBoundInStore,
+} from './media-serve-store'
+import type { DocumentsMediaServeDecision } from './media-serve-store'
 
 export { DOCUMENTS_MODULE_ID } from './ids'
 export { runDocumentsDoor } from './door'
@@ -112,6 +117,7 @@ export type {
   VoidCompanyContractInput,
 } from './company-contract-rules'
 export type { CompanyContractResult } from './company-contract'
+export type { DocumentsMediaServeDecision } from './media-serve-store'
 export {
   createDocumentLinksMemory,
   bindDocumentMediaThroughDoor,
@@ -193,8 +199,10 @@ export async function sendDocumentForSignature(
 
 /**
  * Apply a signature webhook. Transaction keyed by provider event id.
- * On signed, stores the new Media id on that same link. Replay of the same
- * event id does not insert a second file.
+ * On signed, stores the new Media id on that same link. A QES company-contract
+ * courier complete sets status `review`. Company QES complete on `review`
+ * sets status `signed`. Replay of the same event id does not insert a second
+ * file.
  * Pack off, or `authorized: false`, → disabled and does not write.
  */
 export async function applyDocumentSignatureWebhook(
@@ -218,8 +226,9 @@ export async function applyDocumentSignatureWebhookVerified(
 
 /**
  * Send a company contract. Pins the caller’s mediaId, stores address / ev_id /
- * submissionId, status `sent`. Does not use DocuSign. No submission id → error
- * inside the door and no row. Pack off / authz → disabled.
+ * submissionId, provider id, envelope id, status `sent`. A new send requires a
+ * QES-capable Core signature provider. No submission id → error inside the door
+ * and no row. Pack off / authz → disabled. Missing QES writes nothing.
  */
 export async function sendCompanyContract(
   input: SendCompanyContractInput & { authorized: boolean },
@@ -231,7 +240,8 @@ export async function sendCompanyContract(
 }
 
 /**
- * Driver signs a sent company contract. Requires signature Media id + accept.
+ * Driver signs a sent company contract. Drawn-image rows require a signature
+ * Media id + accept. A QES row (envelope id set) refuses a drawn image.
  * Status → `review`. A newer activeTemplateId inserts a waiting row and does
  * not change the sent mediaId. Pack off / authz → disabled.
  */
@@ -246,7 +256,9 @@ export async function signCompanyContract(
 
 /**
  * Countersign by a different user with the documents grant.
- * Signing user is refused even with the grant. Pack off / authz → disabled.
+ * Signing user is refused even with the grant. A QES row completes through
+ * the Core signature port and stores the signed `mediaId`. Drawn-image
+ * countersign on a QES row is refused. Pack off / authz → disabled.
  */
 export async function countersignCompanyContract(
   input: CountersignCompanyContractInput & { authorized: boolean },
@@ -267,6 +279,30 @@ export async function voidCompanyContract(
     async () => (await documentsEnabled()) && input.authorized,
     () => voidCompanyContractInStore(input),
   )
+}
+
+/**
+ * Serve gate for a media id. A company-contract file is bound when a link
+ * stores that mediaId. Unbound → `{ bound: false }` so the host continues to
+ * the Chat and Social gates. Bound and refused → `{ bound: true, allow: false }`.
+ * Host routes call this through `loadModuleDoor('documents-api-server')`.
+ * Documents off still denies a bound contract file.
+ */
+export async function decideDocumentsMediaServeAccess(input: {
+  mediaId: string
+  viewerUserId: string | null
+}): Promise<DocumentsMediaServeDecision> {
+  return decideDocumentsMediaServeAccessInStore(input)
+}
+
+/**
+ * Host fallback when the Documents checker is missing. True when the media id
+ * is a company-contract file and must 404.
+ */
+export async function documentsContractMediaIsBound(
+  mediaId: string,
+): Promise<boolean> {
+  return documentsContractMediaIsBoundInStore(mediaId)
 }
 
 /**

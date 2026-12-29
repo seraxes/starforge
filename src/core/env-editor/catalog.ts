@@ -93,7 +93,7 @@ export const ENV_EDITOR_GROUPS: EnvEditorGroup[] = [
   {
     id: 'signatures',
     label: 'Signature provider secrets',
-    hint: 'DocuSign (and later providers) for product:documents. Secrets stay in the env overlay — an admin does not upload a provider. A new adapter is src/core/signatures/<id>.ts plus an import in register-online.ts.',
+    hint: 'DocuSign, DocuSign EU QES, NetLock, and later providers for product:documents. Secrets stay in the env overlay — an admin does not upload a provider. A new adapter is src/core/signatures/<id>.ts plus an import in register-online.ts.',
   },
   {
     id: 'editor',
@@ -616,13 +616,15 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
     key: 'SF_SIGNATURES_PROVIDER',
     label: 'SF_SIGNATURES_PROVIDER',
     description:
-      'Site signature provider for product:documents. Add one by shipping src/core/signatures/<id>.ts and importing it from register-online.ts. DocuSign is the first adapter.',
+      'Site signature provider for product:documents. Add one by shipping src/core/signatures/<id>.ts and importing it from register-online.ts. DocuSign is the slice-5 eSign adapter. DocuSign EU QES and NetLock are QES adapters.',
     secret: false,
     kind: 'enum',
     options: [
       { value: '', label: '(unset — noop)' },
       { value: 'noop', label: 'Noop (dev)' },
       { value: 'docusign', label: 'DocuSign' },
+      { value: 'docusign-eu-qes', label: 'DocuSign EU QES' },
+      { value: 'netlock', label: 'NetLock' },
     ],
     group: 'signatures',
   },
@@ -681,6 +683,30 @@ export const ENV_EDITOR_FIELDS: EnvEditorField[] = [
       'DocuSign Connect HMAC secret for product:documents webhook verification.',
     secret: true,
     kind: 'password',
+    group: 'signatures',
+  },
+  {
+    key: 'NETLOCK_API_KEY',
+    label: 'NETLOCK_API_KEY',
+    description: 'NetLock API key (never commit). Sent as X-API-Key.',
+    secret: true,
+    kind: 'password',
+    group: 'signatures',
+  },
+  {
+    key: 'NETLOCK_HMAC_KEY',
+    label: 'NETLOCK_HMAC_KEY',
+    description: 'NetLock HMAC signing key for API requests (never commit).',
+    secret: true,
+    kind: 'password',
+    group: 'signatures',
+  },
+  {
+    key: 'NETLOCK_API_BASE',
+    label: 'NETLOCK_API_BASE',
+    description: 'NetLock API base (default https://api.netlock.com).',
+    secret: false,
+    kind: 'url',
     group: 'signatures',
   },
   {

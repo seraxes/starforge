@@ -115,6 +115,13 @@ describe('admin library file kinds', () => {
     assert.equal(mediaPickerShowsDoc('video', 'image/jpeg', 'photo.jpg'), false)
   })
 
+  it('pdf picker lists only PDFs', () => {
+    assert.equal(mediaPickerShowsDoc('pdf', 'application/pdf', 'contract.pdf'), true)
+    assert.equal(mediaPickerShowsDoc('pdf', 'image/jpeg', 'photo.jpg'), false)
+    assert.equal(mediaPickerShowsDoc('pdf', 'video/mp4', 'clip.mp4'), false)
+    assert.equal(mediaPickerShowsDoc('image', 'application/pdf', 'contract.pdf'), true)
+  })
+
   it('failure: a PDF stays a PDF badge and an image stays an image thumb', () => {
     assert.equal(mediaLibraryPreviewKind('application/pdf', 'a.pdf'), 'pdf')
     assert.equal(mediaLibraryPreviewKind('image/jpeg', 'photo.jpg'), 'image')

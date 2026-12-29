@@ -36,8 +36,10 @@ import type { MediaTagOption } from '@/core/media/resolve'
 
 import { MediaFileField } from './MediaFileField'
 import {
+  MEDIA_PDF_ACCEPT,
   createFileDropHandlers,
   firstAcceptedImageFile,
+  firstAcceptedPdfFile,
 } from './media-drop'
 
 const MEDIA_DIALOG_MIN_W = 420
@@ -75,7 +77,7 @@ type Props = {
   includeHiddenInputs?: boolean
   /** When false, omit the inline thumbnail (parent shows a framed preview). */
   showPreview?: boolean
-  /** Image pickers stay image-only. `video` lists library videos for the rich editor. */
+  /** Image pickers stay image-only. `video` lists library videos. `pdf` lists and uploads PDFs. */
   kind?: MediaPickerKind
 }
 
@@ -250,8 +252,17 @@ export function MediaPicker({
     setUploadState(emptyUploadState)
     const file = formData.get('file')
     if (!(file instanceof File) || file.size <= 0) {
-      setUploadState({ error: 'Choose an image first (drop zone or Choose image…).' })
+      setUploadState({
+        error:
+          kind === 'pdf'
+            ? 'Choose a PDF first (drop zone or Choose PDF…).'
+            : 'Choose an image first (drop zone or Choose image…).',
+      })
       return
+    }
+    if (kind === 'pdf') {
+      formData.set('libraryDocuments', '1')
+      if (!formData.get('purpose')) formData.set('purpose', defaultPurpose || 'other')
     }
     if (!formData.get('category') && defaultCategoryId) {
       formData.set('category', defaultCategoryId)
@@ -304,9 +315,14 @@ export function MediaPicker({
 
   function onDroppedFiles(files: FileList) {
     if (kind === 'video') return
-    const file = firstAcceptedImageFile(files)
+    const file = kind === 'pdf' ? firstAcceptedPdfFile(files) : firstAcceptedImageFile(files)
     if (!file) {
-      setUploadState({ error: 'Choose an image first (drop zone or Choose image…).' })
+      setUploadState({
+        error:
+          kind === 'pdf'
+            ? 'Choose a PDF first (drop zone or Choose PDF…).'
+            : 'Choose an image first (drop zone or Choose image…).',
+      })
       return
     }
     submitUpload(file)
@@ -315,7 +331,9 @@ export function MediaPicker({
   const previewSrc =
     kind === 'video' && value.mediaId
       ? mediaVideoPosterSrc(value.mediaId)
-      : value.url || (value.mediaId ? `/api/media/${value.mediaId}` : '')
+      : kind === 'pdf'
+        ? ''
+        : value.url || (value.mediaId ? `/api/media/${value.mediaId}` : '')
   const uploadCategory =
     category !== 'all' ? category : defaultCategoryId
   const dropBusy = Boolean(disabled || uploading || pending)
@@ -368,7 +386,14 @@ export function MediaPicker({
       </div>
 
       {showPreview ? (
-        previewSrc ? (
+        kind === 'pdf' && value.mediaId ? (
+          <div className="sf-media-picker-preview">
+            <div className="sf-media-picker-meta">
+              <code title="Payload Media id">{value.mediaId}</code>
+              {value.alt ? <span>{value.alt}</span> : <span>PDF</span>}
+            </div>
+          </div>
+        ) : previewSrc ? (
           <div className="sf-media-picker-preview">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={previewSrc} alt={value.alt || 'Selected media'} />
@@ -529,12 +554,18 @@ export function MediaPicker({
                 <div className="sf-media-picker-upload" ref={uploadRootRef}>
                   <input type="hidden" name="category" value={uploadCategory} />
                   <input type="hidden" name="folder" value={defaultFolder} />
-                  <input type="hidden" name="purpose" value={defaultPurpose} />
+                  <input type="hidden" name="purpose" value={kind === 'pdf' ? defaultPurpose || 'other' : defaultPurpose} />
+                  {kind === 'pdf' ? <input type="hidden" name="libraryDocuments" value="1" /> : null}
                   {tag !== 'all' ? <input type="hidden" name="tag" value={tag} /> : null}
                   <MediaFileField
                     disabled={disabled || uploading || pending}
-                    canChooseDecode={encodePolicy.canChooseDecode}
-                    canChooseResize={encodePolicy.canChooseResize}
+                    accept={kind === 'pdf' ? MEDIA_PDF_ACCEPT : undefined}
+                    titleIdle={kind === 'pdf' ? 'Drop a PDF here, or choose a file' : undefined}
+                    titleHint={kind === 'pdf' ? 'PDF files only.' : undefined}
+                    chooseLabel={kind === 'pdf' ? 'Choose PDF…' : undefined}
+                    pickFile={kind === 'pdf' ? (files) => firstAcceptedPdfFile(files) : undefined}
+                    canChooseDecode={kind === 'pdf' ? false : encodePolicy.canChooseDecode}
+                    canChooseResize={kind === 'pdf' ? false : encodePolicy.canChooseResize}
                     onDroppedFile={(file) => submitUpload(file)}
                   />
                   <label className="settings-field">
@@ -579,7 +610,9 @@ export function MediaPicker({
                         ? 'Uploading…'
                         : kind === 'video'
                           ? 'No library videos yet — upload a clip on Media first.'
-                          : 'No media yet — drop an image here, upload above, or open Media.'}
+                          : kind === 'pdf'
+                            ? 'No PDFs yet — drop a PDF here, upload above, or open Media.'
+                            : 'No media yet — drop an image here, upload above, or open Media.'}
                     </p>
                   ) : null}
                   {docs.map((doc) => {
@@ -587,7 +620,9 @@ export function MediaPicker({
                     const thumb =
                       kind === 'video'
                         ? mediaVideoPosterSrc(doc.id)
-                        : doc.sizes?.thumbnail || doc.url
+                        : kind === 'pdf'
+                          ? ''
+                          : doc.sizes?.thumbnail || doc.url
                     return (
                       <button
                         key={doc.id}

@@ -332,6 +332,7 @@ export function createDocusignSignatureProvider(): SignatureProvider {
         label: 'DocuSign',
         enabled: true,
         ready,
+        qesCapable: false,
         detail: ready ? undefined : 'Set DocuSign env keys in the overlay.',
       }
     },
@@ -341,5 +342,6 @@ export function createDocusignSignatureProvider(): SignatureProvider {
 registerSignatureAdapter({
   id: 'docusign',
   label: 'DocuSign',
+  qesCapable: false,
   createProvider: () => createDocusignSignatureProvider(),
 })

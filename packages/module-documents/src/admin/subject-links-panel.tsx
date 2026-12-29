@@ -38,6 +38,7 @@ export function DocumentsSubjectLinksPanel({ subjectKind, subjectId, links }: Pr
                 <th scope="col">Title</th>
                 <th scope="col">Template</th>
                 <th scope="col">Status</th>
+                <th scope="col">Envelope</th>
                 <th scope="col">Media id</th>
               </tr>
             </thead>
@@ -47,6 +48,9 @@ export function DocumentsSubjectLinksPanel({ subjectKind, subjectId, links }: Pr
                   <td>{link.title || '—'}</td>
                   <td>{link.templateId || '—'}</td>
                   <td>{link.status || '—'}</td>
+                  <td>
+                    <code>{link.envelopeId || '—'}</code>
+                  </td>
                   <td>
                     <code>{link.mediaId}</code>
                   </td>

@@ -12,6 +12,7 @@ import type { MediaDoc } from '@/core/media/media-record'
 import { requestPublicUrl } from '@/core/security/request-origin'
 
 import { gateChatMediaServe } from '../chat-serve-gate'
+import { gateDocumentsMediaServe } from '../documents-serve-gate'
 import {
   gateSocialMediaServe,
   isAbsoluteHttpUrl,
@@ -83,6 +84,12 @@ function redirectToMediaUrl(
  * 404s a chat-draft file. A file that is neither continues to the Social
  * gate. Allowed chat files stay site-relative. Chat files are private objects,
  * so the Chat gate runs before the private-row 404.
+ * Documents company-contract files 404 for a stranger. The courier downloads
+ * their own contract. Documents staff may download. A thrown Documents gate,
+ * or a missing Documents door on a Documents-bound file, 404s. An unbound
+ * file that is not a Documents contract continues to the Chat and Social
+ * gates. Allowed Documents files stay site-relative. Signed contract PDFs
+ * are private objects, so the Documents gate runs before the private-row 404.
  */
 export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
@@ -91,20 +98,28 @@ export async function GET(req: Request, ctx: Ctx) {
     return mediaNotFoundResponse()
   }
 
-  const chatGate = await gateChatMediaServe(doc.id)
-  if (chatGate.kind === 'deny') {
+  const documentsGate = await gateDocumentsMediaServe(doc.id)
+  if (documentsGate.kind === 'deny') {
     return mediaNotFoundResponse()
   }
-  if (chatGate.kind === 'unbound' && isPrivateFormMedia(doc)) {
-    return mediaNotFoundResponse()
-  }
-  let restricted = chatGate.kind === 'allow'
-  if (chatGate.kind === 'unbound') {
-    const gate = await gateSocialMediaServe(doc.id)
-    if (!gate.allow) {
+
+  let restricted = documentsGate.kind === 'allow'
+  if (documentsGate.kind === 'unbound') {
+    const chatGate = await gateChatMediaServe(doc.id)
+    if (chatGate.kind === 'deny') {
       return mediaNotFoundResponse()
     }
-    restricted = gate.restricted === true
+    if (chatGate.kind === 'unbound' && isPrivateFormMedia(doc)) {
+      return mediaNotFoundResponse()
+    }
+    restricted = chatGate.kind === 'allow'
+    if (chatGate.kind === 'unbound') {
+      const gate = await gateSocialMediaServe(doc.id)
+      if (!gate.allow) {
+        return mediaNotFoundResponse()
+      }
+      restricted = gate.restricted === true
+    }
   }
 
   const variant = new URL(req.url).searchParams.get('variant')?.trim().toLowerCase() || ''

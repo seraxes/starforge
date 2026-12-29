@@ -14,6 +14,16 @@ export type SignatureEnvelopeStatus =
   | 'void'
   | 'unknown'
 
+export type SignatureEnvelopeLevel = 'esign' | 'qes'
+
+export type SignatureEnvelopeSigner = {
+  email: string
+  name?: string
+  /** courier | company for a two-signer company contract. */
+  role?: string
+  routingOrder?: number
+}
+
 export type CreateSignatureEnvelopeInput = {
   /** Stable idempotency / client id for the provider. */
   idempotencyKey: string
@@ -26,6 +36,10 @@ export type CreateSignatureEnvelopeInput = {
   returnUrl?: string
   webhookUrl?: string
   metadata?: Record<string, string>
+  /** `qes` for a company-contract send. Omitted stays the slice-5 eSign path. */
+  level?: SignatureEnvelopeLevel
+  /** Ordered signers. Company-contract QES sends two: courier, then company. */
+  signers?: SignatureEnvelopeSigner[]
 }
 
 export type CreateSignatureEnvelopeResult = {
@@ -58,6 +72,8 @@ export type SignatureProviderInfo = {
   label: string
   enabled: boolean
   ready: boolean
+  /** True only when this adapter can create a QES envelope. Missing is not capable. */
+  qesCapable: boolean
   detail?: string
 }
 

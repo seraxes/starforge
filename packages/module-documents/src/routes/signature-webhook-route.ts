@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 
-import { verifyDocusignConnectHmac } from '@/core/signatures/docusign-webhook'
+import {
+  docusignConnectProviderId,
+  verifyDocusignConnectHmac,
+} from '@/core/signatures/docusign-webhook'
 
 import { applyDocumentSignatureWebhookVerified } from '../api.server'
 
@@ -59,7 +62,7 @@ export async function POST(request: Request) {
   const status = mapEnvelopeStatus(json.data?.envelopeSummary?.status)
 
   const result = await applyDocumentSignatureWebhookVerified({
-    providerId: 'docusign',
+    providerId: docusignConnectProviderId(),
     providerEventId,
     envelopeId,
     status,

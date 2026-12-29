@@ -1,7 +1,8 @@
 /**
  * Company contract rules (pure). Store and in-memory bag call these.
  * Does not read Forms or Onboarding tables — caller passes submissionId,
- * address, and ev_id. Does not call the DocuSign / Core signature port.
+ * address, and ev_id. Does not import db. A new send requires a QES-capable
+ * Core signature provider; the store / bag call that port.
  */
 
 import { isDocumentSubjectKind, type DocumentSubjectKind } from './links-rules'
@@ -18,6 +19,11 @@ export type SendCompanyContractInput = {
   address: string
   evId: string
   createdBy: string
+  signerEmail: string
+  signerName?: string
+  /** Company countersigner email for the second QES signer. */
+  companySignerEmail?: string
+  companySignerName?: string
 }
 
 export type ParsedSendCompanyContract = {
@@ -30,6 +36,10 @@ export type ParsedSendCompanyContract = {
   address: string
   evId: string
   createdBy: string
+  signerEmail: string
+  signerName: string
+  companySignerEmail: string
+  companySignerName: string
 }
 
 export type SignCompanyContractInput = {
@@ -58,7 +68,8 @@ export type CountersignCompanyContractInput = {
   subjectId: string
   templateId: string
   countersignerUserId: string
-  signatureMediaId: string
+  /** Drawn-image path only. A QES row refuses a signature Media id. */
+  signatureMediaId?: string
   /** App admin or admin.documents edit (decideDocumentsStaffEdit). */
   hasDocumentsGrant: boolean
 }
@@ -119,6 +130,11 @@ export function validateSendCompanyContract(
   const mediaId = asTrimmed(input.mediaId)
   if (!mediaId) return { ok: false, error: 'Media id is required.' }
 
+  const signerEmail = asTrimmed(input.signerEmail)
+  if (!signerEmail || !signerEmail.includes('@')) {
+    return { ok: false, error: 'Signer email is required.' }
+  }
+
   return {
     ok: true,
     values: {
@@ -131,8 +147,103 @@ export function validateSendCompanyContract(
       address: asTrimmed(input.address),
       evId: asTrimmed(input.evId),
       createdBy: asTrimmed(input.createdBy),
+      signerEmail,
+      signerName: asTrimmed(input.signerName),
+      companySignerEmail: asTrimmed(input.companySignerEmail),
+      companySignerName: asTrimmed(input.companySignerName),
     },
   }
+}
+
+/**
+ * A company-contract row with an envelope id is on the QES path.
+ * No envelope id means the slice-6 drawn-image path.
+ */
+export function companyContractLinkIsQes(
+  link: Pick<DocumentLinkRecord, 'submissionId' | 'envelopeId'> | null,
+): boolean {
+  if (!link) return false
+  return Boolean(link.submissionId.trim() && link.envelopeId.trim())
+}
+
+/**
+ * A company-contract row already on the slice-6 drawn-image path.
+ * A new send cannot start this path.
+ */
+export function companyContractLinkUsesDrawnImage(
+  link: Pick<DocumentLinkRecord, 'submissionId' | 'envelopeId'> | null,
+): boolean {
+  if (!link) return false
+  return Boolean(link.submissionId.trim()) && !companyContractLinkIsQes(link)
+}
+
+/**
+ * A new company-contract send must leave a QES envelope on the row.
+ * Empty envelope id would start the drawn-image path and is refused.
+ */
+export function companyContractNewSendStartedQes(
+  link: Pick<DocumentLinkRecord, 'submissionId' | 'envelopeId'> | null,
+): boolean {
+  return companyContractLinkIsQes(link)
+}
+
+/**
+ * Webhook status written on the link. Courier QES complete on a sent
+ * company-contract row becomes `review`. Company QES complete on `review`
+ * becomes `signed`.
+ */
+export function resolveSignatureWebhookLinkStatus(
+  link: DocumentLinkRecord,
+  webhookStatus: string,
+): string {
+  if (companyContractLinkIsQes(link) && webhookStatus === 'signed') {
+    if (link.status === 'signed' || link.status === 'void') return link.status
+    if (link.status === 'review') return 'signed'
+    return 'review'
+  }
+  return webhookStatus
+}
+
+/**
+ * Courier QES complete stores the signed PDF while the row is still sent.
+ * Company QES complete stores the fully signed PDF while the row is `review`.
+ */
+export function signatureWebhookStoresSignedPdf(
+  link: DocumentLinkRecord,
+  webhookStatus: string,
+): boolean {
+  if (webhookStatus !== 'signed') return false
+  if (companyContractLinkIsQes(link)) {
+    return link.status === 'sent' || link.status === 'review'
+  }
+  return true
+}
+
+/**
+ * A sent / review / signed / waiting row is already pinned. Re-send refreshes
+ * metadata and does not open a new QES envelope.
+ */
+export function companyContractSendIsPinned(
+  current: DocumentLinkRecord | null,
+): boolean {
+  if (!current) return false
+  return (
+    current.status === 'sent' ||
+    current.status === 'review' ||
+    current.status === 'signed' ||
+    current.status === 'waiting'
+  )
+}
+
+/**
+ * Fail-closed QES gate for a new company-contract send.
+ * Missing, not ready, or not QES-capable refuses.
+ */
+export function companyContractProviderIsQesReady(info: {
+  qesCapable?: boolean
+  ready?: boolean
+}): boolean {
+  return info.qesCapable === true && info.ready === true
 }
 
 /**
@@ -311,6 +422,18 @@ export function decideSignCompanyContract(
   if (!current) {
     return { ok: false, error: 'Company contract link not found.' }
   }
+  if (companyContractLinkIsQes(current)) {
+    return {
+      ok: false,
+      error: 'A QES company contract does not accept a drawn signature image.',
+    }
+  }
+  if (!companyContractLinkUsesDrawnImage(current)) {
+    return {
+      ok: false,
+      error: 'This company contract is not on the drawn-image path.',
+    }
+  }
   if (current.status !== 'sent') {
     return { ok: false, error: 'Company contract is not awaiting signature.' }
   }
@@ -353,8 +476,9 @@ export function decideSignCompanyContract(
 }
 
 /**
- * Validate countersign. Grant and signature id required at parse time;
- * same-user refusal is decided against the signed row.
+ * Validate countersign. Grant is required at parse time. A drawn-image
+ * signature id is required later for rows already on that path. Same-user
+ * refusal is decided against the signed row.
  */
 export function validateCountersignCompanyContract(
   input: CountersignCompanyContractInput,
@@ -381,11 +505,6 @@ export function validateCountersignCompanyContract(
     return { ok: false, error: 'Countersigner user id is required.' }
   }
 
-  const signatureMediaId = asTrimmed(input.signatureMediaId)
-  if (!signatureMediaId) {
-    return { ok: false, error: 'Countersignature image is required.' }
-  }
-
   return {
     ok: true,
     values: {
@@ -393,19 +512,21 @@ export function validateCountersignCompanyContract(
       subjectId,
       templateId,
       countersignerUserId,
-      signatureMediaId,
+      signatureMediaId: asTrimmed(input.signatureMediaId),
     },
   }
 }
 
 /**
  * Decide countersign. Signing user is refused even with the documents grant.
+ * A QES row refuses a drawn image; the store then completes through the
+ * Core signature port. Drawn-image rows still need a signature Media id.
  */
 export function decideCountersignCompanyContract(
   current: DocumentLinkRecord | null,
   values: ParsedCountersignCompanyContract,
 ):
-  | { ok: true; write: CompanyContractWrite }
+  | { ok: true; write: CompanyContractWrite; viaPort: boolean }
   | { ok: false; error: string } {
   if (!current) {
     return { ok: false, error: 'Company contract link not found.' }
@@ -413,15 +534,50 @@ export function decideCountersignCompanyContract(
   if (current.status !== 'review') {
     return { ok: false, error: 'Company contract is not awaiting countersign.' }
   }
-  if (values.countersignerUserId === current.signerUserId) {
+  if (
+    current.signerUserId &&
+    values.countersignerUserId === current.signerUserId
+  ) {
     return {
       ok: false,
       error: 'The signing user cannot countersign this contract.',
     }
   }
 
+  if (companyContractLinkIsQes(current)) {
+    if (values.signatureMediaId) {
+      return {
+        ok: false,
+        error: 'A QES company contract does not accept a drawn signature image.',
+      }
+    }
+    return {
+      ok: true,
+      viaPort: true,
+      write: {
+        kind: 'update',
+        link: {
+          ...current,
+          countersignerUserId: values.countersignerUserId,
+        },
+      },
+    }
+  }
+
+  if (!companyContractLinkUsesDrawnImage(current)) {
+    return {
+      ok: false,
+      error: 'This company contract is not on the drawn-image path.',
+    }
+  }
+
+  if (!values.signatureMediaId) {
+    return { ok: false, error: 'Countersignature image is required.' }
+  }
+
   return {
     ok: true,
+    viaPort: false,
     write: {
       kind: 'update',
       link: {

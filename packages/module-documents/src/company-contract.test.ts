@@ -10,6 +10,8 @@ describe('company contract send / sign / countersign', () => {
       now: () => new Date('2026-12-04T12:00:00.000Z'),
       newId: () => `dlink-cc-${++idN}`,
     })
+    mem.seedMedia('media-pinned-1')
+    mem.seedMedia('media-newer-should-not-stick')
 
     const sent = await mem.sendThroughDoor(true, true, {
       subjectKind: 'onboarding',
@@ -21,6 +23,7 @@ describe('company contract send / sign / countersign', () => {
       address: 'Depot Road 1',
       evId: 'ev-99',
       createdBy: 'staff_1',
+      signerEmail: 'driver@example.com',
     })
     assert.equal(sent.ok, true)
     if (!sent.ok) return
@@ -44,6 +47,7 @@ describe('company contract send / sign / countersign', () => {
       address: 'Depot Road 1',
       evId: 'ev-99',
       createdBy: 'staff_1',
+      signerEmail: 'driver@example.com',
     })
     assert.equal(resend.ok, true)
     if (!resend.ok) return
@@ -52,9 +56,28 @@ describe('company contract send / sign / countersign', () => {
     assert.equal(resend.value.link.mediaId, 'media-pinned-1')
     assert.equal(mem.linkCount(), 1)
 
+    // Slice-6 drawn-image path: a row already on that path has no envelope id.
+    mem.seedLink({
+      id: 'dlink-drawn-1',
+      subjectKind: 'onboarding',
+      subjectId: 'person-drawn',
+      templateId: 'company-contract-v1',
+      mediaId: 'media-pinned-1',
+      title: 'Company contract',
+      status: 'sent',
+      providerId: '',
+      envelopeId: '',
+      generation: 1,
+      createdAt: new Date('2026-12-04T12:00:00.000Z'),
+      createdBy: 'staff_1',
+      submissionId: 'sub-1',
+      address: 'Depot Road 1',
+      evId: 'ev-99',
+    })
+
     const signed = await mem.signThroughDoor(true, true, {
       subjectKind: 'onboarding',
-      subjectId: 'person-1',
+      subjectId: 'person-drawn',
       templateId: 'company-contract-v1',
       signatureMediaId: 'sig-driver-1',
       accept: true,
@@ -73,11 +96,11 @@ describe('company contract send / sign / countersign', () => {
     assert.ok(signed.value.waiting)
     assert.equal(signed.value.waiting?.templateId, 'company-contract-v2')
     assert.equal(signed.value.waiting?.status, 'waiting')
-    assert.equal(mem.linkCount(), 2)
+    assert.equal(mem.linkCount(), 3)
 
     const first = mem.findByTemplate(
       'onboarding',
-      'person-1',
+      'person-drawn',
       'company-contract-v1',
     )
     assert.ok(first)
@@ -85,7 +108,7 @@ describe('company contract send / sign / countersign', () => {
 
     const countersigned = await mem.countersignThroughDoor(true, true, {
       subjectKind: 'onboarding',
-      subjectId: 'person-1',
+      subjectId: 'person-drawn',
       templateId: 'company-contract-v1',
       countersignerUserId: 'manager_2',
       signatureMediaId: 'sig-manager-2',
@@ -110,6 +133,7 @@ describe('company contract send / sign / countersign', () => {
       now: () => new Date('2026-12-04T12:00:00.000Z'),
       newId: () => `dlink-fail-${++idN}`,
     })
+    mem.seedMedia('media-1')
 
     const noSub = await mem.sendThroughDoor(true, true, {
       subjectKind: 'onboarding',
@@ -120,6 +144,7 @@ describe('company contract send / sign / countersign', () => {
       address: 'Somewhere',
       evId: 'ev-1',
       createdBy: 'staff_1',
+      signerEmail: 'driver@example.com',
     })
     assert.equal(noSub.ok, true)
     if (!noSub.ok) return
@@ -137,23 +162,28 @@ describe('company contract send / sign / countersign', () => {
       address: 'Somewhere',
       evId: 'ev-1',
       createdBy: 'staff_1',
+      signerEmail: 'driver@example.com',
     })
     assert.deepEqual(packOff, { ok: false, reason: 'disabled' })
     assert.equal(mem.linkCount(), 0)
 
-    const sent = await mem.sendThroughDoor(true, true, {
+    mem.seedLink({
+      id: 'dlink-drawn-fail',
       subjectKind: 'onboarding',
       subjectId: 'person-1',
       templateId: 'company-contract-v1',
       mediaId: 'media-1',
+      title: 'Company contract',
+      status: 'sent',
+      providerId: '',
+      envelopeId: '',
+      generation: 1,
+      createdAt: new Date('2026-12-04T12:00:00.000Z'),
+      createdBy: 'staff_1',
       submissionId: 'sub-1',
       address: 'Somewhere',
       evId: 'ev-1',
-      createdBy: 'staff_1',
     })
-    assert.equal(sent.ok, true)
-    if (!sent.ok) return
-    assert.equal(sent.value.ok, true)
     assert.equal(mem.linkCount(), 1)
 
     const noSig = await mem.signThroughDoor(true, true, {

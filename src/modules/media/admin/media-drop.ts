@@ -11,6 +11,9 @@ export const MEDIA_IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp'
 export const MEDIA_VIDEO_ACCEPT =
   'video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov,.qt'
 
+/** Admin PDF picker accept. Used only when the consumer asks for PDF. */
+export const MEDIA_PDF_ACCEPT = 'application/pdf,.pdf'
+
 /** Raster types accepted on the member upload path. */
 export const MEDIA_IMAGE_MIME = new Set([
   'image/png',
@@ -40,6 +43,20 @@ export function firstAcceptedImageFile(
       continue
     }
     if (mime.startsWith('image/')) return file
+  }
+  return undefined
+}
+
+/** First PDF from a drop / file picker. */
+export function firstAcceptedPdfFile(
+  files: FileList | null | undefined,
+): File | undefined {
+  if (!files?.length) return undefined
+  for (const file of Array.from(files)) {
+    const mime = (file.type || '').toLowerCase()
+    if (mime === 'application/pdf') return file
+    const name = (file.name || '').toLowerCase()
+    if (name.endsWith('.pdf')) return file
   }
   return undefined
 }

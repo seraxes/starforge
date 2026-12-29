@@ -45,6 +45,7 @@ export function createNoopSignatureProvider(): SignatureProvider {
         label: 'Noop (dev)',
         enabled: true,
         ready: true,
+        qesCapable: false,
         detail: 'Immediate envelope — not for production.',
       }
     },
