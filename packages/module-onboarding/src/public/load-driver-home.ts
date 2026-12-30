@@ -11,6 +11,8 @@ import {
   loadFormDefinition,
 } from '@/modules/forms/api.server'
 
+import type { DriverHomeCompanyContractView } from '../company-contract-driver-home'
+import { loadDriverHomeCompanyContract } from '../company-contract-driver-home-store'
 import { filterDashboardTilesForViewer } from '../dashboard-tile-rules'
 import { listDashboardTiles } from '../dashboard-tile-store'
 import type { PersonFormAnswerPayload } from '../person-form-answers'
@@ -47,6 +49,8 @@ export type DriverHomeModel = {
   requiredIcons: RequiredIconRow[]
   requiredIconsApproved: number
   requiredIconsTotal: number
+  /** Sent / signed company contract from the Documents door. Null leaves the home unchanged. */
+  companyContract: DriverHomeCompanyContractView | null
 }
 
 function payloadToStringMap(
@@ -151,6 +155,7 @@ export async function loadDriverHomeForUser(userId: string): Promise<DriverHomeM
     approvedFieldKeys: approvals.map((row) => row.fieldKey),
   })
   const progress = requiredIconsProgress(requiredIcons.map((row) => row.state))
+  const companyContract = await loadDriverHomeCompanyContract(id).catch(() => null)
 
   return {
     label: status.displayLabel.trim() || status.name.trim(),
@@ -167,5 +172,6 @@ export async function loadDriverHomeForUser(userId: string): Promise<DriverHomeM
     requiredIcons,
     requiredIconsApproved: progress.approved,
     requiredIconsTotal: progress.total,
+    companyContract,
   }
 }

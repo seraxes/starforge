@@ -85,6 +85,7 @@ import type {
   OnboardingTrainingReportRecord,
   OnboardingWorkerRow,
 } from './types'
+import { syncPersonCardSignedContractSlot } from './company-contract-signed-slot-store'
 import type { PersonValidUntilInput } from './valid-until-rules'
 import {
   listDocumentSlotsForUser,
@@ -301,7 +302,10 @@ export async function recordOnboardingQuizAttemptDoor(
 export async function listOnboardingDocumentSlots(
   userId: string,
 ): Promise<OnboardingDoorResult<OnboardingDocumentSlotRecord[]>> {
-  return runOnboardingDoor(onboardingEnabled, () => listDocumentSlotsForUser(userId))
+  return runOnboardingDoor(onboardingEnabled, async () => {
+    await syncPersonCardSignedContractSlot(userId).catch(() => undefined)
+    return listDocumentSlotsForUser(userId)
+  })
 }
 
 /** Save valid-until dates on licence / health booklet / contract. Empty = missing. */

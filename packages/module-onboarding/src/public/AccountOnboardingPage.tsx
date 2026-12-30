@@ -52,6 +52,7 @@ export default async function AccountOnboardingPage({ params }: Args) {
           requiredIcons={home.requiredIcons}
           requiredIconsApproved={home.requiredIconsApproved}
           requiredIconsTotal={home.requiredIconsTotal}
+          companyContract={home.companyContract}
         />
       ) : (
         <section className="sf-onboarding-home-empty">

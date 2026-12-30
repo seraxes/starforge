@@ -86,6 +86,8 @@ import {
 } from './training-store'
 import { emptyTrainingChecklist } from './training-rules'
 import { savePersonValidUntilDates } from './valid-until-store'
+import { sendPersonCardCompanyContract } from './company-contract-send-store'
+import { syncPersonCardSignedContractSlot } from './company-contract-signed-slot-store'
 
 export type OnboardingAdminActionState = {
   error?: string
@@ -1453,6 +1455,59 @@ export async function saveOnboardingValidUntilAction(
     contractMediaId: formData.get('contractMediaId'),
   })
   if (!result.ok) return { error: result.error }
+  await syncPersonCardSignedContractSlot(userId).catch(() => undefined)
   revalidateOnboardingAdmin(userId)
   return { ok: true, message: 'Valid-until dates saved.', userId }
+}
+
+/**
+ * Staff send a company contract from the person card.
+ * Calls sendCompanyContract through loadModuleDoor('documents-api-server').
+ * Documents off or disabled leaves the contract slot unchanged.
+ */
+export async function sendOnboardingCompanyContractAction(
+  _prev: OnboardingAdminActionState,
+  formData: FormData,
+): Promise<OnboardingAdminActionState> {
+  const gate = await requireOnboardingAdmin()
+  if (gate.denied) return gate.denied
+
+  const userId = String(formData.get('userId') ?? '').trim()
+  if (!userId) return { error: 'Missing user id.' }
+
+  const mediaId = String(formData.get('mediaId') ?? '').trim()
+  if (!mediaId) return { error: 'Pick or upload a PDF through Media.' }
+
+  const evId = String(
+    formData.get('evId') ?? formData.get('ev_id') ?? '',
+  ).trim()
+
+  const result = await sendPersonCardCompanyContract({
+    userId,
+    templateId: String(formData.get('templateId') ?? ''),
+    mediaId,
+    title: String(formData.get('title') ?? ''),
+    submissionId: String(formData.get('submissionId') ?? ''),
+    address: String(formData.get('address') ?? ''),
+    evId,
+    createdBy: gate.session.user.id,
+    signerEmail: String(formData.get('signerEmail') ?? ''),
+    signerName: String(formData.get('signerName') ?? ''),
+    companySignerEmail: String(formData.get('companySignerEmail') ?? ''),
+    companySignerName: String(formData.get('companySignerName') ?? ''),
+    authorized: true,
+  })
+
+  if (result.action === 'leave_unchanged') {
+    return { error: result.error, userId }
+  }
+
+  revalidateOnboardingAdmin(userId)
+  const envelope = result.envelopeId ? ` Envelope ${result.envelopeId}.` : ''
+  const status = result.status ? ` Status ${result.status}.` : ''
+  return {
+    ok: true,
+    message: `Sent.${envelope}${status}`,
+    userId,
+  }
 }

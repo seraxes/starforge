@@ -20,6 +20,7 @@ import {
   type PersonFormAnswerBlock,
   type PersonFormAnswerPayload,
 } from '../person-form-answers'
+import { syncPersonCardSignedContractSlot } from '../company-contract-signed-slot-store'
 import { getPersonCard } from '../procedure-store'
 import {
   buildRequiredIconRows,
@@ -58,6 +59,7 @@ export default async function OnboardingPersonPage({ params }: { params: Params 
   const userId = decodeURIComponent(raw || '').trim()
   if (!userId) notFound()
 
+  await syncPersonCardSignedContractSlot(userId).catch(() => undefined)
   const card = await getPersonCard(userId)
   if (!card.worker) notFound()
 
@@ -239,6 +241,7 @@ export default async function OnboardingPersonPage({ params }: { params: Params 
           mediaId: s.mediaId,
           validUntil: s.validUntil,
         }))}
+        documentsEnabled={documentsEnabled}
       />
     </section>
   )

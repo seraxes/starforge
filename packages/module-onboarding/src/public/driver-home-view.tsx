@@ -3,6 +3,11 @@ import React from 'react'
 
 import type { FormFieldDef } from '@/modules/forms/api'
 
+import {
+  driverHomeCompanyContractDownloadLabel,
+  driverHomeCompanyContractStatusLabel,
+  type DriverHomeCompanyContractView,
+} from '../company-contract-driver-home'
 import type { RequiredIconRow, RequiredIconState } from '../required-icons'
 import { OnboardingStatusFormEditor } from './status-form-editor'
 
@@ -42,6 +47,7 @@ export function DriverHomeView({
   requiredIcons,
   requiredIconsApproved,
   requiredIconsTotal,
+  companyContract,
 }: {
   label: string
   stepColor?: string
@@ -52,6 +58,7 @@ export function DriverHomeView({
   requiredIcons?: RequiredIconRow[]
   requiredIconsApproved?: number
   requiredIconsTotal?: number
+  companyContract?: DriverHomeCompanyContractView | null
 }) {
   const color = (stepColor ?? '').trim()
   const icons = requiredIcons ?? []
@@ -78,6 +85,20 @@ export function DriverHomeView({
         </p>
       ) : null}
       {nextStep ? <p className="sf-driver-home-message">{nextStep}</p> : null}
+      {companyContract?.downloadHref ? (
+        <div className="sf-driver-home-contract" aria-label="Company contract">
+          <p className="sf-driver-home-contract-title">{companyContract.title}</p>
+          <p className="sf-driver-home-contract-status">
+            {driverHomeCompanyContractStatusLabel(companyContract.status)}
+          </p>
+          <a
+            href={companyContract.downloadHref}
+            className="sf-driver-home-contract-download"
+          >
+            {driverHomeCompanyContractDownloadLabel(companyContract.signedFile)}
+          </a>
+        </div>
+      ) : null}
       {icons.length > 0 ? (
         <div className="sf-driver-home-required-icons" aria-label="Required icons">
           <p className="sf-driver-home-required-progress">

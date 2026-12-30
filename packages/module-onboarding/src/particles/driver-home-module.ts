@@ -8,7 +8,8 @@ import { DriverHomeView } from '../public/driver-home-view'
 import { loadDriverHomeForUser } from '../public/load-driver-home'
 
 /**
- * driver-home particle — current status message, action chip, and tiles.
+ * driver-home particle — current status message, action chip, tiles, and
+ * the sent company contract with a /api/media download when Documents is on.
  * Pack off or no signed-in person → render nothing.
  */
 export const driverHomeModule: StarforgeModule = {

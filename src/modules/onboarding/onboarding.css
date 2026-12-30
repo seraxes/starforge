@@ -135,6 +135,50 @@
   line-height: 1.45;
 }
 
+.sf-driver-home-contract {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: color-mix(in srgb, var(--sf-secondary) 10%, var(--sf-paper));
+}
+
+.sf-driver-home-contract-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--sf-ink);
+}
+
+.sf-driver-home-contract-status {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--sf-muted);
+}
+
+.sf-driver-home-contract-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--sf-line);
+  border-radius: var(--radius-sf, 0.2rem);
+  background: color-mix(in srgb, var(--sf-secondary) 18%, var(--sf-paper));
+  color: var(--sf-ink);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.sf-driver-home-contract-download:hover {
+  background: color-mix(in srgb, var(--sf-secondary) 28%, var(--sf-paper));
+  color: var(--sf-ink);
+  border-color: color-mix(in srgb, var(--sf-primary) 35%, var(--sf-line));
+}
+
 .sf-driver-home-required-icons {
   display: grid;
   gap: 0.55rem;

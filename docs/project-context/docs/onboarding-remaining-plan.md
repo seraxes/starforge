@@ -1,10 +1,10 @@
 ---
 kind: plan
-last_verified: 2026-12-04
+last_verified: 2026-12-30
 ---
 # product:onboarding — remaining plan
 
-Slices 1–12 are in tree. Slices 26, 27, 13, 28, 14, 15, 16, 17, 18, 19, 29, 22, 24, 30, 31, and 32 are done. These slices are wave 1 of [primeone-action-plan](./primeone-action-plan.md). Onboarding continues now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. Onboarding overlaps little with Airsoft Nexus. Live map: [architecture-current](./architecture-current.md). Pack plan: [onboarding-pack-plan](./onboarding-pack-plan.md). Done slices: [onboarding-build-spec](./onboarding-build-spec.md).
+Slices 1–12 are in tree. Slices 26, 27, 13, 28, 14, 15, 16, 17, 18, 19, 29, 22, 24, 30, 31, and 32 are done. These slices are wave 1 of [primeone-action-plan](./primeone-action-plan.md). Onboarding continues now, beside Social polish. Social polish continues. PrimeOne is likely to go live first. Onboarding overlaps little with Airsoft Nexus. Live map: [architecture-current](./architecture-current.md). Pack plan: [onboarding-pack-plan](./onboarding-pack-plan.md). Done slices: [onboarding-build-spec](./onboarding-build-spec.md). Documents QES D1–D10 are closed. The company-contract caller slices are on [onboarding-qes-caller-plan](./onboarding-qes-caller-plan.md).
 
 One slice is one chat. The chat ends when that slice’s checks pass: `npm run lint`, the new `test:unit` files, and `npm run check:atomic` when a manifest, schema, or public door changes.
 
@@ -18,6 +18,7 @@ One slice is one chat. The chat ends when that slice’s checks pass: `npm run l
 | Person card | Main step, open steps, valid-until, events, notes, follow-up, calls, mail log. Forms answers for the main step, each other open step that has a form, and each event type’s form: each field shows filled or missing; a file shows the Media id. The slice 16 editor stays on the main step only. No answer columns on `sf_onboarding_*`. |
 | Workers table | Person, main step, event stack (kind + eventDate), latest note body, latest mail-log subject. Filters: step (`statusId`), event type (`eventKind`), event day (`eventDay`), to-do tag (`todoTagId`). Empty filter hides nobody. |
 | Mail | Template ids and starters exist. The event card fills, edits, sends, and copies one confirmation message. The mail log stores the filled text. The template is unchanged. |
+| Documents caller | Training PDF calls `renderDocumentTemplate` through `loadModuleDoor('documents-api-server')`. Caller slice 1 is in tree: the person card calls `sendCompanyContract` through that door. The person card still stores contract valid-until and `mediaId` on the slot. Caller slice 2 is in tree: driver home shows the sent contract and a `/api/media` download. Caller slice 3 is in tree: after signed, the contract slot stores the returned signed `mediaId` and keeps `validUntil`. Documents off or disabled, or a contract that is not signed, leaves the slot `mediaId` unchanged. [onboarding-qes-caller-plan](./onboarding-qes-caller-plan.md). |
 | Admin chrome | Open. Every admin page matches Events, Layouts, and Page Settings: buttons, cards, fields, and bottom-right card actions. Apply and the driver home take color from the active skin and use shared public buttons. No second admin skin. |
 | Answers | Forms owns `sf_forms` and `sf_form_submissions` (`userId`, `definitionId`, `payload`). `listLatestFormSubmissionForUser`, `updateLatestFormSubmissionForUser`, and `createFormSubmissionForUser` are on `@/modules/forms/api.server` (newest row / in-place update / insert for a known user id; not admin-gated). `listFormSubmissions` stays admin-wide. Training points use definition `onboarding-training-points`; the report keeps the submission id and an empty checklist column. Staff-set event requested dates map onto the event type’s `dateFieldNames` on that definition; an empty resubmit keeps those dates; the event row keeps confirmed day, outcome, trainer, and depot. |
 
@@ -72,3 +73,4 @@ Also out: scaffolding Fleet, a Core fact-map port, and a second form builder or 
 - Slice 21 is the only slice that edits the Core account menu, and only through `loadModuleDoor`.
 - Schema slices (17, 18, 29) are owner-module `ADD COLUMN` or new `sf_onboarding_*` tables. No Forms or Pages table changes. Slice 29 stops writing checklist answers on the report.
 - Do 26 and 27 before Fleet. Do 13 before 14 and 28. Do 28 before 15, 30, and the contract correction in Documents slice 6. Do 17 before 18, and 18 before 19. Slices 20–24 can follow 16 in any order. Slice 25 is after 19. Slice 29 follows 28. Slice 31 follows Fleet slice 2.
+- Documents QES company-contract caller slices 1–3 live on [onboarding-qes-caller-plan](./onboarding-qes-caller-plan.md). Caller slices 1–3 are in tree.

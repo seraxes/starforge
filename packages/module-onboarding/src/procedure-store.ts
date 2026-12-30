@@ -17,6 +17,7 @@ import {
 } from '@/modules/forms/api.server'
 import type { FormSubmissionPayload } from '@/modules/forms/api'
 
+import { syncPersonCardSignedContractSlot } from './company-contract-signed-slot-store'
 import { planStaffRequestedDatesWrite } from './event-dates'
 import { eventTypesForExistingCard, eventTypesForNewCard } from './event-type-catalog-rules'
 import {
@@ -923,6 +924,8 @@ export async function getPersonCard(userId: string): Promise<{
     documentSlots: [] as OnboardingDocumentSlotRecord[],
   }
   if (!id) return empty
+
+  await syncPersonCardSignedContractSlot(id).catch(() => undefined)
 
   const [facts, users, statuses, events, notes, followUps, calls, mailLogs, documentSlots] =
     await Promise.all([

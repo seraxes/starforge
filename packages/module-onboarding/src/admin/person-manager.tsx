@@ -29,6 +29,7 @@ import type { FormFieldDef } from '@/modules/forms/api'
 
 import type { PersonFormAnswerBlock } from '../person-form-answers'
 import type { RequiredIconRow, RequiredIconState } from '../required-icons'
+import { OnboardingCompanyContractSendPanel } from './company-contract-send-panel'
 import { OnboardingStatusFormEditor } from '../public/status-form-editor'
 import {
   ONBOARDING_DOCUMENT_KIND_LABELS,
@@ -122,6 +123,7 @@ type Props = {
   kindOptions: KindOption[]
   /** Our trainers (identity.trainer=true) for internal event assign. */
   instructors: InstructorOpt[]
+  documentsEnabled: boolean
 }
 
 
@@ -694,6 +696,9 @@ function ValidUntilPanel({
                   onChange={(e) => setValue(e.target.value)}
                 />
                 <span className="settings-hint">{hintFor(value)}</span>
+                {kind === 'contract' && contract.mediaId ? (
+                  <span className="settings-hint">Media id {contract.mediaId}</span>
+                ) : null}
               </label>
             )
           })}
@@ -890,6 +895,7 @@ export function PersonManager({
   documentSlots,
   kindOptions,
   instructors,
+  documentsEnabled,
 }: Props) {
   const router = useRouter()
   const [noteState, noteAction, notePending] = useActionState(createOnboardingNoteAction, initial)
@@ -928,6 +934,17 @@ export function PersonManager({
           statusOptions={statusOptions}
         />
         <ValidUntilPanel userId={userId} documentSlots={documentSlots} />
+        <OnboardingCompanyContractSendPanel
+          userId={userId}
+          personName={personName}
+          personEmail={personEmail}
+          documentsEnabled={documentsEnabled}
+          contractMediaId={slotValue(documentSlots, 'contract').mediaId}
+          contractValidUntil={slotValue(documentSlots, 'contract').validUntil}
+          initialAddress={
+            events.find((event) => event.address.trim())?.address ?? ''
+          }
+        />
 
         {openSteps.length > 0 ? (
           <div className="page-settings-panel">
