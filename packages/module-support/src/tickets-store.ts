@@ -72,6 +72,7 @@ function mapTicket(row: typeof sfSupportTickets.$inferSelect): SupportTicketReco
     dueAt: row.dueAt ?? null,
     resolvedAt: row.resolvedAt ?? null,
     resolutionNote: (row.resolutionNote ?? '').trim(),
+    sourceKey: (row.sourceKey ?? '').trim(),
     createdAt: row.createdAt,
   }
 }

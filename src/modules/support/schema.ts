@@ -5,6 +5,7 @@
  * S4: kinds, tickets, entries. Cross-pack ids are plain text — no FKs.
  */
 
+import { sql } from 'drizzle-orm'
 import {
   boolean,
   index,
@@ -78,6 +79,8 @@ export const sfSupportTickets = pgTable(
     dueAt: timestamp('due_at', { withTimezone: true }),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     resolutionNote: text('resolution_note').notNull().default(''),
+    /** Import identity. Empty on tickets opened in Starforge. */
+    sourceKey: text('source_key').notNull().default(''),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -85,6 +88,9 @@ export const sfSupportTickets = pgTable(
     index('sf_support_tickets_kind_idx').on(table.kindKey),
     index('sf_support_tickets_status_idx').on(table.status),
     index('sf_support_tickets_created_idx').on(table.createdAt),
+    uniqueIndex('sf_support_tickets_source_key_uidx')
+      .on(table.sourceKey)
+      .where(sql`${table.sourceKey} <> ''`),
   ],
 )
 

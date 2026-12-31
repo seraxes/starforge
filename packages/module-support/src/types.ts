@@ -40,6 +40,7 @@ export type SupportTicketRecord = {
   dueAt: Date | null
   resolvedAt: Date | null
   resolutionNote: string
+  sourceKey: string
   createdAt: Date
 }
 

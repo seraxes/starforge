@@ -5,7 +5,17 @@
  * money, or return a write plan. Kind key is damage. No status machine.
  * Service issues, work reports, item requests, and delay reports are out of
  * scope.
+ * Import and write are refused while this type’s reconcile has not passed.
+ * This slice writes nothing even after a matching pass.
  */
+
+import {
+  importSupportRows,
+  supportReconcilePassed,
+  supportSystemOfRecord,
+  writeSupportRows,
+  type SupportImportResult,
+} from './support-import-gate'
 
 export type DamageRowKey = {
   sourceKey: string
@@ -153,4 +163,55 @@ export function reconcileDamage(input: {
     duplicateRows,
     mismatches,
   }
+}
+
+/**
+ * Reconcile passes only when the comparer ran and every row matched.
+ * A mismatch, duplicate, empty export, or miss keeps Joomla as the
+ * system of record.
+ */
+export function damageReconcilePassed(result: DamageReconcileResult): boolean {
+  return supportReconcilePassed(result)
+}
+
+/** Joomla stays the system of record until this record type’s reconcile passes. */
+export function damageSystemOfRecord(
+  result: DamageReconcileResult | null,
+): 'joomla' | 'starforge' {
+  return supportSystemOfRecord(result)
+}
+
+/**
+ * Import damage rows from an export. Refused while reconcile has not
+ * passed. This slice does not import Joomla rows even after a pass.
+ * Writes nothing.
+ */
+export function importDamageRows(input: {
+  reconcile: DamageReconcileResult
+  exportRows: readonly DamageRowKey[]
+  tickets: DamageRowKey[]
+}): SupportImportResult {
+  return importSupportRows({
+    recordType: 'damage',
+    reconcile: input.reconcile,
+    exportRows: input.exportRows,
+    tickets: input.tickets,
+  })
+}
+
+/**
+ * Write damage rows from an export. Same gate as import:
+ * refused while reconcile has not passed. Writes nothing.
+ */
+export function writeDamageRows(input: {
+  reconcile: DamageReconcileResult
+  exportRows: readonly DamageRowKey[]
+  tickets: DamageRowKey[]
+}): SupportImportResult {
+  return writeSupportRows({
+    recordType: 'damage',
+    reconcile: input.reconcile,
+    exportRows: input.exportRows,
+    tickets: input.tickets,
+  })
 }

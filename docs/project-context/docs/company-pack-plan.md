@@ -1,6 +1,6 @@
 ---
 kind: plan
-last_verified: 2026-12-05
+last_verified: 2026-12-30
 ---
 # Company pack — plan (logistics preset: onboarding, fleet, support, resources, documents, inspection)
 
@@ -23,7 +23,7 @@ First user is PrimeOne. Every PrimeOne word (3tour/4tour/express, Clearquote, ho
 | People in: application, steps, events, training | `product:onboarding` | In tree, slices 1–12. 13–25 open |
 | Contracts, signing, handover files | `product:documents` | In tree, slices 1–6 (company contract done; no DocuSign) |
 | Cars, stations, shifts, leave, rentals | `product:fleet` | Parked. Spec exists |
-| Problems, requests, faults, damage, delays | **`product:support`** | S6 public door + shift-change in tree (`defaultEnabled: false`). `sf_support_kinds` + `sf_support_tickets` + `sf_support_entries`. Answers stay in Forms. Door `openTicket` / `listTicketsForSubject` / `listOpenTicketsForUser` / `getHomeSummary` live. Drop accept → Fleet cancel; handoff accept → Fleet reassign; reject leaves the shift. `optionalRequires`: Fleet. Service-issue comparer in tree; writes nothing. Nothing imported. Damage comparer in tree; writes nothing. Nothing imported. Work-report comparer in tree; writes nothing. Nothing imported. Item-request comparer in tree (`reconcileItemRequest`); writes nothing. Nothing imported. Delay-report comparer in tree (`reconcileDelayReport`); writes nothing. Nothing imported. S7 import not started |
+| Problems, requests, faults, damage, delays | **`product:support`** | S6 public door + shift-change in tree (`defaultEnabled: false`). `sf_support_kinds` + `sf_support_tickets` + `sf_support_entries`. Answers stay in Forms. Door `openTicket` / `listTicketsForSubject` / `listOpenTicketsForUser` / `getHomeSummary` live. Drop accept → Fleet cancel; handoff accept → Fleet reassign; reject leaves the shift. `optionalRequires`: Fleet. Service-issue comparer in tree; writes nothing. Nothing imported. Damage comparer in tree; writes nothing. Nothing imported. Work-report comparer in tree; writes nothing. Nothing imported. Item-request comparer in tree (`reconcileItemRequest`); writes nothing. Nothing imported. Delay-report comparer in tree (`reconcileDelayReport`); writes nothing. Nothing imported. S7 import gate in tree; service-issue import writes closed `vehicle_fault` tickets. Plan: [support-s7-plan](./support-s7-plan.md) |
 | Things given to people: phones, keys, cards, workwear | **`product:resources`** | **R3 in tree** (`defaultEnabled: false`). Handover protocol through Documents; Documents off still issues. R4 not started. Replaces warehouse (not scaffolded) |
 | Checklists and inspection runs | **`product:inspection`** | **I4 in tree** (`defaultEnabled: false`). Templates, items, and runs (`sf_inspection_templates`, `sf_inspection_items`, `sf_inspection_runs`, `sf_inspection_results`). Door `listRunsForSubject` / `getHomeSummary` live. I5 not started. Shared with InspecTra. Fleet does not own this |
 | Money lines | `product:ledger` | Later. Unchanged |
@@ -141,8 +141,8 @@ The delay desk is tabbed: submitted, forwarded, accepted, rejected, and all. `wa
 | S3 | Open a ticket and My requests. Fields come from the kind's Forms definition. Answers stay in Forms. **In tree** (`sf_support_tickets`, `/account/requests`). Public door `openTicket` still `not_ready` | A driver sees only their own. A kind that is staff-only refuses a driver |
 | S4 | Staff inbox: assign, reply, internal note, status, reject reason. Entry log. Delay desk updates in place. **In tree** (`sf_support_entries`, `/admin/support`, `/admin/support/delay`). Fleet not called | A note is hidden from the requester. Reject with no reason is refused. A delay status write returns the confirmation sentence, the five tab counts, and a new poll revision. A card that leaves the tab rebuilds that page. A card that stays is replaced. The open log and its pager refresh. An empty page clamps, and the address bar follows |
 | S5 | Mail and live. Starters for received, answered, closed. Realtime push to the inbox. Due and overdue chip. **In tree**. Failed publish does not roll back the ticket | Publish failure is logged and does not roll back the ticket. Realtime off still loads on navigation |
-| S6 | Door: `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. One open request per occupying shift inside the 14-day lock. **In tree** (`defaultEnabled: false`). S7 not started | Unknown subject kind refused. Pack off returns `disabled` and writes nothing. Reject leaves the shift. Fleet off refuses a shift-change open |
-| S7 | Import of live rows (service issues, damages, work reports, item requests, delay reports) as closed tickets. Service-issue comparer in tree (`reconcileServiceIssue`); writes nothing. Nothing imported. Damage comparer in tree (`reconcileDamage`); writes nothing. Nothing imported. Work-report comparer in tree (`reconcileWorkReport`); writes nothing. Nothing imported. Item-request comparer in tree (`reconcileItemRequest`); writes nothing. Nothing imported. Delay-report comparer in tree (`reconcileDelayReport`); writes nothing. Nothing imported. **Import not started** | Each type reconciles on its own export before any import |
+| S6 | Door: `openTicket`, `listTicketsForSubject`, `getHomeSummary`. Accepting a drop calls Fleet `cancel`. Accepting a handoff calls Fleet `reassign`. One open request per occupying shift inside the 14-day lock. **In tree** (`defaultEnabled: false`). S7 import gate in tree; service-issue import in tree | Unknown subject kind refused. Pack off returns `disabled` and writes nothing. Reject leaves the shift. Fleet off refuses a shift-change open |
+| S7 | Import of live rows (service issues, damages, work reports, item requests, delay reports) as closed tickets. Service-issue comparer in tree (`reconcileServiceIssue`); writes nothing. **Service-issue import in tree:** after a real export and a passing reconcile, rows import as closed `vehicle_fault` tickets; a replay does not insert a second ticket. Damage comparer in tree (`reconcileDamage`); writes nothing. Nothing imported. Work-report comparer in tree (`reconcileWorkReport`); writes nothing. Nothing imported. Item-request comparer in tree (`reconcileItemRequest`); writes nothing. Nothing imported. Delay-report comparer in tree (`reconcileDelayReport`); writes nothing. Nothing imported. **Import gate in tree.** Import and write for a type are refused while that type’s reconcile has not passed. Plan: [support-s7-plan](./support-s7-plan.md). | Each type reconciles on its own export before any import. Do not invent a Joomla column map. Do not import until a real export exists and that type’s reconcile passes |
 
 Admin chrome is open, beside these slices. Inbox, delay desk, kinds, and the ticket page match Events, Layouts, and Page Settings. Requests (`/account/requests`) takes color from the active skin. No second admin skin.
 
@@ -307,7 +307,7 @@ This is the "Coming up" page from the family plan with one more convention. It d
 
 ### Driver home
 
-The existing `driver-home` particle gets two tiles: "My requests" (`/account/requests`) and "My items" (`/account/items`). Seeded for the active status only, insert-if-missing (existing urls are not rewritten). Onboarding does not store the request or the item. Support and Resources stay optional. No new particle. S7 import is not started.
+The existing `driver-home` particle gets two tiles: "My requests" (`/account/requests`) and "My items" (`/account/items`). Seeded for the active status only, insert-if-missing (existing urls are not rewritten). Onboarding does not store the request or the item. Support and Resources stay optional. No new particle. S7 import gate is in tree; row import is not started ([support-s7-plan](./support-s7-plan.md)).
 
 ## Making it work for other courier companies
 
@@ -343,7 +343,7 @@ These waves are the PrimeOne order only. Onboarding starts now, beside Social po
 | 5 | Fleet 3: leave, holidays, rentals, home-run | Each record type reconciles on its own export |
 | 6 | Resources R1–R3 | Hand-over with a protocol, using Documents |
 | 7 | Company home and Leaving (both in tree; both store nothing). Imports not started | Pages that store nothing |
-| 8 | Imports, one per record type | Joomla stays the system of record until that export matches |
+| 8 | Imports, one per record type. Support S7 plan: [support-s7-plan](./support-s7-plan.md). Comparers write nothing. Nothing imported. Slice 1 is the import gate only | Joomla stays the system of record until that export matches. Do not invent a Joomla column map. Do not import until a real export exists and that type’s reconcile passes |
 
 After PrimeOne cutover: Onboarding 20, 21, 23, 25. Inspection I5, once Fleet has a vehicle id. Fleet routes, clock-in, live map. Resources R4–R5. Ledger. Person-flag catalog. InspecTra quality-management slices beyond the checklist stay on the InspecTra track.
 

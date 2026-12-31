@@ -4,7 +4,21 @@
  * Does not read Forms, compare photos, or return a write plan.
  * Kind key is vehicle_fault. Damages, work reports, item requests, delay
  * reports, and shift-change are out of scope.
+ * Import and write are refused while this type’s reconcile has not passed.
+ * After a pass, slice 2 writes closed vehicle_fault tickets.
  */
+
+import {
+  importServiceIssueExport,
+  type ImportedServiceIssueTicket,
+  type ServiceIssueExportFile,
+  type ServiceIssueExportRow,
+  type ServiceIssueImportResult,
+} from './service-issue-import'
+import {
+  supportReconcilePassed,
+  supportSystemOfRecord,
+} from './support-import-gate'
 
 export type ServiceIssueRowKey = {
   sourceKey: string
@@ -159,4 +173,57 @@ export function reconcileServiceIssue(input: {
     duplicateRows,
     mismatches,
   }
+}
+
+/**
+ * Reconcile passes only when the comparer ran and every row matched.
+ * A mismatch, duplicate, empty export, or miss keeps Joomla as the
+ * system of record.
+ */
+export function serviceIssueReconcilePassed(
+  result: ServiceIssueReconcileResult,
+): boolean {
+  return supportReconcilePassed(result)
+}
+
+/** Joomla stays the system of record until this record type’s reconcile passes. */
+export function serviceIssueSystemOfRecord(
+  result: ServiceIssueReconcileResult | null,
+): 'joomla' | 'starforge' {
+  return supportSystemOfRecord(result)
+}
+
+/**
+ * Import service-issue rows from a real export. Refused while reconcile
+ * has not passed. After a pass, writes closed vehicle_fault tickets.
+ * A replay of the same sourceKey does not insert a second ticket.
+ */
+export function importServiceIssueRows(input: {
+  reconcile: ServiceIssueReconcileResult
+  exportRows: readonly (ServiceIssueRowKey | ServiceIssueExportRow)[]
+  tickets: ImportedServiceIssueTicket[]
+  files?: readonly ServiceIssueExportFile[]
+  mediaIdsByPath?: Readonly<Record<string, string>>
+}): ServiceIssueImportResult {
+  return importServiceIssueExport({
+    reconcile: input.reconcile,
+    exportRows: input.exportRows,
+    tickets: input.tickets,
+    files: input.files,
+    mediaIdsByPath: input.mediaIdsByPath,
+  })
+}
+
+/**
+ * Write service-issue rows from an export. Same gate as import:
+ * refused while reconcile has not passed.
+ */
+export function writeServiceIssueRows(input: {
+  reconcile: ServiceIssueReconcileResult
+  exportRows: readonly (ServiceIssueRowKey | ServiceIssueExportRow)[]
+  tickets: ImportedServiceIssueTicket[]
+  files?: readonly ServiceIssueExportFile[]
+  mediaIdsByPath?: Readonly<Record<string, string>>
+}): ServiceIssueImportResult {
+  return importServiceIssueRows(input)
 }

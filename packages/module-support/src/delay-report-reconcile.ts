@@ -5,7 +5,17 @@
  * or customer name, compute a bonus, or return a write plan. Kind key is
  * delay_report. A bonus stays outside Tickets. Item requests, work reports,
  * damages, and service issues are out of scope.
+ * Import and write are refused while this type’s reconcile has not passed.
+ * This slice writes nothing even after a matching pass.
  */
+
+import {
+  importSupportRows,
+  supportReconcilePassed,
+  supportSystemOfRecord,
+  writeSupportRows,
+  type SupportImportResult,
+} from './support-import-gate'
 
 export type DelayReportRowKey = {
   sourceKey: string
@@ -192,4 +202,57 @@ export function reconcileDelayReport(input: {
     duplicateRows,
     mismatches,
   }
+}
+
+/**
+ * Reconcile passes only when the comparer ran and every row matched.
+ * A mismatch, duplicate, empty export, or miss keeps Joomla as the
+ * system of record.
+ */
+export function delayReportReconcilePassed(
+  result: DelayReportReconcileResult,
+): boolean {
+  return supportReconcilePassed(result)
+}
+
+/** Joomla stays the system of record until this record type’s reconcile passes. */
+export function delayReportSystemOfRecord(
+  result: DelayReportReconcileResult | null,
+): 'joomla' | 'starforge' {
+  return supportSystemOfRecord(result)
+}
+
+/**
+ * Import delay-report rows from an export. Refused while reconcile
+ * has not passed. This slice does not import Joomla rows even after a
+ * pass. Writes nothing. Does not compute a bonus.
+ */
+export function importDelayReportRows(input: {
+  reconcile: DelayReportReconcileResult
+  exportRows: readonly DelayReportRowKey[]
+  tickets: DelayReportRowKey[]
+}): SupportImportResult {
+  return importSupportRows({
+    recordType: 'delay_report',
+    reconcile: input.reconcile,
+    exportRows: input.exportRows,
+    tickets: input.tickets,
+  })
+}
+
+/**
+ * Write delay-report rows from an export. Same gate as import:
+ * refused while reconcile has not passed. Writes nothing.
+ */
+export function writeDelayReportRows(input: {
+  reconcile: DelayReportReconcileResult
+  exportRows: readonly DelayReportRowKey[]
+  tickets: DelayReportRowKey[]
+}): SupportImportResult {
+  return writeSupportRows({
+    recordType: 'delay_report',
+    reconcile: input.reconcile,
+    exportRows: input.exportRows,
+    tickets: input.tickets,
+  })
 }
